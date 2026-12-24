@@ -1,7 +1,9 @@
 """Values of one machine for a requested pair: a step of its own, alone, and nothing of the values is said. No
 cluster."""
 # SPDX-License-Identifier: AGPL-3.0-only
+import hashlib
 import json
+import os
 import unittest
 
 import test_kind_lane as lanes
@@ -21,10 +23,23 @@ def local(**change):
 
 
 class LocalValues(asked.Lane):
-    def give_values(self, name, made):
+    def give_values(self, name, made, allow=True):
         folder = self.state / "values"
         folder.mkdir(parents=True, exist_ok=True)
         (folder / name).write_text(made if isinstance(made, str) else json.dumps(made))
+        if allow:
+            self.allow((folder / name).read_bytes())
+
+    def allow(self, data):
+        with (self.state / "values.allowed").open("a") as f:
+            f.write("sha256:%s\n" % hashlib.sha256(data).hexdigest())
+
+    def only_the_plain_step_ran(self, said):
+        code, out = self.run_queue("--once")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.started(), [PAIR])
+        self.assertIn(said, out)
+        self.assertNotIn(MARK, out)
 
     def ids(self):
         return sorted(i for i in self.started() if ".values-" in i)
@@ -100,6 +115,58 @@ class LocalValues(asked.Lane):
         self.assertIn("local values: 0 steps; not used, form or chart address unknown: chart.json elsewhere.json "
                       "list.json more.json schema.json text.json", out)
         self.assertNotIn(MARK, out)
+
+
+    def test_a_link_another_kind_of_file_or_a_longer_one_is_not_read(self):
+        self.steps(0)
+        self.requested(asked.one())
+        folder = self.state / "values"
+        folder.mkdir(parents=True, exist_ok=True)
+        target = self.dir / "elsewhere.json"
+        target.write_text(json.dumps(local()))
+        (folder / "link.json").symlink_to(target)
+        os.mkfifo(folder / "pipe.json")  # nothing writes to it: the lane must not wait
+        long = json.dumps(local())
+        self.give_values("long.json", long + " " * (lanes.lane().LOCAL_MAX + 1 - len(long)))
+        self.allow(target.read_bytes())
+        self.only_the_plain_step_ran("local values: 0 steps; not used, form or chart address unknown: link.json "
+                                     "long.json pipe.json")
+
+    def test_a_file_of_exactly_the_limit_is_read(self):
+        folder = self.dir / "limit"
+        folder.mkdir()
+        (folder / "a.json").write_bytes(b"x" * lanes.lane().LOCAL_MAX)
+        self.assertEqual(len(lanes.lane().read_small(folder / "a.json")), lanes.lane().LOCAL_MAX)
+
+    def test_a_file_with_no_values_is_not_used(self):
+        self.steps(0)
+        self.requested(asked.one())
+        self.give_values("a.json", local(values={}))
+        self.only_the_plain_step_ran("local values: 0 steps; not used, form or chart address unknown: a.json")
+
+    def test_only_a_listed_digest_runs(self):
+        self.steps(0)
+        self.requested(asked.one())
+        self.give_values("a.json", local(), allow=False)
+        said = "local values: 0 steps; not used, digest not allowed: a.json"
+        self.only_the_plain_step_ran(said)  # no list at all
+        self.allow(b"other bytes")
+        self.only_the_plain_step_ran_again(said)
+        self.allow((self.state / "values" / "a.json").read_bytes())
+        with (self.state / "values.allowed").open("a") as f:
+            f.write("not a digest\n")  # one line of another form and the list allows nothing
+        self.only_the_plain_step_ran_again(said)
+
+    def only_the_plain_step_ran_again(self, said):
+        code, out = self.run_queue("--once")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.ids(), [])
+        self.assertIn(said, out)
+
+    def test_no_values_at_all_is_said(self):
+        self.steps(0)
+        self.requested(asked.one())
+        self.only_the_plain_step_ran("local values: 0 steps\n")
 
 
 # the class it builds on brings its own tests along: they belong to its file only

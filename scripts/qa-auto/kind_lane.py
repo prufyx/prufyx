@@ -36,7 +36,8 @@ A file STATE/values/*.json holds values of this machine for one pair of a review
 "toSha256", "requests", "values"}. It makes a step of its own, beside the step with the default or cited values: it
 runs in a cluster alone, its key holds the file's sha256, and neither the values nor what the step's tools wrote about
 it is printed or recorded: only fixed words of the reason, and that sha256. A file of another form, or of a chart
-address that no reviewed file names, is not used.
+address that no reviewed file names, is not used. Nor is a file whose sha256 is not a line "sha256:<hex>" of
+STATE/values.allowed (no such file: none), a link, or anything but a regular file of at most 256 KiB.
 
 A test has a key: project, from, to, the digests of the install sources, the Kubernetes version, the values set, our
 answer and the version of the step script. A change of any part makes it due.
@@ -68,6 +69,7 @@ import re
 import shutil
 import signal
 import sqlite3
+import stat
 import subprocess
 import sys
 import tarfile
@@ -204,21 +206,45 @@ def add_variants(path, steps, entries):
 
 
 LOCAL_VALUES, LOCAL_SCHEMA, LOCAL_MAX = "values", "prufyx.io/kind-local-values/v1", 256 << 10
+LOCAL_ALLOWED = "values.allowed"
 LOCAL_FORM = {k: kind_requests.STEP[k] for k in ("chart", "repository", "from", "to", "definitions", "fromSha256",
                                                  "toSha256")}
+
+
+def read_small(path):
+    """The bytes of a regular file of at most LOCAL_MAX bytes. A link, another kind of file or a longer one:
+    OSError or ValueError. Never reads more than one byte past the limit, never waits for a writer."""
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as f:
+        if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+            raise ValueError
+        data = f.read(LOCAL_MAX + 1)
+    if len(data) > LOCAL_MAX:
+        raise ValueError
+    return data
+
+
+def allowed_values(directory):
+    """The digests in the file beside the values directory: who may run. No such file, one that cannot be read, or
+    any line that is not a digest: none."""
+    try:
+        lines = read_small(Path(directory).with_name(LOCAL_ALLOWED)).decode("ascii").splitlines()
+    except (OSError, ValueError):
+        return set()
+    return set(lines) if all(re.fullmatch(r"sha256:[0-9a-f]{64}", one) for one in lines) else set()
 
 
 def add_local_values(directory, reviewed, steps, entries, requested):
     """Puts a step for each file of this machine's values beside the others (see above). reviewed: {address:
     (project, repo, Kubernetes line)}. Returns what to say: counts and file names, never what a file holds."""
-    used, unused = 0, []
+    used, unused, unlisted = 0, [], []
+    allowed = allowed_values(directory)
     for path in sorted(Path(directory).glob("*.json")):
         try:
-            data = path.read_bytes()
-            one = json.loads(data) if len(data) <= LOCAL_MAX else None
+            data = read_small(path)
+            one = json.loads(data)
             if set(one) != {"schema", "requests", "values", *LOCAL_FORM} or one["schema"] != LOCAL_SCHEMA \
                     or type(one["requests"]) is not int or one["requests"] < 1 or one["from"] == one["to"] \
-                    or not isinstance(one["values"], dict) \
+                    or not isinstance(one["values"], dict) or not one["values"] \
                     or not all(isinstance(one[k], str) and re.fullmatch(f, one[k]) for k, f in LOCAL_FORM.items()):
                 raise ValueError
             project, repo, line = reviewed[kind_watch.key_of_address(one["repository"], one["chart"])]
@@ -226,6 +252,9 @@ def add_local_values(directory, reviewed, steps, entries, requested):
             unused.append(path.name)
             continue
         said = "sha256:" + hashlib.sha256(data).hexdigest()
+        if said not in allowed:
+            unlisted.append(path.name)
+            continue
         ident = "%s.values-%s" % (kind_requests.step_id(one), said[7:19])
         if ident in steps:
             continue
@@ -240,15 +269,15 @@ def add_local_values(directory, reviewed, steps, entries, requested):
         step, entry = one_step.popitem()[1], one_entry.popitem()[1]
         step.update(id=ident, localValues=said)
         step["chart"]["localValues"] = said
-        entry["id"] = ident
-        if one["values"]:
-            entry["values"] = one["values"]
+        entry["id"], entry["values"] = ident, one["values"]
         steps[ident], entries[ident], requested[ident] = step, entry, one["requests"]
         used += 1
-    if not used and not unused:
-        return ""
-    return "local values: %d steps%s" % (used, "; not used, form or chart address unknown: %s" % " ".join(unused)
-                                         if unused else "")
+    said = "local values: %d steps" % used
+    if unused:
+        said += "; not used, form or chart address unknown: %s" % " ".join(unused)
+    if unlisted:
+        said += "; not used, digest not allowed: %s" % " ".join(unlisted)
+    return said
 
 
 IN_DOUBT = "in doubt"
