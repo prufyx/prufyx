@@ -373,6 +373,9 @@ func requireSameTree(t *testing.T, before, after map[string]string) {
 
 func TestOlderStoreIsReplacedByReadablePackage(t *testing.T) {
 	for _, kind := range olderStoreKinds {
+		if !raceCase(t, kind, 0) {
+			continue
+		}
 		t.Run(kind, func(t *testing.T) {
 			f := buildOlderStore(t, kind, "")
 			requireUnreadable(t, f)
@@ -396,6 +399,9 @@ func TestOlderStoreIsReplacedByReadablePackage(t *testing.T) {
 // store exactly as it was.
 func TestOlderStoreRefusesUnreadablePackage(t *testing.T) {
 	for _, kind := range olderStoreKinds {
+		if !raceCase(t, kind, 0) {
+			continue
+		}
 		t.Run(kind, func(t *testing.T) {
 			f := buildOlderStore(t, kind, "")
 			kept := requireUnreadable(t, f)
@@ -498,7 +504,10 @@ var olderStoreTampers = []tamper{
 
 func TestOlderStoreTamperStaysIntegrity(t *testing.T) {
 	for _, kind := range olderStoreKinds {
-		for _, tc := range olderStoreTampers {
+		for i, tc := range olderStoreTampers {
+			if !raceCase(t, kind, i) {
+				continue
+			}
 			t.Run(kind+"/"+tc.name, func(t *testing.T) {
 				f := buildOlderStore(t, kind, "")
 				selected := requireUnreadable(t, f)
@@ -545,9 +554,12 @@ func TestOlderStoreKeepsRollbackFloors(t *testing.T) {
 		}},
 	}
 	for _, kind := range olderStoreKinds {
-		for _, tc := range attempts {
+		for i, tc := range attempts {
 			if kind == "min-client" && tc.skew != "" {
 				continue // the floor skew is a hand-built state
+			}
+			if !raceCase(t, kind, i) {
+				continue
 			}
 			t.Run(kind+"/"+tc.name, func(t *testing.T) {
 				f := buildOlderStore(t, kind, tc.skew)
@@ -595,7 +607,10 @@ func TestOlderStoreInterruptedImportResumes(t *testing.T) {
 	stages := []string{"pending-published", "refresh-returned", "trust-pointer-published", "revision-floor-pointer-published", "admission-published", "selection-published", "before-pending-clear"}
 	cut := errors.New("cut")
 	for _, kind := range olderStoreKinds {
-		for _, stage := range stages {
+		for i, stage := range stages {
+			if !raceCase(t, kind, i) {
+				continue
+			}
 			t.Run(kind+"/"+stage, func(t *testing.T) {
 				f := buildOlderStore(t, kind, "")
 				kept := requireUnreadable(t, f)

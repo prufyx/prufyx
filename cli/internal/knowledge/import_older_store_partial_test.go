@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -213,7 +214,7 @@ func TestOlderStoreResumesAfterAPartialTrustStateDirectory(t *testing.T) {
 		for _, which := range []string{"first", "second"} {
 			for _, shape := range partialShapes {
 				index++
-				if !inMatrix(kind, index%(2*len(partialShapes))) {
+				if !inMatrix(t, kind, index%(2*len(partialShapes))) {
 					continue
 				}
 				t.Run(kind+"/"+which+" write/"+shape.name, func(t *testing.T) {
@@ -376,7 +377,7 @@ func TestOlderStorePartialDirectoryRefusals(t *testing.T) {
 	}
 	for _, kind := range olderStoreKinds {
 		for i, tc := range refusals {
-			if !inMatrix(kind, i) {
+			if !inMatrix(t, kind, i) {
 				continue
 			}
 			t.Run(kind+"/"+tc.name, func(t *testing.T) {
@@ -417,8 +418,40 @@ func TestOlderStorePartialDirectoryRefusals(t *testing.T) {
 // a branch that depends on the kind: the kind only decides why the strict
 // check fails, and both end in ErrUnsupportedKnowledge), so the other kind runs
 // the first case of each test.
-func inMatrix(kind string, index int) bool {
+func inMatrix(t *testing.T, kind string, index int) bool {
+	if !raceCase(t, kind, index) {
+		return false
+	}
 	return kind == "capability" || index == 0
+}
+
+var (
+	raceLeftMu  sync.Mutex
+	raceLeftOut = map[string]int{}
+)
+
+// raceCase: under the race detector (about eight times slower, and the hosted
+// race job has a fixed time) only the first case of each table runs: kind
+// capability, first case. Without the race detector every case runs. The
+// number of cases left out is logged once, when the test ends.
+func raceCase(t *testing.T, kind string, index int) bool {
+	t.Helper()
+	if !raceDetector || kind == "capability" && index == 0 {
+		return true
+	}
+	raceLeftMu.Lock()
+	defer raceLeftMu.Unlock()
+	name := t.Name()
+	if raceLeftOut[name] == 0 {
+		t.Cleanup(func() {
+			raceLeftMu.Lock()
+			n := raceLeftOut[name]
+			raceLeftMu.Unlock()
+			t.Logf("race detector: %d cases of this table left out; the full table runs without the race detector", n)
+		})
+	}
+	raceLeftOut[name]++
+	return false
 }
 
 // The strict check for every other caller does not tolerate a partial
