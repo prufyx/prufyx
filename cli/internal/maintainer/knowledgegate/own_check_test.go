@@ -226,6 +226,9 @@ func TestOwnCheckVerdictScript(t *testing.T) {
 func TestOwnCheckPendingScript(t *testing.T) {
 	t.Parallel()
 	job := gateWorkflow(t).Jobs["pending"]
+	if len(job.Steps) == 0 {
+		t.Fatal("no pending job")
+	}
 	calls, err := runStep(t, job.Steps[len(job.Steps)-1].Run, "HEAD_SHA="+testHeadSHA)
 	if err != nil {
 		t.Fatal(err)
@@ -248,8 +251,11 @@ func TestOwnCheckAnnouncementScript(t *testing.T) {
 		}
 		return strings.Join(out, "\n")
 	}
-	old := wf.Jobs["announce"].Steps[0]
 	steps := wf.Jobs["verdict"].Steps
+	if len(wf.Jobs["announce"].Steps) == 0 || len(steps) == 0 {
+		t.Fatal("no announce or verdict job")
+	}
+	old := wf.Jobs["announce"].Steps[0]
 	own := steps[len(steps)-1]
 	if strip(own.Run) != strip(old.Run) {
 		t.Fatal("the two announcement scripts differ")
