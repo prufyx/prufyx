@@ -46,10 +46,10 @@ func TestRemovedThingsInOtherShapes(t *testing.T) {
 		})
 	}
 	for name, c := range map[string]removedCase{
-		"quoted external":   {manifest: proxy("command: [kube-controller-manager, '--cloud-provider=\"external\"']"), from: "1.31.0", to: "1.32.0"},
-		"csr approver":      {manifest: pod("  containers:\n  - name: a\n    image: example.org/kubelet-csr-approver:v1\n    args: [--logtostderr]\n"), from: "1.25.0", to: "1.26.0"},
-		"healthcheck image": {manifest: pod("  containers:\n  - name: a\n    image: example.org/kube-apiserver-healthcheck:v1\n    args: [--insecure-port=1]\n"), from: "1.23.0", to: "1.24.0"},
-		"azureFile to 1.29": {manifest: pod("  containers: [{name: c}]\n  volumes: [{name: d, azureFile: {}}]\n"), from: "1.27.0", to: "1.28.0"},
+		"quoted external":                 {manifest: proxy("command: [kube-controller-manager, '--cloud-provider=\"external\"']"), from: "1.31.0", to: "1.32.0"},
+		"csr approver":                    {manifest: pod("  containers:\n  - name: a\n    image: example.org/kubelet-csr-approver:v1\n    args: [--logtostderr]\n"), from: "1.25.0", to: "1.26.0"},
+		"healthcheck image":               {manifest: pod("  containers:\n  - name: a\n    image: example.org/kube-apiserver-healthcheck:v1\n    args: [--insecure-port=1]\n"), from: "1.23.0", to: "1.24.0"},
+		"azureFile to 1.29":               {manifest: pod("  containers: [{name: c}]\n  volumes: [{name: d, azureFile: {}}]\n"), from: "1.27.0", to: "1.28.0"},
 		"cluster keys of another project": {manifest: "apiVersion: example.org/v1\nkind: KubeadmControlPlane\nmetadata: {name: a}\nspec:\n  kubeadmConfigSpec:\n    clusterConfiguration:\n      apiServer:\n        extraArgs: {insecure-port: \"0\"}\n", from: "1.23.0", to: "1.24.0"},
 	} {
 		t.Run(name, func(t *testing.T) {

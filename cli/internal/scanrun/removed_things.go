@@ -509,7 +509,7 @@ func componentOf(object map[string]any, command, args []string) string {
 // imageArchitectures are the suffixes a component image name may carry.
 var imageArchitectures = []string{"amd64", "arm64", "arm", "ppc64le", "s390x"}
 
-var admissionPluginFlags =[]string{"enable-admission-plugins", "disable-admission-plugins", "admission-control"}
+var admissionPluginFlags = []string{"enable-admission-plugins", "disable-admission-plugins", "admission-control"}
 
 // arguments reads long options, "--name=value" or "--name value". An
 // underscore in a name is read as a dash, as Kubernetes components read it.
