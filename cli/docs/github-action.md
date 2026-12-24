@@ -102,7 +102,13 @@ By default (`blocked,unknown`) an `UNKNOWN` scan (exit `11`) fails the step, so 
 green step is a pass for the declared scope. With `fail-on: blocked` it passes the
 step and adds a
 warning annotation that not every area was checked: a green step is not a
-pass. The one exception is the gap `API_VERSION_NOT_SERVED`: a manifest uses an API
+pass. It does not pass a scan that read or checked nothing of the input
+(only unrendered templates, only files that are not manifests, only objects no
+check covers, a wrong path): nothing read is never a green check, and only
+`none` lets that through. The action reads `summary.nothingChecked` from the
+JSON report; with an installed release that does not write it, it fails when no
+document was read and no chart values were. The other exception is the gap
+`API_VERSION_NOT_SERVED`: a manifest uses an API
 version the target Kubernetes release does not serve, which the reviewed removal
 table establishes. That fails the step under `blocked`, `unknown`
 and `blocked,unknown`; only `none` lets it pass. The step outputs stay `verdict=unknown` and

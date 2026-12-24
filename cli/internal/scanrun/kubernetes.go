@@ -73,6 +73,9 @@ type kubernetesRun struct {
 	kubeletCompared bool
 	// kubeletRaise is the first kubelet upgrade the current path needs.
 	kubeletRaise kubeletRaise
+	// inputObjects counts the objects of the Kubernetes API groups that were
+	// checked against the target; an object holding unread items is not one.
+	inputObjects int
 }
 
 func (r *kubernetesRun) evaluate(from, to string) (err error) {
@@ -385,6 +388,9 @@ func (r *kubernetesRun) apiVersionGaps(to string, entered map[string]bool) *scan
 			continue
 		}
 		kubernetesObjects++
+		if _, holder := document.Value["items"].([]any); !holder {
+			r.inputObjects++
+		}
 		if alphaVersionRE.MatchString(version) {
 			continue
 		}

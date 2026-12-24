@@ -438,6 +438,9 @@ func Run(request Request, options Options) (Result, error) {
 	}
 
 	kubeletUsed := false
+	// kubernetesObjects counts the Kubernetes objects of the input that the
+	// Kubernetes checks looked at.
+	kubernetesObjects := 0
 	slugs := make([]string, 0, len(effective.Target)+len(effective.Current))
 	inventory := map[string]*scanreport.Component{}
 	for slug, value := range effective.Current {
@@ -576,6 +579,7 @@ func Run(request Request, options Options) (Result, error) {
 		if err := run.evaluate(component.Current, component.Target); err != nil {
 			return Result{}, err
 		}
+		kubernetesObjects += run.inputObjects
 		skew := scanreport.OmissionNodeSkew
 		if run.kubeletCompared {
 			skew = scanreport.OmissionNodeSkewDeclared
@@ -618,11 +622,47 @@ func Run(request Request, options Options) (Result, error) {
 	for _, u := range scheme {
 		report.Gaps = append(report.Gaps, scanreport.NewGap(u.Component, nil, scanreport.GapVersionScheme, u.Component, u.version))
 	}
+	report.Summary.NothingChecked = !inputChecked(report, kubernetesObjects)
 	scanreport.Finalize(&report)
 	if request.Redact {
 		scanreport.Redact(&report)
 	}
 	return Result{Report: report, Exit: scanreport.Exit(report), KnowledgeAge: knowledgeAgeNote(knowledge, now), PinnedNowWarning: pinnedNowWarning, KnowledgeSource: knowledgeSource, KnowledgeNote: knowledgeNote, Unknown: unknown}, nil
+}
+
+// inputChecked reports whether anything of the input was read and checked. It
+// is true only on positive evidence, so a route that records none counts as
+// not checked: values of a declared chart that a chart rule applied to;
+// otherwise, from the documents that were read, a Kubernetes object the
+// Kubernetes checks looked at, or a custom-resource set that a reviewed line
+// or a rule decided. A declaration alone (a version, a kubelet version) is not
+// the input.
+func inputChecked(report scanreport.Report, kubernetesObjects int) bool {
+	for _, path := range report.Paths {
+		if path.Chart != nil && path.Chart.PathsRead > 0 && slices.ContainsFunc(path.Hops, func(hop scanreport.Hop) bool { return hop.Status != scanreport.HopNoData }) {
+			return true
+		}
+	}
+	if report.Summary.DocumentsRead == 0 {
+		return false
+	}
+	if kubernetesObjects > 0 {
+		return true
+	}
+	for _, path := range report.Paths {
+		for _, hop := range path.Hops {
+			for _, family := range hop.Families {
+				if family.Status == scanreport.FamilyPass || family.Status == scanreport.FamilyBlocked {
+					return true
+				}
+			}
+		}
+	}
+	return slices.ContainsFunc(report.CustomResources, func(resource scanreport.CustomResource) bool {
+		return resource.Status == scanreport.CRStatusEvaluated
+	}) || slices.ContainsFunc(report.Passes, func(pass scanreport.Pass) bool {
+		return pass.Component != kubernetesSlug && pass.Hop.Chart == "" && pass.DeclaredEvidence == ""
+	})
 }
 
 // knowledgeAgeNote words the age note for the knowledge a scan used,

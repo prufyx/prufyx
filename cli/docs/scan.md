@@ -139,7 +139,7 @@ prufyx scan [PATH ...] [-] --to COMPONENT=VERSION [--from COMPONENT=VERSION ...]
 | `--format` | `human` (default), `json`, `sarif`, `markdown` or `csv` (a header row, a summary row with the verdict and the headline, then one row per blocking finding location, then one row per gap and, with passes shown, per pass; cells are escaped and guarded against spreadsheet formulas). The format changes only what is printed: the verdict and the exit code are the same. |
 | `--show-passes` | Lists every passed check (human and Markdown output). |
 | `--only-blocked` | Human and Markdown output list only BLOCKED findings and end with one line counting the hidden not-checked gaps and other items (notices, unsupported combinations, leads); the headline, verdict and exit code are unchanged. Gaps for API versions the target does not serve (the removed-API case) stay visible. Comparable to Pluto's `--only-show-removed`. Not applied to `csv`, `json` and `sarif`, which always stay complete. |
-| `--fail-on` | `unknown` (default), `blocked` or `none`: which verdicts give a failing exit code; other than the default, an exit `0` can be a blocked or undecided scan (a note on standard error says so), except when manifests use an API version the target does not serve or something else it removed. See "Answers and exit codes". |
+| `--fail-on` | `unknown` (default), `blocked` or `none`: which verdicts give a failing exit code; other than the default, an exit `0` can be a blocked or undecided scan (a note on standard error says so), except when manifests use an API version the target does not serve or something else it removed, and, under `blocked`, when nothing of the input was read or checked. See "Answers and exit codes". |
 | `--verbose` | Shows the status of every hop and the pinned sources of each finding (human and Markdown output). |
 | `--redact` | Prints `sha256:` digests instead of file paths, object names and namespaces, and in the notes about a detected version also instead of image repositories (the versions stay readable). Human and Markdown output show the first 12 hex characters; SARIF uses a name under `redacted/`. |
 | `--input-permissions` | `refuse-writable` (default) or `strict`. See below. |
@@ -177,9 +177,10 @@ covered. Every other component is evaluated exactly as without it, no finding
 and no pass ever comes from the name, and the call is never a PASS as a whole:
 the exit code is 11 unless another component is BLOCKED (10), in every output
 format, with the usual `--fail-on` rules. Such a call used to be refused; it is
-now UNKNOWN (exit 11), so `--fail-on blocked` or `--fail-on none` turns it into
-exit 0 like any other gap, and the standard error note says that this is not a
-PASS (the verdict stays UNKNOWN). A listed name given only with `--from` and no
+now UNKNOWN (exit 11). `--fail-on none` turns it into exit 0 like any other
+gap; `--fail-on blocked` does so only when something else of the input was
+checked (see [exit-codes.md](exit-codes.md#scan---fail-on)). The standard error
+note says which happened, and the verdict stays UNKNOWN. A listed name given only with `--from` and no
 target at all is still refused, because no target was asked for. For a project that also has a
 `prufyx check project` route (for example `loki` or `grafana`), the next step
 names `prufyx check project --project NAME --help` as a separate check; it does
@@ -374,7 +375,9 @@ use `check --strict-exit` to tell them apart).
 
 `--fail-on` changes only the exit code, never the report. `unknown` (default)
 keeps the table above. `blocked` exits `0` for an undecided scan (`11`) and
-still exits `10` for BLOCKED. `none` exits `0` for both. Exit `2` and `3` are
+still exits `10` for BLOCKED, but it keeps `11` when nothing of the input was
+read or checked: nothing read is never a green check. `none` exits `0` for both.
+Exit `2` and `3` are
 never suppressed, and a report with an `API_VERSION_NOT_SERVED` gap (manifests
 use an API version the target does not serve) or a `REMOVED_IN_TARGET` gap keeps
 its `10` or `11` under every value. When the flag changes a non-zero code, `scan` prints a note on standard

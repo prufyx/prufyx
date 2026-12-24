@@ -209,7 +209,10 @@ case "$code" in
       if [ "$fail_blocked" = 1 ]; then die "prufyx found problems that must be fixed (exit 10)"; fi ;;
   11) # A manifest that uses an API version the target does not serve is a
       # fact from the reviewed removal table, not a missing review: it fails
-      # the step under every fail-on except none. When fail-on is not none the
+      # the step under every fail-on except none. So does a scan that read or
+      # checked nothing of the input (summary.nothingChecked; for a program
+      # that does not write it, zero documents read and no chart values path
+      # read). When fail-on is not none the
       # answer must be confirmed from a JSON report; any deviation (the second
       # scan not exiting 11, empty or unparsable output) fails closed.
       notserved=0
@@ -233,7 +236,7 @@ case "$code" in
         # expected word fails closed.
         if command -v jq >/dev/null 2>&1; then
           set +e
-          answer="$(printf '%s' "$jsonreport" | jq -r 'if ([.. | objects | select(.reason? == "API_VERSION_NOT_SERVED")] | length) > 0 then "gap-found" elif ([.. | objects | select(.reason? == "REMOVED_IN_TARGET")] | length) > 0 then "removed-found" else "gap-absent" end' 2>/dev/null)"
+          answer="$(printf '%s' "$jsonreport" | jq -r 'if ([.. | objects | select(.reason? == "API_VERSION_NOT_SERVED")] | length) > 0 then "gap-found" elif ([.. | objects | select(.reason? == "REMOVED_IN_TARGET")] | length) > 0 then "removed-found" elif .summary.nothingChecked == true then "nothing-checked" elif (.summary.documentsRead | type) != "number" then "no-count" elif .summary.documentsRead == 0 and ([.paths[]? | select((.chart.pathsRead? // 0) > 0)] | length) == 0 then "nothing-checked" else "gap-absent" end' 2>/dev/null)"
           jqcode=$?
           set -e
           [ "$jqcode" = 0 ] || die "could not parse the JSON report to confirm the gaps; failing closed"
@@ -253,10 +256,36 @@ case "$code" in
             1:0) answer=gap-absent ;;
             *) die "could not search the JSON report to confirm the gaps; failing closed" ;;
           esac
+          if [ "$answer" = gap-absent ]; then
+            report_has() { # report_has PATTERN: sets found to 1 or 0, else fails closed
+              set +e
+              n="$(grep -Ec -- "$1" <<<"$jsonreport" 2>/dev/null)"
+              rc=$?
+              set -e
+              case "$rc:$n" in
+                0:[1-9]*) found=1 ;;
+                1:0) found=0 ;;
+                *) die "could not search the JSON report for what was checked; failing closed" ;;
+              esac
+            }
+            report_has '"nothingChecked"[[:space:]]*:[[:space:]]*true'
+            if [ "$found" = 1 ]; then
+              answer=nothing-checked
+            else
+              report_has '"documentsRead"[[:space:]]*:[[:space:]]*[0-9]'
+              [ "$found" = 1 ] || die "the report does not count the documents read; failing closed"
+              report_has '"documentsRead"[[:space:]]*:[[:space:]]*0([^0-9]|$)'
+              if [ "$found" = 1 ]; then
+                report_has '"pathsRead"[[:space:]]*:[[:space:]]*[1-9]'
+                [ "$found" = 1 ] || answer=nothing-checked
+              fi
+            fi
+          fi
         fi
         case "$answer" in
           gap-found) notserved=1 ;;
           removed-found) notserved=2 ;;
+          nothing-checked) notserved=3 ;;
           gap-absent) ;;
           *) die "could not confirm the gaps from the JSON report; failing closed" ;;
         esac
@@ -268,6 +297,10 @@ case "$code" in
       if [ "$notserved" = 2 ]; then
         echo "Prufyx: UNKNOWN: manifests use things the target release removed (REMOVED_IN_TARGET); fix them before upgrading."
         die "manifests use things the target release removed (REMOVED_IN_TARGET, exit 11); the report names them. The step outputs stay verdict=unknown and exit-code=11."
+      fi
+      if [ "$notserved" = 3 ]; then
+        echo "Prufyx: UNKNOWN: nothing of the input was read or checked; check that 'paths' names rendered manifests. The report names what was not read."
+        die "nothing of the input was read or checked (exit 11); only fail-on: none passes this. The step outputs stay verdict=unknown and exit-code=11."
       fi
       echo "Prufyx: UNKNOWN: no blocker in the checks that ran, but some areas were not checked."
       if [ "$fail_unknown" != 1 ]; then

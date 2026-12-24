@@ -197,6 +197,10 @@
         "unsupported": {
           "type": "integer",
           "minimum": 0
+        },
+        "nothingChecked": {
+          "type": "boolean",
+          "description": "Present and true on an UNKNOWN report when nothing of the input was read or checked; --fail-on blocked then keeps exit 11."
         }
       }
     },

@@ -83,7 +83,9 @@ const (
 // report that carries an API_VERSION_NOT_SERVED gap (manifests use an API
 // version the target no longer serves) or a REMOVED_IN_TARGET gap (they use
 // something else it removed) always keeps its verdict code: those are the
-// gaps the GitHub Action also fails on, whatever fail-on says.
+// gaps the GitHub Action also fails on, whatever fail-on says. An UNKNOWN report
+// that checked nothing of the input keeps exit 11 under blocked too: only none
+// passes it.
 func (r Request) ExitCode(report scanreport.Report, verdict int) int {
 	if verdict == scanreport.ExitPass || ReportHasNotServedGap(report) {
 		return verdict
@@ -91,18 +93,21 @@ func (r Request) ExitCode(report scanreport.Report, verdict int) int {
 	switch {
 	case r.FailOn == FailOnNone:
 		return scanreport.ExitPass
-	case r.FailOn == FailOnBlocked && verdict == scanreport.ExitUnknown:
+	case r.FailOn == FailOnBlocked && verdict == scanreport.ExitUnknown && !report.Summary.NothingChecked:
 		return scanreport.ExitPass
 	}
 	return verdict
 }
 
 // ExitNote returns the one-line standard error note to print when --fail-on
-// changed a non-zero verdict exit code, or "" when the exit code is the
-// verdict's own.
+// changed a non-zero verdict exit code, or kept it under blocked because
+// nothing was checked; "" otherwise.
 func (r Request) ExitNote(report scanreport.Report, verdict int) string {
 	code := r.ExitCode(report, verdict)
 	if code == verdict {
+		if r.FailOn == FailOnBlocked && verdict == scanreport.ExitUnknown && report.Summary.NothingChecked && !ReportHasNotServedGap(report) {
+			return "prufyx: note: nothing of the input was read or checked, so --fail-on blocked keeps exit 11; only --fail-on none reports it as exit 0"
+		}
 		return ""
 	}
 	return fmt.Sprintf("prufyx: note: verdict %s (exit %d) reported as exit %d by --fail-on %s; this is not a PASS", report.Verdict, verdict, code, r.FailOn)

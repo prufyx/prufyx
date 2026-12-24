@@ -1016,8 +1016,9 @@ with where it is and how to fix it, and every area that was not checked.
   --only-blocked            list only BLOCKED findings and unserved-API gaps (human, markdown) and
                             count what is hidden; json and sarif stay complete
   --fail-on blocked|unknown|none   which verdicts give a failing exit code (default unknown:
-                            10 blocked, 11 unknown); blocked exits 0 for unknown; none always
-                            exits 0; usage (2) and integrity (3) errors and unserved API versions are never suppressed
+                            10 blocked, 11 unknown); blocked exits 0 for unknown, but not when
+                            nothing of the input was read or checked; none always exits 0; usage (2)
+                            and integrity (3) errors and unserved API versions are never suppressed
   --verbose                 show hop status and cited sources (human, markdown)
   --redact                  print digests instead of file paths, names, namespaces and the
                             image repositories in version notes

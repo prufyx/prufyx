@@ -98,9 +98,9 @@ inputs:
       scan passed. With blocked alone, an UNKNOWN scan leaves the step green
       with a warning (green is not a pass), except that a manifest using an API
       version the target does not serve (gap API_VERSION_NOT_SERVED) still
-      fails the step. With none, only invalid input, knowledge integrity
-      failures and unexpected exit codes fail the step (API_VERSION_NOT_SERVED
-      then passes too). Invalid input and knowledge integrity failures always
+      fails the step, and so does a scan that read or checked nothing of the
+      input. With none, only invalid input, knowledge integrity failures and
+      unexpected exit codes fail the step (both of those then pass too). Invalid input and knowledge integrity failures always
       fail the step.
     required: false
     default: blocked,unknown
