@@ -60,7 +60,7 @@ func TestOlderStoreResumesAfterAKilledWrite(t *testing.T) {
 		for _, which := range []string{"first", "second"} {
 			for _, sh := range shapes {
 				index++
-				if !inMatrix(kind, index%(2*len(shapes))) {
+				if !inMatrix(t, kind, index%(2*len(shapes))) {
 					continue
 				}
 				t.Run(kind+"/"+which+" write/"+sh.name, func(t *testing.T) {
@@ -139,7 +139,7 @@ func TestOlderStoreUnfinishedDirectoryNameRefusals(t *testing.T) {
 	}
 	for _, kind := range olderStoreKinds {
 		for i, tc := range names {
-			if !inMatrix(kind, i) {
+			if !inMatrix(t, kind, i) {
 				continue
 			}
 			t.Run(kind+"/"+tc.name, func(t *testing.T) {
@@ -246,7 +246,7 @@ func TestOlderStoreKilledWriteRefusals(t *testing.T) {
 	}
 	for _, kind := range olderStoreKinds {
 		for i, tc := range refusals {
-			if !inMatrix(kind, i) {
+			if !inMatrix(t, kind, i) {
 				continue
 			}
 			t.Run(kind+"/"+tc.name, func(t *testing.T) {

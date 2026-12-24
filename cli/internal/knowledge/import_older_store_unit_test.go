@@ -118,6 +118,9 @@ func TestSignedProjectPathsEmptyAndOddInputs(t *testing.T) {
 // read still ends as an integrity failure, never as unsupported knowledge.
 func TestOlderStoreUnsupportedOnlyAfterEveryTargetIsAuthenticated(t *testing.T) {
 	for _, kind := range olderStoreKinds {
+		if !raceCase(t, kind, 0) {
+			continue
+		}
 		t.Run(kind, func(t *testing.T) {
 			f := buildOlderStore(t, kind, "")
 			selected := requireUnreadable(t, f)
