@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -380,8 +381,10 @@ func TestGateReviewedAttestationApproval(t *testing.T) {
 	}
 
 	// The stagger cap counts rules and records together: a new record's
-	// lease may not land in a week that already holds more than the cap.
+	// lease may not land in a week that already holds the cap.
 	t.Run("stagger", func(t *testing.T) {
+		var week string
+		var limit int
 		base, head := attestedTrees(t, []string{"1.22"}, []string{"1.22"}, func(p *packDoc, atts []map[string]any) []map[string]any {
 			a := reviewedAttestation(t, p, "1.19")
 			// The record's lease may not run past 90 days after its review
@@ -393,14 +396,48 @@ func TestGateReviewedAttestationApproval(t *testing.T) {
 			// exceeds it, whichever way the pack's leases are laid out.
 			end := gateNow.Add(80 * 24 * time.Hour)
 			a["evidence"].(map[string]any)["validUntil"] = end.Format(time.RFC3339)
-			fillWeekToCap(t, p.entries, end)
-			return append(atts, a)
+			// The cap is over every rule and record of the head pack, so
+			// the records are read from the head's own sections, as the
+			// gate reads them.
+			atts = append(atts, a)
+			setAttestations(t, p, atts)
+			raw, err := json.Marshal(p.fields)
+			if err != nil {
+				t.Fatal(err)
+			}
+			records, _, err := loadRecords(raw)
+			if err != nil {
+				t.Fatal(err)
+			}
+			week = evidencereattest.ISOWeek(end)
+			limit = evidencereattest.StaggerCap(len(p.entries) + len(records))
+			others := 0
+			for id, rec := range records {
+				if id == attestationID("1.19") {
+					continue
+				}
+				until, err := time.Parse(time.RFC3339, rec.ValidUntil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if evidencereattest.ISOWeek(until) == week {
+					others++
+				}
+			}
+			fillWeekToCap(t, p.entries, end, limit-others)
+			return atts
 		})
 		key.pinBoth(t, base, head, "airstand")
 		id := attestationID("1.19")
 		sign(t, head, id, recordApproval(id, "1.19", ApprovalBaseAbsent, recordDigest(t, head, id)))
 		r := runGate(t, Options{Base: base, Head: head, Source: fixtureSource, Author: DefaultBotLogin})
 		requireFail(t, r, "stagger/cncf/records")
+		// Exactly one over the cap: the new record is what breaks it.
+		want := fmt.Sprintf("cap %d rules and records per ISO week", limit)
+		held := fmt.Sprintf("%s holds %d", week, limit+1)
+		if c, _ := check(r, "stagger/cncf/records"); c.OK || !strings.Contains(c.Detail, want) || !strings.Contains(c.Detail, held) {
+			t.Fatalf("record stagger %+v, want %q and %q", c, want, held)
+		}
 		if c, _ := check(r, "stagger/cncf"); !c.OK {
 			t.Fatalf("rule stagger %+v", c)
 		}
@@ -833,13 +870,11 @@ func TestSupersededRecordApprovalCannotReturn(t *testing.T) {
 }
 
 // fillWeekToCap moves the leases of the entries (in rule id order, skipping the
-// pinned ones) to end until the ISO week of end holds exactly the stagger cap
-// of them, so one more lease in that week exceeds the cap. A lease only moves
-// earlier, so no entry is loosened.
-func fillWeekToCap(t *testing.T, entries []map[string]any, end time.Time) {
+// pinned ones) to end until the ISO week of end holds exactly limit of them. A
+// lease only moves earlier, so no entry is loosened.
+func fillWeekToCap(t *testing.T, entries []map[string]any, end time.Time, limit int) {
 	t.Helper()
 	week := evidencereattest.ISOWeek(end)
-	limit := evidencereattest.StaggerCap(len(entries) + 1)
 	sorted := append([]map[string]any(nil), entries...)
 	sort.Slice(sorted, func(i, j int) bool { return ruleID(sorted[i]) < ruleID(sorted[j]) })
 	inWeek := 0
