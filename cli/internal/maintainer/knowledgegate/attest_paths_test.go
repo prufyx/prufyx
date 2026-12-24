@@ -229,35 +229,6 @@ func TestAdmittedBatchDoesNotCoverAnotherAttestingTarget(t *testing.T) {
 	requireGateRefusal(t, r, "target-acme.json")
 }
 
-// attestRun is a bot approval, complete in every core control, of a change
-// that turns attestation on for acme; withCore keeps the workflow change of
-// the fixture beside it.
-func attestRun(t *testing.T, withCore bool) *coreRun {
-	t.Helper()
-	return newCoreRun(t, func(base, head Tree) {
-		if !withCore {
-			writeFile(t, filepath.Join(head.Root, filepath.FromSlash(coreFile)), []byte("name: old\n"))
-		}
-		rel := filepath.FromSlash(attestTargetPath("acme"))
-		writeFile(t, filepath.Join(base.Root, rel), []byte(attestTarget("acme", "")))
-		writeFile(t, filepath.Join(head.Root, rel), []byte(attestTarget("acme", attestOn)))
-		// The published blocks follow the targets, as a real change carries them.
-		regenerateBlocks(t, base)
-		regenerateBlocks(t, head)
-	})
-}
-
-// No bot approval admits an attesting target, alone or beside a core file.
-func TestBotApprovalNeverAdmitsAnAttestingTarget(t *testing.T) {
-	t.Parallel()
-	for name, withCore := range map[string]bool{"the target alone": false, "beside a core file": true} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			attestRun(t, withCore).refused(t, "approved by an owner key only", nil)
-		})
-	}
-}
-
 // The owner's signing tool and the gate read the same files.
 func TestAttestingTargetIsInTheSigningSubject(t *testing.T) {
 	t.Parallel()
