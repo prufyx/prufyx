@@ -34,7 +34,7 @@ import (
 )
 
 // Schema names the JSON report.
-const Schema = "prufyx.io/check-change/v1alpha1"
+const Schema = "prufyx.io/compare-repository/v1alpha1"
 
 // Formats of the report.
 const (
