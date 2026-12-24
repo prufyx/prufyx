@@ -7,8 +7,12 @@ but its own. It is about a step with default values and no object of the user's 
 condition. Anything unknown in a record refuses it: an unknown member, an unknown word, an over-long text, a path or a
 cluster name of the machine that ran it.
 
-A record is seen only when two machines saw the same. A pair whose runs disagree stays as a "disputed" entry, and one
-taken back as "withdrawn": such an entry claims nothing and wins every later merge.
+A record is seen only when two machines saw the same: two bound machine ids, two labels, two run logs and the same
+digests of the images that ran. A pair whose runs disagree stays as a "disputed" entry, and one taken back as
+"withdrawn": such an entry claims nothing and wins every later merge.
+
+A message holds no free text of a run: it is one of the forms below, filled with checked fields. The filter for secret
+values is here, so that the reader refuses what the filter would still change.
 """
 import datetime
 import hashlib
@@ -56,6 +60,95 @@ SERVED = re.compile(r"v[0-9a-z]{1,20}\Z")
 # what only the machine that ran a step knows: none of it belongs in a record
 LOCAL = re.compile(r"(?<![\w.])/(home|tmp|var|root|opt|run|etc|Users|private)/|kind-upgrade|127\.0\.0\.1|"
                    r"-----BEGIN |eyJ[A-Za-z0-9_-]{8,}\.")
+
+
+IMAGES_MAX = 200
+
+# ---- what no text may carry ----
+
+# a name that speaks of a password, a key, a token or a certificate, wherever the word stands in it
+SENSITIVE = (r"passw|passphrase|pass(?![a-z])|pwd|token|secret|credential|key|cert|crt(?![a-z])|pem(?![a-z])|auth|"
+             r"cookie")
+SENSITIVE_WORD = re.compile(SENSITIVE, re.I)
+_PART = r"[\w.\[\]/-]"
+QUOTED = r'\\"(?:(?!\\").)*\\"|"(?:[^"\\]|\\.)*"|\'[^\']*\'|[^\s,;}\]]+'
+A_NAME = r'\bname\\?"?\s*[:=]\s*\\?"?[\w.\[\]-]*(?:%s)[\w.\[\]-]*\\?"?' % SENSITIVE
+# a `value` beside a `name` that says it is a secret, after it or before it
+VALUE_AFTER = re.compile(r'(%s[^{}]{0,120}?\bvalue\\?"?\s*[:=]\s*)(%s)' % (A_NAME, QUOTED), re.I)
+VALUE_BEFORE = re.compile(r'(\bvalue\\?"?\s*[:=]\s*)(%s)(?=[^{}]{0,120}?%s)' % (QUOTED, A_NAME), re.I)
+USERINFO = re.compile(r'\b([A-Za-z][A-Za-z0-9+.-]*://)[^\s"\']*@')
+BARE_USERINFO = re.compile(r'(?<![\w.%+/:-])[\w.%+-]*:(?!sha256)[^\s"\'@/]+@(?!sha256:)')
+HEADER = re.compile(r'\b((?:proxy-)?authorization\b\\?["\']?\s*[:=]\s*|bearer\s+|basic\s+(?=[A-Za-z0-9+/=]{8}))'
+                    r'(?=\S)(?!\(value\)).*', re.I)
+FLAG = re.compile(r"(?<![\w-])(--?[\w-]*(?:%s)[\w-]*\s+)(?=[^\s-])(?!\(value\))\S+" % SENSITIVE, re.I)
+# name = value, name: value, "name":"value"; a value without quotes takes the rest of the line with it
+ASSIGNED = re.compile(r'(?<!%s)(%s*(?:%s)%s*(?:\\?["\'])?\s*(?::=|=>|[:=])\s*)(?=\S)'
+                      r'(?!\(value\)|(?:Invalid|Unsupported|Duplicate) value: |Required value)'
+                      r'(?:\\"(?:(?!\\").)*\\"|"(?:[^"\\]|\\.)*"|\'[^\']*\'|.+)' % (_PART, _PART, SENSITIVE, _PART),
+                      re.I)
+
+
+def token_like(word):
+    return len(word) >= 32 and bool(re.search(r"[A-Z]", word) and re.search(r"[a-z]", word) and
+                                    re.search(r"[0-9]", word)) and not re.search(r"[.\s]", word)
+
+
+def said_value(message):
+    """The values the server quotes back: kept when short and of a field that holds no secret. Anything longer or of
+    another shape (a whole object, a list) goes, with all that follows it."""
+    about_secret, done = bool(re.search(r"\bSecret\b", message)), 0
+    for found in re.compile(r"(Invalid|Unsupported|Duplicate) value: ").finditer(message):
+        if found.start() < done:
+            continue
+        rest = message[found.end():]
+        field = message[max(0, found.start() - 300):found.start()].rstrip(": ").rpartition(" ")[2]
+        quoted = re.match(r'"(?:[^"\\]|\\.){0,64}"(?=[:;,\s\]]|\Z)|-?\d+\b|true\b|false\b', rest)
+        if quoted and not about_secret and not SENSITIVE_WORD.search(field) and not token_like(quoted[0].strip('"')):
+            done = found.end() + quoted.end()
+            continue
+        tail = re.search(r": (field is immutable|field is forbidden)\Z", rest)
+        return message[:found.end()] + "(value)" + (tail[0] if tail else "")
+    return message
+
+
+def mask(message):
+    """One line without what may be a secret's value."""
+    message = USERINFO.sub(r"\1(value)@", message)
+    message = BARE_USERINFO.sub("(value)@", message)
+    message = re.sub(r"-----BEGIN .*", "(value)", message)
+    message = re.sub(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_.-]+", "(value)", message)
+    message = HEADER.sub(r"\1(value)", message)
+    message = VALUE_AFTER.sub(r"\1(value)", message)
+    message = VALUE_BEFORE.sub(r"\1(value)", message)
+    message = said_value(message)
+    message = FLAG.sub(r"\1(value)", message)
+    message = ASSIGNED.sub(r"\1(value)", message)
+    return re.sub(r"[A-Za-z0-9+/_=-]{32,}", lambda m: "(value)" if token_like(m.group(0)) else m.group(0), message)
+
+
+def one_line(text):
+    return " ".join("".join(c if c.isprintable() else " " for c in text).split())
+
+
+# ---- the only messages ----
+
+KIND_FORM = r"[A-Z][A-Za-z0-9]{0,62}"
+NAME_FORM = r"[a-z0-9](?:[a-z0-9._:-]{0,251}[a-z0-9])?"
+FIELD_FORM = (r"(?:spec|data|stringData|metadata|roleRef|provisioner|parameters|selector|type|value)"
+              r"(?:\.[A-Za-z]{1,40}|\[\d{1,3}\])*")
+_STS = (r"'(?:replicas|ordinals|template|updateStrategy|revisionHistoryLimit|persistentVolumeClaimRetentionPolicy|"
+        r"minReadySeconds)'")
+STORED_FORM = (r'status\.storedVersions\[\d{1,3}\]: Invalid value: "v[0-9a-z]{1,19}": '
+               r"(?:missing from|must appear in) spec\.versions")
+STS_FORM = (r"updates to statefulset spec for fields other than %s(?:(?:, (?:and )?| and )%s){0,10} are forbidden"
+            % (_STS, _STS))
+SENTENCE = "the server's words are of no known Kubernetes form"
+REFUSAL_MESSAGE = re.compile(
+    r'(?:CustomResourceDefinition "%(name)s" is invalid: %(stored)s|%(kind)s "%(name)s" is invalid: %(field)s: field is '
+    r'immutable|StatefulSet "%(name)s" is invalid: spec: Forbidden: %(sts)s|the upgrade(?: of %(kind)s "%(name)s")? was '
+    r"refused; %(sentence)s)\Z" % {"name": NAME_FORM, "stored": STORED_FORM, "kind": KIND_FORM, "field": FIELD_FORM,
+                                   "sts": STS_FORM, "sentence": re.escape(SENTENCE)})
+WAITED = re.compile(r"Error: UPGRADE FAILED: (context deadline exceeded|timed out waiting for the condition)\Z")
 
 
 class Refused(Exception):
@@ -136,6 +229,8 @@ def check_claim(record):
     else:
         need(result in ("apply-refused", "not-ready"), "%s carries no message" % result)
         line(message, "message", MESSAGE_MAX)
+        need(mask(message) == message, "the message holds what the filter takes out")
+        need((REFUSAL_MESSAGE if result == "apply-refused" else WAITED).match(message), "the message has no known form")
     listed(record["object"], "object", OBJECTS_MAX, 1 if result == "version-not-served" else 0)
     for one in record["object"]:
         members(one, ("kind", "name", "version"), "object")
@@ -183,8 +278,16 @@ def check(record):
     listed(record["proof"], "proof", PROOF_MAX, 1)
     runs = set()
     for one in record["proof"]:
-        members(one, ("machine", "pinnedCommit", "cluster", "started", "finished", "runLog", "verdictLog"), "proof")
+        members(one, ("machine", "machineId", "pinnedCommit", "cluster", "started", "finished", "runLog", "verdictLog",
+                      "images"), "proof")
         need(one["machine"] in MACHINES, "proof.machine is not a known label")
+        text(one["machineId"], HEX64, "proof.machineId")
+        images = one["images"]
+        if images is not None:
+            listed(images, "proof.images", IMAGES_MAX, 1)
+            for image in images:
+                text(image, DIGEST, "proof.images")
+            need(images == sorted(set(images)), "proof.images are out of order")
         text(one["pinnedCommit"], COMMIT, "proof.pinnedCommit")
         need(one["cluster"] in ("shared", "alone", "unknown"), "proof.cluster is unknown")
         for name in ("started", "finished"):
@@ -193,8 +296,10 @@ def check(record):
                 datetime.datetime.strptime(one[name], "%Y-%m-%dT%H:%M:%SZ")
             except ValueError:
                 raise Refused("proof.%s is no time" % name)
-        text(one["runLog"], DIGEST, "proof.runLog")
-        text(one["verdictLog"], DIGEST, "proof.verdictLog")
+        for name in ("runLog", "verdictLog"):  # no digest of a log that held what may be a secret
+            if one[name] is not None:
+                text(one[name], DIGEST, "proof." + name)
+        need((one["runLog"] is None) == (one["verdictLog"] is None), "one digest of a run without the other")
         runs.add(run_of(one))
     need(len(runs) == len(record["proof"]), "a run is named twice")
     need(record["proof"] == sorted(record["proof"], key=proof_order), "the runs are out of order")
@@ -221,16 +326,25 @@ def strings(value):
 
 
 def run_of(proof):
-    """What makes a run one run, whoever hands it over."""
+    """What makes a run one run, whoever hands it over. Without a digest, only the machine and the times are left."""
+    if proof["runLog"] is None:
+        return proof["started"], proof["finished"], proof["machineId"]
     return proof["started"], proof["runLog"], proof["verdictLog"]
 
 
 def proof_order(proof):
-    return proof["finished"], proof["started"], proof["machine"], proof["runLog"]
+    return proof["finished"], proof["started"], proof["machine"], proof["machineId"], proof["runLog"] or ""
 
 
 def status_of(proof):
-    return "seen" if len({one["machine"] for one in proof}) >= 2 else "one-run"
+    """Seen: two runs that differ in the machine's id, its label and the run log, and ran the same images. A run without
+    a log digest or without image digests proves no second machine."""
+    whole = [one for one in proof if one["runLog"] is not None and one["images"] is not None]
+    for one in whole:
+        for other in whole:
+            if all(one[k] != other[k] for k in ("machine", "machineId", "runLog")) and one["images"] == other["images"]:
+                return "seen"
+    return "one-run"
 
 
 def identity(record):
@@ -272,7 +386,7 @@ def proofs_of(records):
     for one in sorted((p for r in records for p in r["proof"]), key=proof_order):
         runs.setdefault(run_of(one), one)
     ordered = sorted(runs.values(), key=proof_order)
-    kept = list({one["machine"]: one for one in ordered}.values())
+    kept = list({(one["machine"], one["machineId"]): one for one in ordered}.values())[-PROOF_MAX:]
     rest = [one for one in ordered if one not in kept]
     return sorted(kept + rest[len(rest) - min(len(rest), PROOF_MAX - len(kept)):], key=proof_order)
 
@@ -291,6 +405,9 @@ def together(records):
             return closed(records, status)
     first = records[0]
     if any(r[k] != first[k] for r in records for k in SAID):
+        return closed(records, "disputed")
+    # other images really ran: not the same test, and nothing is shown of it
+    if len({tuple(p["images"]) for r in records for p in r["proof"] if p["images"] is not None}) > 1:
         return closed(records, "disputed")
     if any(r[k] != first[k] for r in records for k in ("stepScript", "key")):
         return None

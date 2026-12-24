@@ -54,14 +54,14 @@ class Fixture(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.tmp = Path(tmp.name)
+        self.tmp = Path(tmp.name).resolve()
         self.step, self.entry, self.number = a_step(), an_entry(), 0
 
     def key(self):
         return kind_lane.key_of(self.step, self.entry, (FROM, TO), LANE)
 
     def run_of(self, result="observed-ok", reason="no object tested; controller ready; no served version removed",
-               log=(), key=None, pods="ran", command=HELM, **change):
+               log=(), key=None, pods="ran", command=HELM, images=None, **change):
         """A row of the runs table, with its logs on disk."""
         self.number += 1
         run = self.tmp / "out" / "steps" / self.step["id"] / str(self.number)
@@ -71,6 +71,8 @@ class Fixture(unittest.TestCase):
                                                                    " (%s)" % reason if reason else ""))
         if pods in ("ran", "none"):
             (run / "run" / "pods").write_text(pods + "\n")
+        if images:
+            (run / "run" / "images").write_text("".join(one + "\n" for one in images))
         (run / "run" / "run.log").write_text("\n".join(
             [command, *log, "kubectl get crd -o json", "run %d" % self.number]) + "\n")
         (run / "run" / "fetched.txt").write_text("fetched from %s a\nfetched to %s b\n" % (FROM, TO))
@@ -87,7 +89,8 @@ class Fixture(unittest.TestCase):
     def records(self, rows, machine="lane-1"):
         plan = types.SimpleNamespace(steps={self.step["id"]: self.step}, entries={self.step["id"]: self.entry},
                                      script=SCRIPT, lane=LANE)
-        return kind_seen.records_of(plan, {self.step["id"]: rows}, {}, machine, COMMIT)
+        where = (machine, hashlib.sha256(machine.encode()).hexdigest(), self.tmp / "out")
+        return kind_seen.records_of(plan, {self.step["id"]: rows}, {}, where, COMMIT)
 
     def one(self, rows, **more):
         made, left = self.records(rows, **more)
@@ -121,7 +124,8 @@ class Results(Fixture):
     def test_a_refusal_has_the_servers_words_from_the_log(self):
         one = self.one([self.refused(), self.refused()])
         self.assertEqual(one["result"], "apply-refused")
-        self.assertEqual(one["message"], REFUSED[0][:300].rstrip())
+        self.assertEqual(one["message"], 'CustomResourceDefinition "kafkas.kafka.example.io" is invalid: '
+                         'status.storedVersions[0]: Invalid value: "v1beta2": missing from spec.versions')
         self.assertEqual([o["name"] for o in one["object"]], ["kafkas.kafka.example.io", "users.kafka.example.io"])
         self.assertEqual(one["appliesWhen"], {
             "when": "unless", "unless": "stored-versions-lack",
@@ -251,7 +255,7 @@ class Excluded(Fixture):
 
     def test_machines_are_a_closed_list(self):
         with self.assertRaises(kind_lane.kq.Refused):
-            kind_seen.write(str(self.tmp), "buildbox7", str(self.tmp / "o"))
+            kind_seen.write(str(self.tmp), "buildbox7", str(self.tmp / "o"), str(self.tmp))
 
 
 class Words(unittest.TestCase):
@@ -380,15 +384,70 @@ class Findings(Fixture):
         self.assertEqual([(p["runLog"], p["verdictLog"]) for p in one["proof"]], [(None, None)])
 
 
+IMAGE, OTHER_IMAGE = "sha256:" + "1" * 64, "sha256:" + "2" * 64
+
+
+class Forms(Fixture):
+    def message(self, line):
+        return self.one([self.refused([line])])["message"]
+
+    def test_the_known_forms_are_built_from_checked_fields(self):
+        self.assertEqual(self.message('Error: UPGRADE FAILED: cannot patch "j" with kind Job: Job.batch "j" is invalid: '
+                                      'spec.template: Invalid value: core.PodTemplateSpec{Value:"hunter2"}: field is '
+                                      "immutable"), 'Job "j" is invalid: spec.template: field is immutable')
+        sts = ("spec: Forbidden: updates to statefulset spec for fields other than 'replicas', 'template', and "
+               "'updateStrategy' are forbidden")
+        self.assertEqual(self.message('Error from server (Invalid): StatefulSet.apps "db" is invalid: ' + sts),
+                         'StatefulSet "db" is invalid: ' + sts)
+
+    def test_anything_else_is_our_sentence(self):
+        said = "; the server's words are of no known Kubernetes form"
+        self.assertEqual(self.message('Error from server (Forbidden): Deployment.apps "a" is forbidden: hunter2'),
+                         'the upgrade of Deployment "a" was refused' + said)
+        self.assertEqual(self.message('Error: UPGRADE FAILED: admission webhook "v" denied the request: Secret "hunter2" '
+                                      "is invalid"), "the upgrade was refused" + said)
+        self.assertEqual(self.message('Error from server (Invalid): Secret "s" is invalid: data.tlsKey: field is '
+                                      "immutable"), 'the upgrade of Secret "s" was refused' + said)
+
+    def test_stored_versions_of_an_unknown_form_give_nothing(self):
+        line = "Error: UPGRADE FAILED: x is invalid: status.storedVersions is odd"
+        self.none([self.refused([line])], "a refusal for stored versions of an unknown form")
+
+    def test_the_filter_is_stable(self):
+        for text in ('{"password":"hunter2"}', "Authorization: Bearer hunter2", "a redis://u:p@h@cache b",
+                     "password: correct hunter2", "--token hunter2 x", "key=hunter2; cert: x"):
+            once = rec.mask(text)
+            self.assertEqual(rec.mask(once), once, text)
+
+
 class Merge(Fixture):
+    def seen_by(self, machine, images=(IMAGE,), **more):
+        return self.one([self.run_of(images=images, **more)], machine=machine)
+
+    def status(self, first, second):
+        return [r["status"] for r in rec.merge([first, second])[0]]
+
     def test_a_second_machine_makes_it_seen(self):
-        first, second = self.one([self.run_of()]), self.one([self.run_of()], machine="lane-2")
+        first, second = self.seen_by("lane-1"), self.seen_by("lane-2")
         made, left = rec.merge([first, second])
         self.assertEqual((len(made), left, made[0]["status"]), (1, [], "seen"))
         self.assertEqual({p["machine"] for p in made[0]["proof"]}, {"lane-1", "lane-2"})
-        rows = [self.run_of()]
-        same = rec.merge([self.one(rows), self.one(rows, machine="lane-2")])[0]
-        self.assertEqual(same[0]["status"], "one-run")
+        rows = [self.run_of(images=[IMAGE])]
+        self.assertEqual(self.status(self.one(rows), self.one(rows, machine="lane-2")), ["one-run"])
+
+    def test_what_does_not_prove_a_second_machine(self):
+        first = self.seen_by("lane-1")
+        for name, other in (("same id", "machineId"), ("same label", "machine"), ("same log", "runLog")):
+            second = self.seen_by("lane-2")
+            second["proof"][0][other] = first["proof"][0][other]
+            self.assertEqual(self.status(first, second), ["one-run"], name)
+        for images in (None, [OTHER_IMAGE]):
+            self.assertNotEqual(self.status(first, self.seen_by("lane-2", images)), ["seen"], images)
+        self.assertEqual(self.status(first, self.seen_by("lane-2", [OTHER_IMAGE])), ["disputed"])
+        hidden = self.seen_by("lane-2", log=["token=hunter2"])
+        self.assertEqual(self.status(first, hidden), ["one-run"])
+        with self.assertRaises(rec.Refused):  # a set that claims more than its runs prove is not read
+            rec.check(dict(first, status="seen"))
 
     def test_other_digests_are_another_pair(self):
         first = self.one([self.run_of()])
@@ -420,8 +479,8 @@ class Merge(Fixture):
             rec.merge([first, dict(first, stepScript="0" * 64)])
 
     def test_sets_on_disk(self):
-        rec.write_set(self.tmp / "a", [self.one([self.run_of()])])
-        rec.write_set(self.tmp / "b", [self.one([self.run_of()], machine="lane-2")])
+        rec.write_set(self.tmp / "a", [self.seen_by("lane-1")])
+        rec.write_set(self.tmp / "b", [self.seen_by("lane-2")])
         merge = ["merge", "--out", str(self.tmp / "c"), str(self.tmp / "a"), str(self.tmp / "b")]
         self.assertEqual(kind_seen.main(merge), 0)
         record, = rec.read_set(self.tmp / "c")
@@ -441,9 +500,17 @@ class Command(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.state = Path(tmp.name) / "state"
-        self.tree = self.state / "trees" / COMMIT / "scripts" / "qa-auto"
-        shutil.copytree(HERE, self.tree, ignore=shutil.ignore_patterns("__pycache__", "testdata"))
+        self.tmp = Path(tmp.name).resolve()
+        self.state, self.repo, self.host = self.tmp / "state", self.tmp / "clone", self.tmp / "machine-id"
+        self.host.write_text("0123456789abcdef" * 2 + "\n")
+        shutil.copytree(HERE, self.repo / "scripts" / "qa-auto",
+                        ignore=shutil.ignore_patterns("__pycache__", "testdata"))
+        self.git("init", "--quiet")
+        self.git("add", "scripts")
+        self.git("-c", "user.name=test", "-c", "user.email=test@example.test", "commit", "--quiet", "-m", "tree")
+        commit = self.git("rev-parse", "HEAD").strip()
+        self.tree = self.state / "trees" / commit / "scripts" / "qa-auto"
+        shutil.copytree(self.repo / "scripts" / "qa-auto", self.tree)
         shutil.copyfile(RULES, self.state / "rules.json")
         plan = kind_lane.Plan(self.tree, self.state / "rules.json", [], "none", None, None)
         step_id = next(i for i in plan.requested
@@ -451,7 +518,7 @@ class Command(unittest.TestCase):
         step, entry = plan.steps[step_id], plan.entries[step_id]
         digests = (entry["from"]["chartSha256"], entry["to"]["chartSha256"])
         db = kind_lane.State(self.state / "state.db")
-        db.add_pin(COMMIT, "test", "test")
+        db.add_pin(commit, "test", "test")
         for number in (1, 2):
             run = self.state / "out" / "steps" / step_id / str(number)
             (run / "run").mkdir(parents=True)
@@ -468,12 +535,40 @@ class Command(unittest.TestCase):
                     "log": str(run / "queue.log"), "record": json.dumps(record)})
         db.db.close()
 
-    def write(self, out):
-        return subprocess.run([sys.executable, "-I", str(HERE / "kind_seen.py"), "write", "--state", str(self.state),
-                               "--machine", "lane-1", "--out", str(self.state.parent / out)],
-                              capture_output=True, text=True, timeout=300)
+    def git(self, *args):
+        return subprocess.run(["git", "-C", str(self.repo), "-c", "core.hooksPath=/dev/null", *args], check=True,
+                              capture_output=True, text=True, timeout=120).stdout
+
+    def seen(self, *args):
+        """The program in a process of its own, with a machine id of the test."""
+        code = ("import sys; sys.path.insert(0, %r); import kind_seen; kind_seen.HOST_ID = %r; "
+                "sys.exit(kind_seen.main(sys.argv[1:]))" % (str(HERE), str(self.host)))
+        return subprocess.run([sys.executable, "-I", "-c", code, *args], capture_output=True, text=True, timeout=300)
+
+    def bind(self, machine="lane-1"):
+        return self.seen("bind", "--state", str(self.state), "--machine", machine)
+
+    def write(self, out, machine="lane-1"):
+        return self.seen("write", "--state", str(self.state), "--repo", str(self.repo), "--machine", machine,
+                         "--out", str(self.tmp / out))
+
+    def refused(self, why, **more):
+        got = self.write("refused", **more)
+        self.assertEqual(got.returncode, 2, got.stdout + got.stderr)
+        self.assertIn(why, got.stdout)
+        self.assertFalse((self.tmp / "refused").exists())
+
+    def test_only_a_state_bound_to_this_machine_and_label(self):
+        self.refused("bound to no machine")
+        self.assertEqual((self.bind().returncode, self.bind("lane-2").returncode), (0, 2))
+        self.refused("another machine or label", machine="lane-2")
+        self.host.write_text("f" * 32 + "\n")
+        self.refused("another machine or label")
+        self.host.write_text("")
+        self.refused("no id")
 
     def test_writes_and_leaves_the_state_as_it_was(self):
+        self.assertEqual(self.bind().returncode, 0)
         before = (self.state / "state.db").read_bytes()
         first, second = self.write("one"), self.write("two")
         self.assertEqual((first.returncode, second.returncode), (0, 0), first.stdout + first.stderr)
@@ -484,17 +579,21 @@ class Command(unittest.TestCase):
         self.assertEqual(rec.read_set(self.state.parent / "one")[0]["status"], "one-run")
 
     def test_a_tree_that_is_not_the_commits_writes_nothing(self):
+        self.assertEqual(self.bind().returncode, 0)
+        why = "not what the clone holds"
+        extra = self.tree / "planted.json"
+        extra.write_text("{}")
+        self.refused(why)
+        extra.unlink()
         with open(self.tree / "kind_queue_rows.json", "ab") as f:
             f.write(b"\n")
-        self.assertEqual(self.write("one").returncode, 2)
+        self.refused(why)
 
     def test_other_code_than_the_pinned_writes_nothing(self):
+        self.assertEqual(self.bind().returncode, 0)
         with open(self.tree / "kind_step.sh", "ab") as f:
             f.write(b"#\n")
-        got = self.write("one")
-        self.assertEqual(got.returncode, 2)
-        self.assertIn("pinned commit", got.stdout)
-        self.assertFalse((self.state.parent / "one").exists())
+        self.refused("pinned commit")
 
 
 if __name__ == "__main__":

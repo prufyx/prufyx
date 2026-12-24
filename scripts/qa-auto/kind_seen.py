@@ -2,26 +2,33 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Writes "seen on a test cluster" records from the kind lane's state, without a person.
 
-  kind_seen.py write --state DIR --machine LABEL --out DIR
+  kind_seen.py bind --state DIR --machine LABEL
+  kind_seen.py write --state DIR --repo CLONE --machine LABEL --out DIR
   kind_seen.py merge --out DIR SET SET [SET ...]
   kind_seen.py withdraw --out DIR SET --record NAME [--record NAME ...]
   kind_seen.py check SET
 
-The state is only read: the database is opened read-only and copied, and everything is taken from the copy. Only runs of a
-step's present key count, that is of the inputs and the step script of the pinned commit; this program's lane code has to
-be the pinned commit's, or nothing is written. When in doubt there is no record: a step with set values, objects or a
-documented step left out, a step in doubt or waiting to run alone, a failure this program cannot name. Runs that
-disagree give a "disputed" entry, which claims nothing. The lane does not run this program.
+bind, once, ties a state to the machine that runs its lane: it writes one new file beside the database, and nothing else
+of the state is ever written. write refuses a state that is not bound to this machine under this label. The database is
+opened read-only and copied, and everything is taken from the copy. Only runs of a step's present key count, that is of
+the inputs and the step script of the pinned commit; the state's tree has to be what the clone holds for that commit, and
+this program's lane code the same. A run's files are read only inside the state's own out/ directory, and its result and
+pods have to be what the run itself wrote. When in doubt there is no record: a step with set values, objects or a
+documented step left out, a step in doubt or waiting to run alone, a failure this program cannot name. Runs that disagree
+give a "disputed" entry, which claims nothing. The lane does not run this program.
 """
 import argparse
 import collections
 import contextlib
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import sqlite3
+import subprocess
 import sys
+import tarfile
 import tempfile
 
 HERE = Path(__file__).resolve().parent
@@ -48,15 +55,25 @@ PASSING = re.compile(r"InternalError|Internal error|ServiceUnavailable|[Ss]ervic
                      r"[Cc]onflict|the object has been modified|no matches for kind|being terminated|exceeded quota|"
                      r"failed calling webhook|connection refused|connection reset|i/o timeout|TLS handshake|"
                      r"unexpected EOF|context deadline|timed out|etcdserver|[Tt]oo [Mm]any [Rr]equests|net/http")
-WAITED = re.compile(r"Error: UPGRADE FAILED: (context deadline exceeded|timed out waiting for the condition)\Z")
-SENSITIVE = r"passw|passwd|pwd|token|secret|credential|apikey|api[-_]key|private[-_]?key|authorization|client[-_]?key"
-SENSITIVE_WORD = re.compile(SENSITIVE, re.I)
-QUOTED = r'"(?:[^"\\]|\\.)*"|[^\s,;}\]]+'
-A_NAME = r'\bname\\?"?\s*[:=]\s*\\?"?[\w.\[\]-]*(?:%s)[\w.\[\]-]*\\?"?' % SENSITIVE
-# a `value` beside a `name` that says it is a secret, after it or before it
-VALUE_AFTER = re.compile(r'(%s[^{}]{0,120}?\bvalue\\?"?\s*[:=]\s*)(%s)' % (A_NAME, QUOTED), re.I)
-VALUE_BEFORE = re.compile(r'(\bvalue\\?"?\s*[:=]\s*)(%s)(?=[^{}]{0,120}?%s)' % (QUOTED, A_NAME), re.I)
+# how kind_step.sh says that a run which did not end with a result saw the upgrade fail
+UPSET = re.compile(r"upgrade apply refused|release is not ready after the upgrade")
+# what may stand before the words of the server on a line of its own
+PREFIX = (r'(?:Error: UPGRADE FAILED: |Error from server \([A-Za-z]{1,30}\): |The |'
+          r'error when (?:patching|applying patch to|creating|replacing) "[^"]{0,300}": |'
+          r'cannot patch "[^"]{0,253}" with kind [A-Za-z0-9]{1,63}: )*')
+HEAD = re.compile(r'%s(%s)(?:\.[a-z0-9.-]+)? "(%s)" is (?:invalid|forbidden)' % (PREFIX, rec.KIND_FORM, rec.NAME_FORM))
+CANNOT = re.compile(r'(?:Error: UPGRADE FAILED: )?cannot patch "(%s)" with kind (%s): ' % (rec.NAME_FORM, rec.KIND_FORM))
+STORED = re.compile(r'%sCustomResourceDefinition(?:\.[a-z0-9.-]+)? "(%s)" is invalid: (%s)(?:[;,].*)?\Z'
+                    % (PREFIX, rec.NAME_FORM, rec.STORED_FORM))
+IMMUTABLE = re.compile(r'%s(%s)(?:\.[a-z0-9.-]+)? "(%s)" is invalid: (%s): (?:Invalid value: .*: )?field is immutable\Z'
+                       % (PREFIX, rec.KIND_FORM, rec.NAME_FORM, rec.FIELD_FORM))
+STATEFUL = re.compile(r'%sStatefulSet(?:\.apps)? "(%s)" is invalid: spec: Forbidden: (%s)\Z'
+                      % (PREFIX, rec.NAME_FORM, rec.STS_FORM))
 COMMAND = re.compile(r"(kubectl|helm) ")
+MACHINE_FILE = "seen-machine.json"
+MACHINE_SCHEMA = "prufyx.io/kind-seen-machine/v1"
+HOST_ID = "/etc/machine-id"
+IMAGES = "images"  # run/images: the digests of the images that ran, one a line; kind_step.sh does not write it yet
 
 
 class Left(Exception):
@@ -64,29 +81,6 @@ class Left(Exception):
 
 
 # ---- what a text may say ----
-
-def token_like(word):
-    return len(word) >= 32 and bool(re.search(r"[A-Z]", word) and re.search(r"[a-z]", word) and
-                                    re.search(r"[0-9]", word)) and not re.search(r"[.\s]", word)
-
-
-def said_value(message):
-    """The values the server quotes back: kept when short and of a field that holds no secret. Anything longer or of
-    another shape (a whole object, a list) goes, with all that follows it."""
-    about_secret, done = bool(re.search(r"\bSecret\b", message)), 0
-    for found in re.compile(r"(Invalid|Unsupported|Duplicate) value: ").finditer(message):
-        if found.start() < done:
-            continue
-        rest = message[found.end():]
-        field = message[:found.start()].rstrip(": ").rpartition(" ")[2]
-        quoted = re.match(r'"(?:[^"\\]|\\.){0,64}"(?=[:;,\s\]]|\Z)|-?\d+\b|true\b|false\b', rest)
-        if quoted and not about_secret and not SENSITIVE_WORD.search(field) and not token_like(quoted[0].strip('"')):
-            done = found.end() + quoted.end()
-            continue
-        tail = re.search(r": (field is immutable|field is forbidden)\Z", rest)
-        return message[:found.end()] + "(value)" + (tail[0] if tail else "")
-    return message
-
 
 def without_namespace(message, namespace):
     """The run's namespace, which the lane chose, wherever it stands as a whole word of its own or as the namespace of
@@ -107,23 +101,21 @@ def without_namespace(message, namespace):
 def clean(message, namespaces):
     """The server's words on one line, without what belongs to the run or to a secret, cut at the longest a record
     holds."""
-    message = " ".join("".join(c if c.isprintable() else " " for c in message).split())
-    message = re.sub(r"\b(https?://)[^/\s\"'@]+@", r"\1(value)@", message)
-    message = re.sub(r"-----BEGIN .*", "(value)", message)
-    message = re.sub(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_.-]+", "(value)", message)
+    message = rec.one_line(message)
+    message = rec.USERINFO.sub(r"\1(value)@", message)
     message = re.sub(r"kind-upgrade[A-Za-z0-9._-]*", "(cluster)", message)
     message = re.sub(r"(?<![\w.])/(home|tmp|var|root|opt|run|etc|Users|private)/[^\s\"':,)]*", "(file)", message)
     message = re.sub(r"\b(\d{1,3}\.){3}\d{1,3}(:\d+)?\b", "(address)", message)
     message = re.sub(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b", "(value)", message)
     for namespace in namespaces:
         message = without_namespace(message, namespace)
-    message = VALUE_AFTER.sub(r"\1(value)", message)
-    message = VALUE_BEFORE.sub(r"\1(value)", message)
-    message = said_value(message)
-    message = re.sub(r'(?i)\b([\w.\[\]-]*(?:%s)[\w.\[\]-]*)(\s*[=:]\s*)(?!(?:Invalid|Required|Unsupported|Forbidden|'
-                     r'Duplicate)\b|\(value\))("(?:[^"\\]|\\.)*"|[^\s,;]+)' % SENSITIVE, r"\1\2(value)", message)
-    message = re.sub(r"[A-Za-z0-9+/_=-]{32,}", lambda m: "(value)" if token_like(m.group(0)) else m.group(0), message)
-    return message[:rec.MESSAGE_MAX].rstrip()
+    return rec.mask(message)[:rec.MESSAGE_MAX].rstrip()
+
+
+def held_secret(data):
+    """Would the filter for secrets take anything out of this log? Then no digest of it is published."""
+    flat = rec.one_line(data.decode(errors="replace"))
+    return rec.mask(flat) != flat
 
 
 def name_of(name, namespaces):
@@ -168,38 +160,71 @@ def server_lines(log, error, ours):
     raise Left(NOT_THERE)
 
 
+def known_words(line):
+    """(the words of a known Kubernetes form, built from its checked fields, the stored version they name or None), or
+    None when the line has no known form."""
+    found = STORED.match(line)
+    if found:
+        name, words = found.groups()
+        version = re.search(r'Invalid value: "(v[0-9a-z]+)"', words)[1]
+        return 'CustomResourceDefinition "%s" is invalid: %s' % (name, words), (name, version)
+    found = IMMUTABLE.match(line)
+    if found:
+        return '%s "%s" is invalid: %s: field is immutable' % found.groups(), None
+    found = STATEFUL.match(line)
+    if found:
+        return 'StatefulSet "%s" is invalid: spec: Forbidden: %s' % found.groups(), None
+    return None
+
+
+def our_sentence(named):
+    what = ' of %s "%s"' % next(iter(named)) if len(named) == 1 else ""
+    return "the upgrade%s was refused; %s" % (what, rec.SENTENCE)
+
+
 def refusal(log, error, ours, namespaces):
-    """What a refused upgrade says. A wait that ran out of time is a release that was not ready, not a refusal."""
+    """(what a refused upgrade says, what the server said, to compare runs with and never written). A wait that ran out
+    of time is a release that was not ready, not a refusal."""
     lines = server_lines(log, error, ours)
     whole = " ".join(lines)
-    if WAITED.match(whole):
-        return {"result": "not-ready", "message": clean(whole, namespaces), "object": [], "objectListComplete": True,
-                "appliesWhen": {"when": "always"}}
+    if rec.WAITED.match(whole):
+        return {"result": "not-ready", "message": whole, "object": [], "objectListComplete": True,
+                "appliesWhen": {"when": "always"}}, whole
     refused = [one for one in lines if REFUSAL.search(one) and not one.startswith("Warning:")]
     if not refused or PASSING.search(whole):
         raise Left("a failure that is no known refusal")
-    first = whole if lines[0].startswith("Error: ") else refused[0]
+    heard = clean(whole if lines[0].startswith("Error: ") else refused[0], namespaces)
+    forms = [known_words(one) for one in refused]
     named = set()
-    for number, form in enumerate(NAMED):
-        for match in form.finditer(whole):
-            kind, name = match.groups() if not number else match.groups()[::-1]
-            named.add((kind, name_of(name, namespaces)))
-    stored = sorted({(name_of(n, namespaces), v) for n, v in STORED.findall(whole)})
-    return {"result": "apply-refused", "message": clean(first, namespaces),
+    for one in refused:  # only at the start of a line: further on stands the text of whoever refused
+        head, cannot = HEAD.match(one), CANNOT.match(one)
+        if head:
+            named.add((head[1], name_of(head[2], namespaces)))
+        if cannot:
+            named.add((cannot[2], name_of(cannot[1], namespaces)))
+    stored = sorted({(name_of(one[1][0], namespaces), one[1][1]) for one in forms if one and one[1]})
+    if "storedVersions" in whole and not all(one and one[1] for one in forms):
+        raise Left("a refusal for stored versions of an unknown form")
+    message = forms[0][0] if forms[0] else our_sentence(named)
+    if len(message) > rec.MESSAGE_MAX or rec.mask(message) != message:
+        message = our_sentence(named)
+    if len(message) > rec.MESSAGE_MAX or rec.mask(message) != message:
+        message = our_sentence(())
+    return {"result": "apply-refused", "message": message,
             "object": [{"kind": k, "name": n, "version": None} for k, n in sorted(named)][:rec.OBJECTS_MAX],
             "objectListComplete": len(named) <= rec.OBJECTS_MAX and len(error) < REASON_CUT,
             "appliesWhen": {"when": "unless", "unless": "stored-versions-lack",
                             "definitions": [{"name": n, "version": v} for n, v in stored][:rec.OBJECTS_MAX]}
-            if stored else {"when": "always"}}
+            if stored else {"when": "always"}}, heard
 
 
 def outcome(row, log, entry, namespaces):
-    """The members of a record that say what one run saw, or Left."""
+    """(the members of a record that say what one run saw, the server's words or None), or Left."""
     ok = {"result": "install-ok", "message": None, "object": [], "objectListComplete": True,
           "appliesWhen": {"when": "always"}}
     result, reason = row["result"], str(row["reason"])
     if result in OK:
-        return ok
+        return ok, None
     for marker in ("upgrade refused: ", "a definition with a removed stored version was refused: "):
         _, found, error = reason.partition(marker)
         if found and (result == "observed-failed" or result == "disagree" and marker.startswith("a definition")):
@@ -208,7 +233,7 @@ def outcome(row, log, entry, namespaces):
         # a condition on the user's files needs the kind beside group/version; a run keeps the definition's name only
         raise Left("the state does not give the kind of a version no longer served")
     if result == "observed-failed" and "controller not ready" in reason.split("; ") and len(reason) < REASON_CUT:
-        return dict(ok, result="not-ready")
+        return dict(ok, result="not-ready"), None
     raise Left("a failure this program cannot name")
 
 
@@ -255,9 +280,39 @@ def about(step, entry, row, record, script, key):
 
 
 def bytes_of(path):
-    if path.stat().st_size > LOG_MAX:
-        raise OSError("too large")
+    if not path.is_file() or path.stat().st_size > LOG_MAX:
+        raise OSError("no file, or too large")
     return path.read_bytes()
+
+
+def own_log(row, out):
+    """The run's queue.log, only where the lane puts it: out/steps/STEP/RUN, and no link on the way to any file of the
+    run."""
+    path = Path(str(row["log"]))
+    run = path.parent / "run"
+    files = [path] + [run / name for name in ("run.log", "fetched.txt", "pods", IMAGES)]
+    if path.name != "queue.log" or path.parent.parent != out / "steps" / row["step"] \
+            or any(os.path.realpath(one) != str(one) for one in files):
+        raise Left("a run log is not in the state's own place")
+    return path
+
+
+def own_verdict(row, said):
+    """The result and the reason of the row are the ones the run itself printed last."""
+    lines = said.decode(errors="replace").strip().splitlines()
+    found = re.fullmatch(r"verdict: (%s)(?: \((.*)\))?" % "|".join(kq.EXIT_OF), lines[-1] if lines else "")
+    word = found and {"could not run": "could-not-run", "pull failed": kq.PULL_FAILED}.get(found[1], found[1])
+    if not found or word != row["result"] or (found[2] or "") != row["reason"]:
+        raise Left("a result that is not the run's own verdict")
+
+
+def images_of(run):
+    if not (run / IMAGES).exists():
+        return None
+    found = sorted(set(bytes_of(run / IMAGES).decode(errors="replace").split()))
+    if not all(rec.DIGEST.match(one) for one in found):
+        raise Left("image digests of an unknown form")
+    return found or None
 
 
 def pods_of(row):
@@ -265,27 +320,36 @@ def pods_of(row):
     return said if said in ("ran", "none") else "unknown"
 
 
-def read_run(step, entry, row, script, key, machine, commit):
-    """(the record of one run without what it saw, its run log), or Left when the run cannot be shown."""
+def read_run(step, entry, row, script, key, where, commit):
+    """(the record of one run without what it saw, its run log), or Left when the run cannot be shown. where: (the
+    machine's label, its bound id, the state's out directory)."""
+    machine, machine_id, out = where
+    verdict = own_log(row, out)
+    run = verdict.parent / "run"
     try:
         record = json.loads(row["record"])
-        verdict = Path(row["log"])
-        said, log = bytes_of(verdict), bytes_of(verdict.parent / "run" / "run.log")
+        said, log = bytes_of(verdict), bytes_of(run / "run.log")
+        pods = bytes_of(run / "pods").decode(errors="replace").strip() if (run / "pods").exists() else ""
+        images = images_of(run)
     except (OSError, ValueError, TypeError):
         raise Left("a run log is gone or cannot be read")
     got = kind_lane.fetched(row["log"])
     if any(got.get(side) != row[side + "_digest"] for side in ("from", "to")):
         raise Left("the digests of a run are not the ones it fetched")
+    own_verdict(row, said)
+    if (pods if pods in ("ran", "none") else "unknown") != pods_of(row):
+        raise Left("pods that are not the run's own")
+    masked = held_secret(log) or held_secret(said)
     try:
         if record.get("objects"):
             raise Left("seeded objects")
         one = about(step, entry, row, record, script, key)
         one.update(proof=[{
-            "machine": machine, "pinnedCommit": commit,
+            "machine": machine, "machineId": machine_id, "pinnedCommit": commit,
             "cluster": record.get("cluster") if record.get("cluster") in ("shared", "alone") else "unknown",
             "started": record["started"], "finished": row["finished"],
-            "runLog": "sha256:" + hashlib.sha256(log).hexdigest(),
-            "verdictLog": "sha256:" + hashlib.sha256(said).hexdigest()}],
+            "runLog": None if masked else "sha256:" + hashlib.sha256(log).hexdigest(),
+            "verdictLog": None if masked else "sha256:" + hashlib.sha256(said).hexdigest(), "images": images}],
             seen=row["finished"][:10], status="one-run", pods=pods_of(row))
         return one, log.decode(errors="replace")
     except (KeyError, TypeError, AttributeError, ValueError):
@@ -299,7 +363,7 @@ def checked(record):
         raise Left("a record would not pass its reader: %s" % e)
 
 
-def of_step(step, entry, past, sources, script, lane, machine, commit):
+def of_step(step, entry, past, sources, script, lane, where, commit):
     """The entry of one step, or Left with the reason. sources: install address to the digest the lane last saw."""
     if not kq.has_source(entry):
         raise Left("no install source")
@@ -327,13 +391,15 @@ def of_step(step, entry, past, sources, script, lane, machine, commit):
     ended = [r for r in mine if r["result"] in kind_lane.FINAL]
     if any((r["from_digest"], r["to_digest"]) != digests for r in ended):
         raise Left("a run fetched other bytes than its key names")
-    split = len({r["result"] in OK for r in ended}) > 1
+    # a run of this test that saw the upgrade fail and ended without a result stands against the ones that did
+    upset = any(r["result"] in ("could-not-run", "rerun") and UPSET.search(str(r["reason"])) for r in mine)
+    split = upset or len({r["result"] in OK for r in ended}) > 1
     if not split and ended[0]["result"] in OK and any(pods_of(r) != "ran" for r in ended):
         raise Left("accepted, but not every run saw its pods run")
     runs, lost = [], []
     for row in ended:
         try:
-            runs.append((row, *read_run(step, entry, row, script, key, machine, commit)))
+            runs.append((row, *read_run(step, entry, row, script, key, where, commit)))
         except Left as why:
             if not str(why).startswith("a run log is gone"):
                 raise
@@ -343,11 +409,17 @@ def of_step(step, entry, past, sources, script, lane, machine, commit):
     if split:
         return checked(rec.closed([base for _, base, _ in runs], "disputed"))
     namespaces = sorted({str(entry.get("namespace", "")), step["project"]} - {""})
-    seen = [checked(dict(base, **outcome(row, log, entry, namespaces))) for row, base, log in runs]
+    seen, heard = [], set()
+    for row, base, log in runs:
+        claim, words = outcome(row, log, entry, namespaces)
+        seen.append(checked(dict(base, **claim)))
+        heard.add(words)
+    if len(heard) > 1:  # our sentence is the same for any unknown words: the runs are compared by the words
+        return checked(rec.closed(seen, "disputed"))
     return checked(rec.together(seen))
 
 
-def records_of(plan, history, sources, machine, commit):
+def records_of(plan, history, sources, where, commit):
     """(the entries, the steps left out by reason)."""
     made, left = [], collections.Counter()
     for step_id in sorted(set(plan.steps) | set(history)):
@@ -360,7 +432,7 @@ def records_of(plan, history, sources, machine, commit):
         if not past:
             continue
         try:
-            made.append(of_step(step, entry, past, sources, plan.script, plan.lane, machine, commit))
+            made.append(of_step(step, entry, past, sources, plan.script, plan.lane, where, commit))
         except Left as why:
             left[str(why)] += 1
     made, unlike = rec.merge(made) if made else ([], [])
@@ -392,22 +464,78 @@ def snapshot(state):
         yield out
 
 
-def pinned_tree(state, commit):
-    """The pinned commit's qa-auto directory, only when the lane code here is the same as there."""
+def pinned_tree(state, commit, repo):
+    """The pinned commit's qa-auto directory, only when it holds exactly what the clone holds for that commit and the
+    lane code here is the same."""
     tree = Path(state).resolve() / "trees" / commit / "scripts" / "qa-auto"
-    for name in PINNED_FILES:
-        try:
-            if (tree / name).read_bytes() != (HERE / name).read_bytes():
+    try:
+        held = kind_lane.Source(repo, "main", state).files(commit)
+        if os.path.realpath(tree) != str(tree):
+            raise kq.Refused("the tree of the pinned commit is reached through a link")
+        found = {}
+        for path in tree.rglob("*"):
+            if "__pycache__" in path.parts:
+                continue
+            if path.is_symlink():
+                raise kq.Refused("the tree of the pinned commit holds a link")
+            if path.is_file():
+                found["scripts/qa-auto/" + path.relative_to(tree).as_posix()] = path.read_bytes()
+        if not held or found != held:
+            raise kq.Refused("the state's tree is not what the clone holds for the pinned commit %s" % commit[:12])
+        for name in PINNED_FILES:
+            if held.get("scripts/qa-auto/" + name) != (HERE / name).read_bytes():
                 raise kq.Refused("%s here is not the one of the pinned commit %s" % (name, commit[:12]))
-        except OSError:
-            raise kq.Refused("%s of the pinned commit %s cannot be compared" % (name, commit[:12]))
+    except (OSError, subprocess.TimeoutExpired, tarfile.TarError) as e:
+        raise kq.Refused("the pinned commit %s cannot be compared (%s)" % (commit[:12], type(e).__name__))
     return tree
 
 
-def write(state, machine, out):
-    """Returns (the entries, the steps left out by reason)."""
+def host_id():
+    """A fixed id of this machine that does not give its own id away."""
+    try:
+        said = Path(HOST_ID).read_text().strip()
+    except (OSError, ValueError):
+        said = ""
+    if not re.fullmatch(r"[0-9a-f]{32}", said) or set(said) == {"0"}:
+        raise kq.Refused("this machine has no id")
+    return hashlib.sha256(("prufyx.io/kind-seen\n" + said).encode()).hexdigest()
+
+
+def known_machine(machine):
     if machine not in rec.MACHINES:
         raise kq.Refused("--machine is one of %s" % ", ".join(rec.MACHINES))
+
+
+def bind(state, machine):
+    """Ties a state to this machine under a label, once. A file that is there is never written over."""
+    known_machine(machine)
+    directory = Path(state).resolve()
+    if not (directory / "state.db").is_file():
+        raise kq.Refused("no state in %s" % state)
+    data = json.dumps({"schema": MACHINE_SCHEMA, "machine": machine, "host": host_id()}, sort_keys=True) + "\n"
+    with open(directory / MACHINE_FILE, "x") as f:
+        f.write(data)
+
+
+def bound(state, machine):
+    """The id of the machine the state is bound to, only when it is this one under this label."""
+    path = Path(state).resolve() / MACHINE_FILE
+    try:
+        if path.is_symlink():
+            raise ValueError
+        said = json.loads(bytes_of(path))
+    except (OSError, ValueError):
+        raise kq.Refused("the state is bound to no machine: kind_seen.py bind --state DIR --machine LABEL")
+    host = host_id()
+    if said != {"schema": MACHINE_SCHEMA, "machine": machine, "host": host}:
+        raise kq.Refused("the state is bound to another machine or label")
+    return host
+
+
+def write(state, machine, out, repo):
+    """Returns (the entries, the steps left out by reason)."""
+    known_machine(machine)
+    machine_id = bound(state, machine)
     with snapshot(state) as database:
         db = sqlite3.connect(str(database))
         try:
@@ -424,9 +552,9 @@ def write(state, machine, out):
             raise kq.Refused("the state cannot be read: %s" % e)
         finally:
             db.close()
-        plan = kind_lane.Plan(pinned_tree(state, pin[0]), Path(state).resolve() / "rules.json", [],
+        plan = kind_lane.Plan(pinned_tree(state, pin[0], repo), Path(state).resolve() / "rules.json", [],
                               kind_lane.kind_found.RESULTS, None, database)
-    made, left = records_of(plan, history, sources, machine, pin[0])
+    made, left = records_of(plan, history, sources, (machine, machine_id, Path(state).resolve() / "out"), pin[0])
     rec.write_set(out, made)
     return made, left
 
@@ -450,18 +578,23 @@ def summary(made, left):
 
 def main(argv):
     p = argparse.ArgumentParser(prog="kind_seen.py", allow_abbrev=False)
-    p.add_argument("command", choices=("write", "merge", "withdraw", "check"))
+    p.add_argument("command", choices=("bind", "write", "merge", "withdraw", "check"))
     p.add_argument("sets", nargs="*", help="with merge, withdraw and check: directories of records")
-    p.add_argument("--state", help="the lane's state directory, only read")
+    p.add_argument("--state", help="the lane's state directory; only bind adds a file to it")
+    p.add_argument("--repo", help="with write: a clone of the public repository that holds the pinned commit")
     p.add_argument("--machine", help="the label the runs of this state are told apart by: %s" % ", ".join(rec.MACHINES))
     p.add_argument("--record", action="append", default=[], help="with withdraw: the file name of a record")
     p.add_argument("--out", help="a new or empty directory")
     args = p.parse_intermixed_args(argv)
     try:
-        if args.command == "write":
-            if not (args.state and args.machine and args.out) or args.sets:
-                p.error("write takes --state, --machine and --out")
-            summary(*write(args.state, args.machine, args.out))
+        if args.command == "bind":
+            if not (args.state and args.machine) or args.sets or args.out:
+                p.error("bind takes --state and --machine")
+            bind(args.state, args.machine)
+        elif args.command == "write":
+            if not (args.state and args.repo and args.machine and args.out) or args.sets:
+                p.error("write takes --state, --repo, --machine and --out")
+            summary(*write(args.state, args.machine, args.out, args.repo))
         elif args.command == "merge":
             if not args.out or len(args.sets) < 2:
                 p.error("merge takes --out and two sets or more")
