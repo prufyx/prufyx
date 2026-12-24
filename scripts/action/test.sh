@@ -241,6 +241,13 @@ new_env; run_scan PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 FAKE_STDOUT='{"gaps":[{
 [ "$RC" -eq 0 ] && ok "other UNKNOWN gaps keep the default" || bad "other unknown default" "rc=$RC"
 new_env; run_scan PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 FAKE_STDOUT="$NOTSERVED"
 grep -q 'API_VERSION_NOT_SERVED' "$root/w/log" && ! grep -q 'no blocker in the checks that ran' "$root/w/log" && ok "not-served log line does not say no blocker" || bad "not-served log" "$(cat "$root/w/log")"
+# A manifest that uses something else the target removed fails the step the
+# same way, with and without jq.
+REMOVED='{"gaps":[{"reason":"REMOVED_IN_TARGET"}]}'
+new_env; run_scan PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 FAKE_STDOUT="$REMOVED"
+[ "$RC" -ne 0 ] && grep -q 'REMOVED_IN_TARGET' "$root/w/log" && ok "removed-thing gap fails under the default fail-on" || bad "removed default" "rc=$RC"
+new_env; run_scan FAKE_EXIT=11 FAKE_STDOUT="$REMOVED" PRUFYX_IN_FAIL_ON=none
+[ "$RC" -eq 0 ] && ok "removed-thing gap passes under fail-on none" || bad "removed none" "rc=$RC"
 # JSON with whitespace after the colon (pretty printed) is still recognised.
 SPACED='{
   "gaps": [ { "reason": "API_VERSION_NOT_SERVED" } ]
@@ -266,6 +273,8 @@ nojq_run() { # nojq_run VAR=VALUE ...
 }
 new_env; nojq_run PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 FAKE_STDOUT="$SPACED"
 [ "$RC" -ne 0 ] && ok "spaced JSON (no jq) still fails on not-served" || bad "spaced json no jq" "rc=$RC $(cat "$root/w/log")"
+new_env; nojq_run PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 FAKE_STDOUT="$REMOVED"
+[ "$RC" -ne 0 ] && grep -q 'REMOVED_IN_TARGET' "$root/w/log" && ok "no jq: removed-thing gap fails" || bad "no jq removed" "rc=$RC $(cat "$root/w/log")"
 new_env; nojq_run PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 FAKE_STDOUT="$NOGAPS"
 [ "$RC" -eq 0 ] && ok "no jq: plain UNKNOWN stays green" || bad "no jq plain unknown" "rc=$RC $(cat "$root/w/log")"
 new_env; nojq_run PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 FAKE_STDOUT="garbage"
