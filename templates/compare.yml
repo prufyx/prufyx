@@ -130,11 +130,11 @@ prufyx-compare:
         0) ;;
         *) die "prufyx compare failed with exit code $code" ;;
       esac
-      if said 'prufyx: no upgrade step in this change; nothing was compared' && ! said 'prufyx: nothing was compared'; then exit 0; fi
-      if [ "$fail_on" != none ] && said 'prufyx: nothing was compared'; then die "$nothing"; fi
       if said 'prufyx: the new side uses an API version the target does not serve'; then
         die "prufyx compare: exit 0 for an API version the target does not serve"
       fi
+      if said 'prufyx: no upgrade step in this change; nothing was compared' && ! said 'prufyx: nothing was compared'; then exit 0; fi
+      if [ "$fail_on" != none ] && said 'prufyx: nothing was compared'; then die "$nothing"; fi
       case "$fail_on" in
         blocked) lowered UNKNOWN 11 || die "prufyx compare: exit 0 without its reason" ;;
         none) lowered UNKNOWN 11 || lowered BLOCKED 10 || die "prufyx compare: exit 0 without its reason" ;;
