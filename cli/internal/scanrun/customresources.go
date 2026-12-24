@@ -402,7 +402,14 @@ func (r *customResourceRun) hop(hop upgradepath.Hop, only func(cncfcheck.ScanRul
 	// The family is decided on a hop between two exact versions only: an
 	// intermediate line end stands for releases the review did not read, and
 	// the whole upgrade is not a hop of the path.
-	if only == nil && hop.From.Exact() && hop.To.Exact() {
+	// A line review reads definitions, not the order of versions: a step an
+	// upstream limit does not allow is not decided by it.
+	// The step is named with its limit, also when no rule matches it.
+	why, outOfOrder := constraintengine.UpgradeOrderLimit(r.component, fromVersion, toVersion)
+	if only == nil && outOfOrder {
+		result.Reasons = append(result.Reasons, r.gap(&ref, scanreport.GapUpgradeOrderLimit, why))
+	}
+	if only == nil && hop.From.Exact() && hop.To.Exact() && !outOfOrder {
 		// A patch step (result.PatchStep) is its own answer: no family result,
 		// so nothing below marks the hop or an object as decided.
 		if family := r.lineReview(hop, ref, fromVersion, toVersion, prepared, applicableIDs, decided, blocks, &result); family != nil {

@@ -117,7 +117,8 @@ func Render(out io.Writer, in Input) error {
 			continue
 		}
 		counts.verdicts++
-		collapsed := claim.Status == "UNKNOWN" &&
+		// A withheld PASS keeps its sentence: the limit and its source.
+		collapsed := claim.Status == "UNKNOWN" && !constraintengine.OrderLimitWithheld(claim) &&
 			(claim.ReasonCode == ReasonTransitionNotReviewed || claim.ReasonCode == constraintengine.ReasonReleaseBoundaryNotReviewed)
 		if collapsed {
 			counts.notCovered++

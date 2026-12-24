@@ -436,8 +436,13 @@ gh attestation verify "$PKG" --repo prufyx/prufyx \
   --signer-workflow prufyx/prufyx/.github/workflows/release.yml \
   --source-ref "refs/tags/$TAG" --deny-self-hosted-runners
 sudo dpkg -i "$PKG"                         # Debian, Ubuntu
-sudo rpm -U "$PKG"                          # Fedora, RHEL, openSUSE
+sudo rpm -U --nosignature "$PKG"            # Fedora, RHEL, openSUSE
 ```
+
+The `.rpm` carries no package signature, so a distribution that requires one
+(Fedora, for example) refuses a plain `rpm -U`. `--nosignature` skips only that
+missing signature: the checksum and the attestation above are the check, so run
+them first.
 
 The package installs `/usr/bin/prufyx` and the licence files under
 `/usr/share/doc/prufyx/`; it has no install scripts and is not signed with a

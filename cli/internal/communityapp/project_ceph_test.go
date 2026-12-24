@@ -16,7 +16,8 @@ func TestCephSelectedOSDProjectCLI(t *testing.T) {
 		want       int
 	}{
 		{"filestore-blocked", `{"id":7,"osd_objectstore":"filestore","hostname":"private-node"}`, true, ExitBlocked},
-		{"bluestore-pass", `{"id":7,"osd_objectstore":"bluestore"}`, true, ExitOK},
+		// 18.2.0 was released before 17.2.7: never a PASS.
+		{"bluestore-never-pass", `{"id":7,"osd_objectstore":"bluestore"}`, true, ExitUnknown},
 		{"unsupported-unknown", `{"id":7,"osd_objectstore":"memstore"}`, true, ExitUnknown},
 		{"incomplete-unknown", `{"id":7,"osd_objectstore":"filestore"}`, false, ExitUnknown},
 	} {
@@ -53,6 +54,10 @@ func TestCephLatestSelectedOSDAllExactOrigins(t *testing.T) {
 			{"unknown-backend", "memstore", "UNKNOWN", true, ExitUnknown},
 			{"incomplete-unknown", "filestore", "UNKNOWN", false, ExitUnknown},
 		} {
+			// Below 18.2 a source cannot go to 20.2 in one step.
+			if tc.name == "bluestore-pass" && from != "19.2.6" && from != "18.2.8" {
+				tc.name, tc.status, tc.want = "bluestore-never-pass", "UNKNOWN", ExitUnknown
+			}
 			t.Run(from+"/"+tc.name, func(t *testing.T) {
 				body := `{"id":7,"osd_objectstore":"` + tc.store + `","hostname":"private-node"}`
 				path := writePrivateProjectFixture(t, body)
@@ -76,11 +81,13 @@ func TestCephLatestSelectedOSDAllExactOrigins(t *testing.T) {
 			})
 		}
 	}
-	for _, tc := range []struct{ from, to string }{{"19.2.5", "20.2.4"}, {"19.2.6", "20.2.3"}} {
+	// 20.2.3 was published before 19.2.6, so that pair is named with the
+	// upgrade order limit instead.
+	for _, tc := range []struct{ from, to, want string }{{"19.2.5", "20.2.4", "no reviewed rule matches"}, {"19.2.6", "20.2.3", "upgrade order limit: 20.2.3 was published before 19.2.6"}} {
 		path := writePrivateProjectFixture(t, `{"id":7,"osd_objectstore":"filestore"}`)
 		args := []string{"check", "project", "--project", "ceph", "--selected-osd-metadata", path, "--selected-osd-id", "7", "--from", tc.from, "--to", tc.to, "--selected-osd-metadata-complete", "--now", "2026-09-12T09:20:00Z", "--format", "json"}
 		var stdout, stderr bytes.Buffer
-		if exit := Run(t.Context(), floorNowArgs(args), &stdout, &stderr, "test"); exit != ExitUnknown || stderr.Len() != 0 || !strings.Contains(stdout.String(), "no reviewed rule matches") || strings.Contains(stdout.String()+stderr.String(), path) {
+		if exit := Run(t.Context(), floorNowArgs(args), &stdout, &stderr, "test"); exit != ExitUnknown || stderr.Len() != 0 || !strings.Contains(stdout.String(), tc.want) || strings.Contains(stdout.String()+stderr.String(), path) {
 			t.Fatalf("pair=%s/%s exit=%d stdout=%q stderr=%q", tc.from, tc.to, exit, stdout.String(), stderr.String())
 		}
 	}
@@ -115,7 +122,7 @@ func TestCephSelectedOSDProjectAdmissionAndHumanScope(t *testing.T) {
 			badPair[index] = "17.2.8"
 		}
 	}
-	if exit := Run(t.Context(), floorNowArgs(badPair), &stdout, &stderr, "test"); exit != ExitUnknown || !strings.Contains(stdout.String(), "no reviewed rule matches") {
+	if exit := Run(t.Context(), floorNowArgs(badPair), &stdout, &stderr, "test"); exit != ExitUnknown || !strings.Contains(stdout.String(), "0 reviewed rules") || !strings.Contains(stdout.String(), "upgrade order limit: 18.2.0 was published before 17.2.8") {
 		t.Fatalf("wrong pair exit/output=%d %q", exit, stdout.String())
 	}
 }

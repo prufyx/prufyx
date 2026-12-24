@@ -92,8 +92,13 @@ func TestEtcdNativeCheck_AllLatestOriginsAreRouted(t *testing.T) {
 				t.Fatalf("from=%s clean: claim not found: %q", from, stdout)
 			}
 			claim := stdout[claimStart : claimStart+400]
-			if !strings.Contains(claim, `"status":"PASS"`) {
-				t.Fatalf("from=%s clean: this rule's own claim was not PASS: %q", from, claim)
+			// Below 3.5.26 the upgrade order limit withholds the PASS.
+			want := `"status":"PASS"`
+			if from != "3.5.33" && from != "3.6.14" {
+				want = `"status":"UNKNOWN"`
+			}
+			if !strings.Contains(claim, want) {
+				t.Fatalf("from=%s clean: this rule's own claim was not %s: %q", from, want, claim)
 			}
 			if minorSkipOrigins[from] {
 				// The unconditional direct-minor-skip blocker (out of this

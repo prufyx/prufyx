@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/prufyx/prufyx/cli/internal/cncfcheck"
+	"github.com/prufyx/prufyx/cli/internal/constraintengine"
 )
 
 // cncfChain runs check cncf --via: the input's transition checked hop by hop
@@ -54,6 +55,8 @@ func writeChainHop(b *strings.Builder, label string, hop cncfcheck.ChainHop, sho
 			fmt.Fprintf(b, "             %s: BLOCKED (%s)\n             %s\n", claim.RuleID, claim.ReasonCode, claim.NextAction)
 		case claim.Status == "PASS" && showPasses:
 			fmt.Fprintf(b, "             %s: PASS\n", claim.RuleID)
+		case constraintengine.OrderLimitWithheld(claim):
+			fmt.Fprintf(b, "             %s: UNKNOWN (%s)\n             %s\n", claim.RuleID, claim.ReasonCode, claim.NextAction)
 		case claim.Status != "PASS" && claim.ReasonCode != "RULE_TRANSITION_NOT_REVIEWED":
 			undecided++
 		}

@@ -40,6 +40,14 @@ func Evaluate(input Input, rules RuleSet, now time.Time) (Report, error) {
 			claims[index] = evaluateRule(input.document, rule, now)
 		}
 	}
+	// Before boundary cover and scope: neither may rest on a withheld PASS.
+	for index := range claims {
+		for _, candidate := range rules.document.Rules {
+			if candidate.ID == claims[index].RuleID {
+				claims[index] = withholdPass(input.document, packagedOrderLimits, candidate.Subject.Component, claims[index])
+			}
+		}
+	}
 	if rules.boundaryCovered {
 		coverBoundaryClaims(input.document, rules.document.Rules, claims)
 	}

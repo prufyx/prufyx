@@ -4,7 +4,7 @@
 
 Prufyx checks a planned upgrade against upstream evidence and returns
 `PASS`, `BLOCKED`, or `UNKNOWN`. Every rule cites the exact upstream commit,
-file, and line range it relies on, and says how it was established.
+file, and line range it relies on.
 
 The code, the rules and their sources are open. Every rule names the exact
 source lines it rests on, and programs check that those lines are there: before
@@ -15,8 +15,8 @@ for the project. See [How rules are checked](#how-rules-are-checked).
 Of the 308 active rules shipped today, 262 with basis `reviewed`, 46 with basis `mechanical`. A `reviewed` rule was established by a person who read the cited upstream evidence. A `mechanical` rule was derived from upstream source by an extractor program that is re-run and checked before the rule is accepted; no person reviewed it rule by rule. The 411 release-line attestations and served-API lists are separate records: 411 with basis `mechanical`.
 <!-- basis-counts:end -->
 
-Each rule states which way it was established, and
-you can limit a `scan` to the ways you trust (by default `scan` uses every
+Only `mechanical` rules record how they were established; a rule that records
+nothing counts as `reviewed`. You can limit a `scan` to one basis (by default `scan` uses every
 basis except `lead`; `--require-basis reviewed` keeps only rules with the mark
 reviewed). Prufyx evaluates locally and offline, uploads nothing, and a
 deterministic engine computes every verdict: no model runs on your machine. When the
@@ -152,8 +152,8 @@ Scope limits: node and kubelet version skew not evaluated; Kubernetes: only API 
 Evidence: every finding cites pinned upstream source (--verbose). No network used.
 ```
 
-The first line is the answer: `UNKNOWN` is not a pass. The five entries under
-`NOT CHECKED` say what is missing. Three of them are facts only you can state
+The first line is the answer: `UNKNOWN` is not a pass. The six entries under
+`NOT CHECKED` say what is missing. Four of them are facts only you can state
 (see [declarations](cli/docs/declarations.md)).
 
 **3. Declare what is true, run again.** If `rendered.yaml` is every manifest you
@@ -390,8 +390,9 @@ Two sorts of evidence stand behind a rule. Only the first is part of any
 verdict today.
 
 **Rules derived from upstream source.** Every rule cites the exact upstream
-commit, file and line range it comes from. Each rule also records its basis, how
-it was established. Basis `reviewed` means the cited source was checked in our
+commit, file and line range it comes from. A rule can record its basis, how it
+was established. Today only the mechanical rules do; a rule without a recorded
+basis counts as `reviewed`. Basis `reviewed` means the cited source was checked in our
 own process, mostly by automated programs; we cannot show for each rule that a
 person read it.
 Basis `mechanical` means an extractor program derived the rule from the
@@ -732,7 +733,9 @@ in Prufyx yet, a maintainer can bring it in faster with the
 
 In plain terms: the rules are exact transitions, mostly for older
 releases. Only a minority of upgrades between two release lines are decided as a
-whole (see the table above).
+whole (see the table above). The table row on projects with a rule or
+attestation that decides an upgrade also counts Kubernetes itself, although its
+upgrades there are answered by the served-API checks and not under A, B or S.
 Kubernetes API removals exist for upgrades to 1.22, 1.25-1.27, 1.29,
 1.32-1.34 and 1.37, plus the in-tree dockershim removal in 1.24. Other removed
 things in the manifests (volume types, component options, admission plugins and
@@ -750,7 +753,7 @@ X.509-SVID, CloudEvents and TiKV.
 
 CNCF projects with rules include Argo CD, Cilium, containerd, Contour (its one rule is withdrawn), CoreDNS,
 Cortex, CRI-O (its one rule is withdrawn), Crossplane, Envoy, etcd, Falco, Flux, Harbor, Helm, Istio,
-Jaeger, Karmada, KEDA, Knative, KubeEdge, KubeVirt, Kyverno, Linkerd, Longhorn,
+Jaeger, Karmada, KEDA, Knative, KubeEdge, KubeVirt, Kyverno (its rules are withdrawn), Linkerd, Longhorn,
 MetalLB, OPA, OpenTelemetry, Prometheus, Rook, SPIRE, Strimzi, Tekton, Thanos,
 Velero and others.
 
@@ -869,9 +872,9 @@ knowledge feed is published; `prufyx db update` fetches it.
 
 - `check` and `scan` read local files you select. They do not contact a
   cluster, registry, or upstream project, and they do not execute supplied
-  content. `prufyx assess` is the only command that reads a cluster: read-only,
-  through kubectl, and only with an explicit kubeconfig, context and
-  `--acknowledge-kubeconfig-exec-risk`.
+  content. Of the `prufyx` commands only `assess` reads a cluster (the separate
+  program `prufyx-collector` does too): read-only, through kubectl, and only with
+  an explicit kubeconfig, context and `--acknowledge-kubeconfig-exec-risk`.
 - The `check` commands accept only private input files (owner-only, for
   example mode `0600`) and refuse anything group- or world-accessible. `scan`
   refuses files other users can write; by default it accepts files other users

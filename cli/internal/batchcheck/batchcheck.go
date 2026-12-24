@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -404,6 +405,10 @@ func evaluateItem(item Item, raw []byte, now time.Time, selected knowledge.Verif
 	result.Report = append(json.RawMessage(nil), sealed...)
 	result = fromClaims(result, provisional(communityClaimViews(report.Check.Claims), report.Check))
 	result.notes = claimNotes(report.Check.Claims)
+	// Also when no rule matches the pair, so no claim carries the sentence.
+	if constraintengine.OrderLimitText(report.NextAction) && !slices.Contains(result.notes, report.NextAction) {
+		result.notes = append(result.notes, report.NextAction)
+	}
 	return result
 }
 
@@ -480,6 +485,14 @@ func claimNotes(claims []constraintengine.Claim) []string {
 	var notes []string
 	if note, ok := constraintengine.UnsupportedNote(claims); ok {
 		notes = append(notes, note)
+	}
+	// A withheld PASS says which limit and where upstream states it.
+	limits := map[string]bool{}
+	for _, claim := range claims {
+		if constraintengine.OrderLimitWithheld(claim) && !limits[claim.NextAction] {
+			limits[claim.NextAction] = true
+			notes = append(notes, claim.NextAction)
+		}
 	}
 	established := false
 	for _, claim := range claims {

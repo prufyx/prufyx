@@ -204,8 +204,14 @@ func TestCiliumDeepRulesNegativePass(t *testing.T) {
 	yes := true
 	for _, r := range ciliumDeepRules {
 		ok := !r.blockValue
-		if got := ciliumDeepStatus(t, r, "proposed", r.from, r.to, &yes, &ok); got != "PASS" {
-			t.Fatalf("%s: status=%s", r.id, got)
+		// 1.19 starts from 1.18.14 or later (upgrade order limit), so a
+		// reviewed 1.18.0 source never passes.
+		want := "PASS"
+		if strings.HasPrefix(r.from, "1.18.") && strings.HasPrefix(r.to, "1.19.") {
+			want = "UNKNOWN"
+		}
+		if got := ciliumDeepStatus(t, r, "proposed", r.from, r.to, &yes, &ok); got != want {
+			t.Fatalf("%s: status=%s want %s", r.id, got, want)
 		}
 	}
 }

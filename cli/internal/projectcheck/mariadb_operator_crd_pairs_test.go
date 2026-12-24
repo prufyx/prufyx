@@ -68,7 +68,9 @@ func TestMariaDBOperatorCRDRulesBlockOnlyTheirOwnField(t *testing.T) {
 				t.Fatalf("claims=%v", got)
 			}
 			for id, status := range got {
-				expect := "PASS"
+				// Neither pair is one upstream allows (order_limits.go), so a
+				// rule that does not block answers UNKNOWN, never PASS.
+				expect := "UNKNOWN"
 				if id == tc.ruleID {
 					expect = "BLOCKED"
 				}
@@ -80,7 +82,7 @@ func TestMariaDBOperatorCRDRulesBlockOnlyTheirOwnField(t *testing.T) {
 	}
 }
 
-func TestMariaDBOperatorCRDRulesPassOnlyScopedWhenFieldAbsentOrReplaced(t *testing.T) {
+func TestMariaDBOperatorCRDRulesNeverPassAStepUpstreamDoesNotAllow(t *testing.T) {
 	for _, tc := range []struct{ pair, spec string }{
 		{mdbPairA, `{}`},
 		{mdbPairA, `{"replication":{"enabled":true,"syncBinlog":1}}`},
@@ -94,7 +96,7 @@ func TestMariaDBOperatorCRDRulesPassOnlyScopedWhenFieldAbsentOrReplaced(t *testi
 			t.Fatalf("no claims for %s %s", tc.pair, tc.spec)
 		}
 		for id, status := range got {
-			if status != "PASS" {
+			if status != "UNKNOWN" {
 				t.Fatalf("%s %s: %s=%s", tc.pair, tc.spec, id, status)
 			}
 		}

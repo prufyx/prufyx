@@ -78,8 +78,9 @@ Three things you need to know before the first run:
   `scan` command it names to get an actual verdict; see
   [verdicts.md](verdicts.md) for how to read those.
 
-`assess` is the only command that reads a cluster. It is read-only, goes
-through `kubectl`, and uses only the kubeconfig and context you name.
+Of the `prufyx` commands only `assess` reads a cluster (the separate program
+`prufyx-collector` does too). It is read-only, goes through `kubectl`, and uses
+only the kubeconfig and context you name.
 
 ## The three-way (in practice four-way) applicability split
 

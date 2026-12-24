@@ -261,8 +261,11 @@ The Ceph Quincy `17.2.7` → Reef `18.2.0` preflight inspects one private,
 caller-selected **current** native per-OSD `ceph osd metadata ID` JSON output
 containing exact `id` and `osd_objectstore` fields. A matching `filestore`
 backend is BLOCKED because
-the reviewed Reef object-store factory rejects FileStore; `bluestore` is a
-scoped PASS for this selected-current-object predicate. This input is not a
+the reviewed Reef object-store factory rejects FileStore. `bluestore` is never
+a PASS for this pair: `18.2.0` was published before `17.2.7`, and Ceph supports
+only the upgrade to the latest `18.2` release
+([source](https://github.com/ceph/ceph/blob/d9392f5fc289/doc/releases/tentacle.rst#L15)).
+The answer is UNKNOWN and names that upgrade order limit. This input is not a
 whole `ceph report`, OSD inventory, target deployment observation, or cluster
 safety assessment. The reviewed Quincy selected-OSD command establishes the
 numeric-id metadata-object projection; the reviewed Reef factory supplies the
@@ -324,7 +327,8 @@ cp cli/examples/projects/argo-workflows/latest-broken.json "$PREVIEW_DIR/argo-se
 ```
 
 For the Ceph preflight, copy one selected metadata object to a private file and
-bind its decimal OSD id explicitly:
+bind its decimal OSD id explicitly (this `filestore` example is BLOCKED; for
+this pair no input is a PASS):
 
 ```sh
 umask 077
@@ -498,8 +502,12 @@ prufyx check project \
 
 Each rule reads one key of one complete, caller-selected MariaDB resource (the
 presence of the key, any value including null; for `syncBinlog` only whether the
-value is a JSON boolean). A key present is BLOCKED; absent is a scoped PASS for
-that field only; a case variant of a checked key, a non-object where an object
+value is a JSON boolean). A key present is BLOCKED. Neither pair is ever a
+PASS, also when the key is absent: from `25.8.4` to `25.10.4` skips releases
+below `26.0.0`, which upstream says not to do
+([source](https://github.com/mariadb-operator/mariadb-operator/blob/c5f29eb908b0/docs/releases/UPGRADE_25.10.0.md#L6)),
+and `25.0.0` is not in this program's list of releases. The answer is UNKNOWN
+and names that upgrade order limit; a case variant of a checked key, a non-object where an object
 must be, a wrong API version or kind, or a missing `--resource-complete`
 declaration is UNKNOWN. Evidence for every rule cites the CRD and API source
 lines at both release tags (the last patch of each line); the 25.10.0 upgrade
@@ -509,7 +517,7 @@ These pairs cover only those CRD fields of the `MariaDB` kind. They do not cover
 other kinds (for example the `Backup` `spec.logLevel` enum that 25.10.4 adds),
 Helm values, command-line flags, the replication migration or the Galera
 data-plane update that the 25.10.0 guide describes, admission, controller
-behavior or runtime state. A scoped PASS never means the upgrade is safe.
+behavior or runtime state.
 
 The other consecutive pairs of the calendar-version releases (`25.0.0` →
 `25.8.4`, `25.10.4` → `26.3.0` and `26.6.0` → `26.10.2`) carry no CRD rule here

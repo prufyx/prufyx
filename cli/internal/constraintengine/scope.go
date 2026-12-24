@@ -145,6 +145,14 @@ func buildScopeCompleteness(input inputDocument, rules ruleDocument, claims []Cl
 				target.NotEvaluated = append(target.NotEvaluated, NotEvaluatedRule{RuleID: candidate.ID, Applicability: ApplicabilityApplicable, ReasonCode: claim.ReasonCode})
 				continue
 			}
+			// An applicable rule carries this reason only when an upgrade order
+			// limit withheld its PASS (order_limits.go). As a scope reason it
+			// would exclude the rule, so the gap is recorded as a release
+			// boundary that was not reviewed.
+			if claim.ReasonCode == orderLimitReason {
+				target.NotEvaluated = append(target.NotEvaluated, NotEvaluatedRule{RuleID: candidate.ID, Applicability: ApplicabilityUndetermined, ReasonCode: ReasonReleaseBoundaryNotReviewed})
+				continue
+			}
 			// Applicable but not decidable: stale or withdrawn evidence, a
 			// missing constraint fact, an undeclared dependency component, or
 			// an unsupported operator. Carry the claim's own reason code.
