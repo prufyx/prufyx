@@ -94,6 +94,8 @@ func TestNothingReadIsNeverGreen(t *testing.T) {
 		{name: "nested list only", files: files{"a.yaml": "apiVersion: v1\nkind: List\nitems:\n- apiVersion: v1\n  kind: List\n  items: []\n"}, versions: kube, blocked: 11},
 		{name: "paginated empty list", files: files{"a.yaml": "apiVersion: v1\nkind: ConfigMapList\nmetadata:\n  continue: abc\nitems: []\n"}, versions: kube, blocked: 11},
 		{name: "object holding items only", files: files{"a.yaml": holder}, versions: kube, blocked: 11},
+		{name: "kustomization only", files: files{"kustomization.yaml": "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources: []\n"}, versions: kube, blocked: 11},
+		{name: "cert-manager scope complete, ConfigMap only", files: files{"a.yaml": cm}, versions: certManager, extra: []string{"--resource-scope-complete"}, blocked: 11},
 		{name: "unparseable file only", files: files{"a.yaml": "foo: [\n"}, versions: kube, blocked: 2},
 		{name: "templated, kubelet declared", files: files{"a.yaml": templated}, versions: kube, extra: []string{"--kubelet-version-min", "1.24.17"}, blocked: 11},
 		{name: "same version, templated", files: files{"a.yaml": templated}, versions: sameKube, blocked: 11},
