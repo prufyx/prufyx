@@ -71,8 +71,9 @@ func steps(t *testing.T, args ...string) (compareSteps, string) {
 	if command := applyCommandRE.FindString(stdout); command != "" {
 		t.Errorf("an apply command: %s\n%s", command, stdout)
 	}
-	if found := claimsSafety.FindString(stdout); found != "" || strings.Contains(stdout, "--project-image") {
-		t.Errorf("prints %q or --project-image:\n%s", found, stdout)
+	// compare takes --project-image: no line may say it cannot be told.
+	if found := claimsSafety.FindString(stdout); found != "" || strings.Contains(stdout, "cannot be told") {
+		t.Errorf("prints %q or \"cannot be told\":\n%s", found, stdout)
 	}
 	return report, stdout
 }
