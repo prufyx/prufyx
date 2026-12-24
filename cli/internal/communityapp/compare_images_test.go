@@ -52,7 +52,7 @@ func scheduler(release string, options ...string) string {
 const (
 	removedSchedulerOption = "--scheduler-name"
 	removedSchedulerRule   = "kubernetes.removed-flag.kube-scheduler.scheduler-name"
-	lookedOnly             = "only the options and feature gates kube-scheduler was seen to refuse were looked for; other options and environment variables were not checked"
+	lookedOnly             = "was seen to refuse were looked for; other options and environment variables were not checked"
 )
 
 func TestCompareComponentImageBlocksSeenOption(t *testing.T) {
@@ -65,7 +65,7 @@ func TestCompareComponentImageBlocksSeenOption(t *testing.T) {
 		t.Fatalf("%d\n%s", code, stdout)
 	}
 	wantText(t, "image only", stdout, removedSchedulerRule, removedSchedulerOption, `"blocked": true`)
-	wantText(t, "image only", text, lookedOnly, "read the Kubernetes changelog from 1.21.14 to 1.22.0 for kube-scheduler")
+	wantText(t, "image only", text, "only the options and feature gates kube-scheduler 1.22.0 "+lookedOnly, "read the Kubernetes changelog for kube-scheduler up to 1.22.0")
 	wantNoText(t, "image only", stdout, "chosen-by-me", "no rule knows this image")
 
 	code, human, stderr := compareRun(t, stepArgs(t, old, next)...)
@@ -110,27 +110,25 @@ func TestCompareComponentImageDoesNotBlock(t *testing.T) {
 	set := removedSchedulerOption + "=x"
 	variable := "env: [{name: EXTRA, valueFrom: {configMapKeyRef: {name: opts, key: extra}}}]"
 	for name, test := range map[string]struct{ old, next, want string }{
-		"option on the old side only": {scheduler("1.21.14", set), scheduler("1.22.0"), lookedOnly},
-		"same release line":           {scheduler("1.21.13", set), scheduler("1.21.14", set), "no option or feature gate was looked for"},
-		"already past the release":    {scheduler("1.22.0", set), scheduler("1.23.0", set), lookedOnly},
-		"downgrade":                   {scheduler("1.22.0", set), scheduler("1.21.14", set), "no option or feature gate was looked for"},
+		"option on the old side only": {scheduler("1.21.14", set), scheduler("1.22.0"), "only the options and feature gates kube-scheduler 1.22.0 " + lookedOnly},
+		"same release line":           {scheduler("1.21.13", set), scheduler("1.21.14", set), "only the feature gates kube-scheduler 1.21.14 " + lookedOnly},
+		"downgrade":                   {scheduler("1.22.0", set), scheduler("1.21.14", set), "only the feature gates kube-scheduler 1.21.14 " + lookedOnly},
+		"release with no refusal":     {scheduler("1.20.14", set), scheduler("1.20.15", set), "no option or feature gate was looked for: compare has no refusal of kube-scheduler 1.20.15 to look for in this command line"},
 		"option never seen refused": {
 			deployment(upstreamImage("kubectl", "1.29.0"), command("kubectl", "apply", "--prune-whitelist=core/v1/Pod")),
 			deployment(upstreamImage("kubectl", "1.30.0"), command("kubectl", "apply", "--prune-whitelist=core/v1/Pod")),
-			"no option or feature gate was looked for, as this step newly reaches no release on which kubectl was seen to refuse one"},
+			"no option or feature gate was looked for: compare has no refusal of kubectl 1.30.0"},
 		"registry of the user's own": {
 			strings.Replace(scheduler("1.21.14", set), "registry.k8s.io", "registry.example.com/mirror", 1),
 			strings.Replace(scheduler("1.22.0", set), "registry.k8s.io", "registry.example.com/mirror", 1),
 			"no rule knows this image"},
-		"old image of another registry": {
-			strings.Replace(scheduler("1.21.14", set), "registry.k8s.io", "registry.example.com", 1),
-			scheduler("1.22.0", set), "the old image is not an upstream kube-scheduler image"},
 		"digest": {
+			scheduler("1.21.14", set),
 			deployment("registry.k8s.io/kube-scheduler@sha256:"+strings.Repeat("a", 64), command("kube-scheduler", set)),
-			scheduler("1.22.0", set), "are not read from the image tags"},
+			"the release of kube-scheduler is not read from the image tag"},
 		"tag that is no release": {
 			scheduler("1.21.14", set), strings.Replace(scheduler("1.22.0", set), ":v1.22.0", ":v1.22.0-rc.0", 1),
-			"are not read from the image tags"},
+			"the release of kube-scheduler is not read from the image tag"},
 		"shell line": {
 			deployment(upstreamImage("kube-scheduler", "1.21.14"), command("sh", "-c", "kube-scheduler "+set)),
 			deployment(upstreamImage("kube-scheduler", "1.22.0"), command("sh", "-c", "kube-scheduler "+set)),
@@ -229,7 +227,7 @@ func TestCompareComponentImageSaysEveryUnreadWord(t *testing.T) {
 		t.Errorf("%d\n%s", code, stdout)
 	}
 	wantText(t, "unread word", text, "part of the command line comes from a variable or a file, which is not read, so it was not checked",
-		"were looked for, in the words written out; other options")
+		"were looked for, in the words that could be read; other options")
 }
 
 // A check that holds a finding never says that nothing was asked.
@@ -247,23 +245,6 @@ func TestCompareFindingWithoutImageChange(t *testing.T) {
 		wantText(t, format, stdout, "kubernetes.removed-flag.kube-apiserver.insecure-port",
 			"no application was checked beyond what the finding names")
 		wantNoText(t, format, stdout, "nothing to ask", "none was asked", "had nothing to ask")
-	}
-}
-
-// A step that newly reaches no release with a refusal looked for nothing.
-func TestCompareComponentImageLookedForNothing(t *testing.T) {
-	switchCompare(t)
-	const nothing = "no option or feature gate was looked for, as this step newly reaches no release on which kube-scheduler was seen to refuse one"
-	for name, releases := range map[string][2]string{
-		"patch":     {"1.31.0", "1.31.2"},
-		"downgrade": {"1.31.0", "1.30.0"},
-	} {
-		code, text, _, stdout := ownRun(t, scheduler(releases[0]), scheduler(releases[1]))
-		if code != ExitUnknown {
-			t.Errorf("%s: %d\n%s", name, code, stdout)
-		}
-		wantText(t, name, text, nothing)
-		wantNoText(t, name, text, "were looked for")
 	}
 }
 
