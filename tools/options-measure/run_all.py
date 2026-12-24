@@ -101,26 +101,30 @@ class Run:
             if "rate limit" in refused[0]:
                 raise RateLimit()
 
-    def jobs(self, name, rows, only, releases, directories):
-        """Jobs until every listed release is observed or a job adds nothing."""
+    def jobs(self, name, rows, only, releases, directories, skip=0):
+        """Jobs until every listed release is observed or a job adds nothing.
+
+        The first `skip` directories are a probe: it saw one release alone, so
+        it tried no names from the others, and it does not count here.
+        """
         while True:
-            missing = [release for release in releases if release not in observed(directories)]
+            missing = [release for release in releases if release not in observed(directories[skip:])]
             if not missing:
                 return
             out = os.path.join(self.args.out, "%s.%d" % (name, len(directories) + 1))
-            before = len(observed(directories))
+            before = len(observed(directories[skip:]))
             directories.append(out)
             self.job(name, rows, only, missing, out)
             # Argo CD has several programs per release; one job settles them.
-            if name == "argo-cd" or len(observed(directories)) == before:
+            if name == "argo-cd" or len(observed(directories[skip:])) == before:
                 return
 
-    def program(self, name, table):
+    def program(self, name, table, wanted=None):
         only = list(ARGOCD) if name == "argo-cd" else [name]
-        rows = [row for row in table if row[0] in only]
+        rows = [row for row in table if row[0] in only and (wanted is None or row[1] in wanted)]
         releases = list(dict.fromkeys(row[1] for row in rows))
         hub = m.PROGRAMS[only[0]]["repository"].startswith("docker.io/")
-        directories = []
+        directories, skip = [], 0
         try:
             if hub:
                 # One release first: a program that gives nothing costs one image.
@@ -130,10 +134,13 @@ class Run:
                 if not self.usable(directories):
                     self.say("%s probe: no control, the other releases are not pulled" % name)
                     return
-                self.book([row for row in rows if row[1] != releases[-1]])
-            self.jobs(name, rows, only, releases, directories)
+                # The probed release is read again, with the others' names: one more read.
+                self.book(rows)
+                skip = len(directories)
+            self.jobs(name, rows, only, releases, directories, skip)
         finally:
-            self.finish(name, directories)
+            # The full observations go first: the count keeps the first of a release.
+            self.finish(name, directories[skip:] + directories[:skip])
 
     def usable(self, directories):
         for directory in directories:
@@ -179,7 +186,13 @@ def main(argv=None):
     os.makedirs(args.out, exist_ok=True)
     table = m.read_releases(args.releases, None)
     run = Run(args)
-    names = args.programs.split(",")
+    # "program:release+release" limits a program to these releases.
+    wanted = {}
+    names = []
+    for item in args.programs.split(","):
+        name, _, releases = item.partition(":")
+        names.append(name)
+        wanted[name] = set(releases.split("+")) if releases else None
     hub = [n for n in names if m.PROGRAMS["argocd-server" if n == "argo-cd" else n]["repository"]
            .startswith("docker.io/")]
     limited = False
@@ -189,7 +202,7 @@ def main(argv=None):
             run.say("%s not started: docker.io rate limit" % name)
             continue
         try:
-            run.program(name, table)
+            run.program(name, table, wanted[name])
         except RateLimit:
             limited = True
             run.say("STOP docker.io: rate limit at %s" % name)
