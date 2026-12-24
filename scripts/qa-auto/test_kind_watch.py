@@ -3,9 +3,13 @@
 import contextlib
 import email.message
 import hashlib
+import http.client
 import io
 import json
+import lzma
+import os
 from pathlib import Path
+import socket
 import tarfile
 import tempfile
 import threading
@@ -16,6 +20,7 @@ import urllib.error
 
 import kind_lane
 import kind_watch as kw
+import test_kind_step
 
 REPO = "https://charts.example.org/c"
 INDEX = REPO + "/index.yaml"
@@ -188,8 +193,10 @@ class Strict(Base):
         steps, entries = {}, {}
         kw.add_to(self.db, steps, entries)
         entry, = entries.values()
-        self.assertEqual(entry["to"], {"chartRepository": REPO, "chartName": "demo", "chartVersion": "1.0.1",
-                                       "appVersion": "1.0.1", "chartSha256": "sha256:" + sha(repo.packages["1.0.1"])})
+        digest = sha(repo.packages["1.0.1"])
+        self.assertEqual(entry["to"], {"chartRepository": kw.KEPT + digest, "chartName": "demo",
+                                       "chartVersion": "1.0.1", "appVersion": "1.0.1",
+                                       "chartSha256": "sha256:" + digest})
         self.assertNotIn(".tgz", json.dumps([steps, entries]))
 
 
@@ -336,20 +343,124 @@ class Again(Base):
         self.read(watcher, one)
         self.assertEqual(self.waiting(watcher), [("1.0.0", "1.0.2")])  # not from 1.0.1
 
-    def test_a_run_that_saw_other_bytes_says_it_too(self):
+    def test_each_other_digest_is_said_once_however_they_alternate(self):
+        repo = Repo("1.0.0")
+        watcher, one = self.seeded(repo)
+        for mark in ("b\n", "c\n", "b\n", "", "c\n"):
+            repo.add("1.0.0", mark=mark)
+            self.read(watcher, one)
+        self.assertEqual(len(self.said("published again with other content")), 2)
+        self.assertEqual(len([line for line in kw.said(self.db) if "published again" in line]), 2)
+
+    def test_the_report_and_the_change_tag_are_kept_together(self):
+        repo = Repo("1.0.0")
+        repo.etag = "e1"
+        watcher, one = self.seeded(repo)
+        repo.etag = "e2"
+        repo.add("1.0.0", mark="changed\n")
+        with mock.patch.object(watcher, "moved", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            self.read(watcher, one)
+        self.assertEqual(watcher.db.execute("SELECT etag FROM watch_charts").fetchone(), ("e1",))
+        self.assertEqual(watcher.db.execute("SELECT count(*) FROM watch_reported").fetchone(), (0,))
+        self.read(watcher, one)
+        self.assertEqual(watcher.db.execute("SELECT etag FROM watch_charts").fetchone(), ("e2",))
+        self.assertEqual(watcher.db.execute("SELECT count(*) FROM watch_reported").fetchone(), (1,))
+
+
+class Kept(Base):
+    """A release step installs the packages kept at discovery; no run reads the repository."""
+
+    def test_the_checked_packages_are_kept_by_digest_and_pruned(self):
         repo = Repo("1.0.0")
         watcher, one = self.seeded(repo)
         repo.add("1.0.1")
         self.read(watcher, one)
         self.admit_all(watcher, one)
-        ident = kw.released(self.db)[0][0]
-        kind_lane.State(self.db).add({"step": ident, "result": "could-not-run", "reason_type": "hash-mismatch",
-                                      "reason": "hash mismatch: the to chart is sha256:" + "0" * 64,
-                                      "finished": "2026-01-01T00:00:00Z"})
-        watcher.mismatched()
-        watcher.mismatched()
-        self.assertEqual(len(self.said("published again with other content")), 1)
-        self.assertEqual(self.pairs(), [])
+        names = sorted(p.name for p in (self.dir / kw.PACKAGES).iterdir())
+        self.assertEqual(names, sorted(sha(data) + ".tgz" for data in repo.packages.values()))
+        self.now += kw.IN_THE_LANE + 1
+        watcher.admit({})
+        self.assertEqual(watcher.prune(), 0)
+        self.assertEqual(list((self.dir / kw.PACKAGES).iterdir()), [])
+
+    def step_run(self, change=None):
+        """kind_step.sh with the lane's helm in front of the fake one, on a release step."""
+        run = test_kind_step.Run(tempfile.mkdtemp(dir=self.dir))
+        real = run.dir / "helm-real"
+        (run.bin / "helm").rename(real)
+        kept = run.dir / kw.PACKAGES
+        kept.mkdir()
+        digest = sha(test_kind_step.PACKAGE)
+        (kept / (digest + ".tgz")).write_bytes(test_kind_step.PACKAGE)
+        with mock.patch.object(kw.shutil, "which", return_value=str(real)):
+            kw.write_helm_shim(run.bin, kept)
+        step = test_kind_step.step()
+        for side in ("from", "to"):
+            step[side]["chartRepository"] = kw.KEPT + digest
+        run.steps_file(step)
+        if change:
+            change(kept / (digest + ".tgz"))
+        code, out = run.run()
+        self.assertFalse([c for c in run.calls() if c.startswith("helm ") and " pull " in c], run.calls())
+        return run, code, out
+
+    def test_the_step_takes_the_kept_package_and_other_calls_reach_helm(self):
+        run, code, out = self.step_run()
+        self.assertEqual(code, 0, out)
+        self.assertTrue(run.find("helm", "template"))
+
+    def test_a_missing_package_could_not_run_and_nothing_is_pulled(self):
+        run, code, out = self.step_run(Path.unlink)
+        self.assertEqual(code, 3, out)
+        self.assertIn("verdict: could not run (from chart not fetched", out)
+        self.assertEqual(run.find("kind", "create"), "")
+
+    def test_the_step_script_still_checks_the_digest(self):
+        run, code, out = self.step_run(lambda path: path.write_bytes(b"other"))
+        self.assertIn("verdict: could not run (hash mismatch", out)
+        self.assertEqual(run.find("kind", "create"), "")
+
+    def test_helm_answers_only_the_form_the_step_script_asks_in(self):
+        with mock.patch.object(kw.os, "execv") as execv, contextlib.redirect_stderr(io.StringIO()):
+            for args in (["pull", "demo", "--repo", kw.KEPT + "a" * 64],
+                         ["pull", "../x", "--repo", kw.KEPT + "a" * 64, "--version", "1.0.0", "--destination", "/x"],
+                         ["pull", "demo", "--repo", kw.KEPT + "../../x", "--version", "1.0.0", "--destination", "/x"],
+                         ["show", "crds", kw.KEPT + "a" * 64]):
+                self.assertEqual(kw.helm(self.dir, "/real/helm", args), 1, args)
+        execv.assert_not_called()
+
+
+class Admission(Base):
+    """No failure of one package keeps the others waiting."""
+
+    def test_whatever_is_raised_counts_a_try_and_lets_the_older_rows_go_on(self):
+        for number, error in enumerate((http.client.IncompleteRead(b""), lzma.LZMAError("x"), RecursionError("x"))):
+            self.db = self.dir / ("%d.db" % number)
+            old, new = Repo("1.0.0", base=REPO + "/old"), Repo("1.0.0", base=REPO + "/new")
+            ones = {}
+            for repo in (old, new):
+                one = watched(repo.base)
+                self.seeded(repo, one)
+                repo.add("1.0.1")
+                ones[repo.base + " demo"] = one
+            broken = []
+
+            def fetch(url, *args):
+                if url.startswith(new.base) and url.endswith(".tgz") and broken:
+                    raise error
+                return (new if url.startswith(new.base) else old)(url, *args)
+            watcher = self.watcher(fetch)
+            self.read(watcher, ones[old.base + " demo"], 0)
+            self.read(watcher, ones[new.base + " demo"])
+            broken.append(True)
+            watcher.admit(ones)
+            self.assertEqual(watcher.db.execute("SELECT tries FROM watch_waiting WHERE tries > 0").fetchall(), [(1,)])
+            watcher.admit(ones)
+            self.assertEqual(len(kw.released(self.db)), 1, repr(error))
+            for _ in range(5):
+                self.now += 4 * kw.HOUR
+                watcher.admit(ones)
+            self.assertEqual(self.waiting(watcher), [], repr(error))
 
 
 class Oci(Base):
@@ -358,14 +469,21 @@ class Oci(Base):
         self.packages = {"1.0.0": chart_bytes("1.0.0")}
         self.calls = []
         self.one = watched(OCI, hosts=("cdn.example.net",))
+        self.realm = "https://registry.example.org/token"
+
+    def test_a_token_address_on_another_host_is_not_asked(self):
+        self.realm = "https://auth.example.org/token"
+        with self.assertRaisesRegex(kw.Broken, "another host"):
+            kw.read_chart(self.one, "", "", self.fetch)
+        self.assertFalse([c for c in self.calls if c.startswith("https://auth.")])
 
     def fetch(self, url, headers, limit, allowed=()):
         self.calls.append(url)
         base = "https://registry.example.org/v2/team/demo/"
-        if url.startswith("https://auth.example.org/token?"):
+        if url.startswith(self.realm + "?"):
             return 200, {}, b'{"token": "t1"}'
         if headers.get("Authorization") != "Bearer t1":
-            return 401, {"www-authenticate": 'Bearer realm="https://auth.example.org/token",service="s"'}, b""
+            return 401, {"www-authenticate": 'Bearer realm="%s",service="s"' % self.realm}, b""
         if url == base + "tags/list?n=1000":
             tags = [v.replace("+", "_") for v in self.packages] + ["latest", "sha256-abc.sig", "2.0.0-rc1"]
             return 200, {}, json.dumps({"tags": tags}).encode()
@@ -504,6 +622,18 @@ class Limits(Base):
 
 class Response(io.BytesIO):
     status, headers = 200, {}
+
+
+class Watchdog(unittest.TestCase):
+    def test_a_server_that_never_answers_is_cut_off(self):
+        server = socket.create_server(("127.0.0.1", 0))
+        self.addCleanup(server.close)
+        url = "https://localhost:%d/x" % server.getsockname()[1]
+        began = time.monotonic()
+        with mock.patch.object(kw, "checked", lambda u: "localhost"), mock.patch.object(kw, "REQUEST_SECONDS", 1), \
+                mock.patch.dict(os.environ, {}, clear=True), self.assertRaisesRegex(kw.Broken, "too slow"):
+            kw.get(url, {}, 10)
+        self.assertLess(time.monotonic() - began, 15)  # the socket alone would wait 30
 
 
 class Get(unittest.TestCase):

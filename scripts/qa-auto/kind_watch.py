@@ -19,8 +19,13 @@ step of it runs any more.
 The first reading of a chart only remembers its versions. A later stable version that is new gives the steps from the
 release before it, and from up to three earlier ones (the from-versions of our request entries, else the three releases
 before that), to it, with the chart's default values. Pre-releases give none. A step carries the digests seen at
-discovery, and the step script refuses a package with other bytes. When the crds/ folders of the two packages differ
-the step says so and gets no definitions step: none is invented.
+discovery. When the crds/ folders of the two packages differ the step says so and gets no definitions step: none is
+invented.
+
+A step runs on the very packages read at discovery, kept beside the database under their digests: its entry names a
+repository under .invalid, and the helm the lane puts first in a step's PATH answers that one pull from the file. The
+step script is unchanged and checks the digest as always; with no file, or no such helm, the step could not run and
+nothing is fetched.
 
 Bounds: of one reading only the 2 newest new versions of a chart; 6 new steps an hour and 48 a day, of one chart 4 an
 hour and 8 a day; 8 waiting per chart, for 7 days at most; none for an hour after a failed image pull. A step stays in
@@ -29,10 +34,14 @@ the lane for 30 days.
   kind_watch.py look    reads every watched repository once and prints what it lists; keeps no state, makes no step
 """
 import hashlib
+import http.client
 import io
 import json
+import os
 from pathlib import Path
 import re
+import shlex
+import shutil
 import socket
 import sqlite3
 import sys
@@ -64,6 +73,9 @@ PULL_PAUSE = HOUR
 TICK = 10  # seconds between two looks of the watcher, so also between two repositories
 INDEX_MAX, TAGS_MAX, MANIFEST_MAX, PACKAGE_MAX = 64 << 20, 4 << 20, 1 << 20, 20 << 20
 UNPACKED_MAX = 200 << 20
+PACKAGES, PACKAGES_MAX = "packages", 2 << 30  # the directory beside the database, and its size that stops new steps
+KEPT_HOST = "packages.kind-lane.invalid"  # .invalid never resolves: only the lane's helm can answer a pull from it
+KEPT = "https://%s/" % KEPT_HOST
 TAG_PAGES = 50
 REQUEST_SECONDS = 180
 AGENT = "kind-lane-release-watch"
@@ -82,6 +94,8 @@ TABLES = (
     "PRIMARY KEY (address, from_version, to_version))",
     # held: why the step no longer runs, "" while it does
     "watch_steps (id TEXT PRIMARY KEY, address TEXT, seen REAL, admitted REAL, data TEXT, held TEXT)",
+    # every other digest a version has come back with, each said once
+    "watch_reported (address TEXT, version TEXT, digest TEXT, PRIMARY KEY (address, version, digest))",
 )
 
 
@@ -180,11 +194,67 @@ def checked(url):
     return parts.netloc
 
 
+class Cuttable(urllib.request.HTTPSHandler):
+    """Keeps a handle on each connection's socket, from before the TLS handshake, so that it can be cut."""
+
+    def __init__(self, held, late):
+        super().__init__()
+        self.held, self.late = held, late
+
+    def https_open(self, request):
+        held, late = self.held, self.late
+
+        class Connection(http.client.HTTPSConnection):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **kwargs)
+                create = self._create_connection
+
+                def connect(*args, **kwargs):
+                    sock = create(*args, **kwargs)
+                    held.append(sock.dup())
+                    if late.is_set():
+                        raise OSError("too slow")
+                    return sock
+                self._create_connection = connect
+
+        return self.do_open(Connection, request, context=self._context)
+
+
 def get(url, headers, limit, allowed=()):
     """(status, headers with lower-case names, body). A redirect to another host is followed only when `allowed` names
-    that host, and then without credentials."""
+    that host, and then without credentials. The whole request, its headers and redirects included, ends after
+    REQUEST_SECONDS."""
+    held, late = [], threading.Event()
+
+    def cut():
+        late.set()
+        for sock in list(held):
+            try:
+                sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+    watchdog = threading.Timer(max(REQUEST_SECONDS, 0), cut)
+    watchdog.daemon = True
+    watchdog.start()
+    try:
+        got = request_of(url, headers, limit, allowed, Cuttable(held, late))
+        if late.is_set():  # a cut connection can read as a clean end
+            raise Broken("%s: too slow" % url)
+        return got
+    except Broken:
+        if late.is_set():
+            raise Broken("%s: too slow" % url)
+        raise
+    finally:
+        watchdog.cancel()
+        watchdog.join()
+        for sock in held:
+            sock.close()
+
+
+def request_of(url, headers, limit, allowed, handler):
     host, deadline = checked(url), time.monotonic() + REQUEST_SECONDS
-    opener = urllib.request.build_opener(NoRedirect)
+    opener = urllib.request.build_opener(NoRedirect, handler)
     for _ in range(6):
         request = urllib.request.Request(url, headers=dict(headers, **{"User-Agent": AGENT}))
         try:
@@ -215,7 +285,7 @@ def get(url, headers, limit, allowed=()):
                     raise Broken("redirects to another host (%s): not followed" % there)
                 headers = {k: v for k, v in headers.items() if k != "Authorization"}
                 host = there
-        except (urllib.error.URLError, socket.timeout, OSError, ValueError) as e:
+        except (urllib.error.URLError, http.client.HTTPException, socket.timeout, OSError, ValueError) as e:
             raise Broken("%s: %s" % (url, str(getattr(e, "reason", e))[:120]))
     raise Broken("%s: too many redirects" % url)
 
@@ -343,6 +413,9 @@ class Registry:
         fields = dict(re.findall(r'(\w+)="([^"]*)"', challenge))
         if not challenge.startswith("Bearer ") or "realm" not in fields:
             raise Broken("the registry asks for an account")
+        there = urllib.parse.urlsplit(fields["realm"]).netloc
+        if there != self.host:
+            raise Broken("the registry's token address is on another host (%.120r): not asked" % there)
         query = urllib.parse.urlencode({"service": fields.get("service", ""),
                                         "scope": "repository:%s:pull" % self.name})
         status, said, body = self.fetch(fields["realm"] + "?" + query, {}, MANIFEST_MAX, ())
@@ -487,6 +560,7 @@ class Watcher:
 
     def __init__(self, path, fetch=get, clock=time.time):
         self.fetch, self.clock = fetch, clock
+        self.packages = Path(path).parent / PACKAGES
         self.db = sqlite3.connect(str(path), timeout=60)
         with self.db:
             for table in TABLES:
@@ -512,7 +586,6 @@ class Watcher:
             if key in known:
                 self.look(known[key])
                 break
-        self.mismatched()
         self.admit(known)
 
     def look(self, one):
@@ -559,11 +632,12 @@ class Watcher:
             for data in waiting:
                 self.db.execute("INSERT OR IGNORE INTO watch_waiting VALUES (?, ?, ?, ?, 0, 0, ?)",
                                 (key, data["from"], data["to"], now, json.dumps(data, sort_keys=True)))
+            # what was found and the change tag are kept together: after a crash the index is read and judged again
+            for v, digest in sorted(again.items()):
+                self.published_again(key, v, digest)
+            self.moved(key, elsewhere)
             self.db.execute("UPDATE watch_charts SET next = ?, failures = 0, etag = ?, modified = ?, seeded = 1, "
                             "error = '' WHERE address = ?", (now + HOUR, etag, modified, key))
-        for v, digest in sorted(again.items()):
-            self.published_again(key, v, digest)
-        self.moved(one, key, elsewhere)
         if seeded and new:
             kq.say("release watch: %s: %d new stable version(s), %d step(s) waiting%s" % (
                 key, len(new), len(waiting),
@@ -613,23 +687,23 @@ class Watcher:
                 [r for r, data in self.db.execute("SELECT rowid, data FROM watch_waiting WHERE address = ?",
                                                   (key,)).fetchall() if uses(data)])
 
+    # the three below only write; the caller's transaction keeps what they write together with the change tag
+
     def hold(self, steps, waiting, why):
-        with self.db:
-            self.db.executemany("UPDATE watch_steps SET held = ? WHERE id = ?", [(why, i) for i in steps])
-            self.db.executemany("DELETE FROM watch_waiting WHERE rowid = ?", [(r,) for r in waiting])
+        self.db.executemany("UPDATE watch_steps SET held = ? WHERE id = ?", [(why, i) for i in steps])
+        self.db.executemany("DELETE FROM watch_waiting WHERE rowid = ?", [(r,) for r in waiting])
 
     def published_again(self, key, version, digest):
-        """Says it once for each other digest, and takes the version out of every step."""
-        row = self.one("SELECT digest, other FROM watch_versions WHERE address = ? AND version = ?", key, version)
-        if not row or digest in row:
+        """Says each other digest of a version once, and takes the version out of every step."""
+        row = self.one("SELECT digest FROM watch_versions WHERE address = ? AND version = ?", key, version)
+        if not row or digest == row[0] or not self.db.execute(
+                "INSERT OR IGNORE INTO watch_reported VALUES (?, ?, ?)", (key, version, digest)).rowcount:
             return
-        with self.db:
-            self.db.execute("UPDATE watch_versions SET other = ? WHERE address = ? AND version = ?",
-                            (digest, key, version))
+        self.db.execute("UPDATE watch_versions SET other = ? WHERE address = ? AND version = ?", (digest, key, version))
         kq.say("release watch: %s %s: %s (first %s, now %s); no step of it runs" % (key, version, AGAIN, row[0], digest))
         self.hold(*self.of_version(key, version), "%s %s" % (version, AGAIN))
 
-    def moved(self, one, key, elsewhere):
+    def moved(self, key, elsewhere):
         """A step whose package the index now places on a host that is not reviewed runs no more."""
         for version, host in sorted(elsewhere.items(), key=lambda item: release_key(item[0])):
             steps, waiting = self.of_version(key, version)
@@ -638,18 +712,28 @@ class Watcher:
                     key, version, host))
                 self.hold(steps, waiting, "%s is on a host that is not reviewed" % version)
 
-    def mismatched(self):
-        """A run that refused a package for its digest: a tag or an address holds other content now."""
-        try:
-            rows = self.db.execute("SELECT step, reason FROM runs WHERE reason_type = 'hash-mismatch' AND "
-                                   "step LIKE 'release.%'").fetchall()
-        except sqlite3.OperationalError:  # no run was ever kept here
-            return
-        for ident, reason in rows:
-            found = re.search(r"the (from|to) chart is (sha256:[0-9a-f]{64})", reason or "")
-            row = self.one("SELECT address, data FROM watch_steps WHERE id = ?", ident)
-            if found and row:
-                self.published_again(row[0], json.loads(row[1])[found[1]], found[2])
+    def keep(self, data):
+        """A checked package as a file named by its digest, which is what the step installs."""
+        self.packages.mkdir(exist_ok=True)
+        target = self.packages / (hashlib.sha256(data).hexdigest() + ".tgz")
+        part = target.with_suffix(".part")
+        part.write_bytes(data)
+        part.replace(target)
+
+    def prune(self):
+        """Removes the packages no step of the lane names; returns the bytes of the ones left."""
+        wanted = set()
+        for data, in self.db.execute("SELECT data FROM watch_steps WHERE admitted > ? AND held = ''",
+                                     (self.clock() - IN_THE_LANE,)):
+            doc = json.loads(data)
+            wanted |= {doc[side + "Sha256"][7:] + ".tgz" for side in ("from", "to")}
+        left = 0
+        for one in self.packages.glob("*"):
+            if one.name in wanted:
+                left += one.stat().st_size
+            else:
+                one.unlink(missing_ok=True)
+        return left
 
     def trim(self):
         with self.db:
@@ -671,7 +755,7 @@ class Watcher:
         now = self.clock()
         count = "SELECT count(*) FROM watch_steps WHERE admitted > ?"
         if self.one(count, now - HOUR)[0] >= PER_HOUR or self.one(count, now - DAY)[0] >= PER_DAY \
-                or self.pulls_refused():
+                or self.pulls_refused() or self.prune() >= PACKAGES_MAX:
             return
         for row, key, tries, seen, data in self.db.execute(
                 "SELECT rowid, address, tries, seen, data FROM watch_waiting WHERE after <= ? ORDER BY seen DESC, rowid",
@@ -689,19 +773,21 @@ class Watcher:
                     unpacked(old)
                     unpacked(new)
                     one["definitions"] = kind_requests.definitions(old, new)
-            except (Broken, OSError) as e:
+                    self.keep(old)
+                    self.keep(new)
+            except (ValueError, KeyError, TypeError, EOFError, tarfile.TarError, zlib.error) as e:  # the same next time
+                with self.db:
+                    self.db.execute(drop, (row,))
+                kq.say("release watch: %s: no step: %s" % (key, str(e)[:200]))
+                return
+            except Exception as e:  # anything else is tried again later, and never holds up the other rows
                 with self.db:
                     if tries + 1 >= PACKAGE_TRIES:
                         self.db.execute(drop, (row,))
                     else:
                         self.db.execute("UPDATE watch_waiting SET tries = ?, after = ? WHERE rowid = ?",
-                                        (tries + 1, now + HOUR, row))
-                kq.say("release watch: %s: a package was not read: %s" % (key, e))
-                return
-            except (ValueError, KeyError, TypeError, EOFError, tarfile.TarError, zlib.error) as e:
-                with self.db:
-                    self.db.execute(drop, (row,))
-                kq.say("release watch: %s: no step: %s" % (key, str(e)[:200]))
+                                        (tries + 1, now + HOUR * (tries + 1), row))
+                kq.say("release watch: %s: no step now: %s: %.200s" % (key, type(e).__name__, e))
                 return
             with self.db:
                 self.db.execute("INSERT OR IGNORE INTO watch_steps VALUES (?, ?, ?, ?, ?, '')",
@@ -749,9 +835,43 @@ def add_to(path, steps, entries):
         own, mine = {}, {}
         kind_requests.add_to({"kubernetesLine": one["line"], "steps": [dict(one, requests=1)]}, own, mine)
         (old, step), = own.items()
-        steps[ident], entries[ident] = dict(step, id=ident), dict(mine[old], id=ident)
+        entry = dict(mine[old], id=ident)
+        for side in ("from", "to"):  # the step installs the kept package; no run reads the repository
+            entry[side] = dict(entry[side], chartRepository=KEPT + entry[side]["chartSha256"][7:])
+        steps[ident], entries[ident] = dict(step, id=ident), entry
         added[ident] = seen
     return added
+
+
+# ---- the step's helm ----
+
+def helm(packages, real, args):
+    """Stands where kind_step.sh looks for helm. The one pull of a kept package is answered from its file, in exactly
+    the form the step script asks in; a missing file fetches nothing. Every other call goes to helm itself."""
+    if not any(KEPT_HOST in arg for arg in args):
+        os.execv(real, [real, *args])
+    if len(args) != 8 or (args[0], args[2], args[4], args[6]) != ("pull", "--repo", "--version", "--destination") \
+            or not args[3].startswith(KEPT) or not re.fullmatch(r"[0-9a-f]{64}", args[3][len(KEPT):]) \
+            or not re.fullmatch(kind_requests.STEP["chart"], args[1]) or not release_key(args[5]):
+        print("release watch: helm was asked for a kept package in an unknown way", file=sys.stderr)
+        return 1
+    source = Path(packages) / (args[3][len(KEPT):] + ".tgz")
+    if not source.is_file():
+        print("release watch: the kept package is missing: nothing is fetched", file=sys.stderr)
+        return 1
+    shutil.copyfile(source, Path(args[7]) / ("%s-%s.tgz" % (args[1], args[5])))
+    return 0
+
+
+def write_helm_shim(directory, packages):
+    """Puts the helm above first in a step's PATH, beside the lane's kind."""
+    real = shutil.which("helm")
+    if not real:
+        raise kq.Refused("missing tool helm")
+    shim = Path(directory) / "helm"
+    words = [sys.executable, "-I", str(Path(__file__).resolve()), "__helm", str(packages), real]
+    shim.write_text("#!/bin/sh\nexec %s \"$@\"\n" % " ".join(map(shlex.quote, words)))
+    shim.chmod(0o700)
 
 
 def said(path):
@@ -761,7 +881,8 @@ def said(path):
         else []
     lines += ["release watch: %s: %s" % row for row in charts if row[1]]
     lines += ["release watch: %s %s: %s (first %s, now %s)" % (a, v, AGAIN, d, o) for a, v, d, o in rows_of(
-        path, "SELECT address, version, digest, other FROM watch_versions WHERE other != '' ORDER BY address, version")]
+        path, "SELECT r.address, r.version, v.digest, r.digest FROM watch_reported r JOIN watch_versions v "
+              "USING (address, version) ORDER BY r.address, r.version, r.rowid")]
     return lines
 
 
@@ -809,6 +930,8 @@ def look():
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["__helm"] and len(sys.argv) >= 4:
+        sys.exit(helm(sys.argv[2], sys.argv[3], sys.argv[4:]))
     if sys.argv[1:] != ["look"]:
         kq.say("usage: kind_watch.py look")
         sys.exit(2)

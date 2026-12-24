@@ -748,6 +748,7 @@ class Lane:
         (self.dir / "tmp").mkdir()
         os.environ["TMPDIR"] = str(self.dir / "tmp")
         kq.write_shim(out)
+        kind_watch.write_helm_shim(out / "shim", self.dir / kind_watch.PACKAGES)
 
         def stop(*_):
             queue.stopping = True
