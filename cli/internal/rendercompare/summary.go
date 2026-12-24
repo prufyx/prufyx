@@ -68,8 +68,11 @@ func (r *Report) summarize(c *comparison) {
 // label and annotation differences.
 func (c *comparison) namedChanges() []Change {
 	var out []Change
-	for _, group := range []struct{ how, what string }{
-		{objectNew, "new"}, {objectGone, "gone"}, {objectChanged, "other changes in"},
+	// A new and a gone object have one text each.
+	for _, group := range []struct{ how, what, next string }{
+		{objectNew, "new", "written by the new render only: read its text and the program's release notes"},
+		{objectGone, "gone", "written by the old render only: check in the program's release notes that nothing still needs it"},
+		{objectChanged, "other changes in", "compare the old and the new text of each, and read the program's release notes"},
 	} {
 		byKind := map[string][]string{}
 		for _, other := range c.found.others {
@@ -78,7 +81,7 @@ func (c *comparison) namedChanges() []Change {
 			}
 		}
 		for _, kind := range slices.Sorted(maps.Keys(byKind)) {
-			out = append(out, Change{What: group.what + " " + named(byKind[kind]), Next: "compare the old and the new text of each, and read the program's release notes"})
+			out = append(out, Change{What: group.what + " " + named(byKind[kind]), Next: group.next})
 		}
 	}
 	for _, part := range namedParts(c.found.named, c.found.unsteady) {
@@ -134,25 +137,31 @@ func (c *comparison) changes(checks []Check) []Change {
 			continue
 		}
 		var changed []string
+		// oneText says that an entry is written by one side only.
+		oneText := false
 		for _, field := range []string{"data", "binaryData"} {
 			was, _ := old.Value[field].(map[string]any)
 			is, _ := next.Value[field].(map[string]any)
 			for name, value := range is {
-				if previous, found := was[name]; !found || !reflect.DeepEqual(previous, value) {
+				previous, found := was[name]
+				if !found || !reflect.DeepEqual(previous, value) {
 					changed = append(changed, c.shownKey(name))
 				}
+				oneText = oneText || !found
 			}
 			for name := range was {
 				if _, found := is[name]; !found {
 					changed = append(changed, c.shownKey(name))
+					oneText = true
 				}
 			}
 		}
 		if len(changed) > 0 {
-			entries = append(entries, Change{
-				What: fmt.Sprintf("entries of %s: %s", c.objectOf(next), named(changed)),
-				Next: "compare the old and the new text of each entry, and read the program's release notes about it",
-			})
+			step := "compare the old and the new text of each entry, and read the program's release notes about it"
+			if oneText {
+				step = "read each entry on the side that has it (a new or removed one has one text only), and the program's release notes about it"
+			}
+			entries = append(entries, Change{What: fmt.Sprintf("entries of %s: %s", c.objectOf(next), named(changed)), Next: step})
 		}
 	}
 	if len(entries) > maxNamed {
