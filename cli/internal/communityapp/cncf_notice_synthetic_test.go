@@ -25,6 +25,10 @@ import (
 // embedded pack.
 var syntheticReviewed, syntheticUntil = supersedeids.Window(61, 29)
 
+// supportedSkewFact declares the kubelet skew supported: without it a whole
+// Kubernetes input is never a pass, whatever its rules decide.
+const supportedSkewFact = `{"id":"component.kubernetes.kubelet_version_skew_unsupported_for_target","state":"declared","boolValue":false}`
+
 func syntheticKubernetesEntry(id, operator, reason, nextAction, extra string) cncfcheck.Entry {
 	revision := "0000000000000000000000000000000000000001"
 	rule := `{"id":"` + id + `","operator":"` + operator + `","subject":{"component":"pkg:github/kubernetes/kubernetes","from":"1.38.0","to":"1.39.0"}` + extra + `,` +
@@ -36,7 +40,7 @@ func syntheticKubernetesEntry(id, operator, reason, nextAction, extra string) cn
 func TestSyntheticNoticeThroughTheCommandRoute(t *testing.T) {
 	notice := syntheticKubernetesEntry("kubernetes.synthetic-one-way.1-38-0-to-1-39-0", constraintengine.OperatorNoticeOneWay, constraintengine.ReasonOneWayTransition, noticeBeforeText, "")
 	pass := syntheticKubernetesEntry("kubernetes.synthetic-pass.1-38-0-to-1-39-0", "require_component_version", "REVIEWED_SOURCE_CONSTRAINT", "keep the reviewed version", `,"dependency":{"side":"proposed","component":"pkg:github/kubernetes/kubernetes","comparison":"gte","version":"1.39.0"}`)
-	input := []byte(`{"schema":"` + constraintengine.InputSchema + `","authority":"` + constraintengine.InputAuthority + `","current":{"components":[{"component":"pkg:github/kubernetes/kubernetes","version":"1.38.0","facts":[]}]},"proposed":{"components":[{"component":"pkg:github/kubernetes/kubernetes","version":"1.39.0","facts":[]}]}}`)
+	input := []byte(`{"schema":"` + constraintengine.InputSchema + `","authority":"` + constraintengine.InputAuthority + `","current":{"components":[{"component":"pkg:github/kubernetes/kubernetes","version":"1.38.0","facts":[]}]},"proposed":{"components":[{"component":"pkg:github/kubernetes/kubernetes","version":"1.39.0","facts":[` + supportedSkewFact + `]}]}}`)
 	for _, tc := range []struct {
 		name       string
 		entries    []cncfcheck.Entry

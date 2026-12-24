@@ -313,6 +313,7 @@ UNDECIDED (29 rules)
   20 rules about release boundaries (1.22.0, 1.25.0) this hop crosses are not reviewed for this hop
 
 Whole upgrade: not proven. No reviewed rule decided this transition.
+the kubelet version skew of this step is not checked: this route takes no kubelet version; use prufyx scan with --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) to state it, and declare only what is true
 0 cited upstream sources (show with -v). Knowledge: embedded cncf-2026-09-13.8. No network used.
 ```
 
@@ -389,15 +390,16 @@ cd /tmp/prufyx-quickstart
 Verified output:
 
 ```
-BLOCKED: 1 problem must be fixed; 1 area was not checked
+BLOCKED: 1 problem must be fixed; 2 areas were not checked
 
 kubernetes 1.24.17 -> 1.25.3: 1 hop (path policy sequential_minor)
   1.24.17 -> 1.25.3   Kubernetes 1.25 stops serving CronJob through batch/v1beta1
                       applyset.yaml:2  CronJob default/nightly-report
                       fix: Migrate the named CronJob manifests to batch/v1. Reassess the complete target apply set. Validate admission, CRDs, stored objects, runtime clients, and API-server configuration separately.
 
-NOT CHECKED (1)
+NOT CHECKED (2)
   kubernetes   no reviewed list of the API versions Kubernetes 1.25 serves; 2 manifest(s) cannot be checked - check them against the API reference of that Kubernetes release by hand, or request coverage: https://github.com/prufyx/prufyx/issues/new?template=project-knowledge.yml
+  kubernetes 1.24.17 -> 1.25.3   the kubelet version skew of this step is not checked: the lowest kubelet version is not declared - add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true
 
 Read 2 documents over 1 hop; 1 of 1 component has rules (partially evaluated). 6 checks passed (--show-passes).
 Scope limits: node and kubelet version skew not evaluated; Kubernetes: only API versions in the supplied manifests are evaluated; live cluster objects, CRDs, stored versions, admission and component configuration are not.

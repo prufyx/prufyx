@@ -1,4 +1,4 @@
-# UNKNOWN: manifests use API versions the target does not serve; migrate them before upgrading (7 other areas were not checked)
+# UNKNOWN: manifests use API versions the target does not serve; migrate them before upgrading (13 other areas were not checked)
 
 ## Jump kubernetes
 
@@ -17,7 +17,7 @@
 - missing for hop 6: DECLARATION\_MISSING, DOCUMENTS\_TEMPLATED, API\_VERSION\_NOT\_SERVED, API\_VERSION\_NOT\_REVIEWED; next: if they are, add resourceScopeComplete: true to prufyx.yaml or pass --resource-scope-complete
 - scope: composed from the hops of the planned path through the named releases, from the reviewed removed-API rules, line reviews and one-way notices that apply to each hop, for the objects of the manifests as they are today; a direct skip of a release line, other patch releases of an intermediate line, behaviour changes without a removed API, and gaps the report lists outside any hop are not part of a pass; kubelet skew not checked: no kubelet version is declared (--kubelet-version-min, --kubelet-version-max)
 
-## NOT CHECKED (8)
+## NOT CHECKED (14)
 
 | Area | What | Next step |
 | --- | --- | --- |
@@ -28,7 +28,13 @@
 | kubernetes | the kubernetes distribution is not declared | for upstream builds, add distribution: official\_upstream to prufyx.yaml or pass --distribution official\_upstream |
 | kubernetes | the kubernetes manifests are not declared to be the complete set you apply | if they are, add resourceScopeComplete: true to prufyx.yaml or pass --resource-scope-complete |
 | kubernetes | 1 document(s) contain unrendered templates | render them (for example with helm template) and scan the output |
+| kubernetes 1.24.17 -> 1.25 | the kubelet version skew of this step is not checked: the lowest kubelet version is not declared | add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true |
+| kubernetes 1.25 -> 1.26 | the kubelet version skew of this step is not checked: the lowest kubelet version is not declared | add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true |
+| kubernetes 1.26 -> 1.27 | the kubelet version skew of this step is not checked: the lowest kubelet version is not declared | add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true |
+| kubernetes 1.27 -> 1.28 | the kubelet version skew of this step is not checked: the lowest kubelet version is not declared | add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true |
 | kubernetes 1.27 -> 1.28 | no review confirms that the removed-API rules for kubernetes 1.28 name every API that line removes | check the kubernetes 1.28 release notes for other removed APIs by hand, or request a line review |
+| kubernetes 1.28 -> 1.29 | the kubelet version skew of this step is not checked: the lowest kubelet version is not declared | add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true |
+| kubernetes 1.29 -> 1.30.4 | the kubelet version skew of this step is not checked: the lowest kubelet version is not declared | add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true |
 
 ## ONE-WAY CHANGES (1)
 

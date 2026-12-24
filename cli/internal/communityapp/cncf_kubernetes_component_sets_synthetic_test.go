@@ -6,6 +6,7 @@ package communityapp
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -24,6 +25,8 @@ const (
 	syntheticGateFact = "component.kubernetes.kubelet_feature_gates_set"
 	syntheticGate     = "SyntheticRemovedGate"
 	syntheticGateRule = "kubernetes.synthetic-removed-gate.1-38-0-to-1-39-0"
+	// gateKubeletDeclaration states the kubelet the 1.38 fixtures run.
+	gateKubeletDeclaration = "declarations: {minimumKubeletVersion: \"1.38.0\"}\n"
 )
 
 func useSyntheticGateKnowledge(t *testing.T) {
@@ -52,12 +55,36 @@ func writeGateFixture(t *testing.T, args string, complete bool) string {
 		completeLine = "complete: [kubelet]\n"
 	}
 	selection := filepath.Join(dir, "selection.yaml")
-	writeCNCFFileAt(t, selection, []byte("apiVersion: prufyx.io/kubernetes-component-config/v1alpha1\nkind: ComponentConfigSelection\n"+completeLine+"sources:\n- {scope: kubelet, format: kubelet-env, path: "+flags+"}\n- {scope: kubelet, format: kubelet-config, path: "+config+"}\n"))
+	writeCNCFFileAt(t, selection, []byte("apiVersion: prufyx.io/kubernetes-component-config/v1alpha1\nkind: ComponentConfigSelection\n"+completeLine+gateKubeletDeclaration+"sources:\n- {scope: kubelet, format: kubelet-env, path: "+flags+"}\n- {scope: kubelet, format: kubelet-config, path: "+config+"}\n"))
 	return selection
 }
 
 func gateArgs(selection string, extra ...string) []string {
 	return append([]string{"check", "cncf", "--project", "kubernetes", "--component-config", selection, "--from", "1.38.0", "--to", "1.39.0", "--distribution", "official_upstream", "--now", synthNow}, extra...)
+}
+
+// TestSyntheticGateNeedsAKubeletDeclarationToPass: on a step without a skew
+// rule, a selection whose rules all pass still exits 11 when it declares no
+// kubelet version, and says what to add.
+func TestSyntheticGateNeedsAKubeletDeclarationToPass(t *testing.T) {
+	useSyntheticGateKnowledge(t)
+	selection := writeGateFixture(t, "--config=/var/lib/kubelet/config.yaml --feature-gates=OtherGate=true", true)
+	raw, err := os.ReadFile(selection)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeCNCFFileAt(t, selection, []byte(strings.Replace(string(raw), gateKubeletDeclaration, "", 1)))
+	const ask = "next action: add minimumKubeletVersion"
+	for _, format := range []string{"human", "json"} {
+		code, stdout, stderr := runCNCFCLI(t, gateArgs(selection, "--format", format)...)
+		said := stdout
+		if format == "json" {
+			said = stderr
+		}
+		if code != ExitUnknown || !strings.Contains(said, "the lowest kubelet version is not declared") || !strings.Contains(said, ask) {
+			t.Fatalf("%s: code=%d stdout=%s stderr=%s", format, code, stdout, stderr)
+		}
+	}
 }
 
 func TestSyntheticRemovedGateThroughTheCommandRoute(t *testing.T) {

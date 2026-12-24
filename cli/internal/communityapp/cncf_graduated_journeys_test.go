@@ -219,10 +219,15 @@ func TestSyntheticGraduatedCNCFJourneys(t *testing.T) {
 				// Other published rules on this transition need their own
 				// facts for a PASS; declare those the pack consumes as clear.
 				for _, fact := range cncfprepare.KubernetesComponentConfigFacts("1.23.17", "1.24.0") {
-					if cncfcheck.RegisteredFact(fact) {
+					// The skew fact is declared by setup, once.
+					if cncfcheck.RegisteredFact(fact) && fact != cncfprepare.KubernetesKubeletSkewFact {
 						addProposedBoolFact(t, document, fact, false)
 					}
 				}
+			},
+			// A whole input states the kubelet version skew, in every case.
+			setup: func(document map[string]any) {
+				addProposedBoolFact(t, document, "component.kubernetes.kubelet_version_skew_unsupported_for_target", false)
 			},
 			missing: func(document map[string]any) {
 				removeProposedFact(t, document, "component.kubernetes.in_tree_dockershim_required")

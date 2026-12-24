@@ -43,8 +43,115 @@ type Report struct {
 	UnverifiedSemanticIdentity bool           `json:"unverifiedSemanticIdentity,omitempty"`
 	seal                       *reportSeal
 	digest                     string
+	// skew is what the version-skew policy says about the input beyond the
+	// claims. It only keeps ClaimExit from 0.
+	skew kubeletSkew
 }
 type reportSeal struct{}
+
+// kubeletSkew is the answer for the kubelet version skew of a kubernetes input
+// that no claim of the report gives.
+type kubeletSkew int
+
+const (
+	// kubeletSkewNotComputed is the zero value: the route that built the
+	// report did not look. A kubernetes report in this state never exits 0.
+	kubeletSkewNotComputed kubeletSkew = iota
+	kubeletSkewAnswered
+	// kubeletSkewNotStated: a whole input that states nothing about it.
+	kubeletSkewNotStated
+	// kubeletSkewDeclaredUnsupported: the input declares it unsupported and
+	// no rule of the transition judged that declaration.
+	kubeletSkewDeclaredUnsupported
+)
+
+const kubeletSkewFactID = "component.kubernetes.kubelet_version_skew_unsupported_for_target"
+
+// KubeletSkewNote is the sentence a command prints beside a report whose exit
+// code the version-skew policy changed; empty for every other report. It is
+// not part of the report's bytes, so replay is unchanged.
+func KubeletSkewNote(report Report) string {
+	switch report.skew {
+	case kubeletSkewNotStated:
+		return "the input does not state the kubelet version skew: declare " + kubeletSkewFactID + " (true or false) as it is for your nodes"
+	case kubeletSkewDeclaredUnsupported:
+		return "BLOCKED by the version-skew policy: the input declares the kubelet version skew unsupported for the target; upgrade the kubelets that are outside it before the control plane"
+	}
+	return ""
+}
+
+// KubeletSkewState is for a route that builds its own outcome from the claims:
+// notStated means it must not pass, unsupported means it is blocked.
+func KubeletSkewState(report Report) (notStated, unsupported bool) {
+	return report.skewOpen(), report.skew == kubeletSkewDeclaredUnsupported
+}
+
+// skewOpen reports that the kubelet skew keeps the report from a pass: the
+// input states nothing about it, or a kubernetes report was never looked at.
+func (r Report) skewOpen() bool {
+	return r.skew == kubeletSkewNotStated || r.skew == kubeletSkewNotComputed && r.Project == "kubernetes"
+}
+
+// ClaimExitKubeletAside is ClaimExit with an unstated kubelet skew set aside.
+// It is never an answer: a route uses it to tell whether the statement alone
+// kept a report from exit 0, and so which other reasons to name beside it.
+func ClaimExitKubeletAside(report Report) int {
+	if report.skew == kubeletSkewNotStated {
+		report.skew = kubeletSkewAnswered
+	}
+	return ClaimExit(report)
+}
+
+// kubeletSkewOf reads the declaration from the input. askWhenAbsent is true
+// for a check of a whole input, which must state it to pass.
+func kubeletSkewOf(project string, askWhenAbsent bool, inputRaw []byte, claims []constraintengine.Claim) kubeletSkew {
+	if project != "kubernetes" {
+		return kubeletSkewAnswered
+	}
+	type side struct {
+		Components []struct {
+			Facts []struct {
+				ID        string `json:"id"`
+				State     string `json:"state"`
+				BoolValue *bool  `json:"boolValue"`
+			} `json:"facts"`
+		} `json:"components"`
+	}
+	var input struct {
+		Current  side `json:"current"`
+		Proposed side `json:"proposed"`
+	}
+	if json.Unmarshal(inputRaw, &input) != nil {
+		return kubeletSkewAnswered // the engine's own parser has refused it
+	}
+	stated, unsupported := false, false
+	for _, one := range []side{input.Current, input.Proposed} {
+		for _, component := range one.Components {
+			for _, fact := range component.Facts {
+				if fact.ID == kubeletSkewFactID && fact.State == "declared" && fact.BoolValue != nil {
+					stated, unsupported = true, unsupported || *fact.BoolValue
+				}
+			}
+		}
+	}
+	switch {
+	case !stated && askWhenAbsent:
+		return kubeletSkewNotStated
+	case !unsupported:
+		return kubeletSkewAnswered
+	}
+	for _, claim := range claims {
+		if claim.IsVerdictNeutral() || claim.IsBoundaryCovered() || claim.Status != "PASS" && claim.Status != "BLOCKED" {
+			continue
+		}
+		for _, fact := range claim.RequiredFacts {
+			if fact.FactID == kubeletSkewFactID {
+				return kubeletSkewAnswered
+			}
+		}
+	}
+	return kubeletSkewDeclaredUnsupported
+}
 
 // TrustPolicy is the set of evidence bases whose rules a check evaluates.
 // Rules of any other basis are left out when the rule document is
@@ -352,6 +459,8 @@ func (b bundle) reportSelection(project, selectedRuleID string, family bool, inp
 		report.DeferredRules = deferred
 		report.NextAction = deferredNextAction + "; " + report.NextAction
 	}
+	// The note is not part of the report's bytes, so replay is unchanged.
+	report.skew = kubeletSkewOf(project, !family && selectedRuleID == "", inputRaw, result.Claims)
 	if b.unverifiedSemantic {
 		report.UnverifiedSemanticIdentity = true
 		report.NextAction = "selected target semantic identity is unverified; upgrade to a compatible reader; only independently verified embedded removal-crossing rules were evaluated"
@@ -420,9 +529,12 @@ func ClaimExit(report Report) int {
 	if _, err := MarshalReport(report); err != nil {
 		return 3
 	}
+	if report.skew == kubeletSkewDeclaredUnsupported {
+		return 10
+	}
 	// A verdict rule the trust policy left out was not evaluated: the
 	// result cannot be a pass.
-	decided, unknown := 0, report.UnverifiedSemanticIdentity || len(report.DeferredRules) > 0 || (report.TrustPolicy != nil && report.TrustPolicy.ExcludedRules > 0)
+	decided, unknown := 0, report.skewOpen() || report.UnverifiedSemanticIdentity || len(report.DeferredRules) > 0 || (report.TrustPolicy != nil && report.TrustPolicy.ExcludedRules > 0)
 	for _, claim := range report.Check.Claims {
 		if claim.IsVerdictNeutral() || claim.IsBoundaryCovered() {
 			// A boundary-covered claim is answered by its covering claim,

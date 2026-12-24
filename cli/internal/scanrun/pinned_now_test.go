@@ -24,7 +24,7 @@ func TestScanPinnedNowCannotHideWallClockExpiry(t *testing.T) {
 	if !pinned.Before(first.Add(-24 * time.Hour)) {
 		t.Fatalf("pinned instant %s is not before the day that precedes the earliest end %s", pinned.Format(time.RFC3339), first.Format(time.RFC3339))
 	}
-	argv := append(append([]string{"applyset.yaml"}, declared...), "--from", "kubernetes=1.24.17", "--to", "kubernetes=1.25.3", "--now", pinned.Format(time.RFC3339))
+	argv := append(append([]string{"applyset.yaml"}, declared...), "--from", "kubernetes=1.24.17", "--to", "kubernetes=1.25.3", "--kubelet-version-min", "1.24.17", "--now", pinned.Format(time.RFC3339))
 	run := func(wall time.Time) Result {
 		request, err := ParseArgs(argv)
 		if err != nil {

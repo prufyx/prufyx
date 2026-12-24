@@ -40,12 +40,13 @@ func TestScanQuickstartBlocked(t *testing.T) {
 		if !reflect.DeepEqual(finding.Locations, want) {
 			t.Fatalf("locations %+v", finding.Locations)
 		}
+		rest := kubeletUndeclared(t, report, longSteps...)
 		statuses := []string{}
-		for _, hop := range report.Paths[0].Hops {
+		for _, hop := range rest.Paths[0].Hops {
 			statuses = append(statuses, hop.Status)
 		}
 		// The removed CronJob is also not on the served list of 1.30.
-		if !reflect.DeepEqual(statuses, []string{"BLOCKED", "COVERED", "COVERED", "COVERED", "COVERED", "COVERED"}) || !reflect.DeepEqual(gapReasons(report), []string{"API_VERSION_NOT_REVIEWED"}) {
+		if !reflect.DeepEqual(statuses, []string{"BLOCKED", "COVERED", "COVERED", "COVERED", "COVERED", "COVERED"}) || !reflect.DeepEqual(gapReasons(rest), []string{"API_VERSION_NOT_REVIEWED"}) {
 			t.Fatalf("hops %v gaps %v", statuses, gapReasons(report))
 		}
 		golden(t, "quickstart-blocked.txt", scanreport.Human(report, scanreport.HumanOptions{}))
@@ -66,18 +67,21 @@ func TestScanQuickstartMigrated(t *testing.T) {
 		})
 		return result
 	}
+	// Six steps and no one kubelet version inside all of them: the only thing
+	// left undecided is the undeclared kubelet of each step.
 	pass := run(newKnowledge(t, knowledgeOptions{lines: allLines, policy: "current"}))
-	if pass.Exit != scanreport.ExitPass || pass.Report.Verdict != scanreport.VerdictPass || pass.Report.Headline != "PASS FOR THE DECLARED SCOPE (Kubernetes API versions in the supplied manifests only; not a whole-upgrade pass)" {
+	passRest := kubeletUndeclared(t, pass.Report, longSteps...)
+	if pass.Exit != scanreport.ExitUnknown || pass.Report.Verdict != scanreport.VerdictUnknown || len(passRest.Gaps) != 0 || len(passRest.Findings) != 0 || !strings.HasPrefix(pass.Report.Headline, "UNKNOWN: no blocker in the checks that ran; 6 areas") {
 		t.Fatalf("all lines reviewed: exit %d gaps %v", pass.Exit, gapReasons(pass.Report))
 	}
 	golden(t, "quickstart-migrated-pass.txt", scanreport.Human(pass.Report, scanreport.HumanOptions{}))
 	golden(t, "quickstart-migrated-pass.json", jsonOf(t, pass.Report))
 
 	unknown := run(newKnowledge(t, knowledgeOptions{lines: without(allLines, "1.28", "1.30"), policy: "current"}))
-	if unknown.Exit != scanreport.ExitUnknown || !reflect.DeepEqual(gapReasons(unknown.Report), []string{"LINE_NOT_ATTESTED 1.27->1.28", "LINE_NOT_ATTESTED 1.29->1.30.4"}) {
+	if unknown.Exit != scanreport.ExitUnknown || !reflect.DeepEqual(gapReasons(kubeletUndeclared(t, unknown.Report, longSteps...)), []string{"LINE_NOT_ATTESTED 1.27->1.28", "LINE_NOT_ATTESTED 1.29->1.30.4"}) {
 		t.Fatalf("unreviewed lines: exit %d gaps %v", unknown.Exit, gapReasons(unknown.Report))
 	}
-	if !strings.HasPrefix(unknown.Report.Headline, "UNKNOWN: no blocker in the checks that ran; 2 areas") {
+	if !strings.HasPrefix(unknown.Report.Headline, "UNKNOWN: no blocker in the checks that ran; 8 areas") {
 		t.Fatal(unknown.Report.Headline)
 	}
 	golden(t, "quickstart-migrated-unknown.txt", scanreport.Human(unknown.Report, scanreport.HumanOptions{}))
@@ -85,12 +89,12 @@ func TestScanQuickstartMigrated(t *testing.T) {
 	// The shipped knowledge carries the Kubernetes path policy, the line
 	// attestations and the served lists: nothing is missing for this scope.
 	embedded := run(nil)
-	if embedded.Exit != scanreport.ExitPass || len(gapReasons(embedded.Report)) != 0 {
+	if embedded.Exit != scanreport.ExitUnknown || len(kubeletUndeclared(t, embedded.Report, longSteps...).Gaps) != 0 {
 		t.Fatalf("embedded knowledge: exit %d gaps %v", embedded.Exit, gapReasons(embedded.Report))
 	}
 	// Without the policy the lines in between are not planned.
 	noPolicy := run(noPathPolicy{LoadEmbeddedForTest(t)})
-	if noPolicy.Exit != scanreport.ExitUnknown || !reflect.DeepEqual(gapReasons(noPolicy.Report), []string{"NO_REVIEWED_PATH_POLICY"}) {
+	if noPolicy.Exit != scanreport.ExitUnknown || !reflect.DeepEqual(gapReasons(kubeletUndeclared(t, noPolicy.Report, "1.24.17->1.30.4")), []string{"NO_REVIEWED_PATH_POLICY"}) {
 		t.Fatalf("embedded knowledge without the path policy: exit %d gaps %v", noPolicy.Exit, gapReasons(noPolicy.Report))
 	}
 }
@@ -122,7 +126,9 @@ func TestScanIntermediateLineCoverage(t *testing.T) {
 				if result.Exit != scanreport.ExitUnknown || len(report.Findings) != 0 {
 					t.Fatalf("exit %d findings %d", result.Exit, len(report.Findings))
 				}
-				hop := report.Paths[0].Hops[1]
+				// No kubelet version is declared; the published skew rule of
+				// the step into 1.33 names that itself.
+				hop := kubeletUndeclared(t, report, "1.30.2->1.31", "1.31->1.32").Paths[0].Hops[1]
 				if hop.From.Line != "1.31" || hop.To.Line != "1.32" || hop.Status != scanreport.HopPartial || !reflect.DeepEqual(hop.Reasons, []string{scanreport.ReasonIntermediateLineNotCovered}) {
 					t.Fatalf("hop %+v", hop)
 				}
@@ -209,18 +215,39 @@ func TestScanPassPreconditions(t *testing.T) {
 				if name != "current version unknown" {
 					command = append(command, "--from", "kubernetes="+base.from)
 				}
+				// The one-line span declares the kubelet it runs; the long one
+				// cannot (no one version is inside every step) and declares none.
+				quiet := baseName == "quiet line only"
+				if quiet {
+					command = append(command, "--kubelet-version-min", base.from)
+				}
 				result := mustScan(t, newKnowledge(t, v.knowledge), command...)
 				if v.gap == "" {
-					if result.Exit != scanreport.ExitPass {
+					if quiet {
+						if result.Exit != scanreport.ExitPass {
+							t.Fatalf("baseline exit %d gaps %v", result.Exit, gapReasons(result.Report))
+						}
+						return
+					}
+					rest := kubeletUndeclared(t, result.Report, longSteps...)
+					if result.Exit != scanreport.ExitUnknown || len(rest.Gaps) != 0 || len(rest.Findings) != 0 {
 						t.Fatalf("baseline exit %d gaps %v", result.Exit, gapReasons(result.Report))
+					}
+					for _, hop := range rest.Paths[0].Hops {
+						if hop.Status != scanreport.HopCovered {
+							t.Fatalf("baseline hop %+v", hop)
+						}
 					}
 					return
 				}
 				if result.Exit != scanreport.ExitUnknown || result.Report.Verdict != scanreport.VerdictUnknown {
 					t.Fatalf("exit %d with %s removed", result.Exit, name)
 				}
+				// The kubelet gaps of the undeclared span must not stand in for
+				// the gap this variant is about.
+				_, rest, _ := splitKubeletStepGaps(result.Report.Gaps)
 				found := false
-				for _, gap := range result.Report.Gaps {
+				for _, gap := range rest {
 					found = found || gap.Reason == v.gap
 				}
 				if !found {
@@ -404,8 +431,12 @@ func TestScanPermissions(t *testing.T) {
 	if err := os.Chmod(paths[0], 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// Nothing but the undeclared kubelet of each step keeps this from a pass.
+	clean := func(result Result) bool {
+		return result.Exit == scanreport.ExitUnknown && len(kubeletUndeclared(t, result.Report, longSteps...).Gaps) == 0 && len(result.Report.Findings) == 0
+	}
 	result := mustScan(t, knowledge, command...)
-	if result.Exit != scanreport.ExitPass || !reflect.DeepEqual(result.Report.Notes, []string{"note: 1 input file is readable by other users; use --input-permissions strict to refuse them"}) {
+	if !clean(result) || !reflect.DeepEqual(result.Report.Notes, []string{"note: 1 input file is readable by other users; use --input-permissions strict to refuse them"}) {
 		t.Fatalf("0644: exit %d notes %v", result.Exit, result.Report.Notes)
 	}
 	if _, err := scan(t, knowledge, append(command, "--input-permissions", "strict")...); !isUsage(err) || !strings.Contains(err.Error(), "INPUT NOT ACCEPTED") {
@@ -421,7 +452,7 @@ func TestScanPermissions(t *testing.T) {
 		t.Fatal(err)
 	}
 	result = mustScan(t, knowledge, append(command, "--input-permissions", "strict")...)
-	if result.Exit != scanreport.ExitPass || len(result.Report.Notes) != 0 {
+	if !clean(result) || len(result.Report.Notes) != 0 {
 		t.Fatalf("strict 0600: exit %d notes %v", result.Exit, result.Report.Notes)
 	}
 	// Standard input has no mode: the policy does not apply to it.
@@ -431,7 +462,7 @@ func TestScanPermissions(t *testing.T) {
 	}
 	inDir(t, dir, func() {
 		stdin, err := Run(request, Options{Knowledge: knowledge, Build: &testBuild, Stdin: strings.NewReader(cronjobV1)})
-		if err != nil || stdin.Exit != scanreport.ExitPass {
+		if err != nil || !clean(stdin) {
 			t.Fatalf("stdin: %v %d", err, stdin.Exit)
 		}
 	})
@@ -480,7 +511,8 @@ func TestScanConfigFile(t *testing.T) {
 	dir, _ := files(t, map[string]string{"prufyx.yaml": config, "rendered/applyset.yaml": cronjobV1, "rendered/prufyx.yaml": config})
 	inDir(t, dir, func() {
 		result := mustScan(t, knowledge, "--now", testNow)
-		if result.Exit != scanreport.ExitPass || result.Report.Provenance.ConfigDigest == "" {
+		rest := kubeletUndeclared(t, result.Report, longSteps...)
+		if result.Exit != scanreport.ExitUnknown || len(rest.Gaps) != 0 || len(rest.Findings) != 0 || result.Report.Provenance.ConfigDigest == "" {
 			t.Fatalf("config: exit %d gaps %v", result.Exit, gapReasons(result.Report))
 		}
 		if len(result.Report.Omitted) != 1 || result.Report.Omitted[0].Reason != "CONFIG_DOCUMENT" || result.Report.Summary.DocumentsRead != 2 {
@@ -490,7 +522,7 @@ func TestScanConfigFile(t *testing.T) {
 			t.Fatalf("inventory %+v", result.Report.Inventory)
 		}
 		flagged := mustScan(t, knowledge, "--now", testNow, "--resource-scope-complete=false")
-		if flagged.Exit != scanreport.ExitUnknown {
+		if _, rest, _ := splitKubeletStepGaps(flagged.Report.Gaps); flagged.Exit != scanreport.ExitUnknown || len(rest) == 0 {
 			t.Fatalf("flag override: exit %d", flagged.Exit)
 		}
 		other := mustScan(t, knowledge, "--now", testNow, "--config", "prufyx.yaml", "--to", "kubernetes=1.25.3")
@@ -559,13 +591,14 @@ func TestScanOmissionsExplainHops(t *testing.T) {
 	knowledge := newKnowledge(t, knowledgeOptions{lines: allLines, policy: "current"})
 	dir, _ := files(t, map[string]string{"applyset.yaml": cronjobV1beta1, "values.yaml": "replicas: 2\n"})
 	result := mustScan(t, knowledge, args([]string{dir}, "--from", "kubernetes=1.24.17", "--to", "kubernetes=1.30.4")...)
-	if result.Exit != scanreport.ExitBlocked || len(result.Report.Findings) != 1 || !reflect.DeepEqual(gapReasons(result.Report), []string{"API_VERSION_NOT_REVIEWED", "DOCUMENTS_NOT_EVALUATED"}) {
+	rest := kubeletUndeclared(t, result.Report, longSteps...)
+	if result.Exit != scanreport.ExitBlocked || len(rest.Findings) != 1 || !reflect.DeepEqual(gapReasons(rest), []string{"API_VERSION_NOT_REVIEWED", "DOCUMENTS_NOT_EVALUATED"}) {
 		t.Fatalf("exit %d findings %d gaps %v", result.Exit, len(result.Report.Findings), gapReasons(result.Report))
 	}
-	if !strings.Contains(result.Report.Gaps[1].Detail, "1 document(s) are not Kubernetes objects") {
-		t.Fatalf("detail %q", result.Report.Gaps[1].Detail)
+	if !strings.Contains(rest.Gaps[1].Detail, "1 document(s) are not Kubernetes objects") {
+		t.Fatalf("detail %q", rest.Gaps[1].Detail)
 	}
-	hops := result.Report.Paths[0].Hops
+	hops := rest.Paths[0].Hops
 	if hops[0].Status != scanreport.HopBlocked || !reflect.DeepEqual(hops[0].Reasons, []string{"DOCUMENTS_NOT_EVALUATED"}) {
 		t.Fatalf("hop %+v", hops[0])
 	}
@@ -599,13 +632,13 @@ func TestScanInconsistentLineReview(t *testing.T) {
 	_, paths := files(t, map[string]string{"applyset.yaml": cronjobV1})
 	extra := newKnowledge(t, knowledgeOptions{lines: allLines, policy: "current", unchecked: true,
 		extraRuleIDs: map[string][]string{"1.30": {supersedeids.ID("kubernetes.cronjob-v1beta1-removed.1-24-0-to-1-25-0")}}})
-	result := mustScan(t, extra, args(paths, "--from", "kubernetes=1.29.6", "--to", "kubernetes=1.30.4")...)
+	result := mustScan(t, extra, args(paths, "--from", "kubernetes=1.29.6", "--to", "kubernetes=1.30.4", "--kubelet-version-min", "1.29.6")...)
 	if result.Exit != scanreport.ExitUnknown || result.Report.Paths[0].Hops[0].Status != scanreport.HopPartial || !reflect.DeepEqual(gapReasons(result.Report), []string{"LINE_NOT_ATTESTED 1.29.6->1.30.4"}) || !strings.Contains(result.Report.Gaps[0].Detail, "lists rule") {
 		t.Fatalf("listed rule: exit %d gaps %+v", result.Exit, result.Report.Gaps)
 	}
 	dropped := newKnowledge(t, knowledgeOptions{lines: allLines, policy: "current", unchecked: true,
 		dropRuleIDs: map[string][]string{"1.25": {supersedeids.ID("kubernetes.cronjob-v1beta1-removed.1-24-0-to-1-25-0")}}})
-	result = mustScan(t, dropped, args(paths, "--from", "kubernetes=1.24.17", "--to", "kubernetes=1.25.3")...)
+	result = mustScan(t, dropped, args(paths, "--from", "kubernetes=1.24.17", "--to", "kubernetes=1.25.3", "--kubelet-version-min", "1.24.17")...)
 	if result.Exit != scanreport.ExitUnknown || result.Report.Paths[0].Hops[0].Status != scanreport.HopPartial || !reflect.DeepEqual(gapReasons(result.Report), []string{"LINE_NOT_ATTESTED 1.24.17->1.25.3"}) || !strings.Contains(result.Report.Gaps[0].Detail, "does not list it") {
 		t.Fatalf("unlisted rule: exit %d gaps %+v", result.Exit, result.Report.Gaps)
 	}
@@ -619,11 +652,13 @@ func TestScanHopShape(t *testing.T) {
 	_, paths := files(t, map[string]string{"applyset.yaml": cronjobV1})
 	direct := newKnowledge(t, knowledgeOptions{lines: allLines, policy: "direct"})
 	result := mustScan(t, direct, args(paths, "--from", "kubernetes=1.24.17", "--to", "kubernetes=1.30.4")...)
-	if result.Exit != scanreport.ExitUnknown || !reflect.DeepEqual(gapReasons(result.Report), []string{"LINE_NOT_ATTESTED 1.24.17->1.30.4"}) || result.Report.Paths[0].Policy != "direct" {
+	// The one direct hop has one kubelet gap, as no version is declared.
+	rest := kubeletUndeclared(t, result.Report, "1.24.17->1.30.4")
+	if result.Exit != scanreport.ExitUnknown || !reflect.DeepEqual(gapReasons(rest), []string{"LINE_NOT_ATTESTED 1.24.17->1.30.4"}) || result.Report.Paths[0].Policy != "direct" {
 		t.Fatalf("direct policy: exit %d gaps %v", result.Exit, gapReasons(result.Report))
 	}
 	sequential := newKnowledge(t, knowledgeOptions{lines: allLines, policy: "current"})
-	result = mustScan(t, sequential, args(paths, "--from", "kubernetes=1.30.1", "--to", "kubernetes=1.30.4")...)
+	result = mustScan(t, sequential, args(paths, "--from", "kubernetes=1.30.1", "--to", "kubernetes=1.30.4", "--kubelet-version-min", "1.30.1")...)
 	if result.Exit != scanreport.ExitUnknown || !reflect.DeepEqual(gapReasons(result.Report), []string{"LINE_NOT_ATTESTED 1.30.1->1.30.4"}) || !strings.Contains(result.Report.Gaps[0].Detail, "within kubernetes 1.30") {
 		t.Fatalf("same line: exit %d gaps %+v", result.Exit, result.Report.Gaps)
 	}
@@ -636,7 +671,7 @@ func TestScanRuleNeedsOtherEvidence(t *testing.T) {
 	t.Parallel()
 	_, paths := files(t, map[string]string{"applyset.yaml": cronjobV1})
 	knowledge := newKnowledge(t, knowledgeOptions{lines: []string{"1.24"}, policy: "current"})
-	result := mustScan(t, knowledge, args(paths, "--from", "kubernetes=1.23.17", "--to", "kubernetes=1.24.0")...)
+	result := mustScan(t, knowledge, args(paths, "--from", "kubernetes=1.23.17", "--to", "kubernetes=1.24.0", "--kubelet-version-min", "1.23.17")...)
 	if result.Exit != scanreport.ExitUnknown || !reflect.DeepEqual(gapReasons(result.Report), []string{"RULE_NOT_DECIDED 1.23.17->1.24.0"}) || !strings.Contains(result.Report.Gaps[0].Detail, "dockershim") {
 		t.Fatalf("exit %d gaps %+v", result.Exit, result.Report.Gaps)
 	}
@@ -648,7 +683,7 @@ func TestScanUnreviewedAPIVersion(t *testing.T) {
 	t.Parallel()
 	_, paths := files(t, map[string]string{"applyset.yaml": "apiVersion: autoscaling/v2beta3\nkind: HorizontalPodAutoscaler\nmetadata: {name: web}\n"})
 	knowledge := newKnowledge(t, knowledgeOptions{lines: allLines, policy: "current"})
-	result := mustScan(t, knowledge, args(paths, "--from", "kubernetes=1.24.17", "--to", "kubernetes=1.25.3")...)
+	result := mustScan(t, knowledge, args(paths, "--from", "kubernetes=1.24.17", "--to", "kubernetes=1.25.3", "--kubelet-version-min", "1.24.17")...)
 	if result.Exit != scanreport.ExitUnknown || !reflect.DeepEqual(gapReasons(result.Report), []string{"API_VERSION_NOT_REVIEWED", "API_VERSION_NOT_REVIEWED"}) {
 		t.Fatalf("exit %d gaps %v", result.Exit, gapReasons(result.Report))
 	}
@@ -753,7 +788,7 @@ func TestScanAllowlistedFilesDoNotBlockPass(t *testing.T) {
 		".gitignore": "x", ".helmignore": "x", ".git/config": "x", "sub/.git/HEAD": "x",
 	}
 	dir, _ := files(t, mergeFiles(allowed, map[string]string{"dep.yaml": cronjobV1}))
-	result := mustScan(t, knowledge, args([]string{dir}, "--from", "kubernetes=1.29.6", "--to", "kubernetes=1.30.4")...)
+	result := mustScan(t, knowledge, args([]string{dir}, "--from", "kubernetes=1.29.6", "--to", "kubernetes=1.30.4", "--kubelet-version-min", "1.29.6")...)
 	if result.Exit != scanreport.ExitPass || result.Report.Summary.DocumentsAllowlistSkipped != 9 || len(result.Report.Omitted) != 0 {
 		t.Fatalf("exit %d skipped %d omitted %+v gaps %v", result.Exit, result.Report.Summary.DocumentsAllowlistSkipped, result.Report.Omitted, gapReasons(result.Report))
 	}
@@ -762,7 +797,7 @@ func TestScanAllowlistedFilesDoNotBlockPass(t *testing.T) {
 	}
 	for _, name := range []string{"notes.txt", ".github/ci.yml.disabled", "Makefile", "Dockerfile", "x.tpl", ".terraform/p", "node_modules/m"} {
 		dir, _ := files(t, map[string]string{"dep.yaml": cronjobV1, name: "x"})
-		result := mustScan(t, knowledge, args([]string{dir}, "--from", "kubernetes=1.29.6", "--to", "kubernetes=1.30.4")...)
+		result := mustScan(t, knowledge, args([]string{dir}, "--from", "kubernetes=1.29.6", "--to", "kubernetes=1.30.4", "--kubelet-version-min", "1.29.6")...)
 		if result.Exit != scanreport.ExitUnknown || !gapNamed(result.Report, "DOCUMENTS_NOT_EVALUATED") {
 			t.Errorf("%s: exit %d gaps %v", name, result.Exit, gapReasons(result.Report))
 		}

@@ -44,8 +44,18 @@ func TestScanZeroKubernetesObjectsIsUnknown(t *testing.T) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			_, paths := files(t, map[string]string{"applyset.yaml": tc.manifest})
-			result := mustScan(t, knowledge, args(paths, tc.versions...)...)
+			// The one-step cases declare the kubelet they run; the long span
+			// declares none and names each step's gap; without a current
+			// version there is no step.
+			versions := tc.versions
+			if name == "one hop" || name == "reserved only" {
+				versions = append(append([]string{}, versions...), "--kubelet-version-min", "1.29.6")
+			}
+			result := mustScan(t, knowledge, args(paths, versions...)...)
 			report := result.Report
+			if name == "several hops" {
+				report = kubeletUndeclared(t, report, longSteps...)
+			}
 			if result.Exit != scanreport.ExitUnknown || report.Verdict != scanreport.VerdictUnknown {
 				t.Fatalf("exit %d verdict %s gaps %v", result.Exit, report.Verdict, gapReasons(report))
 			}
@@ -94,7 +104,7 @@ func TestScanOneKubernetesObjectKeepsItsAnswer(t *testing.T) {
 	versions := []string{"--from", "kubernetes=1.24.17", "--to", "kubernetes=1.30.4"}
 	_, paths := files(t, map[string]string{"applyset.yaml": cronjobV1 + "---\n" + fooDoc})
 	mixed := mustScan(t, knowledge, args(paths, versions...)...)
-	if mixed.Exit != scanreport.ExitPass || len(mixed.Report.Gaps) != 0 {
+	if mixed.Exit != scanreport.ExitUnknown || len(kubeletUndeclared(t, mixed.Report, longSteps...).Gaps) != 0 || len(mixed.Report.Findings) != 0 {
 		t.Fatalf("mixed: exit %d gaps %v", mixed.Exit, gapReasons(mixed.Report))
 	}
 	want := "Kubernetes: 1 document of custom resources or kinds outside the Kubernetes API groups not evaluated: foo.example.com/v1 Foo (1)"
@@ -111,7 +121,7 @@ func TestScanOneKubernetesObjectKeepsItsAnswer(t *testing.T) {
 	} {
 		_, paths := files(t, manifests)
 		result := mustScan(t, knowledge, args(paths, versions...)...)
-		if result.Exit != scanreport.ExitUnknown || len(noObjectGaps(result.Report)) != 0 {
+		if rest := kubeletUndeclared(t, result.Report, longSteps...); result.Exit != scanreport.ExitUnknown || len(noObjectGaps(rest)) != 0 || len(rest.Gaps) == 0 {
 			t.Fatalf("%s: exit %d gaps %v", name, result.Exit, gapReasons(result.Report))
 		}
 	}

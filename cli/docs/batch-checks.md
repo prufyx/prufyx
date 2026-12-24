@@ -69,6 +69,12 @@ route never decides. The line before it, `scoped result: BLOCKED`, `UNKNOWN`
 or `PASS`, is the result of the checked rules and always matches the exit code
 (`10`, `11` or `0`) of the `--native-resource` and `--custom-resources` modes.
 
+A Kubernetes item is `PASS` only when its input states the kubelet version skew:
+`component.kubernetes.kubelet_version_skew_unsupported_for_target`, declared
+`true` or `false` as it is for your nodes. Without it the item is `UNKNOWN`
+(`KUBELET_SKEW_NOT_STATED`); declared `true` it is `BLOCKED`. The built-in and
+the signed knowledge answer alike.
+
 A CNCF item whose rules include one over a custom-resource version set
 (`component.<project>.custom_resource_versions_set`) is never `PASS`: a pass
 of such a rule counts as unknown, because batch reads no line review that

@@ -374,7 +374,7 @@ func evaluateItem(item Item, raw []byte, now time.Time, selected knowledge.Verif
 			return result
 		}
 		result.Report = append(json.RawMessage(nil), sealed...)
-		return fromClaims(result, provisional(cncfClaimViews(report.Check.Claims), report.Check))
+		return withKubeletSkew(fromClaims(result, provisional(cncfClaimViews(report.Check.Claims), report.Check)), report)
 	}
 	report, err := projectcheck.Check(item.Project, raw, now)
 	if err != nil {
@@ -433,6 +433,41 @@ func evaluateExternalCNCF(result ItemResult, item Item, raw []byte, selected kno
 	result.age = &age
 	result = fromClaims(result, provisional(cncfClaimViews(report.Check.Check.Claims), report.Check.Check))
 	result.notes = claimNotes(report.Check.Check.Claims)
+	return withKubeletSkew(result, report.Check)
+}
+
+// withKubeletSkew applies what the version-skew policy says about a Kubernetes
+// input beyond its claims, as check cncf does: a skew the input does not state
+// is never a pass, and one it declares unsupported is blocked.
+func withKubeletSkew(result ItemResult, report cncfcheck.Report) ItemResult {
+	notStated, unsupported := cncfcheck.KubeletSkewState(report)
+	category, reason := "UNKNOWN_CLAIM", "KUBELET_SKEW_NOT_STATED"
+	switch {
+	case unsupported:
+		category, reason = "BLOCKED", "KUBELET_SKEW_DECLARED_UNSUPPORTED"
+	case !notStated:
+		return result
+	}
+	categories := []string{category}
+	for _, have := range result.Categories {
+		if have != category && have != "PASS" {
+			categories = append(categories, have)
+		}
+	}
+	sort.SliceStable(categories, func(i, j int) bool {
+		ri, _ := categoryRank(categories[i])
+		rj, _ := categoryRank(categories[j])
+		return ri > rj
+	})
+	result.Categories = categories
+	if result.Category != categories[0] {
+		result.Category, result.ReasonCode = categories[0], reason
+	}
+	result.Outcome = "UNKNOWN"
+	if result.Category == "BLOCKED" {
+		result.Outcome = "BLOCKED"
+	}
+	result.notes = append(result.notes, cncfcheck.KubeletSkewNote(report))
 	return result
 }
 

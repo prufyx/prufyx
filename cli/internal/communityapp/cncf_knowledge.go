@@ -70,9 +70,24 @@ func apiGapPreamble(exit int, gaps []string) []string {
 	return apiGapHeadline(gaps)
 }
 
+// gateExitKubeletAside applies the gate to the exit code the report would have
+// without the unstated kubelet skew (aside), so its reasons are still named,
+// and never answers better than full.
+func gateExitKubeletAside(gate apiGate, full, aside int, report []byte) (int, []string) {
+	if gate == nil {
+		return full, nil
+	}
+	exit, gaps := gateExit(gate, aside, report)
+	if exit == ExitOK {
+		exit = full
+	}
+	return exit, gaps
+}
+
 // externalCNCFGated is externalCNCF with an API-version gate: when the report
 // would exit 0 and the gate names gaps, the result is UNKNOWN (exit 11) with
-// the reasons in the same output.
+// the reasons in the same output. Only the Kubernetes native-resource route
+// passes a gate; that route takes no kubelet version and says so.
 func (r runtime) externalCNCFGated(req cncfknowledge.Request, replayPath, format string, gate apiGate) int {
 	if replayPath != "" {
 		expected, err := readCNCFPrivate(replayPath, 4<<20)
@@ -88,7 +103,11 @@ func (r runtime) externalCNCFGated(req cncfknowledge.Request, replayPath, format
 			return r.fail("external CNCF replay integrity failure", ExitIntegrity)
 		}
 		// The clock of the original report, so a replay is deterministic.
-		exit, gaps := gateExit(gate, cncfknowledge.HistoricalClaimExit(replay), replay.OriginalReport)
+		exit, gaps := gateExitKubeletAside(gate, cncfknowledge.HistoricalClaimExit(replay), cncfknowledge.HistoricalClaimExitKubeletAside(replay), replay.OriginalReport)
+		note := ""
+		if gate != nil && exit == ExitUnknown {
+			note = nativeKubeletNote
+		}
 		if format == "json" {
 			if len(gaps) > 0 {
 				if raw, err = spliceAPIVersionGaps(raw, gaps); err != nil {
@@ -96,11 +115,17 @@ func (r runtime) externalCNCFGated(req cncfknowledge.Request, replayPath, format
 				}
 			}
 			_, err = fmt.Fprintln(r.stdout, string(raw))
+			if note != "" && err == nil {
+				_, err = fmt.Fprintln(r.stderr, note)
+			}
 		} else {
 			for _, line := range apiGapPreamble(exit, gaps) {
 				fmt.Fprintln(r.stdout, line)
 			}
 			_, err = fmt.Fprintf(r.stdout, "historical external CNCF replay: MATCH\noriginal report digest: %s\ncurrent non-revocation: not checked offline\nwhole-upgrade assessment: UNKNOWN\n", replay.OriginalReportDigest)
+			if note != "" && err == nil {
+				_, err = fmt.Fprintln(r.stdout, note)
+			}
 		}
 		if err != nil {
 			return ExitIntegrity
@@ -115,7 +140,14 @@ func (r runtime) externalCNCFGated(req cncfknowledge.Request, replayPath, format
 	if err != nil {
 		return r.fail("external CNCF report integrity failure", ExitIntegrity)
 	}
-	exit, gaps := gateExit(gate, cncfknowledge.ClaimExit(report), raw)
+	exit, gaps := gateExitKubeletAside(gate, cncfknowledge.ClaimExit(report), cncfcheck.ClaimExitKubeletAside(report.Check), raw)
+	note := cncfcheck.KubeletSkewNote(report.Check)
+	if gate != nil {
+		note = ""
+		if exit == ExitUnknown {
+			note = nativeKubeletNote
+		}
+	}
 	if format == "json" {
 		if len(gaps) > 0 {
 			if raw, err = spliceAPIVersionGaps(raw, gaps); err != nil {
@@ -123,6 +155,9 @@ func (r runtime) externalCNCFGated(req cncfknowledge.Request, replayPath, format
 			}
 		}
 		_, err = fmt.Fprintln(r.stdout, string(raw))
+		if note != "" && err == nil {
+			_, err = fmt.Fprintln(r.stderr, note)
+		}
 	} else {
 		var output bytes.Buffer
 		for _, line := range apiGapPreamble(exit, gaps) {
@@ -139,6 +174,9 @@ func (r runtime) externalCNCFGated(req cncfknowledge.Request, replayPath, format
 		_ = writeBasisHeadline(&output, claims, report.Check.TrustPolicy)
 		_ = writeExternalClaims(&output, claims)
 		fmt.Fprintf(&output, "input digest: %s\nbundle digest: %s\ntrust receipt digest: %s\nevaluated at: %s\ncurrent non-revocation: not checked offline\nnetwork used: false\nnext action: %s\n", report.Check.InputFileDigest, report.Knowledge.BundleDigest, report.Knowledge.TrustReceiptDigest, report.Knowledge.EvaluatedAt, report.Check.NextAction)
+		if note != "" {
+			fmt.Fprintln(&output, note)
+		}
 		if report.Knowledge.Purpose == "synthetic_test_only" {
 			fmt.Fprintln(&output, "authority: synthetic test knowledge only; no official Prufyx signing root or compatibility proof")
 		}

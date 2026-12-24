@@ -113,6 +113,7 @@ type HistoricalReplay struct {
 	OriginalReportDigest string          `json:"originalReportDigest"`
 	OriginalReport       json.RawMessage `json:"originalReport"`
 	claimExit            int
+	claimExitAside       int
 	seal                 *replaySeal
 	digest               string
 }
@@ -365,6 +366,7 @@ func ReplayHistorical(req Request, expected []byte) (HistoricalReplay, error) {
 		Schema: "prufyx.io/historical-cncf-knowledge-replay/v1", Mode: "historical", Status: "MATCH",
 		CurrentNonRevocation: "not_checked_offline", OriginalReportDigest: digestBytes(raw),
 		OriginalReport: append(json.RawMessage{}, raw...), claimExit: ClaimExit(reproduced),
+		claimExitAside: cncfcheck.ClaimExitKubeletAside(reproduced.Check),
 	}
 	replayRaw, err := json.Marshal(replay)
 	if err != nil {
@@ -390,6 +392,15 @@ func HistoricalClaimExit(replay HistoricalReplay) int {
 		return 3
 	}
 	return replay.claimExit
+}
+
+// HistoricalClaimExitKubeletAside is cncfcheck.ClaimExitKubeletAside of the
+// replayed report.
+func HistoricalClaimExitKubeletAside(replay HistoricalReplay) int {
+	if _, err := MarshalHistoricalReplay(replay); err != nil {
+		return 3
+	}
+	return replay.claimExitAside
 }
 
 func boundedReportJSON(raw []byte) bool {

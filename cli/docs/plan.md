@@ -76,9 +76,8 @@ prufyx plan rendered.yaml --from kubernetes=1.29.15 --to kubernetes=1.36.0 \
 ```
 
 What is printed (knowledge revision `cncf-2026-09-13.8`): 7 stages, 1.29.15 to 1.30
-up to 1.35 to 1.36.0. The three stages through 1.32 show `hop status: COVERED`,
-because no kubelet skew rule applies to them; the stages from 1.33 onward are
-`PARTIAL` with a `DECLARATION_MISSING` gap, as no kubelet version is declared.
+up to 1.35 to 1.36.0. Every stage is `PARTIAL` with a `DECLARATION_MISSING` gap,
+as no kubelet version is declared.
 Every stage has verdict `UNKNOWN`, and the plan verdict is `UNKNOWN`, exit `11`.
 This is not a whole-upgrade `PASS`. What stays unknown: hop actions
 (stored-version migrations and similar), node rolls, the live environment, and
@@ -87,11 +86,9 @@ every component other than Kubernetes.
 A `COVERED` hop needs every rule of that hop decided. Two kinds of rule need
 input from you:
 
-- Kubelet version skew rules, which exist for the hops from 1.32 to 1.33
-  onward. They need `--kubelet-version-min` (or `minimumKubeletVersion` in
-  `prufyx.yaml`). Without it these hops are `PARTIAL` with a
-  `DECLARATION_MISSING` gap. The hops 1.29.15 to 1.30, 1.30 to 1.31 and 1.31 to
-  1.32 carry no such rule, so they are `COVERED` with no kubelet input.
+- The kubelet version-skew policy, on every hop. It needs
+  `--kubelet-version-min` (or `minimumKubeletVersion` in `prufyx.yaml`).
+  Without it every hop is `PARTIAL` with a `DECLARATION_MISSING` gap.
 - Served-API removal rules need the complete apply set:
   `--resource-scope-complete` and `--target-api-apply-required`, with manifests
   that are the whole set. A manifest that uses an API version removed on the
@@ -104,10 +101,13 @@ one version fits every hop from 1.29 to 1.37. With
 `--to kubernetes=newest-covered --kubelet-version-min 1.29.15` the plan resolves
 1.37.0 and is `BLOCKED` (exit `10`). Plan the route in legs and roll the nodes
 between them yourself:
-`--from kubernetes=1.32.0 --to kubernetes=1.35.0 --kubelet-version-min 1.32.0`
-prints three stages, and then
-`--from kubernetes=1.35.0 --to kubernetes=newest-covered --kubelet-version-min 1.35.0`
-prints two stages to 1.37.0, all `COVERED`, still `UNKNOWN`.
+`--from kubernetes=1.32.0 --to kubernetes=1.34.0 --kubelet-version-min 1.32.0`
+prints two stages,
+`--from kubernetes=1.34.0 --to kubernetes=1.36.0 --kubelet-version-min 1.34.0`
+two more, and
+`--from kubernetes=1.36.0 --to kubernetes=newest-covered --kubelet-version-min 1.36.0`
+the last one to 1.37.0, all `COVERED`, still `UNKNOWN`. A leg of three minor
+versions leaves the kubelet three behind its last step, which is `UNKNOWN`.
 
 ## Provider support dates (advisory)
 

@@ -53,8 +53,11 @@ func TestScanConfigDocumentOmission(t *testing.T) {
 				extra = append(extra, "--config", filepath.Join(dir, tc.chosen))
 			}
 			result := mustScan(t, knowledge, args(paths, extra...)...)
-			if result.Exit != tc.exit || len(result.Report.Omitted) != tc.omitted {
-				t.Errorf("exit %d, want %d; omitted %+v; gaps %v", result.Exit, tc.exit, result.Report.Omitted, gapReasons(result.Report))
+			// The span declares no kubelet, so no case can exit 0: a case that
+			// passed has nothing but the kubelet gaps, and every other has more.
+			rest := kubeletUndeclared(t, result.Report, longSteps...)
+			if result.Exit != scanreport.ExitUnknown || (len(rest.Gaps) == 0) != (tc.exit == scanreport.ExitPass) || len(result.Report.Omitted) != tc.omitted {
+				t.Errorf("exit %d, want as %d; omitted %+v; gaps %v", result.Exit, tc.exit, result.Report.Omitted, gapReasons(result.Report))
 			}
 			if tc.gap != "" {
 				detail := scanreport.NewGap(kubernetesSlug, nil, tc.gap).Detail
@@ -83,7 +86,7 @@ func TestScanSecondConfiguration(t *testing.T) {
 		dir, _ := files(t, chosen)
 		inDir(t, dir, func() {
 			result := mustScan(t, knowledge, append([]string{"--now", testNow}, input...)...)
-			if result.Exit != scanreport.ExitPass {
+			if result.Exit != scanreport.ExitUnknown || len(kubeletUndeclared(t, result.Report, longSteps...).Gaps) != 0 {
 				t.Fatalf("chosen configuration, inputs %q: exit %d gaps %v", input, result.Exit, gapReasons(result.Report))
 			}
 		})
@@ -104,15 +107,16 @@ func TestScanSecondConfiguration(t *testing.T) {
 			inDir(t, dir, func() {
 				for _, input := range [][]string{nil, {"."}} {
 					result := mustScan(t, knowledge, append([]string{"--now", testNow}, input...)...)
-					if result.Exit != scanreport.ExitUnknown || len(result.Report.Gaps) != 1 {
+					rest := kubeletUndeclared(t, result.Report, longSteps...)
+					if result.Exit != scanreport.ExitUnknown || len(rest.Gaps) != 1 {
 						t.Fatalf("inputs %q: exit %d gaps %+v", input, result.Exit, result.Report.Gaps)
 					}
-					if detail := result.Report.Gaps[0].Detail; !strings.HasSuffix(detail, "team.yaml\"") || len(detail) > scanreport.MaxText {
+					if detail := rest.Gaps[0].Detail; !strings.HasSuffix(detail, "team.yaml\"") || len(detail) > scanreport.MaxText {
 						t.Fatalf("inputs %q: gap does not end in the file name: %q", input, detail)
 					}
 				}
 				redacted := mustScan(t, knowledge, "--now", testNow, "--redact")
-				if len(redacted.Report.Gaps) != 1 || strings.Contains(redacted.Report.Gaps[0].Detail, "team.yaml") {
+				if rest := kubeletUndeclared(t, redacted.Report, longSteps...); len(rest.Gaps) != 1 || strings.Contains(rest.Gaps[0].Detail, "team.yaml") {
 					t.Fatalf("redacted gap %+v", redacted.Report.Gaps)
 				}
 			})

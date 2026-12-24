@@ -34,7 +34,7 @@ func TestSyntheticRequireBasisThroughTheCommandRoute(t *testing.T) {
 	mechanical := syntheticBasisEntry("kubernetes.synthetic-b-mechanical.1-38-0-to-1-39-0", "require_component_version", constraintengine.BasisMechanical, satisfied)
 	consensus := syntheticBasisEntry("kubernetes.synthetic-c-consensus.1-38-0-to-1-39-0", "require_component_version", constraintengine.BasisConsensus, satisfied)
 	lead := syntheticBasisEntry("kubernetes.synthetic-d-lead.1-38-0-to-1-39-0", "forbid_target_version", constraintengine.BasisLead, "")
-	input := []byte(`{"schema":"` + constraintengine.InputSchema + `","authority":"` + constraintengine.InputAuthority + `","current":{"components":[{"component":"pkg:github/kubernetes/kubernetes","version":"1.38.0","facts":[]}]},"proposed":{"components":[{"component":"pkg:github/kubernetes/kubernetes","version":"1.39.0","facts":[]}]}}`)
+	input := []byte(`{"schema":"` + constraintengine.InputSchema + `","authority":"` + constraintengine.InputAuthority + `","current":{"components":[{"component":"pkg:github/kubernetes/kubernetes","version":"1.38.0","facts":[]}]},"proposed":{"components":[{"component":"pkg:github/kubernetes/kubernetes","version":"1.39.0","facts":[` + supportedSkewFact + `]}]}}`)
 	for _, tc := range []struct {
 		name     string
 		entries  []cncfcheck.Entry

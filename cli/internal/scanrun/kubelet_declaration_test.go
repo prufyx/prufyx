@@ -123,8 +123,8 @@ func TestScanKubeletRepeatedFlagRefused(t *testing.T) {
 	}
 }
 
-// TestScanKubeletDeclaredBlocksOnlyTheHopItFails: min 1.33.0 is inside the
-// window of 1.36 and outside the window of 1.37.
+// TestScanKubeletDeclaredBlocksOnlyTheHopItFails: min 1.33.0 is three minors
+// behind 1.36, where the policy says two things, and outside the window of 1.37.
 func TestScanKubeletDeclaredBlocksOnlyTheHopItFails(t *testing.T) {
 	t.Parallel()
 	result := mustScan(t, kubeletKnowledge(t), kubeletArgs(kubeletManifest(t), "--kubelet-version-min", "1.33.0")...)
@@ -139,11 +139,10 @@ func TestScanKubeletDeclaredBlocksOnlyTheHopItFails(t *testing.T) {
 		t.Fatalf("finding %+v: want no locations and the declared label", finding)
 	}
 	if _, blocked := skewFinding(result.Report, skewRule36); blocked {
-		t.Fatal("hop 1.36 blocked for a kubelet inside the window")
+		t.Fatal("hop 1.36 blocked for a kubelet three minors behind")
 	}
-	pass, ok := skewPass(result.Report, skewRule36)
-	if !ok || pass.DeclaredEvidence != scanreport.DeclaredEvidenceKubelet {
-		t.Fatalf("pass %+v ok %v: want a labelled pass for 1.36", pass, ok)
+	if _, ok := skewPass(result.Report, skewRule36); ok || !hasDetail(result.Report, "is three minors behind Kubernetes") {
+		t.Fatalf("hop 1.36 is not named as three behind: %v", gapReasons(result.Report))
 	}
 	versions := result.Report.Provenance.KubeletVersions
 	if versions == nil || versions.Minimum != "1.33.0" || versions.Maximum != "" || versions.Source != "flag" || versions.Observed {
@@ -166,7 +165,7 @@ func TestScanKubeletDeclaredBlocksOnlyTheHopItFails(t *testing.T) {
 
 func TestScanKubeletDeclaredInsideTheWindowPassesTheSkewRules(t *testing.T) {
 	t.Parallel()
-	result := mustScan(t, kubeletKnowledge(t), kubeletArgs(kubeletManifest(t), "--kubelet-version-min", "1.34.0")...)
+	result := mustScan(t, kubeletKnowledge(t), kubeletArgs(kubeletManifest(t), "--kubelet-version-min", "1.35.0")...)
 	for _, rule := range []string{skewRule36, skewRule37} {
 		pass, ok := skewPass(result.Report, rule)
 		if !ok || pass.DeclaredEvidence != scanreport.DeclaredEvidenceKubelet {

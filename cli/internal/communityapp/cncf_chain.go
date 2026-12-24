@@ -58,6 +58,9 @@ func writeChainHop(b *strings.Builder, label string, hop cncfcheck.ChainHop, sho
 			undecided++
 		}
 	}
+	if note := cncfcheck.KubeletSkewNote(hop.Report); note != "" {
+		fmt.Fprintf(b, "             %s\n", note)
+	}
 	if hop.Verdict == cncfcheck.ChainNoRule {
 		b.WriteString("             no reviewed rule for the end-to-end pair\n")
 	} else if hop.Verdict == cncfcheck.ChainUnknown && hop.Decided == 0 {

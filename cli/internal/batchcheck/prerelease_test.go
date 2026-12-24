@@ -3,6 +3,8 @@
 package batchcheck
 
 import (
+	"encoding/json"
+	"sort"
 	"testing"
 
 	"github.com/prufyx/prufyx/cli/internal/cncfprepare"
@@ -30,9 +32,41 @@ func TestItemNeverPassesAPreRelease(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
-		result := evaluateItem(Item{Kind: "cncf", Project: "kubernetes", From: c.from, To: c.to}, prepared.CanonicalInputJSON, now, knowledge.VerifiedRevision{})
-		if result.Outcome != c.outcome {
-			t.Errorf("%s: outcome %s (%s), want %s", c.name, result.Outcome, result.ReasonCode, c.outcome)
+		// The kubelet skew is declared supported, so only the versions and
+		// the manifest decide; without the declaration nothing passes.
+		for _, declared := range []bool{true, false} {
+			raw, want := prepared.CanonicalInputJSON, c.outcome
+			if declared {
+				raw = withSupportedKubeletSkew(t, raw)
+			} else if want == "PASS" {
+				want = "UNKNOWN"
+			}
+			result := evaluateItem(Item{Kind: "cncf", Project: "kubernetes", From: c.from, To: c.to}, raw, now, knowledge.VerifiedRevision{})
+			if result.Outcome != want {
+				t.Errorf("%s (skew declared %t): outcome %s (%s), want %s", c.name, declared, result.Outcome, result.ReasonCode, want)
+			}
 		}
 	}
+}
+
+// withSupportedKubeletSkew adds the declaration that the kubelet skew of the
+// target is supported to a prepared input.
+func withSupportedKubeletSkew(t *testing.T, raw []byte) []byte {
+	t.Helper()
+	var input map[string]any
+	if err := json.Unmarshal(raw, &input); err != nil {
+		t.Fatal(err)
+	}
+	component := input["proposed"].(map[string]any)["components"].([]any)[0].(map[string]any)
+	facts, _ := component["facts"].([]any)
+	facts = append(facts, boolFact("component.kubernetes.kubelet_version_skew_unsupported_for_target", false))
+	sort.Slice(facts, func(i, j int) bool {
+		return facts[i].(map[string]any)["id"].(string) < facts[j].(map[string]any)["id"].(string)
+	})
+	component["facts"] = facts
+	out, err := json.Marshal(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
 }

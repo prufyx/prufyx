@@ -20,7 +20,9 @@ func TestPublishedKubeletSkewRules(t *testing.T) {
 	}{
 		// A mixed fleet declares its highest kubelet too: one newer than the
 		// target blocks, the same fleet without that declaration does not.
-		{"1.36.2", "1.37.0", "1.34.0", "", "PASS"},
+		{"1.36.2", "1.37.0", "1.35.0", "", "PASS"},
+		// Three minors behind: the policy says two things, never a pass.
+		{"1.36.2", "1.37.0", "1.34.0", "", "UNKNOWN"},
 		{"1.36.2", "1.37.0", "1.33.2", "", "BLOCKED"},
 		{"1.36.2", "1.37.0", "1.34.0", "1.38.0", "BLOCKED"},
 		{"1.35.2", "1.36.0", "1.34.0", "1.37.0", "BLOCKED"},
@@ -31,13 +33,15 @@ func TestPublishedKubeletSkewRules(t *testing.T) {
 		{"1.35.2", "1.36.0", "1.34.0", "1.35.9", "PASS"},
 		{"1.35.2", "1.36.0", "1.34.0", "", "PASS"},
 		{"1.35.2", "1.36.0", "", "", "UNKNOWN"},
-		{"1.35.2", "1.36.0", "1.33.2", "", "PASS"},
+		{"1.35.2", "1.36.0", "1.33.2", "", "UNKNOWN"},
 		{"1.35.2", "1.36.0", "1.32.7", "", "BLOCKED"},
-		{"1.34.1", "1.35.0", "1.32.0", "", "PASS"},
+		{"1.34.1", "1.35.0", "1.33.0", "", "PASS"},
+		{"1.34.1", "1.35.0", "1.32.0", "", "UNKNOWN"},
 		{"1.34.1", "1.35.0", "1.31.9", "", "BLOCKED"},
-		{"1.33.3", "1.34.0", "1.31.0", "", "PASS"},
+		{"1.33.3", "1.34.0", "1.32.0", "", "PASS"},
 		{"1.32.4", "1.33.1", "1.29.0", "", "BLOCKED"},
-		{"1.32.4", "1.33.1", "1.30.0", "", "PASS"},
+		{"1.32.4", "1.33.1", "1.30.0", "", "UNKNOWN"},
+		{"1.32.4", "1.33.1", "1.31.0", "", "PASS"},
 	} {
 		declarations := ""
 		if test.kubelet != "" {

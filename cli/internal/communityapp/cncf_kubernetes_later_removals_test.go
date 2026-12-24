@@ -98,8 +98,10 @@ func TestKubernetesLaterRemovalsThroughTheCommandRoute(t *testing.T) {
 			}{
 				{"removed version blocks", []string{configMap, removed}, from, to, true, ExitBlocked, "BLOCKED"},
 				{"removed version blocks between patches", []string{removed}, fmt.Sprintf("1.%d.4", removal.line-1), fmt.Sprintf("1.%d.2", removal.line), true, ExitBlocked, "BLOCKED"},
-				{"served version passes", []string{served, configMap}, from, to, true, 0, "PASS"},
-				{"served version passes between patches", []string{served}, fmt.Sprintf("1.%d.9", removal.line-1), fmt.Sprintf("1.%d.1", removal.line), true, 0, "PASS"},
+				// The claims pass; the route takes no kubelet version, so the
+				// answer is UNKNOWN.
+				{"served version passes", []string{served, configMap}, from, to, true, ExitUnknown, "PASS"},
+				{"served version passes between patches", []string{served}, fmt.Sprintf("1.%d.9", removal.line-1), fmt.Sprintf("1.%d.1", removal.line), true, ExitUnknown, "PASS"},
 				{"unreviewed version is unknown", []string{unreviewed}, from, to, true, ExitUnknown, "UNKNOWN"},
 				{"incomplete scope is unknown", []string{removed}, from, to, false, ExitUnknown, "UNKNOWN"},
 			} {
@@ -110,7 +112,8 @@ func TestKubernetesLaterRemovalsThroughTheCommandRoute(t *testing.T) {
 						args = append(args, "--resource-scope-complete")
 					}
 					code, stdout, stderr := runCNCFCLI(t, args...)
-					if code != tc.exit || !quietOrAgeNote(stderr) || strings.Contains(stdout, "private-") {
+					note := nativeStderr(tc.exit)
+					if code != tc.exit || !strings.Contains(stderr, note) || !quietOrAgeNote(strings.Replace(stderr, note, "", 1)) || strings.Contains(stdout, "private-") {
 						t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
 					}
 					var report cncfcheck.Report

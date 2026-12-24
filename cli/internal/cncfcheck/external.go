@@ -515,6 +515,9 @@ func (b ExternalBundle) evaluate(project, selectedRuleID string, inputRaw []byte
 		report.UnverifiedSemanticIdentity = true
 		report.NextAction = "selected target semantic identity is unverified; upgrade to a compatible reader; only independently verified embedded removal-crossing rules were evaluated"
 	}
+	// The same statement as the built-in knowledge asks for: the note is not
+	// part of the report's bytes, so replay is unchanged.
+	report.skew = kubeletSkewOf(project, selectedRuleID == "", inputRaw, result.Claims)
 	report.seal = &reportSeal{}
 	encoded, err := json.Marshal(report)
 	if err != nil {

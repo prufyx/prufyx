@@ -758,6 +758,12 @@ func (r runtime) cncf(args []string) int {
 		if _, err := fmt.Fprintln(r.stdout, string(encoded)); err != nil {
 			return ExitIntegrity
 		}
+		// The report schema has no place for the sentence.
+		if note := cncfcheck.KubeletSkewNote(report); note != "" {
+			if _, err := fmt.Fprintln(r.stderr, note); err != nil {
+				return ExitIntegrity
+			}
+		}
 	} else {
 		route := humanRoute{
 			exit: cncfcheck.ClaimExit(report), claims: report.Check.Claims, project: report.Project,
@@ -769,6 +775,10 @@ func (r runtime) cncf(args []string) int {
 			}, reportProvenance(report)...),
 			knowledge: knowledgeFooter(report),
 			trailer:   []string{"next action: " + report.NextAction},
+		}
+		if note := cncfcheck.KubeletSkewNote(report); note != "" {
+			route.trailer = append(route.trailer, note)
+			route.exitReason = note
 		}
 		route.from, route.to, _ = canonicalTransition(raw)
 		if r.knowledgeSource != "" {

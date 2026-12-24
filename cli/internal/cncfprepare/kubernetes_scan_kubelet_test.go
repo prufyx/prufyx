@@ -12,9 +12,10 @@ func TestKubeletSkewUnsupportedVectors(t *testing.T) {
 		minimum, maximum, target [3]uint64
 		present, resolved        bool
 	}{
-		"inside the window":        {[3]uint64{1, 33, 0}, [3]uint64{1, 33, 0}, [3]uint64{1, 36, 0}, false, true},
+		"inside the window":        {[3]uint64{1, 34, 0}, [3]uint64{1, 34, 0}, [3]uint64{1, 36, 0}, false, true},
+		"three minors behind":      {[3]uint64{1, 33, 0}, [3]uint64{1, 33, 0}, [3]uint64{1, 36, 0}, false, false},
 		"four minors behind":       {[3]uint64{1, 33, 0}, [3]uint64{1, 33, 0}, [3]uint64{1, 37, 0}, true, true},
-		"patch ignored":            {[3]uint64{1, 33, 9}, [3]uint64{1, 33, 9}, [3]uint64{1, 36, 0}, false, true},
+		"patch ignored":            {[3]uint64{1, 34, 9}, [3]uint64{1, 34, 9}, [3]uint64{1, 36, 0}, false, true},
 		"two behind below 1.25":    {[3]uint64{1, 22, 0}, [3]uint64{1, 22, 0}, [3]uint64{1, 25, 0}, true, true},
 		"newer than the target":    {[3]uint64{1, 35, 0}, [3]uint64{1, 37, 0}, [3]uint64{1, 36, 0}, true, true},
 		"equal to the target":      {[3]uint64{1, 36, 0}, [3]uint64{1, 36, 0}, [3]uint64{1, 36, 0}, false, true},
@@ -80,7 +81,8 @@ func TestPrepareKubernetesScanKubeletFact(t *testing.T) {
 		want        string
 	}{
 		"no declaration":     {KubeletDeclaration{}, "1.36.0", "official_upstream", "absent-from-input"},
-		"inside":             {KubeletDeclaration{Minimum: "1.33.0", Source: "flag"}, "1.36.0", "official_upstream", "false"},
+		"inside":             {KubeletDeclaration{Minimum: "1.34.0", Source: "flag"}, "1.36.0", "official_upstream", "false"},
+		"three behind":       {KubeletDeclaration{Minimum: "1.33.0", Source: "flag"}, "1.36.0", "official_upstream", "unsupported"},
 		"outside":            {KubeletDeclaration{Minimum: "1.33.0", Source: "flag"}, "1.37.0", "official_upstream", "true"},
 		"newer maximum":      {KubeletDeclaration{Minimum: "1.35.0", Maximum: "1.37.0"}, "1.36.0", "official_upstream", "true"},
 		"other major":        {KubeletDeclaration{Minimum: "2.0.0"}, "1.36.0", "official_upstream", "unsupported"},

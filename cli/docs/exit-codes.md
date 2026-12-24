@@ -14,7 +14,7 @@ not the same size:
   "`scan --fail-on`" below); the default, `--fail-on unknown`, keeps it.
 - `check` exit `0` means **the reviewed rules this check evaluated for that
   exact pair passed** (one or a few rules, for example one setting in one
-  file, or the seven removed-API rules of one Kubernetes pair). It says
+  file). It says
   nothing about the rest of the upgrade, and the report says so
   (the headline `PASS` and the `Whole upgrade: not proven` line).
 
@@ -41,6 +41,14 @@ then the flag is opt-in.
 | `15` | `--knowledge-db` database too new for this prufyx (see below) | same (`check cncf --knowledge-db`; `plan --knowledge-db` follows `scan`; `check batch --knowledge-db` still exits `3`, also for a package that carries the listed changelog family and is read by a build that does not know the family) | same |
 | `2` | command line or input not accepted | same | same |
 | `3` | knowledge or input integrity failure | same | same |
+
+For a Kubernetes step `check` never exits `0` while the kubelet version skew is
+not stated, with the built-in and with signed knowledge alike:
+`check cncf --input` and `check batch` need the skew fact in the input, and
+`check cncf --component-config` needs `minimumKubeletVersion`.
+`check cncf --project kubernetes --native-resource` takes no kubelet version,
+so it answers `11` where its rules pass, and names `prufyx scan` with
+`--kubelet-version-min` and `--kubelet-version-max`; a blocker is still `10`.
 
 Exit `15` means the signed knowledge cannot be used by this prufyx: it is too new, or
 (reason `KNOWLEDGE_CAPABILITY_MISMATCH`) it was built for a different engine

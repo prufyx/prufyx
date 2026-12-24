@@ -51,7 +51,9 @@ func TestScanLeadsAreVerdictNeutral(t *testing.T) {
 		lines          []string
 		exit           int
 	}{
-		{"pass", cronjobV1, allLines, scanreport.ExitPass},
+		// No kubelet is declared over the six steps, so nothing exits 0:
+		// "pass" has no gap but the kubelet ones.
+		{"pass", cronjobV1, allLines, scanreport.ExitUnknown},
 		{"blocked", cronjobV1beta1, allLines, scanreport.ExitBlocked},
 		{"unknown", cronjobV1, without(allLines, "1.29"), scanreport.ExitUnknown},
 	}
@@ -68,6 +70,9 @@ func TestScanLeadsAreVerdictNeutral(t *testing.T) {
 			})
 			if plain.Exit != base.exit || listed.Exit != base.exit || defaulted.Exit != base.exit {
 				t.Fatalf("exit %d / %d / %d, want %d", plain.Exit, listed.Exit, defaulted.Exit, base.exit)
+			}
+			if rest := kubeletUndeclared(t, plain.Report, longSteps...); base.name == "pass" && (len(rest.Gaps) != 0 || len(rest.Findings) != 0) {
+				t.Fatalf("pass base gaps %v", gapReasons(plain.Report))
 			}
 			if withoutKeys(t, plain.Report, "leads") != withoutKeys(t, listed.Report, "leads") {
 				t.Fatalf("a lead changed the report:\n%s\n%s", withoutKeys(t, plain.Report, "leads"), withoutKeys(t, listed.Report, "leads"))
@@ -108,8 +113,9 @@ func TestScanConsensus(t *testing.T) {
 	// Finds nothing when the fact is false and the rule wants true.
 	quiet := newKnowledge(t, knowledgeOptions{lines: allLines, policy: "current", unchecked: true, synthetic: []string{basisRule(id, "consensus", true)}})
 	result = mustScan(t, quiet, args(paths, "--from", "kubernetes=1.24.17", "--to", "kubernetes=1.30.4")...)
-	hop := result.Report.Paths[0].Hops[1]
-	if result.Exit != scanreport.ExitUnknown || hop.Status != scanreport.HopPartial || !reflect.DeepEqual(gapReasons(result.Report), []string{"RULE_NOT_DECIDED 1.25->1.26"}) || !strings.Contains(result.Report.Gaps[0].Detail, "never pass") {
+	rest := kubeletUndeclared(t, result.Report, longSteps...)
+	hop := rest.Paths[0].Hops[1]
+	if result.Exit != scanreport.ExitUnknown || hop.Status != scanreport.HopPartial || !reflect.DeepEqual(gapReasons(rest), []string{"RULE_NOT_DECIDED 1.25->1.26"}) || !strings.Contains(rest.Gaps[0].Detail, "never pass") {
 		t.Fatalf("consensus no known issue: exit %d hop %+v gaps %+v", result.Exit, hop, result.Report.Gaps)
 	}
 }
@@ -151,14 +157,19 @@ func TestScanRequireBasis(t *testing.T) {
 			t.Fatalf("%s: exit %d gaps %+v", record.name, result.Exit, result.Report.Gaps)
 		}
 	}
-	if result := mustScan(t, newKnowledge(t, knowledgeOptions{lines: allLines, policy: "current", recordBasis: otherBasis}), args(paths, "--from", "kubernetes=1.24.17", "--to", "kubernetes=1.30.4")...); result.Exit != scanreport.ExitPass {
+	// Over six steps with no kubelet declared, a clean result is UNKNOWN
+	// with the kubelet gaps only.
+	clean := func(result Result) bool {
+		return result.Exit == scanreport.ExitUnknown && len(kubeletUndeclared(t, result.Report, longSteps...).Gaps) == 0 && len(result.Report.Findings) == 0
+	}
+	if result := mustScan(t, newKnowledge(t, knowledgeOptions{lines: allLines, policy: "current", recordBasis: otherBasis}), args(paths, "--from", "kubernetes=1.24.17", "--to", "kubernetes=1.30.4")...); !clean(result) {
 		t.Fatalf("records of the other basis under the default policy: exit %d gaps %v", result.Exit, gapReasons(result.Report))
 	}
 	// The default policy and the explicit default list give the same report.
 	knowledge := newKnowledge(t, knowledgeOptions{lines: allLines, policy: "current"})
 	a := mustScan(t, knowledge, args(paths, "--from", "kubernetes=1.24.17", "--to", "kubernetes=1.30.4")...)
 	b := mustScan(t, knowledge, args(paths, "--from", "kubernetes=1.24.17", "--to", "kubernetes=1.30.4", "--require-basis", "reviewed,mechanical,empirical,consensus")...)
-	if string(jsonOf(t, a.Report)) != string(jsonOf(t, b.Report)) || a.Exit != scanreport.ExitPass {
+	if string(jsonOf(t, a.Report)) != string(jsonOf(t, b.Report)) || !clean(a) {
 		t.Fatal("explicit default policy differs")
 	}
 	for _, bad := range []string{"", "reviewed,reviewed", "trusted", "reviewed,,lead"} {

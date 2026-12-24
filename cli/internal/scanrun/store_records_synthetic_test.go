@@ -20,7 +20,8 @@ import (
 // verified like its rules. The same database without the records answers
 // UNKNOWN with the named gaps, and a removed API is still BLOCKED.
 func TestScanStoreRecordsGiveFirstPass(t *testing.T) {
-	hop := []string{"--from", "kubernetes=1.28.6", "--to", "kubernetes=1.29.2"}
+	// A kubelet inside the skew window is declared: without one no hop passes.
+	hop := []string{"--from", "kubernetes=1.28.6", "--to", "kubernetes=1.29.2", "--kubelet-version-min", "1.28.0"}
 	for _, layout := range storeLayouts {
 		t.Run(layout, func(t *testing.T) {
 			embedded := installRecords(t, recordSet{attestation: true, served: true})

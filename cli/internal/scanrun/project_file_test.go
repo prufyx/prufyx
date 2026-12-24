@@ -31,7 +31,7 @@ func TestScanSkipsProjectFile(t *testing.T) {
 			dir, _ := files(t, map[string]string{"prufyx.yaml": projectFileConfig, "rendered/applyset.yaml": cronjobV1, "rendered/.prufyx-project.yaml": c.extra})
 			inDir(t, dir, func() {
 				result := mustScan(t, knowledge, "--now", testNow)
-				if result.Exit != scanreport.ExitPass {
+				if result.Exit != scanreport.ExitUnknown || len(kubeletUndeclared(t, result.Report, longSteps...).Gaps) != 0 || len(result.Report.Findings) != 0 {
 					t.Fatalf("exit %d gaps %v", result.Exit, gapReasons(result.Report))
 				}
 				if len(result.Report.Omitted) != c.omitted || result.Report.Omitted[0].Reason != "CONFIG_DOCUMENT" || result.Report.Summary.DocumentsRead != c.read {

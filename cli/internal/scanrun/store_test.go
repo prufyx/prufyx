@@ -326,7 +326,9 @@ func TestScanStoreMatchesEmbedded(t *testing.T) {
 	scenarios := []scenario{
 		{"one line, no reviews", knowledgeOptions{}, cronjobV1beta1, []string{"--from", "kubernetes=1.24.17", "--to", "kubernetes=1.25.3"}, scanreport.ExitBlocked},
 		{"reviewed path, blocked", knowledgeOptions{lines: allLines, policy: "current"}, cronjobV1beta1, []string{"--from", "kubernetes=1.24.17", "--to", "kubernetes=1.30.4"}, scanreport.ExitBlocked},
-		{"reviewed path, pass", knowledgeOptions{lines: allLines, policy: "current"}, cronjobV1, []string{"--from", "kubernetes=1.24.17", "--to", "kubernetes=1.30.4"}, scanreport.ExitPass},
+		{"reviewed path, pass", knowledgeOptions{lines: allLines, policy: "current"}, cronjobV1, []string{"--from", "kubernetes=1.24.17", "--to", "kubernetes=1.30.4"}, scanreport.ExitUnknown},
+		// The one pass: one step with the kubelet it runs.
+		{"one reviewed step, pass", knowledgeOptions{lines: allLines, policy: "current"}, cronjobV1, []string{"--from", "kubernetes=1.29.6", "--to", "kubernetes=1.30.4", "--kubelet-version-min", "1.29.6"}, scanreport.ExitPass},
 		{"one line unreviewed", knowledgeOptions{lines: without(allLines, "1.28"), policy: "current"}, cronjobV1, []string{"--from", "kubernetes=1.24.17", "--to", "kubernetes=1.30.4"}, scanreport.ExitUnknown},
 		{"require mechanical", knowledgeOptions{lines: allLines, policy: "current"}, cronjobV1, []string{"--from", "kubernetes=1.24.17", "--to", "kubernetes=1.30.4", "--require-basis", "mechanical"}, scanreport.ExitUnknown},
 		{"require the pack's own basis only", knowledgeOptions{lines: allLines, policy: "current"}, cronjobV1beta1, []string{"--from", "kubernetes=1.24.17", "--to", "kubernetes=1.30.4", "--require-basis", ownBasis}, ownBasisExit},
@@ -347,6 +349,11 @@ func TestScanStoreMatchesEmbedded(t *testing.T) {
 				selected := mustScan(t, newKnowledge(t, options), storeArgs([]string{"applyset.yaml"}, s.extra...)...)
 				if embedded.Exit != s.exit || selected.Exit != s.exit {
 					t.Fatalf("%s %s: exit embedded %d, database %d, want %d", layout, s.name, embedded.Exit, selected.Exit, s.exit)
+				}
+				if s.name == "reviewed path, pass" {
+					if rest := kubeletUndeclared(t, selected.Report, longSteps...); len(rest.Gaps) != 0 || len(rest.Findings) != 0 {
+						t.Fatalf("%s %s: gaps %v", layout, s.name, gapReasons(selected.Report))
+					}
 				}
 				if a, b := withoutProvenance(t, embedded.Report), withoutProvenance(t, selected.Report); !bytes.Equal(a, b) {
 					t.Fatalf("%s %s: reports differ:\nembedded %s\ndatabase %s", layout, s.name, a, b)

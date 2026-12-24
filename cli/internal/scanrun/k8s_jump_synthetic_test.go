@@ -34,7 +34,9 @@ func TestKubernetesJumpNoticeAndLead(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer restore()
-		return k8sJumpOf(t, cronjobV1, allLines, "--require-basis", allBases)
+		// Two steps with a declared kubelet inside the window of both: over
+		// a longer span no kubelet version is new enough to pass.
+		return k8sJumpSpan(t, cronjobV1, allLines, "1.24.17", "1.26.0", "--require-basis", allBases, "--kubelet-version-min", "1.24.0")
 	}
 	plainResult, plain := run(nil)
 	if plain == nil || plain.Status != scanreport.JumpStepwisePass {

@@ -94,7 +94,7 @@ func TestScanZeroKubernetesObjectsInListAndBesideConfig(t *testing.T) {
 	config := "apiVersion: prufyx.io/v1alpha1\nkind: ScanConfig\ncurrent: {kubernetes: 1.29.6}\ntarget: {kubernetes: 1.30.4}\ndeclarations:\n  kubernetes:\n    distribution: official_upstream\n    resourceScopeComplete: true\n    targetApplyRequired: true\n"
 	dir, _ := files(t, map[string]string{"prufyx.yaml": config, "foo.yaml": fooDoc})
 	inDir(t, dir, func() {
-		result := mustScan(t, knowledge, ".", "--now", testNow)
+		result := mustScan(t, knowledge, ".", "--now", testNow, "--kubelet-version-min", "1.29.6")
 		if result.Exit != scanreport.ExitUnknown || len(noObjectGaps(result.Report)) != 1 || len(result.Report.Passes) != 0 || len(result.Report.Gaps) != 1 {
 			t.Fatalf("config beside: exit %d gaps %v", result.Exit, gapReasons(result.Report))
 		}
