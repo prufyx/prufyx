@@ -11,8 +11,9 @@ import (
 
 // containerProgram is what one container of the manifests runs, as written:
 // the reader produces it before any rule looks at the container, and the rules
-// take what they need from it. It stays in memory: a literal value may be
-// sensitive, and nothing here is printed or stored.
+// take what they need from it. It holds every flag, whether or not a rule asks
+// about it. It stays in memory: a literal value may be sensitive, and nothing
+// here is printed or stored.
 type containerProgram struct {
 	// Image is the reference as written; Tag and Digest are its parts, empty
 	// when not written.
@@ -21,9 +22,16 @@ type containerProgram struct {
 	written map[string]any
 	// Subcommand are the words between the program and its first flag.
 	Subcommand []string
+	Flags      []programFlag
 	// Unreadable is why the line as a whole, or a word of it, cannot be read;
 	// empty when every word is accounted for.
 	Unreadable string
+}
+
+// programFlag is one flag. Name is without its leading dashes. Value is the
+// literal value, and Unreadable why there is none.
+type programFlag struct {
+	Name, Value, Unreadable string
 }
 
 // Why a word of the line, or a value, cannot be read.
@@ -33,6 +41,8 @@ const (
 	argsVariable = "the args take a value from a variable"
 	argsFile     = "the args name a file of arguments"
 	argsNotWords = "the command or args are not a list of words"
+	argsNoValue  = "no value is written with the flag"
+	argsNextWord = "the value may be in the next word"
 	argsPosition = "a word that is not a flag follows the flags"
 )
 
@@ -86,7 +96,7 @@ func readProgram(container map[string]any) containerProgram {
 		return program
 	}
 	flags, ended := false, false
-	for _, word := range line {
+	for index, word := range line {
 		if strings.HasPrefix(word, "@") {
 			fail(argsFile)
 			continue
@@ -107,13 +117,22 @@ func readProgram(container map[string]any) containerProgram {
 			continue
 		}
 		flags = true
-		name, value, _ := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(word, "-"), "-"), "=")
+		name, value, written := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(word, "-"), "-"), "=")
+		flag := programFlag{Name: name, Value: value}
 		switch {
 		case strings.Contains(name, "$"):
 			fail(unknownValue(container, name))
+			continue
 		case strings.Contains(value, "$"):
-			fail(unknownValue(container, value))
+			flag.Value, flag.Unreadable = "", unknownValue(container, value)
+			fail(flag.Unreadable)
+		case written:
+		case index+1 < len(line) && !strings.HasPrefix(line[index+1], "-"):
+			flag.Unreadable = argsNextWord
+		default:
+			flag.Unreadable = argsNoValue
 		}
+		program.Flags = append(program.Flags, flag)
 	}
 	return program
 }
