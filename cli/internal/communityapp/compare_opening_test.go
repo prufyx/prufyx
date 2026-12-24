@@ -148,8 +148,11 @@ func TestCompareOpeningWithoutOnly(t *testing.T) {
 	// More pairs of images than are named.
 	many := func(tag string) string {
 		out := webImage(tag)
-		for _, letter := range "abcdefghijklmnopqrstuvwxyzABCDEFGHIJ" {
-			out += "      - name: c" + string(letter) + "\n        image: registry.example/c" + string(letter) + ":" + tag + "\n"
+		for _, letter := range "abcdefghijklmnopqrstuvwxyz" {
+			for _, prefix := range []string{"c", "d"} {
+				name := prefix + string(letter)
+				out += "      - name: " + name + "\n        image: registry.example/" + name + ":" + tag + "\n"
+			}
 		}
 		return out
 	}
