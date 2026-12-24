@@ -132,9 +132,10 @@ func (c *comparison) changes(checks []Check) []Change {
 			continue
 		}
 		var changed []string
+		stableOld, stableNew := c.stable(key, old, next)
 		for _, field := range []string{"data", "binaryData"} {
-			was, _ := old.Value[field].(map[string]any)
-			is, _ := next.Value[field].(map[string]any)
+			was, _ := stableOld[field].(map[string]any)
+			is, _ := stableNew[field].(map[string]any)
 			for name, value := range is {
 				if previous, found := was[name]; !found || !reflect.DeepEqual(previous, value) {
 					changed = append(changed, c.shownKey(name))

@@ -225,7 +225,11 @@ func answer(ctx context.Context, o Options, stderr io.Writer) (result Report, _ 
 		if err := os.WriteFile(againFile, outputs[1], 0o600); err != nil {
 			return fail(errWork)
 		}
-		sidesArgs = append(sidesArgs, "--old-again", againFile)
+		newAgainFile := filepath.Join(work, "new-again.yaml")
+		if err := os.WriteFile(newAgainFile, outputs[3], 0o600); err != nil {
+			return fail(errWork)
+		}
+		sidesArgs = append(sidesArgs, "--old-again", againFile, "--new-again", newAgainFile)
 	}
 	if plan.Expect != "" && !bytes.Contains(newRaw, []byte(plan.Expect)) {
 		return none(stderr, "the new render does not use the new tag", "find the value the chart takes this image from, and compare your own renders with prufyx compare")
@@ -305,11 +309,11 @@ func (b *bounded) Write(p []byte) (int, error) {
 	return n, nil
 }
 
-// renders runs the user's helm: the old side twice and the new side once. It
+// renders runs the user's helm: each side twice. It
 // gets the arguments of the plan, an empty kubeconfig and an empty environment
 // but PATH. Its messages can quote values, so none is kept.
-func renders(ctx context.Context, plan updaterender.Plan, dirs map[string]string) (string, [3][]byte, error) {
-	var out [3][]byte
+func renders(ctx context.Context, plan updaterender.Plan, dirs map[string]string) (string, [4][]byte, error) {
+	var out [4][]byte
 	// The chart of an image step is a folder of the repository, which helm reads
 	// by itself: nothing in it may be a link.
 	for _, argument := range plan.Old {
@@ -341,7 +345,7 @@ func renders(ctx context.Context, plan updaterender.Plan, dirs map[string]string
 		"HELM_PLUGINS=" + home + "/plugins", "HELM_REPOSITORY_CACHE=" + home + "/cache/repository",
 		"HELM_REPOSITORY_CONFIG=" + home + "/config/repositories.yaml", "HELM_REGISTRY_CONFIG=" + home + "/config/registry.json",
 	})
-	out, err = three(run, [3][]string{plan.Old, plan.Old, plan.New}, &refusal{"helm could not render the chart (a private or unreachable repository, a missing dependency or a values error)", "run helm template yourself to see its message"})
+	out, err = twice(run, [4][]string{plan.Old, plan.Old, plan.New, plan.New},&refusal{"helm could not render the chart (a private or unreachable repository, a missing dependency or a values error)", "run helm template yourself to see its message"})
 	if err != nil {
 		return "", out, err
 	}
@@ -349,11 +353,11 @@ func renders(ctx context.Context, plan updaterender.Plan, dirs map[string]string
 }
 
 // builds runs the user's kustomize, or else kubectl kustomize, over the two
-// folders of the plan: the old one twice and the new one once. It gets no flag,
+// folders of the plan, each one twice. It gets no flag,
 // so plugins, exec functions and charts stay off, and a PATH with no program,
 // so it can clone nothing. The folders name no address.
-func builds(ctx context.Context, plan updaterender.Plan, dirs map[string]string) (string, [3][]byte, error) {
-	var out [3][]byte
+func builds(ctx context.Context, plan updaterender.Plan, dirs map[string]string) (string, [4][]byte, error) {
+	var out [4][]byte
 	tool, name, prefix := "kustomize", "kustomize", []string{"build"}
 	program, err := exec.LookPath("kustomize")
 	if err != nil {
@@ -374,11 +378,11 @@ func builds(ctx context.Context, plan updaterender.Plan, dirs map[string]string)
 		"KUBECONFIG=" + kubeconfig, "KUBERC=off", "KUSTOMIZE_PLUGIN_HOME=" + home + "/plugins",
 		"HTTP_PROXY=" + nowhere, "HTTPS_PROXY=" + nowhere, "NO_PROXY=",
 	})
-	var args [3][]string
-	for i, side := range []int{0, 0, 1} {
+	var args [4][]string
+	for i, side := range []int{0, 0, 1, 1} {
 		args[i] = append(slices.Clone(prefix), plan.Build[side])
 	}
-	out, err = three(run, args, &refusal{name + " could not build the folder", "run " + name + " yourself to see its message"})
+	out, err = twice(run, args,&refusal{name + " could not build the folder", "run " + name + " yourself to see its message"})
 	if err != nil {
 		return "", out, err
 	}
@@ -407,10 +411,10 @@ func runner(ctx context.Context, path, name, dir string, environment []string) p
 	}
 }
 
-// three makes the old side twice and the new side once. A program's messages
-// can quote values, so none is kept.
-func three(run program, args [3][]string, failed *refusal) ([3][]byte, error) {
-	var out [3][]byte
+// twice makes each side twice, the old one first. A program's messages can
+// quote values, so none is kept.
+func twice(run program, args [4][]string, failed *refusal) ([4][]byte, error) {
+	var out [4][]byte
 	for i := range args {
 		raw, over, err := run(maxRenderBytes, args[i])
 		var refused *refusal
