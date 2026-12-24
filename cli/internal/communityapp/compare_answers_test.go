@@ -40,12 +40,14 @@ func TestCompareDeclaredStepWithSameImageText(t *testing.T) {
 			t.Errorf("%s:\n%s", name, stdout)
 		}
 	}
+	// Not asked about a step, the tag that can move is still not the same image.
 	for name, extra := range map[string][]string{
 		"not declared": nil,
 		"same version": {"--from", "thanos=0.41.0", "--to", "thanos=0.41.0"},
 	} {
 		_, report, stdout := compareForm(t, stepArgs(t, text, text+"# new\n", extra...)...)
-		if report.state(t, "application") != "nothing to ask" {
+		if report.state(t, "application") != "not done" || report.findings("application") != 0 ||
+			!strings.Contains(report.reasons("application"), "may change without the file changing") {
 			t.Errorf("%s:\n%s", name, stdout)
 		}
 	}
