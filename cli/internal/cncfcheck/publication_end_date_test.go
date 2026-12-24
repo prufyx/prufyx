@@ -115,7 +115,9 @@ func TestPublicationRefusesARecordWithoutAnEndDate(t *testing.T) {
 				b := recordsBase(t, allRecords(t))
 				change(t, &b, how)
 				index, targets, err := buildWith(t, b, publicationPolicy(oldest))
-				if err == nil || !errors.Is(err, ErrIntegrity) || index.Bytes != nil || targets != nil {
+				// A refusal is an integrity or an invalid-request error; which one
+				// depends on the layer that sees the record first.
+				if err == nil || !(errors.Is(err, ErrIntegrity) || errors.Is(err, ErrInvalid)) || index.Bytes != nil || targets != nil {
 					t.Fatalf("%s, end %s, oldest %s: published (err=%v, index=%d bytes, targets=%d)", kind, name, oldest, err, len(index.Bytes), len(targets))
 				}
 			}

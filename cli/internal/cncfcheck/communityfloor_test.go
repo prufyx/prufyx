@@ -200,7 +200,7 @@ func TestPublisherRefusesWhenItCannotTellWhatTheOldestClientKnows(t *testing.T) 
 func TestPublisherWithOnlyKnownProjectsPublishesTheSameBytes(t *testing.T) {
 	t.Parallel()
 	plain := plainShippedBundle(t)
-	for _, oldest := range []string{"v0.1.0-beta.1", testRowClient, "v0.3.0"} {
+	for _, oldest := range []string{PublicationClientFloor, testRowClient, "v0.3.0"} {
 		want := &listedPolicy{oldestClient: oldest}
 		got := &listedPolicy{oldestClient: oldest, forClient: true, communityFloor: testCommunityFloor, communityTable: map[string][]string{}}
 		wantIndex, wantTargets, wantErr := buildWith(t, plain, want)
