@@ -94,6 +94,28 @@ func useListedProject(t *testing.T, records SyntheticRecords) string {
 	return row.Slug
 }
 
+// syntheticBaseline is the package for the client pin from the synthetic
+// knowledge with the empty list and no record: the control every case below is
+// compared with, built from the same pack the cases use, so that only the list
+// and its records differ.
+func syntheticBaseline(t *testing.T, pin string) (ExternalTarget, []ExternalTarget) {
+	t.Helper()
+	empty, err := communityidentity.NewList(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	restore, err := UseSyntheticIdentities(empty, SyntheticRecords{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer restore()
+	index, targets, _, err := BuildEmbeddedExternalTargetsPinned("5", nil, pin)
+	if err != nil {
+		t.Fatalf("baseline %s: %v", pin, err)
+	}
+	return index, targets
+}
+
 func targetsByPath(targets []ExternalTarget) map[string][]byte {
 	out := map[string][]byte{}
 	for _, target := range targets {
@@ -110,13 +132,10 @@ func TestPackageForTheOldestClientWithAListedProject(t *testing.T) {
 	}
 	baseline := map[string]built{}
 	for _, pin := range []string{"v0.1.0-beta.2", "v0.1.0-beta.3"} {
-		index, targets, _, err := BuildEmbeddedExternalTargetsPinned("5", nil, pin)
-		if err != nil {
-			t.Fatalf("baseline %s: %v", pin, err)
-		}
+		index, targets := syntheticBaseline(t, pin)
 		baseline[pin] = built{index, targets}
 	}
-	slug := useListedProject(t, listedRecords(t, true, true))
+	slug := useListedProject(t, listedRecords(t, true, false))
 
 	t.Run("beta.3 reads the target by its path shape only", func(t *testing.T) {
 		pin := "v0.1.0-beta.3"
@@ -219,10 +238,7 @@ func TestPackageForTheOldestClientWithAListedProject(t *testing.T) {
 // nothing to a package for beta.3: no target, no index entry, the same bytes.
 func TestListedProjectWithOnlyNotesAddsNothingForTheOldestClient(t *testing.T) {
 	pin := "v0.1.0-beta.3"
-	wantIndex, want, _, err := BuildEmbeddedExternalTargetsPinned("5", nil, pin)
-	if err != nil {
-		t.Fatal(err)
-	}
+	wantIndex, want := syntheticBaseline(t, pin)
 	useListedProject(t, listedRecords(t, false, true))
 	index, targets, _, err := BuildEmbeddedExternalTargetsPinned("5", nil, pin)
 	if err != nil {

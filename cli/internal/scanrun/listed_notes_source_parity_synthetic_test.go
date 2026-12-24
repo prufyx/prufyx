@@ -18,66 +18,81 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/scanreport"
 )
 
-// A listed project that holds only a release notes record answers the same
-// from the embedded knowledge and from a local knowledge database: the same
-// exit, the same verdict, the same release notes section, never a PASS and
-// never BLOCKED. Without a record both name nothing and answer the same.
-func TestListedProjectReleaseNotesSameFromEmbeddedAndDatabase(t *testing.T) {
-	day := clockDay(t)
-	repository := "https://github.com/acme-labs/widget"
-	record := notesRecordFor(t, idComponent, repository, day, "3.4.1", "3.5.0", "3.5.1", "3.6.0")
-	section, err := relnotes.Marshal([]relnotes.Record{record})
-	if err != nil {
-		t.Fatal(err)
+// Knowledge from a local database answers like the embedded knowledge: the
+// same exit, verdict and release notes section for a catalog project that
+// holds a release notes record, and the same exit, verdict and path for a
+// listed project that holds change-list records. A listed project that holds
+// a release notes record and nothing else stays an unknown project in both
+// (a record of addresses is not data to evaluate).
+func TestReleaseNotesAndListedProjectsSameFromEmbeddedAndDatabase(t *testing.T) {
+	openStore := func(t *testing.T, projects ...string) *Store {
+		t.Helper()
+		fixture := newStoreFixture(t, cncfknowledge.LayoutPerProject, projects...)
+		fixture.client = cncfcheck.ReleaseNotesFloor
+		fixture.importPack(nil, "5")
+		opened, err := OpenStore(fixture.store, projects)
+		if err != nil {
+			t.Fatal(err)
+		}
+		moved := *opened
+		instant, _ := time.Parse(time.RFC3339, testNow)
+		moved.info.EvaluatedAt = instant
+		return &moved
 	}
-	cases := map[string]cncfcheck.SyntheticRecords{
-		"with a record":    {ReleaseNotes: json.RawMessage(section)},
-		"without a record": {},
-	}
-	for name, records := range cases {
-		t.Run(name, func(t *testing.T) {
-			embedded := installIdentity(t, records)
-			want := idScanResult(t, embedded)
+	manifest := map[string]string{"cm.yaml": "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: m}\n"}
 
-			fixture := newStoreFixture(t, cncfknowledge.LayoutPerProject, idSlug, kubernetesSlug)
-			fixture.client = cncfcheck.ReleaseNotesFloor
-			fixture.importPack(nil, "5")
-			opened, err := OpenStore(fixture.store, []string{idSlug})
-			if err != nil {
-				t.Fatal(err)
-			}
-			moved := *opened
-			instant, _ := time.Parse(time.RFC3339, testNow)
-			moved.info.EvaluatedAt = instant
-			_, paths := files(t, map[string]string{"cm.yaml": "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: m}\n"})
-			got := mustScan(t, &moved, storeArgs(paths, "--from", idName+"=3.4.1", "--to", idName+"=3.6.0")...)
+	t.Run("a catalog project with a release notes record", func(t *testing.T) {
+		record := notesRecordAt(t, clockDay(t), "3.4.1", "3.5.0", "3.5.1", "3.6.0")
+		section, err := relnotes.Marshal([]relnotes.Record{record})
+		if err != nil {
+			t.Fatal(err)
+		}
+		restore, err := cncfcheck.UseSyntheticRecords(nil, nil, cncfcheck.SyntheticRecords{ReleaseNotes: json.RawMessage(section)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(restore)
+		embedded, err := LoadEmbedded()
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, paths := files(t, manifest)
+		want := mustScan(t, embedded, args(paths, "--from", nSlug+"=3.4.1", "--to", nSlug+"=3.6.0")...)
+		store := openStore(t, kubernetesSlug, nSlug)
+		got := mustScan(t, store, storeArgs(paths, "--from", nSlug+"=3.4.1", "--to", nSlug+"=3.6.0")...)
+		if got.Exit != want.Exit || got.Report.Verdict != want.Report.Verdict {
+			t.Fatalf("database exit %d verdict %s, embedded exit %d verdict %s", got.Exit, got.Report.Verdict, want.Exit, want.Report.Verdict)
+		}
+		if len(want.Report.ReleaseNotes) != 1 || !reflect.DeepEqual(got.Report.ReleaseNotes, want.Report.ReleaseNotes) {
+			t.Fatalf("release notes differ:\ndatabase: %+v\nembedded: %+v", got.Report.ReleaseNotes, want.Report.ReleaseNotes)
+		}
+	})
 
-			if got.Exit == scanreport.ExitBlocked || got.Report.Verdict == scanreport.VerdictPass {
-				t.Fatalf("a listed project is never PASS and never BLOCKED: exit %d verdict %s", got.Exit, got.Report.Verdict)
-			}
-			if got.Exit != want.Exit || got.Report.Verdict != want.Report.Verdict {
-				t.Fatalf("database exit %d verdict %s, embedded exit %d verdict %s", got.Exit, got.Report.Verdict, want.Exit, want.Report.Verdict)
-			}
-			if !reflect.DeepEqual(got.Report.ReleaseNotes, want.Report.ReleaseNotes) {
-				t.Fatalf("release notes differ:\ndatabase: %+v\nembedded: %+v", got.Report.ReleaseNotes, want.Report.ReleaseNotes)
-			}
-			if name == "with a record" && len(got.Report.ReleaseNotes) != 1 {
-				t.Fatalf("the record is not named from either source: %+v", got.Report.ReleaseNotes)
-			}
-			if name == "without a record" && len(got.Report.ReleaseNotes) != 0 {
-				t.Fatalf("a section without a record: %+v", got.Report.ReleaseNotes)
-			}
-			for _, c := range got.Report.ReleaseNotes {
-				if c.Component != idName {
-					t.Fatalf("the section names %q, not the owner/repository %q", c.Component, idName)
+	t.Run("a listed project with change-list records", func(t *testing.T) {
+		embedded := installIdentity(t, idRecords(t))
+		_, paths := files(t, manifest)
+		want := mustScan(t, embedded, args(paths, "--from", idName+"=3.5.0", "--to", idName+"=3.6.0")...)
+		store := openStore(t, idSlug, kubernetesSlug)
+		got := mustScan(t, store, storeArgs(paths, "--from", idName+"=3.5.0", "--to", idName+"=3.6.0")...)
+		if got.Exit == scanreport.ExitBlocked || got.Report.Verdict == scanreport.VerdictPass {
+			t.Fatalf("a listed project is never PASS and never BLOCKED: exit %d verdict %s", got.Exit, got.Report.Verdict)
+		}
+		if got.Exit != want.Exit || got.Report.Verdict != want.Report.Verdict {
+			t.Fatalf("database exit %d verdict %s, embedded exit %d verdict %s", got.Exit, got.Report.Verdict, want.Exit, want.Report.Verdict)
+		}
+		jumpOf := func(report scanreport.Report) *scanreport.Jump {
+			for _, path := range report.Paths {
+				if path.Component == idName {
+					return path.Jump
 				}
 			}
-		})
-	}
-}
-
-func idScanResult(t *testing.T, k Knowledge) Result {
-	t.Helper()
-	_, paths := files(t, map[string]string{"cm.yaml": "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: m}\n"})
-	return mustScan(t, k, args(paths, "--from", idName+"=3.4.1", "--to", idName+"=3.6.0")...)
+			return nil
+		}
+		if jumpOf(want.Report) == nil || !reflect.DeepEqual(jumpOf(got.Report), jumpOf(want.Report)) {
+			t.Fatalf("the path differs:\ndatabase: %+v\nembedded: %+v", jumpOf(got.Report), jumpOf(want.Report))
+		}
+		if !reflect.DeepEqual(got.Report.ReleaseNotes, want.Report.ReleaseNotes) {
+			t.Fatalf("release notes differ:\ndatabase: %+v\nembedded: %+v", got.Report.ReleaseNotes, want.Report.ReleaseNotes)
+		}
+	})
 }

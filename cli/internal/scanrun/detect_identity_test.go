@@ -31,9 +31,12 @@ func TestDetectCurrentSkipsListedProjects(t *testing.T) {
 		return effective, report
 	}
 
-	// Control: without a row the label names the project and gives its version.
+	// Control: without a row the label names the project and its version. No
+	// image of the workload confirms the version, so the scan does not take it
+	// as the current one and says so; the note is what shows the project was
+	// detected.
 	effective, report := detect("kube-state-metrics")
-	if got := effective.Current["kube-state-metrics"]; got.Value != "2.10.0" || len(report.Notes) != 1 || !strings.Contains(report.Notes[0], "2.10.0") {
+	if got := effective.Current["kube-state-metrics"]; got.Set || len(report.Notes) != 1 || !strings.Contains(report.Notes[0], "2.10.0") || !strings.Contains(report.Notes[0], "kube-state-metrics") || !strings.Contains(report.Notes[0], "do not confirm") {
 		t.Fatalf("control: current %+v notes %v", got, report.Notes)
 	}
 

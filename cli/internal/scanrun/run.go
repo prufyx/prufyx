@@ -333,7 +333,7 @@ func Run(request Request, options Options) (Result, error) {
 	}
 	// A community project the open knowledge holds nothing for is listed: the
 	// plan and the scan both set it aside.
-	unknown = append(unknown, splitCommunityUnknown(knowledge, &effective)...)
+	unknown = append(unknown, splitCommunityUnknown(knowledge, &effective, options.SkipUnknown)...)
 	if err := checkCommunityKnown(knowledge, effective); err != nil {
 		return Result{}, err
 	}
@@ -878,7 +878,7 @@ func splitUnknown(knowledge componentCatalog, effective *scanconfig.Effective, n
 
 // splitCommunityUnknown removes the community projects the open knowledge
 // holds nothing for.
-func splitCommunityUnknown(knowledge Knowledge, effective *scanconfig.Effective) []UnknownComponent {
+func splitCommunityUnknown(knowledge Knowledge, effective *scanconfig.Effective, skipUnknown bool) []UnknownComponent {
 	if knowledge == nil {
 		return nil
 	}
@@ -886,8 +886,10 @@ func splitCommunityUnknown(knowledge Knowledge, effective *scanconfig.Effective)
 	for _, slug := range namedComponents(*effective) {
 		if isListedName(slug) {
 			// Without data a listed project is an unknown project, as any
-			// other name the catalog does not hold.
-			if _, ok := knowledge.Component(slug); !ok {
+			// other name the catalog does not hold: the plan sets it aside, the
+			// scan refuses it (checkListedKnown) as it refuses every other
+			// name the catalog does not hold.
+			if _, ok := knowledge.Component(slug); !ok && skipUnknown {
 				detail := slug + " is not in the catalog"
 				if near := closest(slug, knowledge.Projects(), 3); len(near) > 0 {
 					detail += "; closest: " + strings.Join(near, ", ")
