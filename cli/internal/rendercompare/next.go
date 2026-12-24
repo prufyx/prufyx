@@ -79,6 +79,9 @@ func (c *comparison) gapStep(reason fixedfields.Reason) string {
 	case fixedfields.NoSecondRender:
 		return c.secondRender()
 	case fixedfields.DocumentNotRead:
+		if c.in.PlainFiles {
+			return "take the template text out of that document and run again"
+		}
 		return "render that document, or take the template text out, and run again"
 	case fixedfields.DuplicateObject:
 		return "keep one of the two in that render and run again"
@@ -87,6 +90,9 @@ func (c *comparison) gapStep(reason fixedfields.Reason) string {
 	case fixedfields.NamespaceOneSide:
 		return "write metadata.namespace in both renders or in neither, and run again"
 	case fixedfields.TemplateText:
+		if c.in.PlainFiles {
+			return "write the value in place of the template text and run again"
+		}
 		return "render that field with your tool and compare the rendered files"
 	}
 	return "compare that part of the two sides by hand and read the project's upgrade notes for that version"
