@@ -61,7 +61,7 @@ def refused(runner, found):
                         if not first or not second:
                             continue
                         for name in sorted(set(first[0]) - set(second[0])):
-                            if second[1](name)[0] == "refused":
+                            if c.judge(before, after, first, second, name)[0] == "refused":
                                 out.setdefault((program, sub, old, new, name), (before, after))
     return out
 

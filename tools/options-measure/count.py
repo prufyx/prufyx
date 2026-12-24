@@ -4,9 +4,12 @@
     count.py --runner own_flags.py --observations DIR [--refusals N]
 
 Reads what measure.py wrote and prints short text. Nothing is started. An
-option is "refused" only when the newer release answers it as it answers an
-invented option (same exit code, same message) and answers a known option
-otherwise; "accepted" when it does not; "unknown" when that cannot be told.
+option is "refused" only when the newer release answers it, alone and with a
+value nothing takes, as it answers an invented option (same exit code, same
+message) and answers a known option otherwise, when the older release was
+started with it both ways and said neither time that it does not know it, and
+when both images declare the same entrypoint; "accepted" when the newer release
+does not refuse it; "unknown" when that cannot be told.
 """
 
 import argparse
@@ -29,8 +32,12 @@ def messages(runner, spelled, text):
     return lines, shapes
 
 
+MEANS = ("A refusal is of a command-line argument, alone, with no configuration file and no environment; "
+         "it says nothing about keys of a configuration file.")
+
+
 def read(runner, found, typed):
-    """(names, verdict function) of one subcommand, or None when the help was not stable."""
+    """(names, verdict, control, taken) of one subcommand, or None when the help was not stable."""
     seen = [{spelled.lstrip("-"): spelled for spelled in runner.parse_flags(runner.untimed(text["output"]))}
             for text in found["help"]]
     if not seen or not seen[0] or any(other.keys() != seen[0].keys() for other in seen):
@@ -40,31 +47,69 @@ def read(runner, found, typed):
     starts = {tuple(start["args"][-1:]): (start["code"], "\n".join(start["lines"])) for start in found["starts"]
               if start["args"] and start["args"][-1].startswith("-")}
 
+    forms = ("", "=" + m.BAD)
+
     def answer(name):
         return starts.get((dash + name,))
 
-    invented = answer(m.INVENTED)
+    # An invented name, alone and with a value: each form has its own control.
+    invented = [answer(m.INVENTED + form) for form in forms]
     known = answer(typed if typed in names else sorted(names)[0])
-    shape = messages(runner, dash + m.INVENTED, invented[1])[1] if invented else set()
-    control = bool(shape) and invented[0] not in (0, None, 125, 126, 127) and known is not None \
-        and not SAYS_UNKNOWN.search(known[1])
+    shapes = [messages(runner, dash + m.INVENTED, got[1])[1] if got else set() for got in invented]
+    says = [bool(shape) and got[0] not in (0, None, 125, 126, 127) for got, shape in zip(invented, shapes)]
+    control = says[0] and known is not None and not SAYS_UNKNOWN.search(known[1])
+
+    def refused(name, at):
+        got = answer(name + forms[at])
+        if not says[at] or got is None or got[0] != invented[at][0]:
+            return None
+        lines, shape = messages(runner, dash + name, got[1])
+        return lines[0] if shape == shapes[at] else None
 
     def verdict(name):
         got = answer(name)
         if not control or got is None or got[0] in (125, 126, 127):
             return "unknown", ""
-        lines, shapes = messages(runner, dash + name, got[1])
-        if got[0] == invented[0] and shapes == shape:
-            return "refused", lines[0]
+        line = refused(name, 0)
+        if line is not None:
+            return ("refused", line) if refused(name, 1) is not None else ("unknown", "")
         if SAYS_UNKNOWN.search(got[1]) or runner.classify_start(dash + name, got[0], got[1])[0] != "NOT-REFUSED":
             return "unknown", ""
         return "accepted", ""
 
-    return names, verdict, control
+    def taken(name):
+        """Whether this release was started with the name and did not call it unknown."""
+        if not control or not says[1]:
+            return False
+        for form in forms:
+            got = answer(name + form)
+            if got is None or got[0] in (125, 126, 127) or SAYS_UNKNOWN.search(got[1]) \
+                    or messages(runner, dash + name, got[1])[0]:
+                return False
+        return True
+
+    return names, verdict, control, taken
 
 
-def version_key(release):
-    return [int(part) for part in re.findall(r"\d+", release)]
+def entry(document):
+    """The program the image declares, or None when that is not known."""
+    start = document.get("start")
+    if not start:
+        return None
+    return start["entrypoint"] or start["args"][:1]
+
+
+def judge(old, new, before, after, name):
+    """(state, message) of one name that is in the older help and not in the newer."""
+    if entry(old) is None or entry(old) != entry(new):
+        return "unknown", ""
+    state, line = after[1](name)
+    if state == "refused" and not before[3](name):
+        return "unknown", ""
+    return state, line
+
+
+version_key = m.version_key
 
 
 def steps(runner, documents):
@@ -87,7 +132,7 @@ def steps(runner, documents):
                             "old_digest": old["image"]["digest"], "new_digest": new["image"]["digest"],
                             "names_old": len(before[0]), "names_new": len(after[0]),
                             "added": len(set(after[0]) - set(before[0])), "control": after[2],
-                            "gone": [(name,) + after[1](name) for name in gone]})
+                            "gone": [(name,) + judge(old, new, before, after, name) for name in gone]})
     return out
 
 
@@ -115,6 +160,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     documents = load(args.observations)
     runner = m.load_runner(args.runner)
+    print("note\t%s" % MEANS)
     for document in sorted(documents, key=lambda d: (d["program"], version_key(d["release"]))):
         sizes = []
         for sub, found in sorted(document["subcommands"].items()):
