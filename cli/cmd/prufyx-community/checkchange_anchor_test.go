@@ -98,8 +98,8 @@ func TestCheckChangeRefusesAnchors(t *testing.T) {
 	}
 	// The changed version is used a second time: the step is more than one line.
 	for name, edit := range map[string][][2]string{
-		"the value":    {{`version: "`, `version: &v "`}, {"replicaCount: 2", "tag: *v"}},
-		"its mapping":  {{"    spec:\n      chart:", "    spec: &s\n      chart:"}, {"replicaCount: 2", "copy: *s"}},
+		"the value":   {{`version: "`, `version: &v "`}, {"replicaCount: 2", "tag: *v"}},
+		"its mapping": {{"    spec:\n      chart:", "    spec: &s\n      chart:"}, {"replicaCount: 2", "copy: *s"}},
 	} {
 		t.Run("aliased "+name, func(t *testing.T) {
 			c := twoFolders(t, "flux", fluxEdit)
