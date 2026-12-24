@@ -176,12 +176,14 @@ def fetch(helm, spec, work, env):
             fcntl.flock(lock, fcntl.LOCK_EX)  # one download at a time, also across runs
             if os.path.exists(stop):
                 raise RateLimited("host stopped earlier: " + host)
-            time.sleep(PAUSE)
-            r = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=300)
-            if r.returncode and is_rate_limit(r.stderr):
-                open(stop, "w").close()
-        if r.returncode:
-            message = " ".join(r.stderr.split())[:300]
+            r = None
+            if not glob.glob(os.path.join(dest, "*.tgz")):  # another run may have got it
+                time.sleep(PAUSE)
+                r = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=300)
+                if r.returncode and is_rate_limit(r.stderr):
+                    open(stop, "w").close()
+        if r and r.returncode:
+            message =" ".join(r.stderr.split())[:300]
             if is_rate_limit(r.stderr):
                 raise RateLimited(host + ": " + message)
             raise LookupError(message)

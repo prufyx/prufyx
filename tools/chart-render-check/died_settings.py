@@ -366,7 +366,7 @@ def measure(helm, old_chart, new_chart, values, old_defaults, new_defaults, tmp,
             row["in_old_defaults"], row["in_new_defaults"] = in_old, in_new
         return row
 
-    with concurrent.futures.ThreadPoolExecutor(8) as pool:
+    with concurrent.futures.ThreadPoolExecutor(int(os.environ.get("RT_THREADS", "4"))) as pool:
         rows = list(pool.map(one, list(leaves(values))))
     return {"status": "MEASURED", "reason": "", "keys": rows}
 
