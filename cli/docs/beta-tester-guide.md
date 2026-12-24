@@ -1,6 +1,6 @@
 # Beta tester guide
 
-This guide is for people trying the Prufyx v0.1.0-beta.0 pre-release. Prufyx
+This guide is for people trying the Prufyx v0.1.0-beta.3 pre-release. Prufyx
 checks a planned upgrade of Kubernetes or a CNCF project against reviewed,
 source-cited rules. It runs locally, offline, and uploads nothing.
 
@@ -9,7 +9,7 @@ and a wrong `PASS` is the worst bug this project can have. Reports of a wrong
 answer are the most useful thing you can send.
 
 What this build covers is stated in the
-[release notes](release-notes-v0.1.0-beta.0.md) (generated figures at the end)
+[release notes](release-notes-v0.1.0-beta.3.md) (generated figures at the end)
 and the generated [support inventory](community-support-inventory.md). This
 guide types no coverage figure on purpose.
 
@@ -26,7 +26,7 @@ Stock Debian, Ubuntu and Alpine images have no `curl`. Install it first
 ca-certificates` on Debian and Ubuntu).
 
 ```sh
-TAG=v0.1.0-beta.0
+TAG=v0.1.0-beta.3
 ARCHIVE="prufyx_${TAG}_linux_amd64.tar.gz"   # linux or darwin, amd64 or arm64
 BASE="https://github.com/prufyx/prufyx/releases/download/$TAG"
 curl -fsSLO "$BASE/SHA256SUMS" && curl -fsSLO "$BASE/$ARCHIVE"
@@ -50,7 +50,8 @@ tar -xzf "$ARCHIVE"
 On Debian, Ubuntu, Fedora and similar systems you can use the `.deb` or `.rpm`
 asset (linux, amd64 or arm64) instead of the archive: run the same two checks
 on `prufyx_${TAG}_linux_amd64.deb` (or `.rpm`), then `sudo dpkg -i` it, or
-`sudo rpm -U` it. See [releasing](releasing.md#linux-packages).
+`sudo rpm -U --nosignature` it (the `.rpm` carries no package signature; the two
+checks are what vouches for it). See [releasing](releasing.md#linux-packages).
 
 Step 2 needs the `gh` CLI and network access. `version` reports
 `"candidateOnly": true` and `"trustRootDigest": "UNPINNED"`: this is a candidate
@@ -269,7 +270,7 @@ expired rule, a missing declaration. Read the reason lines. Full tables:
   (needs `curl` or `wget`, see section 1):
 
   ```sh
-  TAG=v0.1.0-beta.0
+  TAG=v0.1.0-beta.3
   curl -fsSLO https://prufyx.github.io/prufyx/knowledge/cncf-projects.tar
   curl -fsSL -o root.json \
     "https://raw.githubusercontent.com/prufyx/prufyx/$TAG/cli/internal/knowledgepin/root.json"
@@ -281,13 +282,11 @@ expired rule, a missing declaration. Read the reason lines. Full tables:
     --bootstrap-root root.json --bootstrap-root-digest "$DIGEST"
   ```
 
-  The current feed package carries an engine capability that
-  `v0.1.0-beta.0` does not have, so on beta.0 `db verify` most likely exits
-  `15` (`KNOWLEDGE_CAPABILITY_MISMATCH`) until beta.1; the root and signatures
-  are not the problem (see `knowledge-updates.md`). What beta.0 can prove today:
-  the root file's digest (the `sha256sum` result equals the pinned digest above)
-  and the release `SHA256SUMS` check in section 1. The full `db verify` works
-  from beta.1 on.
+  If the feed package was built for another engine capability than your build,
+  `db verify` exits `15` (`KNOWLEDGE_CAPABILITY_MISMATCH`); the root and
+  signatures are then not the problem (see `knowledge-updates.md`). The root
+  file's digest (the `sha256sum` result equals the pinned digest above) and the
+  release `SHA256SUMS` check in section 1 still hold.
 - Offline behaviour: checks never touch the network. With no store they use the
   embedded knowledge. If a default local store exists, the newer knowledge wins:
   the latest evidence review date of the store and of the embedded knowledge are
