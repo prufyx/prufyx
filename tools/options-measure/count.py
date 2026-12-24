@@ -91,12 +91,15 @@ def steps(runner, documents):
     return out
 
 
-def load(directory):
-    documents = []
-    for entry in sorted(os.listdir(directory)):
-        with open(os.path.join(directory, entry), "rb") as handle:
-            documents.append(json.loads(handle.read(64 * 1024 * 1024).decode("ascii")))
-    return documents
+def load(directories):
+    """The observations of all directories, one per program and release."""
+    documents = {}
+    for directory in directories:
+        for entry in sorted(os.listdir(directory)):
+            with open(os.path.join(directory, entry), "rb") as handle:
+                document = json.loads(handle.read(64 * 1024 * 1024).decode("ascii"))
+            documents.setdefault((document["program"], document["release"]), document)
+    return list(documents.values())
 
 
 def shown(text):
@@ -107,7 +110,7 @@ def shown(text):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--runner", required=True)
-    parser.add_argument("--observations", required=True)
+    parser.add_argument("--observations", required=True, action="append")
     parser.add_argument("--refusals", type=int, default=30)
     args = parser.parse_args(argv)
     documents = load(args.observations)
