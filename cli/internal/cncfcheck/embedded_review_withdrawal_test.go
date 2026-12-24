@@ -9,7 +9,7 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/lineattest"
 )
 
-// The tombstone names 42 reviews of the custom-resource family, and the
+// The tombstone names 44 reviews of the custom-resource family, and the
 // embedded pack holds none of them dated at or before the withdrawal.
 func TestWithdrawnLineReviewTable(t *testing.T) {
 	t.Parallel()
@@ -43,7 +43,7 @@ func TestWithdrawnLineReviewTable(t *testing.T) {
 			}
 		}
 	}
-	if total != 42 {
-		t.Fatalf("%d withdrawn line reviews, want 42", total)
+	if total != 44 {
+		t.Fatalf("%d withdrawn line reviews, want 44", total)
 	}
 }
