@@ -55,18 +55,19 @@ type Options struct {
 	To, From, Distribution, Config string
 	RepositoryURL, Branch          string
 	Format, Version                string
-	ClusterMatchesOld, Redact      bool
+	// FailOn is the --fail-on policy of scan: unknown, blocked or none.
+	FailOn                    string
+	ClusterMatchesOld, Redact bool
 }
 
-// Lines on standard error from which a caller decides whether to fail. The
-// exit code alone is the verdict's.
+// Lines on standard error that say why an exit code is what it is.
 const (
 	NothingCompared = "prufyx: nothing was compared"
 	NotServed       = "prufyx: the new side uses an API version the target does not serve"
 )
 
 // notComparedText is what the report says when nothing was compared.
-const notComparedText = "Nothing was compared. This is not a pass, although a CI job does not fail for it."
+const notComparedText = "Nothing was compared. This is not a pass, also where a CI job does not fail for it."
 
 // Report is the answer. Reason is set when nothing was compared.
 type Report struct {
@@ -78,6 +79,8 @@ type Report struct {
 	Step         []string              `json:"step,omitempty"`
 	RenderedWith string                `json:"renderedWith,omitempty"`
 	Comparison   *rendercompare.Report `json:"comparison,omitempty"`
+	// notServed: the new side uses an API version the target does not serve.
+	notServed bool
 }
 
 // ErrUsage is an input that is not accepted. Its text is fixed.
@@ -91,6 +94,8 @@ func (o Options) check() error {
 		return usage("--before and --after are both needed")
 	case o.Format != FormatText && o.Format != FormatMarkdown && o.Format != FormatJSON:
 		return usage("--format is text, markdown or json")
+	case o.FailOn != scanrun.FailOnUnknown && o.FailOn != scanrun.FailOnBlocked && o.FailOn != scanrun.FailOnNone:
+		return usage("--fail-on is blocked, unknown or none")
 	}
 	if _, ok := updaterender.ParseRepositoryURL(o.RepositoryURL); !ok && o.RepositoryURL != "" {
 		return usage("--repository-url is the https or http address of the repository, without a user")
@@ -100,7 +105,8 @@ func (o Options) check() error {
 
 // Run writes the report to stdout and returns the exit code of the verdict: 10
 // BLOCKED, 11 otherwise, also when nothing was compared; 2 input not accepted,
-// 3 knowledge integrity failure. It is never 0.
+// 3 knowledge integrity failure. It is 0 only when FailOn lowers a verdict, as
+// for scan, and then says so on stderr.
 func Run(ctx context.Context, o Options, stdout, stderr io.Writer) int {
 	report, err := answer(ctx, o, stderr)
 	if err != nil {
@@ -118,10 +124,17 @@ func Run(ctx context.Context, o Options, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "prufyx: the report cannot be written")
 		return communityapp.ExitIntegrity
 	}
+	verdict := communityapp.ExitUnknown
 	if report.Verdict == rendercompare.VerdictBlocked {
-		return communityapp.ExitBlocked
+		verdict = communityapp.ExitBlocked
 	}
-	return communityapp.ExitUnknown
+	// The policy of --fail-on is the one of scan.
+	lowered := o.FailOn == scanrun.FailOnNone || (o.FailOn == scanrun.FailOnBlocked && verdict == communityapp.ExitUnknown)
+	if report.notServed || !lowered {
+		return verdict
+	}
+	fmt.Fprintf(stderr, "prufyx: note: verdict %s (exit %d) reported as exit %d by --fail-on %s; this is not a PASS\n", report.Verdict, verdict, communityapp.ExitOK, o.FailOn)
+	return communityapp.ExitOK
 }
 
 // none is a check in which nothing was compared.
@@ -281,7 +294,8 @@ func answer(ctx context.Context, o Options, stderr io.Writer) (result Report, _ 
 	inOwnWords(&compared)
 	// The digests are of files of this run, which nobody has.
 	compared.Inputs = []rendercompare.InputFile{}
-	report := Report{Schema: Schema, Verdict: compared.Verdict, Compared: true, Step: plan.Note, RenderedWith: renderedWith, Comparison: &compared}
+	report := Report{Schema: Schema, Verdict: compared.Verdict, Compared: true, Step: plan.Note, RenderedWith: renderedWith, Comparison: &compared,
+		notServed: code != communityapp.ExitOK}
 	if compared.Verdict == rendercompare.VerdictUnknown {
 		report.NextStep = comparedNext(o, compared)
 		compared.Headline += " Next step: " + report.NextStep + "."

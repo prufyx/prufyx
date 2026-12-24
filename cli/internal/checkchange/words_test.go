@@ -42,7 +42,7 @@ func TestOwnWordsKnowsEveryRendersFlag(t *testing.T) {
 // one of a tool the user runs, or one that is rewritten.
 func TestEveryFlagOfTheComparisonIsKnown(t *testing.T) {
 	known := map[string]bool{
-		"--to": true, "--from": true, "--distribution": true, "--cluster-matches-old": true, "--redact": true,
+		"--to": true, "--from": true, "--distribution": true, "--cluster-matches-old": true, "--redact": true, "--fail-on": true,
 		// The --config.file flag of a program in a render.
 		"--config": true,
 		// The form of an option of a program in a render.
