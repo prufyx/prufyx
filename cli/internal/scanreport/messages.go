@@ -839,8 +839,8 @@ const (
 	labelRemovedGateFix = "remove %s from --feature-gates of %s before upgrading to Kubernetes %s; upstream: %s"
 	// Arguments: date, component, accepting release, refusing release, the
 	// message word for word.
-	labelRemovedGateSeen   = "seen %s: %s %s still took the gate, %s did not start with it: %s"
-	labelRemovedGateWarned = "seen %s: %s %s still took the gate with a warning, %s did not start with it: %s"
+	labelRemovedGateSeen        = "seen %s: %s %s took the gate, %s did not start: %s"
+	labelRemovedGateWarned      = "seen %s: %s %s took the gate with a warning, %s did not start: %s"
 	labelKubeletVersions        = "kubelet versions: declared min %s%s via %s; declared by you, not observed"
 	labelProvenance             = "evaluated at %s; input %s; knowledge %s %s %s"
 	labelKnowledgeStore         = "knowledge database %s; layout %s; target %s; trust receipt %s"

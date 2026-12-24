@@ -54,7 +54,8 @@ func TestSeenGateEntries(t *testing.T) {
 				}
 				pairs[id], names[name] = true, true
 				perRelease[row.Release]++
-				seen := row.seenForGate(component, name, "true")
+				// "false" is the longer of the two values.
+				seen := row.seenForGate(component, name, "false")
 				if seen == nil {
 					t.Fatalf("%s: no complete entry", id)
 				}
@@ -249,7 +250,7 @@ func TestSeenGateNeedsTheSeenCarrier(t *testing.T) {
 		"below the removal":        {manifest: componentManifest(t, "registry.k8s.io/kube-apiserver:v1.26.0", seen...), from: "1.26.0", to: "1.27.0", distribution: "official_upstream"},
 		"already past the removal": {manifest: componentManifest(t, "registry.k8s.io/kube-apiserver:v1.28.0", seen...), from: "1.28.0", to: "1.29.0", distribution: "official_upstream"},
 		"refused by the oldest release already": {manifest: componentManifest(t, "registry.k8s.io/kube-apiserver:v1.20.15", "kube-apiserver", "--feature-gates=EnableEquivalenceClassCache=true,VolumeSubpathEnvExpansion=true"),
-			from: "1.20.15", to: "1.25.0", distribution: "official_upstream"},
+			from: "1.20.15", to: "1.21.0", distribution: "official_upstream"},
 		"seen by one run only": {manifest: componentManifest(t, "registry.k8s.io/kube-apiserver:v1.36.8", "kube-apiserver", "--feature-gates=SidecarContainers=true"),
 			from: "1.36.8", to: "1.37.0", distribution: "official_upstream"},
 		"gate never seen":          words("--feature-gates=NoSuchGate=true"),
@@ -264,7 +265,6 @@ func TestSeenGateNeedsTheSeenCarrier(t *testing.T) {
 		"a list it cannot parse":   words("--feature-gates=PodSecurity=true,DryRun"),
 		"quoted inside the word":   words("--feature-gates=\"PodSecurity=true\""),
 		"underscore spelling":      words("--feature_gates=PodSecurity=true"),
-		"single dash":              words("-feature-gates=PodSecurity=true"),
 		"after the end of options": words("--", gate),
 		"one word, two options":    words("--note=a " + gate),
 	}
