@@ -346,7 +346,7 @@ class GithubTests(unittest.TestCase):
         n = len(web.calls)
         r2 = f.find_side("demo", "repo=acme/demo", "0.7.1")
         self.assertEqual(r2.state, "none_found")        # path absent at v0.7.1
-        self.assertLessEqual(len(web.calls) - n, 12)
+        self.assertLessEqual(len(web.calls) - n, 16)    # probe list grew in v2
 
     def test_nothing_at_tag(self):
         r = self.routes()
