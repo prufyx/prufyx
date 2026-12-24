@@ -622,6 +622,15 @@ class Pinned(base.Base):
         self.assertEqual(self.head(), two)
         self.assertEqual(self.pins(), [(self.one, "operator", "reviewed"), (two, "someone", "second review")])
 
+    def test_a_pin_that_changes_only_the_list_of_packages_without_definitions_takes_effect(self):
+        self.pin(self.one)
+        two = self.commit({"kind_no_definitions.json": "\n"})
+        self.pin(two)
+        code, out = self.run_lane()
+        self.assertEqual(code, 0, out)
+        self.assertIn("starting", out)  # the list is read when the program starts
+        self.assertEqual(self.head(), two)
+
     def test_what_cannot_be_pinned(self):
         for commit in (self.one[:12], "main", "origin/main", "f" * 40):
             self.refused(self.pin(commit), "refused")
