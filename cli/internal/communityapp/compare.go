@@ -29,10 +29,17 @@ const compareUsage = "Usage: prufyx " + compareCommand + " --old FILE|DIR --new 
 	"  report:          [--format human|json|markdown] [--redact] [--fail-on blocked|unknown|none]\n" +
 	"  program records: [--option-records DIR]"
 
-const compareHelp = compareUsage + "\n\n" +
+const compareHelp = compareUsage + "\n" +
+	"  This form runs no program. --fail-on defaults to unknown.\n\n" +
+	CompareFoldersUsage + "\n" +
+	"  This form RUNS helm and kustomize (or kubectl kustomize) from your PATH;\n" +
+	"  helm downloads the chart. It has no --fail-on: the exit status is the\n" +
+	"  verdict's, never 0.\n\n" +
+	"The flags of the two forms cannot be mixed.\n" +
 	"The answer is BLOCKED or UNKNOWN. A finding covers only what its check read.\n" +
 	"Exit status: 10 BLOCKED, 11 otherwise, 2 input not accepted, 3 knowledge integrity failure.\n" +
-	"Guide: " + docsURL + "/render-compare.md"
+	"Guides: " + docsURL + "/render-compare.md\n" +
+	"        " + docsURL + "/compare-repository.md"
 
 // compareComponents are the names --from and --to take besides kubernetes.
 const compareComponents = "cortex, prometheus, thanos"
