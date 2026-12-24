@@ -518,6 +518,13 @@ verdict or exit code: a scan with `STEPWISE_PASS` stays `UNKNOWN` (exit 11)
 because the project is never covered; a `BLOCKED` jump is a blocked report
 (exit 10) because its rule is a finding.
 
+When upstream does not allow the asked upgrade in one step (for example
+Longhorn or Crossplane across two minor releases, or Velero 1.19 from below
+1.18), the jump is never `STEPWISE_PASS`: the answer says first that the direct
+step is not allowed and what to go through, the report names the source, and
+the jump carries the sentence in `stepNotAllowed`. A `BLOCKED` or `ATTENTION`
+jump keeps its status. The hops stay listed with their own status.
+
 ### Kubernetes routes
 
 A Kubernetes route of several hops carries the same jump, composed by the same
