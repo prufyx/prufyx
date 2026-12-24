@@ -363,6 +363,7 @@ func rejectedKnowledgeImport(receipt knowledge.ImportReceipt, err error, profile
 		nextAction = "retry the exact original signed package with the same expected revision, bundle digest, and original bootstrap arguments, if any"
 	} else if errors.Is(err, knowledge.ErrExpired) {
 		reason = "KNOWLEDGE_TRUST_METADATA_EXPIRED"
+		nextAction = "the signed metadata of the package has expired; nothing was accepted; import a current signed package"
 	} else if errors.Is(err, knowledge.ErrUnsupportedKnowledge) {
 		reason, nextAction = unsupportedAdvice(err)
 	}
