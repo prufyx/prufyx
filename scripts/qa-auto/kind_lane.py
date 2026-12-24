@@ -35,9 +35,10 @@ answer and the version of the step script. A change of any part makes it due.
 Order: a disagreement (run once more, alone; rare), new releases, requested steps without a result, results in doubt,
 second runs of requested steps, then the rest: answers never confirmed, new releases and rows of ours, what else we
 decide, the steps we do not decide. A step that could not run is tried three more times at growing distance, then only
-listed. No second run and no repeat starts for six hours after a failed pull.
+listed. No second run and no repeat starts for six hours after a rate limit; an image that does not come is a result of
+its own and holds nothing.
 When nothing else is due, steps with a result are run again, one at a time and six an hour at most, the longest ago
-first and not within six hours, and none for six hours after a failed pull; a repeat that could not run leaves
+first and not within six hours, and none for six hours after a rate limit; a repeat that could not run leaves
 the earlier result standing, and one that ends differently is marked in the table. Of the disagreements of one test the
 first and the latest are kept.
 The history in the database is only ever added to. A step that did not end has no result.
@@ -88,9 +89,10 @@ SAME_MACHINE = "the same machine as the first run"
 SEEN_ONCE = "both runs on one machine: seen once by us until a clean machine agrees"
 REPEAT_AFTER = 6 * 3600  # seconds since a step's last run before it is repeated
 REPEATS_AT_ONCE, REPEATS_PER_HOUR = 1, 6  # what pulls without an account bear
-PULL_PAUSE = 6 * 3600  # no repeat starts this long after a run that could not pull: the pulls go to new work
-PULL = re.compile(r"pull fail|toomanyrequests|too many requests|pull rate limit|failed to pull|ErrImagePull|"
-                  r"ImagePullBackOff", re.I)
+PULL_PAUSE = 6 * 3600  # no second run and no repeat starts this long after a rate limit: the pulls go to new work
+# the words of a rate limit; an image that does not come is another failure and holds nothing
+RATE_LIMIT = re.compile(r"toomanyrequests|too many requests|pull rate limit|rate limit exceeded|"
+                        r"(?:HTTP(?:/[\d.]+)?|status(?: code)?:?) *429\b", re.I)
 # what is read when the program starts: a pin that changes one of these starts the pinned program
 CODE = ("kind_lane.py", "kind_queue.py", "kind_found.py", "kind_requests.py", "kind_watch.py",
         "kind_no_definitions.json")
@@ -241,9 +243,20 @@ def due(answer, key, history, now, new):
 
 
 def pull_paused(history, now):
-    return any((r["result"] == kq.PULL_FAILED or r["result"] in ("could-not-run", "rerun", "not-attempted",
-                                                                 "observed-failed") and PULL.search(str(r["reason"])))
-               and now - seconds(r["finished"]) < PULL_PAUSE for rows in history.values() for r in rows)
+    return any(r["result"] in (kq.PULL_FAILED, "could-not-run", "rerun", "not-attempted", "observed-failed")
+               and RATE_LIMIT.search(str(r["reason"])) and now - seconds(r["finished"]) < PULL_PAUSE
+               for rows in history.values() for r in rows)
+
+
+def log_says_rate_limit(log):
+    """Does what the step or one of its commands wrote name a rate limit? A reason may not repeat it."""
+    for path in (Path(log), Path(log).parent / "run" / "run.log"):
+        try:
+            if RATE_LIMIT.search(path.read_text(errors="replace")):
+                return True
+        except OSError:
+            pass
+    return False
 
 
 def runs_of(history, key):
@@ -701,6 +714,9 @@ class Lane:
         row = row_of(step, record, stamp)
         for side in ("from", "to"):
             row[side + "_digest"] = seen.get(side, row[side + "_digest"])
+        if record["result"] in (kq.PULL_FAILED, "could-not-run", "rerun") and record["log"] \
+                and not RATE_LIMIT.search(row["reason"]) and log_says_rate_limit(record["log"]):
+            row["reason"] = "%s [pull rate limit]" % row["reason"]
         if stamp["second"]:
             row["record"] = json.dumps(dict(record, secondRun=SAME_MACHINE), sort_keys=True)
         self.state.add(row)
