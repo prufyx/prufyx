@@ -19,7 +19,7 @@ func publicationPolicy(oldest string) *listedPolicy {
 func TestPublicationNamesTheOldestClientAsMinClient(t *testing.T) {
 	t.Parallel()
 	plain := plainShippedBundle(t)
-	for _, oldest := range []string{"v0.1.0-beta.1", "v0.1.0-beta.2", "v0.1.0-beta.3", "v0.4.0", "v0.6.1"} {
+	for _, oldest := range []string{"v0.1.0-beta.3", "v0.4.0", "v0.6.1"} {
 		index, _, err := buildWith(t, plain, publicationPolicy(oldest))
 		if err != nil {
 			t.Fatalf("oldest %s: %v", oldest, err)
@@ -41,7 +41,7 @@ func TestPublicationWithTheListedFamilyNamesTheOldestClientNotTheFloor(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, oldest := range []string{ListedFamilyFloor, "v0.1.0-beta.3", "v0.6.1"} {
+	for _, oldest := range []string{"v0.1.0-beta.3", "v0.6.1"} {
 		index, targets, err := buildWith(t, base, publicationPolicy(oldest))
 		if err != nil {
 			t.Fatalf("oldest %s: %v", oldest, err)

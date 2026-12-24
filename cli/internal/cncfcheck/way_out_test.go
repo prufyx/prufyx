@@ -19,7 +19,7 @@ import (
 // markedPrevious is a published index of revision 9, with the mark.
 func markedPrevious(t *testing.T) ExternalTarget {
 	t.Helper()
-	index, _, _, err := BuildEmbeddedExternalTargetsForClient("9", nil, "v0.1.0-beta.1")
+	index, _, _, err := BuildEmbeddedExternalTargetsForClient("9", nil, PublicationClientFloor)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,10 +29,11 @@ func markedPrevious(t *testing.T) ExternalTarget {
 	return index
 }
 
-func withoutMinClient(t *testing.T, raw []byte) []byte {
+// withMinClient is the index with its minClientVersion set to value.
+func withMinClient(t *testing.T, raw []byte, value string) []byte {
 	t.Helper()
 	document := indexDocumentOf(t, raw)
-	document.MinClientVersion = ""
+	document.MinClientVersion = value
 	out, err := json.Marshal(document)
 	if err != nil {
 		t.Fatal(err)
@@ -51,14 +52,16 @@ func TestStatedMinClientVersionShutsOutOlderClients(t *testing.T) {
 	}
 	previous := markedPrevious(t)
 	const stated = "v0.1.0-beta.9"
-	control, controlTargets, _, err := buildForClient(base, "10", previous.Bytes, &listedPolicy{oldestClient: "v0.1.0-beta.1", forClient: true})
+	control, controlTargets, _, err := buildForClient(base, "10", previous.Bytes, &listedPolicy{oldestClient: PublicationClientFloor, forClient: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := indexDocumentOf(t, control.Bytes).MinClientVersion; got != "" {
-		t.Fatalf("the control names minimum client %q without being told to", got)
+	// A publication names its oldest supported client; nothing higher without a
+	// statement.
+	if got := indexDocumentOf(t, control.Bytes).MinClientVersion; got != PublicationClientFloor {
+		t.Fatalf("the control names minimum client %q without being told to, want the oldest client %q", got, PublicationClientFloor)
 	}
-	index, targets, _, err := buildForClient(base, "10", previous.Bytes, &listedPolicy{oldestClient: "v0.1.0-beta.1", forClient: true, minClient: stated, minClientReason: "a changed owner of a custom-resource group"})
+	index, targets, _, err := buildForClient(base, "10", previous.Bytes, &listedPolicy{oldestClient: PublicationClientFloor, forClient: true, minClient: stated, minClientReason: "a changed owner of a custom-resource group"})
 	if err != nil {
 		t.Fatalf("a stated minimum client version is refused: %v", err)
 	}
@@ -73,7 +76,7 @@ func TestStatedMinClientVersionShutsOutOlderClients(t *testing.T) {
 		t.Fatal("the stated minimum client version changed the mark")
 	}
 	// The statement is the only difference: every target and the rest of the index.
-	if !bytes.Equal(withoutMinClient(t, index.Bytes), control.Bytes) {
+	if !bytes.Equal(withMinClient(t, index.Bytes, PublicationClientFloor), control.Bytes) {
 		t.Fatal("the index differs from the control by more than minClientVersion")
 	}
 	if len(targets) != len(controlTargets) {
@@ -118,13 +121,13 @@ func TestStatedMinClientVersionRefusesAnIncompleteStatement(t *testing.T) {
 		"version with a line break": {minClient: "v0.1.0\n", minClientReason: "a reason"},
 	} {
 		policy := p
-		policy.oldestClient, policy.forClient = "v0.1.0-beta.1", true
+		policy.oldestClient, policy.forClient = PublicationClientFloor, true
 		if _, _, _, err := buildForClient(base, "10", previous.Bytes, &policy); !errors.Is(err, ErrMinClientDeclaration) || !errors.Is(err, ErrIntegrity) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 	// Only a publication states one: the other builders keep their bytes.
-	other, _, _, err := buildPolicyFrom(base, "10", previous.Bytes, &listedPolicy{oldestClient: "v0.1.0-beta.1", minClient: "v0.1.0-beta.9", minClientReason: "a reason"})
+	other, _, _, err := buildPolicyFrom(base, "10", previous.Bytes, &listedPolicy{oldestClient: PublicationClientFloor, minClient: "v0.1.0-beta.9", minClientReason: "a reason"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,11 +178,11 @@ func TestPublicationUsesTheDeclaredMinClientVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, gotTargets, _, err := BuildEmbeddedExternalTargetsForClient("9", nil, "v0.1.0-beta.1")
+	got, gotTargets, _, err := BuildEmbeddedExternalTargetsForClient("9", nil, PublicationClientFloor)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want, wantTargets, _, err := buildForClient(base, "9", nil, &listedPolicy{oldestClient: "v0.1.0-beta.1", forClient: true, minClient: PublicationMinClientVersion, minClientReason: PublicationMinClientReason})
+	want, wantTargets, _, err := buildForClient(base, "9", nil, &listedPolicy{oldestClient: PublicationClientFloor, forClient: true, minClient: PublicationMinClientVersion, minClientReason: PublicationMinClientReason})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,12 +218,12 @@ func TestNewBaseCapabilityWithEqualEngineCapabilityIsAMismatch(t *testing.T) {
 		t.Fatalf("the previous index of an older base capability: %v", err)
 	}
 	// It is not carried over as a previous index either.
-	if _, _, _, err := BuildEmbeddedExternalTargetsForClient("10", previous, "v0.1.0-beta.1"); !errors.Is(err, ErrCapabilityMismatch) {
+	if _, _, _, err := BuildEmbeddedExternalTargetsForClient("10", previous, PublicationClientFloor); !errors.Is(err, ErrCapabilityMismatch) {
 		t.Fatalf("a build from the previous index of an older base capability: %v", err)
 	}
 	// The run goes on with a fresh layout above the previous revision, and the
 	// result carries this tree's mark and is read exactly.
-	index, _, _, err := BuildEmbeddedExternalTargetsForClient("10", nil, "v0.1.0-beta.1")
+	index, _, _, err := BuildEmbeddedExternalTargetsForClient("10", nil, PublicationClientFloor)
 	if err != nil {
 		t.Fatal(err)
 	}

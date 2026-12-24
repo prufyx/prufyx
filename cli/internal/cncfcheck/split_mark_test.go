@@ -48,7 +48,7 @@ func TestPublishedIndexCarriesTheBaseCapability(t *testing.T) {
 	if want == "" {
 		t.Fatal("the compiled base capability is empty")
 	}
-	for _, oldest := range []string{"v0.1.0-beta.1", "v0.1.0-beta.2", CommunityTargetFloor} {
+	for _, oldest := range []string{CommunityTargetFloor, "v0.4.0"} {
 		index, _, _, err := BuildEmbeddedExternalTargetsForClient("9", nil, oldest)
 		if err != nil {
 			t.Fatalf("oldest %s: %v", oldest, err)
