@@ -348,7 +348,7 @@ class Again(Base):
         self.assertEqual(len(self.said("published again with other content")), 1)
         self.assertEqual(self.pairs(), [])
         self.assertEqual(kw.add_to(self.db, {}, {}), {})
-        self.assertTrue([line for line in kw.said(self.db) if "1.0.1: published again with other content" in line])
+        self.assertTrue([line for line in kw.said(self.db, {}) if "1.0.1: published again with other content" in line])
         repo.add("1.0.2")
         self.read(watcher, one)
         self.assertEqual(self.waiting(watcher), [("1.0.0", "1.0.2")])  # not from 1.0.1
@@ -360,7 +360,7 @@ class Again(Base):
             repo.add("1.0.0", mark=mark)
             self.read(watcher, one)
         self.assertEqual(len(self.said("published again with other content")), 2)
-        self.assertEqual(len([line for line in kw.said(self.db) if "published again" in line]), 2)
+        self.assertEqual(len([line for line in kw.said(self.db, {}) if "published again" in line]), 2)
 
     def test_the_report_and_the_change_tag_are_kept_together(self):
         repo = Repo("1.0.0")
@@ -668,7 +668,7 @@ class Limits(Base):
             waits.append(watcher.db.execute("SELECT next FROM watch_charts WHERE address = ?",
                                             (REPO + " demo",)).fetchone()[0] - self.now)
         self.assertEqual(waits, [h * kw.HOUR for h in (4, 8, 16, 24, 24, 24)])
-        self.assertTrue(kw.said(self.db))
+        self.assertTrue(kw.said(self.db, {}))
 
     def test_a_broken_index_stops_nothing(self):
         def fetch(url, *args):
@@ -921,7 +921,7 @@ class ThirdPublisher(Base):
         out = []
         with mock.patch.object(kind_lane.kq, "say", out.append):
             kind_lane.table(self.dir, self.hosts)
-        row, = [line for line in out if line.startswith("observed-ok |")]
+        row, = [line for line in out if "| 1.0.0 | 1.0.1 |" in line]
         self.assertIn(THIRD, row.split(" | ")[1])
 
 
