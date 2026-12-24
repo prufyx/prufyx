@@ -55,8 +55,12 @@ var ErrRefused = errors.New("default knowledge database refused")
 type Refused struct{ Reason string }
 
 func (e *Refused) Error() string {
+	remove := "remove the database directory and run `prufyx db update`"
+	if root, ok := DefaultRoot(); ok {
+		remove = "remove the directory " + root + " and run `prufyx db update`"
+	}
 	return fmt.Sprintf("KNOWLEDGE INTEGRITY FAILURE: the local knowledge database in the default store is present but cannot be used (%s); nothing was evaluated and the embedded knowledge was not used. "+
-		"Repair it with `prufyx db update`, remove it, or force the embedded knowledge with --knowledge=embedded", e.Reason)
+		"Run `prufyx db update` (it replaces a database that an older prufyx made, and refuses a damaged one), %s, or force the embedded knowledge with --knowledge=embedded", e.Reason, remove)
 }
 
 // Unwrap makes a Refused match ErrRefused.
