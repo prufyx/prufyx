@@ -15,8 +15,8 @@ for the project. See [How rules are checked](#how-rules-are-checked).
 Of the 308 active rules shipped today, 262 with basis `reviewed`, 46 with basis `mechanical`. A `reviewed` rule was established by a person who read the cited upstream evidence. A `mechanical` rule was derived from upstream source by an extractor program that is re-run and checked before the rule is accepted; no person reviewed it rule by rule. The 411 release-line attestations and served-API lists are separate records: 411 with basis `mechanical`.
 <!-- basis-counts:end -->
 
-Of the 308 rules, the 46 `mechanical` ones record that basis; the others record
-none and count as `reviewed` by default. You can limit a `scan` to the ways you trust (by default `scan` uses every
+Only `mechanical` rules record how they were established; a rule that records
+nothing counts as `reviewed`. You can limit a `scan` to one basis (by default `scan` uses every
 basis except `lead`; `--require-basis reviewed` keeps only rules with the mark
 reviewed). Prufyx evaluates locally and offline, uploads nothing, and a
 deterministic engine computes every verdict: no model runs on your machine. When the
@@ -390,9 +390,9 @@ Two sorts of evidence stand behind a rule. Only the first is part of any
 verdict today.
 
 **Rules derived from upstream source.** Every rule cites the exact upstream
-commit, file and line range it comes from. Each rule has a basis, how it was
-established: a `mechanical` rule records it, and a rule that records none counts
-as `reviewed`. Basis `reviewed` means the cited source was checked in our
+commit, file and line range it comes from. A rule can record its basis, how it
+was established. Today only the mechanical rules do; a rule without a recorded
+basis counts as `reviewed`. Basis `reviewed` means the cited source was checked in our
 own process, mostly by automated programs; we cannot show for each rule that a
 person read it.
 Basis `mechanical` means an extractor program derived the rule from the
@@ -410,9 +410,6 @@ not production fidelity: a passing test record will show what happened on a
 test cluster and will not certify an upgrade of yours.
 
 ## Coverage
-
-In the table below, the row of projects that decide at least one upgrade also
-counts an answer from the Kubernetes served-API check, not only A, B and S.
 
 <!-- coverage:begin -->
 Generated on 2026-12-24 by `scripts/readme-coverage.sh` (do not edit this block by hand). 9 projects were appended to the snapshot with their own capture dates; the date clock of the block is 2026-12-23 (the later of the snapshot's evaluation date and every capture date). The block is evaluated at 2026-12-24T03:44:00Z, the time of the newest line attestation or rule review, which is later than the date clock above.
@@ -736,7 +733,9 @@ in Prufyx yet, a maintainer can bring it in faster with the
 
 In plain terms: the rules are exact transitions, mostly for older
 releases. Only a minority of upgrades between two release lines are decided as a
-whole (see the table above).
+whole (see the table above). The table row on projects with a rule or
+attestation that decides an upgrade also counts Kubernetes itself, although its
+upgrades there are answered by the served-API checks and not under A, B or S.
 Kubernetes API removals exist for upgrades to 1.22, 1.25-1.27, 1.29,
 1.32-1.34 and 1.37, plus the in-tree dockershim removal in 1.24. Other removed
 things in the manifests (volume types, component options, admission plugins and
@@ -754,7 +753,7 @@ X.509-SVID, CloudEvents and TiKV.
 
 CNCF projects with rules include Argo CD, Cilium, containerd, Contour (its one rule is withdrawn), CoreDNS,
 Cortex, CRI-O (its one rule is withdrawn), Crossplane, Envoy, etcd, Falco, Flux, Harbor, Helm, Istio,
-Jaeger, Karmada, KEDA, Knative, KubeEdge, KubeVirt, Kyverno (all its rules are withdrawn), Linkerd, Longhorn,
+Jaeger, Karmada, KEDA, Knative, KubeEdge, KubeVirt, Kyverno (its rules are withdrawn), Linkerd, Longhorn,
 MetalLB, OPA, OpenTelemetry, Prometheus, Rook, SPIRE, Strimzi, Tekton, Thanos,
 Velero and others.
 
