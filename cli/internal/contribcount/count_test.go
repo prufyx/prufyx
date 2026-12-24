@@ -297,7 +297,9 @@ func TestCount(t *testing.T) {
 		repos := map[string]bool{}
 		for _, s := range c.body.Evidence.Sources {
 			paths[s.URL] = true
-			repos[s.Repository] = true
+			if p := strings.Split(s.URL, "/"); len(p) > 4 {
+				repos[p[3]+"/"+p[4]] = true
+			}
 		}
 		t.Logf("ROW\t%s\t%s\t%s\t%s\t%s\t%s\tnewFacts=%d clash=%d\tbasis=%q\texpired=%t\tleaseDays=%d\tsources=%d files=%d repos=%d\tcontrib=%s\tgateRulecheck=%s\tcite=%s\tdesc=%d/%d\top=%s",
 			c.project, c.id, c.body.Subject.From, c.body.Subject.To, c.body.ReasonCode, admit, len(added), len(clash),
