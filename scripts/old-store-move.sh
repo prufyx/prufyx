@@ -286,7 +286,9 @@ controls() { # source-home program label
     run "${home}" "${candidate}" db status
     line "$(verdict test "${rc}" = 3)" "$2" "$3" "${kind} store: db status stays 3" "${rc}" "$(words)"
     run "${home}" "${candidate}" db update
-    line "$(verdict test "${rc}" = 3 -a "${broken}" = "$(snapshot "${store}")")" "$2" "$3" "${kind} store: db update stays 3, store unchanged" "${rc}" "$(words)"
+    local same="store unchanged"
+    [ "${broken}" = "$(snapshot "${store}")" ] || same="store CHANGED"
+    line "$(verdict test "${rc}" = 3 -a "${same}" = "store unchanged")" "$2" "$3" "${kind} store: db update stays 3 (${same})" "${rc}" "$(words)"
     run "${home}" "${candidate}" "${scan_args[@]}"
     line "$(verdict test "${rc}" = 3)" "$2" "$3" "${kind} store: scan after db update stays 3" "${rc}" "$(words)"
   done
