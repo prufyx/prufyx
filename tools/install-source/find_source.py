@@ -1087,9 +1087,19 @@ class Finder:
                 continue
             if r.status != 200:
                 continue
+            text = r.body.decode("utf-8", "replace")
+            if path.endswith("Chart.yaml"):
+                # a repository can hold several charts (helpers, other products):
+                # take a chart directory only when the chart is the project's own
+                want = {re.sub(r"[^a-z0-9]", "", x.lower())
+                        for x in [p.name, repo.split("/")[1]] + list(p.hints["chart"]) if x}
+                got = re.sub(r"[^a-z0-9]", "", yaml_scalar(text, "name").lower())
+                if got not in want:
+                    side.notes.append("chart %r at %s is not this project's chart: not taken" % (
+                        yaml_scalar(text, "name"), path))
+                    continue
             with self._cl:
                 st["path"] = path
-            text = r.body.decode("utf-8", "replace")
             side.address = raw + path
             side.manifestUrl = raw + path
             side.version_used = tag
