@@ -561,6 +561,7 @@ func Run(request Request, options Options) (Result, error) {
 		run := &kubernetesRun{
 			knowledge: knowledge, now: now, report: &report, workspace: manifests,
 			component: component.Component, declarations: declared, policy: request.TrustPolicy,
+			redact: request.Redact,
 		}
 		if err := run.evaluate(component.Current, component.Target); err != nil {
 			return Result{}, err

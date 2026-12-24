@@ -387,6 +387,9 @@ func sarifRules(report Report) ([]sarifRule, map[string]int) {
 		if g.Reason == ReasonAPIVersionNotServed {
 			help = Text(labelSarifGapHelpNotServed, g.Reason)
 		}
+		if g.Reason == ReasonRemovedInTarget {
+			help = Text(labelSarifGapHelpRemoved, g.Reason)
+		}
 		add(sarifRule{ID: gapRuleID(g), ShortDescription: sarifText{Text(labelSarifGapRule, g.Reason)}, Help: sarifText{help},
 			DefaultConfiguration: sarifConfig{sarifWarning}, Properties: sarifRuleProps{Basis: "none", Kind: kindGap}})
 	}
