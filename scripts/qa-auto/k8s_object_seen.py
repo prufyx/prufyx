@@ -127,9 +127,9 @@ row("34-execcred", 24, "kubeconfig exec apiVersion client.authentication.k8s.io/
     ("execcred", {"version": "v1alpha1"}), ("execcred", {"version": "v1beta1"}))
 for _p in ("gcp", "azure"):
     row("40-auth-" + _p, 25, "kubeconfig auth-provider " + _p, "client",
-        ("authprovider", {"name": _p}), ("execcred", {"version": "v1beta1"}))
+        ("authprovider", {"name": _p}), ("execcred", {"version": "v1beta1", "release": True}))
     row("40-auth-%s-126" % _p, 26, "kubeconfig auth-provider %s (next pair)" % _p, "client",
-        ("authprovider", {"name": _p}), ("execcred", {"version": "v1beta1"}))
+        ("authprovider", {"name": _p}), ("execcred", {"version": "v1beta1", "release": True}))
 row("60-prune", 30, "kubectl apply --prune-whitelist", "client",
     ("prune", {"flag": "--prune-whitelist"}), ("prune", {"flag": "--prune-allowlist"}))
 row("50-kubeadm-v1beta2", 27, "kubeadm config kubeadm.k8s.io/v1beta2", "client",
@@ -447,10 +447,24 @@ def kubeconfig(user):
                        "contexts": [{"name": "c", "context": {"cluster": "c", "user": "u"}}]})
 
 
-def client_result(node, name, user, marker=None):
+def release_kubectl(node):
+    """kind builds kubectl without the in-tree gcp and azure auth plugins, so
+    those rows use the upstream release."""
+    url = "https://dl.k8s.io/release/v%s/bin/linux/amd64/kubectl" % node.patch
+    path = WORK + "/kubectl"
+    code, _, err = node.run(
+        "set -e; mkdir -p %s; test -x %s && exit 0; curl -fsSLo %s.tmp %s;"
+        " test \"$(curl -fsSL %s.sha256)\" = \"$(sha256sum %s.tmp | cut -c1-64)\"; chmod 0755 %s.tmp; mv %s.tmp %s"
+        % (WORK, path, path, url, url, path, path, path, path), timeout=600)
+    if code != 0:
+        raise RuntimeError("release kubectl not installed: " + err[-400:])
+    return path
+
+
+def client_result(node, name, user, marker=None, binary="kubectl"):
     path = "%s/%s.kubeconfig" % (WORK, name)
     node.write(path, kubeconfig(user))
-    code, out, err = node.run("kubectl --kubeconfig=%s get namespaces" % path, timeout=60)
+    code, out, err = node.run("%s --kubeconfig=%s get namespaces" % (binary, path), timeout=60)
     text = " ".join((err + " " + out).split())[:600]
     ran = marker is None or node.run("test -f %s" % marker)[0] == 0
     if ran and ("Unauthorized" in err or "must be logged in" in err):
@@ -469,7 +483,8 @@ def check_execcred(node, name, p):
     user = {"exec": {"apiVersion": api, "command": "/bin/sh", "args": ["%s/%s.sh" % (WORK, name)]}}
     if p["version"] != "v1alpha1":
         user["exec"]["interactiveMode"] = "Never"
-    return client_result(node, name, user, marker)
+    binary = release_kubectl(node) if p.get("release") else "kubectl"
+    return client_result(node, name, user, marker, binary)
 
 
 def check_authprovider(node, name, p):
@@ -478,7 +493,8 @@ def check_authprovider(node, name, p):
         config = {"access-token": "made-up", "refresh-token": "made-up", "apiserver-id": "a",
                   "client-id": "b", "tenant-id": "c", "environment": "AzurePublicCloud",
                   "expires-in": "3600", "expires-on": "2051222400", "config-mode": "1"}
-    return client_result(node, name, {"auth-provider": {"name": p["name"], "config": config}})
+    return client_result(node, name, {"auth-provider": {"name": p["name"], "config": config}},
+                         binary=release_kubectl(node))
 
 
 def check_prune(node, name, p):
