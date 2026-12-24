@@ -396,6 +396,8 @@ class Pinned(base.Base):
         self.data.write_text('{"lineAttestations": [], "entries": []}')
         shutil.copytree(HERE, self.origin / "scripts/qa-auto",
                         ignore=shutil.ignore_patterns("__pycache__", "testdata"))
+        (self.origin / "scripts/qa-auto/kind_requests.json").write_text(  # no requested steps in these tests
+            '{"schema": "prufyx.io/kind-requests/v1", "kubernetesLine": "1.34", "steps": [], "leftOut": []}')
         self.git(self.origin, "init", "-q", "-b", "main")
         self.one = self.commit()
         subprocess.run(["git", "clone", "-q", str(self.origin), str(self.clone)], check=True, capture_output=True)

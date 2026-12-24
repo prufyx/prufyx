@@ -180,7 +180,7 @@ class Reviewed(unittest.TestCase):
     def plan(self, found, *extra):
         return kind_lane.Plan(HERE, self.dir / "rules.json", ["--queue", str(self.dir / "queue.json"), "--rows", "none",
                                                               "--public-inputs", "none", "--base-inputs", "none",
-                                                              *extra], str(found))
+                                                              *extra], str(found), "none")  # no requested steps
 
     def test_the_reviewed_file_adds_its_entries(self):
         plan = self.plan(self.results)
