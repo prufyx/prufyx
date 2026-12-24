@@ -1,0 +1,16 @@
+{
+  "schema": "prufyx.io/crd-version-target/v1",
+  "target": {
+    "project": "piraeus-datastore",
+    "name": "Piraeus Datastore",
+    "repo": "github.com/piraeusdatastore/piraeus-operator",
+    "component": "pkg:github/piraeusdatastore/piraeus-operator",
+    "factProject": "piraeus_datastore",
+    "tagPrefixes": ["v"],
+    "minFrom": "2.7",
+    "paths": [
+      {"path": "config/crd/bases", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"}
+    ],
+    "exclude": []
+  }
+}

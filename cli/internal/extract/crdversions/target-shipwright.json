@@ -1,0 +1,16 @@
+{
+  "schema": "prufyx.io/crd-version-target/v1",
+  "target": {
+    "project": "shipwright",
+    "name": "Shipwright",
+    "repo": "github.com/shipwright-io/build",
+    "component": "pkg:github/shipwright-io/build",
+    "factProject": "shipwright",
+    "tagPrefixes": ["v"],
+    "minFrom": "0.17",
+    "paths": [
+      {"path": "deploy/crds", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"}
+    ],
+    "exclude": []
+  }
+}
