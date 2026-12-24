@@ -130,9 +130,13 @@ class Review(unittest.TestCase):
                 runpy.run_path(str(HERE / "review_cases.py"), run_name="__main__")
             return {c["key"]: c for c in json.loads(out.read_text())}
 
+    CONTROLS = ("R4.ctl.native.ingress-v1-1.25-1.26", "R4.ctl.native.ingress-v1-1.21-1.22")
+
     @staticmethod
     def good(args):
         if any("R4.ctl." in str(a) for a in args):
+            if "--native-resource" in args:
+                return done(11, json.dumps({"check": {"claims": []}, "apiVersionGaps": []}))
             return done(0)
         if "scan" in args:
             return done(2, stderr=UNKNOWN_NAME)
@@ -169,13 +173,42 @@ class Review(unittest.TestCase):
         self.run_cases(answer)
         for source, target in (("1.21.0", "1.22.0"), ("1.25.0", "1.26.0")):
             cid = "R4.ctl.ingress-v1-%s-%s.yaml" % (source[:4], target[:4])
-            got = [a for a in calls if any(str(x).endswith(cid) for x in a)]
-            self.assertEqual(len(got), 1, cid)
-            args = list(got[0])
-            self.assertIn("scan", args)
+            got = [list(a) for a in calls if any(str(x).endswith(cid) for x in a)]
+            self.assertEqual(sorted(("scan" in a, "--native-resource" in a) for a in got), [(False, True), (True, False)], cid)
+            args = next(a for a in got if "scan" in a)
+            native = next(a for a in got if "--native-resource" in a)
+            self.assertEqual((native[native.index("--from") + 1], native[native.index("--to") + 1]), (source, target))
             self.assertEqual(args[args.index("--kubelet-version-min") + 1], source)
             self.assertEqual(args[args.index("--from") + 1], "kubernetes=" + source)
             self.assertEqual(args[args.index("--to") + 1], "kubernetes=" + target)
+
+    def native(self, code, stdout):
+        """The run of a program that gives this answer to every native-resource call, served resources included."""
+        return self.run_cases(lambda args: done(code, stdout) if "--native-resource" in args else self.good(args))
+
+    def test_a_route_that_always_names_the_removal_is_flagged(self):
+        claim = json.dumps({"check": {"claims": [{"ruleId": RULE_EXT, "status": "BLOCKED"}]}})
+        gap = json.dumps({"check": {"claims": []}, "apiVersionGaps": [GAP_EXT]})
+        for code, stdout in ((10, claim), (11, claim), (0, claim), (11, gap), (0, gap)):
+            with self.subTest(code=code, stdout=stdout):
+                cases = self.native(code, stdout)
+                for key in self.CONTROLS:
+                    self.assertTrue(cases[key]["mismatch"], key)
+
+    def test_a_served_control_needs_an_answer_with_claims(self):
+        clean = json.dumps({"check": {"claims": []}})
+        bad = [(c, clean) for c in (1, 2, 3, 10, -9)] + [(11, s) for s in (
+            "", "x", "[]", "{}", '{"check":{}}', '{"check":{"claims":{}}}', '{"check":{"claims":[1]}}',
+            '{"check":{"claims":[]},"apiVersionGaps":{}}')]
+        for code, stdout in bad:
+            with self.subTest(code=code, stdout=stdout):
+                cases = self.native(code, stdout)
+                for key in self.CONTROLS:
+                    self.assertTrue(cases[key]["mismatch"], key)
+        for code in (0, 11):
+            cases = self.native(code, clean)
+            for key in self.CONTROLS:
+                self.assertNotIn(key, cases)
 
     def harness(self, observed):
         """The run with these R1 observations from the Go harness, which the source tree is said to carry."""
