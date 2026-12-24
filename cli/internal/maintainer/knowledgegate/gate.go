@@ -139,6 +139,10 @@ type Options struct {
 	HeadCommit   *HeadCommit
 	EventName    string
 	CoreEvidence []byte
+	// AnnouncerAppID is the repository variable KNOWLEDGE_CHECK_APP_ID, as the
+	// workflow read it: the own App that posts the announcement of a core
+	// change. Empty means GitHub's Actions app posts it.
+	AnnouncerAppID string
 	// ContentPause is the raw value of the repository variable
 	// KNOWLEDGE_CONTENT_APPROVALS_PAUSED, as the workflow read it. Empty and
 	// "false" pause nothing; any other value pauses every content-bound
