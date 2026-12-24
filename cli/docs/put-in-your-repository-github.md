@@ -29,8 +29,9 @@ and commit it. These commands make the same two folders as the workflow does:
   program. See [render-compare.md](render-compare.md).
 
 Both forms take `--fail-on blocked|unknown|none`, with the meaning it has for
-`scan`; it defaults to `unknown`. The workflow below passes `blocked`. The flags
-of the two forms cannot be mixed otherwise.
+`scan`; it defaults to `unknown`. The workflow below passes `blocked`.
+When nothing was compared, the job fails under `blocked` and `unknown`; only
+`none` lets it pass. The flags of the two forms cannot be mixed otherwise.
 
 ```sh
 git fetch --quiet origin
@@ -113,9 +114,10 @@ Open the run and look at the job summary. The report's first line starts with
 
 The answer is never "safe".
 
-The job fails on `BLOCKED`, on an API version the target does not serve, and on
-errors. It does not fail on `UNKNOWN`. **A green job is not a pass.** To also
-fail on `UNKNOWN`, add `compare-fail-on: unknown`.
+The job fails on `BLOCKED`, when nothing was compared, on an API version the
+target does not serve, and on errors. It does not fail on the `UNKNOWN` of a
+comparison. **A green job is not a pass.** To also fail on that `UNKNOWN`, add
+`compare-fail-on: unknown`.
 
 ## 6. When no chart is found
 
@@ -126,7 +128,7 @@ no image change, the report is:
 ```text
 Prufyx change check: UNKNOWN: no version update the renderer knows is in the diff. Next step: compare what you apply before and after the change with prufyx compare.
 
-Nothing was compared. This is not a pass, also where a CI job does not fail for it.
+Nothing was compared. This is not a pass: no check ran.
 ```
 
 When a version changes in a place the check does not read, the report is:
@@ -134,11 +136,12 @@ When a version changes in a place the check does not read, the report is:
 ```text
 Prufyx change check: UNKNOWN: the changed version is not a chart or image step the renderer knows. Next step: render both versions with your own tool and settings and give them to prufyx compare.
 
-Nothing was compared. This is not a pass, also where a CI job does not fail for it.
+Nothing was compared. This is not a pass: no check ran.
 ```
 
-In both cases the change check does not fail the job by default. With
-`compare-fail-on: unknown` it does.
+In both cases the job fails, by default too; only `compare-fail-on: none` lets
+it pass. So a request that changes no version has a failing job. To run the
+check only where versions are written, limit the workflow to those folders.
 
 ## 7. What it reads, and what it does not
 

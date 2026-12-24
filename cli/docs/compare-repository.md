@@ -47,8 +47,11 @@ prufyx compare --before ./before --after ./after \
 The exit status is the verdict's: 10 for BLOCKED, 11 for UNKNOWN, also when
 nothing was compared; 2 for input that is not accepted and 3 for a knowledge
 integrity failure. With the default `--fail-on unknown` it is never 0. With
-`blocked` an UNKNOWN ends with 0, with `none` a BLOCKED does too, and a note on
-standard error says so: that is not a pass. An API version the target does not
+`blocked` the UNKNOWN of a comparison ends with 0, with `none` a BLOCKED does
+too, and a note on standard error says so: that is not a pass. When nothing was
+compared, only `none` gives 0: unlike `scan`, `blocked` keeps 11, because no
+check ran. One run compares one version step, so a change that moves several
+versions or several charts compares nothing. An API version the target does not
 serve is never lowered, and neither are 2 and 3.
 
 ## Without a target version
@@ -68,7 +71,7 @@ command's own default is `unknown`.
 
 | `fail-on` | BLOCKED | UNKNOWN after a comparison | nothing was compared |
 |---|---|---|---|
-| `blocked` (default) | fails | does not fail | does not fail |
+| `blocked` (default) | fails | does not fail | fails |
 | `unknown` | fails | fails | fails |
 | `none` | does not fail | does not fail | does not fail |
 

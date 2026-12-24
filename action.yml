@@ -139,10 +139,10 @@ inputs:
   compare-fail-on:
     description: >-
       With compare, when the step fails: blocked (on BLOCKED), unknown (on
-      UNKNOWN too, also when nothing was compared) or none. The words mean what
-      --fail-on means for the command, whose own default is unknown; this step
-      passes blocked. It always fails on an API version the target does not
-      serve. A green step is not a pass.
+      UNKNOWN too) or none. When nothing was compared it fails under blocked and
+      unknown. The words mean what --fail-on means for the command, whose own
+      default is unknown; this step passes blocked. It always fails on an API
+      version the target does not serve. A green step is not a pass.
     required: false
     default: blocked
 
