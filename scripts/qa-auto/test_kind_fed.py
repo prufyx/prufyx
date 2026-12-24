@@ -4,9 +4,11 @@ test_kind_queue."""
 import json
 import os
 from pathlib import Path
+import shutil
 import tempfile
 import unittest
 
+import test_kind_queue as base
 from test_kind_queue import entry, inputs
 import test_kind_lane as lane_tests
 
@@ -136,7 +138,16 @@ class Matching(unittest.TestCase):
         self.assertEqual(json.dumps([steps, entries], sort_keys=True), before)
 
 
-class InTheLane(lane_tests.Lane):
+class InTheLane(base.Base):
+    # the lane's command and table as test_kind_lane has them, without running its tests again
+    command, table_lines = lane_tests.Lane.command, lane_tests.Lane.table_lines
+
+    def setUp(self):
+        super().setUp()
+        self.state = self.dir / "state"
+        for tool in ("git", "tar"):
+            os.symlink(shutil.which(tool), self.bin / tool)
+
     def projects(self, *names):
         """One step for each project; a name that starts with "bare" has no install source."""
         ids = ["%s.1.0-to-1.1" % n for n in names]
