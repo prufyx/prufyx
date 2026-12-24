@@ -21,6 +21,9 @@ type Input struct {
 	// OldAgain is a second render of the installed version, or nil.
 	Old, New Side
 	OldAgain *Side
+	// NewAgain is a second render of the proposed version, or nil. What differs
+	// between two renders of one version is not compared between versions.
+	NewAgain *Side
 	// PlainFiles declares that no tool rendered the files: it stands for a
 	// second rendering, the rendered version and the crds/ folder.
 	PlainFiles bool
@@ -120,6 +123,9 @@ func (c *comparison) inputs() []InputFile {
 		add("old-again", *c.in.OldAgain)
 	}
 	add("new", c.in.New)
+	if c.in.NewAgain != nil && !c.in.PlainFiles {
+		add("new-again", *c.in.NewAgain)
+	}
 	return out
 }
 
@@ -127,6 +133,10 @@ type comparison struct {
 	in        Input
 	old, next render
 	again     *render
+	// nextAgain is the second render of the proposed version, and random what
+	// differed between two renders of one version.
+	nextAgain *render
+	random    map[string]bool
 	// helm says that a file carries Helm's # Source: lines.
 	helm bool
 	// customs are the custom resources of the renders.
@@ -182,7 +192,7 @@ func Compare(in Input) (Result, error) {
 	if in.PlainFiles {
 		in.OldAgain, in.CRDsIncluded = &in.Old, true
 	}
-	c := &comparison{in: in, customs: map[identity]Object{}}
+	c := &comparison{in: in, customs: map[identity]Object{}, random: map[string]bool{}}
 	var err error
 	if c.old, err = readRender("old", in.Old, !in.Redact); err != nil {
 		return Result{}, err
@@ -196,6 +206,13 @@ func Compare(in Input) (Result, error) {
 			return Result{}, err
 		}
 		c.again = &again
+	}
+	if in.NewAgain != nil && !in.PlainFiles {
+		again, err := readRender("second new", *in.NewAgain, !in.Redact)
+		if err != nil {
+			return Result{}, err
+		}
+		c.nextAgain = &again
 	}
 	// Two files that differ only in a dropped entry are two files.
 	if bytes.Equal(c.old.raw, c.next.raw) && (len(in.Old.Repeats)+len(in.New.Repeats) == 0 || slices.EqualFunc(in.Old.Files, in.New.Files,
