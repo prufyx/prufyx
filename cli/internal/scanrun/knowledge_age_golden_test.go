@@ -476,6 +476,11 @@ func TestScanOutputUnchangedNearExpiry(t *testing.T) {
 // with a rule at a clock before that rule's review. One second earlier the
 // removed CronJob is not reported by the rule and the answer is UNKNOWN naming
 // the review; at the review instant the rule blocks.
+//
+// The shipped rules are read from a database without the upgrade-path policy:
+// a policy reviewed after the rule would plan no hop at these instants and
+// hide the rule's own review boundary. The shipped knowledge as a whole is
+// checked before the review too.
 func TestScanClockBeforeReviewStaysUnknown(t *testing.T) {
 	id := supersedeids.ID("kubernetes.cronjob-v1beta1-removed.1-24-0-to-1-25-0")
 	var reviewed time.Time
@@ -492,10 +497,20 @@ func TestScanClockBeforeReviewStaysUnknown(t *testing.T) {
 	if reviewed.IsZero() {
 		t.Fatalf("no rule %s", id)
 	}
+	rules := newStoreFixture(t, storeLayouts[0])
+	rules.importPack(editPack(t, embeddedPack(t), func(string, map[string]any) bool { return true }), "6")
+	scanRules := func(now string) Result {
+		t.Helper()
+		return mustScan(t, openAt(t, rules.store, now), storeArgs([]string{"applyset.yaml"}, "--from", "kubernetes=1.24.17", "--to", "kubernetes=1.25.3")...)
+	}
 	for name, manifest := range map[string]string{"removed": cronjobV1beta1, "served": cronjobV1} {
 		dir, _ := files(t, map[string]string{"applyset.yaml": manifest})
 		inDir(t, dir, func() {
-			result := scanAt(t, nil, reviewed.Add(-time.Second).Format(time.RFC3339))
+			shipped := scanAt(t, nil, reviewed.Add(-time.Second).Format(time.RFC3339))
+			if shipped.Exit != scanreport.ExitUnknown || shipped.Report.Verdict == scanreport.VerdictPass || len(shipped.Report.Findings) != 0 {
+				t.Fatalf("%s shipped before the review: exit %d verdict %s findings %+v", name, shipped.Exit, shipped.Report.Verdict, shipped.Report.Findings)
+			}
+			result := scanRules(reviewed.Add(-time.Second).Format(time.RFC3339))
 			if result.Exit != scanreport.ExitUnknown || result.Report.Verdict == scanreport.VerdictPass {
 				t.Fatalf("%s before the review: exit %d verdict %s", name, result.Exit, result.Report.Verdict)
 			}
@@ -515,7 +530,7 @@ func TestScanClockBeforeReviewStaysUnknown(t *testing.T) {
 	}
 	dir, _ := files(t, map[string]string{"applyset.yaml": cronjobV1beta1})
 	inDir(t, dir, func() {
-		result := scanAt(t, nil, reviewed.Format(time.RFC3339))
+		result := scanRules(reviewed.Format(time.RFC3339))
 		if result.Exit != scanreport.ExitBlocked || len(result.Report.Findings) != 1 || result.Report.Findings[0].RuleID != id {
 			t.Fatalf("at the review: exit %d findings %+v", result.Exit, result.Report.Findings)
 		}

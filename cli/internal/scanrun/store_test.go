@@ -403,10 +403,25 @@ func reflectEqualInfo(a, b *scanreport.KnowledgeStore) bool {
 }
 
 // latestKubernetesExpiry is the latest validUntil of the embedded Kubernetes
-// rules.
+// rules and of the shipped upgrade-path policies.
 func latestKubernetesExpiry(t *testing.T) time.Time {
 	t.Helper()
 	var latest time.Time
+	var policies struct {
+		PathPolicies []struct {
+			Evidence struct {
+				ValidUntil time.Time `json:"validUntil"`
+			} `json:"evidence"`
+		} `json:"pathPolicies"`
+	}
+	if err := json.Unmarshal(embeddedPack(t), &policies); err != nil {
+		t.Fatal(err)
+	}
+	for _, policy := range policies.PathPolicies {
+		if policy.Evidence.ValidUntil.After(latest) {
+			latest = policy.Evidence.ValidUntil
+		}
+	}
 	editPack(t, embeddedPack(t), func(project string, rule map[string]any) bool {
 		if project == kubernetesSlug {
 			until, err := time.Parse(time.RFC3339, rule["evidence"].(map[string]any)["validUntil"].(string))
