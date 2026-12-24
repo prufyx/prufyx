@@ -224,6 +224,97 @@ func TestCompareProjectImageMixed(t *testing.T) {
 	}
 }
 
+// A BLOCKED of one workload says nothing about another whose arguments or
+// configuration file were not read: that one is never counted as checked.
+func TestCompareBlockedNeverCountsAnUnreadWorkload(t *testing.T) {
+	switchCompare(t)
+	versions := []string{"--from", "thanos=0.41.0", "--to", "thanos=0.42.4"}
+	read := func(version string) string { return receive("receive", upstream(version), thanosRemovedFlag) }
+	mirror := func(version string) string { return receive("other", own(version)) }
+	shell := func(version string) string {
+		return strings.Replace(receive("other", upstream(version)), "        args:\n", "        command: [/bin/sh, -c]\n        args:\n", 1)
+	}
+	starter := func(version string) string {
+		return strings.Replace(receive("other", upstream(version)), "      containers:\n      - name: thanos\n",
+			"      initContainers:\n      - name: thanos\n", 1) + `      containers:
+      - name: proxy
+        image: registry.example.com/proxy:v1.0.0
+`
+	}
+	for name, other := range map[string]func(string) string{"mirror": mirror, "shell": shell, "init": starter} {
+		both := func(version string) string { return read(version) + "---\n" + other(version) }
+		code, text, _, stdout := ownRun(t, both("0.41.0"), both("0.42.4"), versions...)
+		if code != ExitBlocked {
+			t.Fatalf("%s: %d\n%s", name, code, stdout)
+		}
+		wantText(t, name, text, "demo/other, container thanos: image ", "its arguments were not read, so it is not counted as checked")
+		wantNoText(t, name, text, "demo/receive, container thanos")
+		if name == "mirror" {
+			wantText(t, name, text, "if the images are thanos, declare them with --project-image thanos=REPOSITORY")
+		} else {
+			wantNoText(t, name, text, "--project-image")
+		}
+	}
+
+	// Both workloads read: neither is named.
+	both := func(version string) string { return read(version) + "---\n" + receive("other", upstream(version)) }
+	code, text, _, stdout := ownRun(t, both("0.41.0"), both("0.42.4"), versions...)
+	if code != ExitBlocked {
+		t.Fatalf("both read: %d\n%s", code, stdout)
+	}
+	wantNoText(t, "both read", text, "not counted as checked")
+
+	// The same for the configuration file of prometheus: a pod template beside
+	// the workload that is read.
+	configured := func(version string) string {
+		return `apiVersion: apps/v1
+kind: Deployment
+metadata: {name: prometheus, namespace: mon}
+spec:
+  template:
+    spec:
+      containers:
+      - name: prometheus
+        image: quay.io/prometheus/prometheus:v` + version + `
+        args: ["--config.file=/etc/prometheus/prometheus.yml"]
+        volumeMounts: [{name: cfg, mountPath: /etc/prometheus}]
+      volumes: [{name: cfg, configMap: {name: prom}}]
+---
+apiVersion: v1
+kind: PodTemplate
+metadata: {name: spare, namespace: mon}
+template:
+  spec:
+    containers:
+    - name: prometheus
+      image: quay.io/prometheus/prometheus:v` + version + `
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: prom, namespace: mon}
+data:
+  prometheus.yml: |
+    scrape_configs:
+    - job_name: a
+      scrape_classic_histograms: true
+    alerting:
+      alertmanagers:
+      - api_version: v2
+    remote_write:
+    - name: a
+      url: http://example.invalid/write
+      enable_http2: true
+`
+	}
+	code, text, _, stdout = ownRun(t, configured("2.55.1"), configured("3.14.0"))
+	if code != ExitBlocked {
+		t.Fatalf("prometheus: %d\n%s", code, stdout)
+	}
+	wantText(t, "prometheus", text, "PodTemplate mon/spare, container prometheus: image ",
+		"its configuration file was not read, so it is not counted as checked")
+	wantNoText(t, "prometheus", text, "mon/prometheus, container prometheus: image ")
+}
+
 func TestCompareProjectImagePrometheus(t *testing.T) {
 	switchCompare(t)
 	manifests := func(version string) string {
