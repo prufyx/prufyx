@@ -112,6 +112,66 @@ class Images(unittest.TestCase):
             m.platform_digest(runner, "quay.io/thanos/thanos", "sha256:" + "d" * 64)
 
 
+ARM = "linux/arm64"
+
+
+def index_of(*entries):
+    """A runner whose registry answers with these (digest, architecture, variant) entries."""
+    found = []
+    for digest, architecture, variant in entries:
+        platform = {"os": "linux", "architecture": architecture}
+        if variant:
+            platform["variant"] = variant
+        found.append({"digest": digest, "platform": platform})
+    body = json.dumps({"manifests": found}).encode()
+    return types.SimpleNamespace(fetch=lambda url, headers=None: (body, {}))
+
+
+class OtherPlatform(unittest.TestCase):
+    """The arm64 image of the same index; amd64 stays what is taken when nothing is said."""
+
+    AMD, ARMD = "sha256:" + "b" * 64, "sha256:" + "c" * 64
+
+    def test_the_entry_of_the_platform_asked_for(self):
+        for variant in (None, "v8"):
+            runner = index_of((self.AMD, "amd64", None), (self.ARMD, "arm64", variant))
+            self.assertEqual(m.platform_digest(runner, "quay.io/thanos/thanos", "v1", ARM), self.ARMD)
+            self.assertEqual(m.platform_digest(runner, "quay.io/thanos/thanos", "v1"), self.AMD)
+
+    def test_no_single_entry_is_no_observation(self):
+        for entries in (((self.AMD, "amd64", None),),
+                        ((self.ARMD, "arm64", "v9"),),
+                        ((self.ARMD, "arm64", None), (self.ARMD, "arm64", "v8"))):
+            with self.assertRaises(m.NoObservation):
+                m.platform_digest(index_of(*entries), "quay.io/thanos/thanos", "v1", ARM)
+
+    def test_a_single_manifest_shows_no_arm64(self):
+        runner = types.SimpleNamespace(fetch=lambda url, headers=None: (b'{"config": {}}', {}))
+        with self.assertRaises(m.NoObservation):
+            m.platform_digest(runner, "quay.io/thanos/thanos", "v1", ARM)
+
+    def test_an_unknown_platform_is_refused(self):
+        with self.assertRaises(m.Refuse):
+            m.platform_digest(index_of(), "quay.io/thanos/thanos", "v1", "linux/s390x")
+
+    def test_the_image_must_be_of_the_platform(self):
+        found = {"Os": "linux", "Architecture": "arm64", "RepoDigests": [REF], "Size": 100, "Config": {}}
+        self.assertEqual(m.checked_image(found, DIGEST, ARM), {"entrypoint": [], "args": []})
+        with self.assertRaises(m.NoObservation):
+            m.checked_image(dict(found, Architecture="amd64"), DIGEST, ARM)
+        with self.assertRaises(m.NoObservation):
+            m.checked_image(found, DIGEST)
+
+    def test_the_observation_names_its_platform(self):
+        observed = {"version": {}, "subcommands": {}}
+        self.assertEqual(m.document("thanos", "v1", DIGEST, None, observed, ARM)["image"]["platform"], ARM)
+        self.assertEqual(m.document("thanos", "v1", DIGEST, None, observed)["image"]["platform"], "linux/amd64")
+
+    def test_only_the_two_platforms_on_the_command_line(self):
+        with self.assertRaises(SystemExit):
+            m.main(["--runner", "r", "--releases", "x", "--out", "o", "--report", "p", "--platform", "linux/arm"])
+
+
 class Budget(unittest.TestCase):
     def docker(self, answer, clock=lambda: 0):
         runner = types.SimpleNamespace(START_TIMEOUT=15, OUTPUT_CAP=1000,
