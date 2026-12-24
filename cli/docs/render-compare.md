@@ -69,7 +69,9 @@ A version is read from the tag only for the project's own repositories
 `quay.io/thanos/thanos` and their Docker Hub names) and for those you declare
 with `--project-image`, when the tag is a plain X.Y.Z without a digest; the report then says "read from the image tag". Any
 other tag or repository gives no version. A flag that contradicts the tag of
-one of the project's own repositories is refused with exit 2.
+one of the project's own repositories is refused with exit 2. One run takes one
+version of each project: where the workloads of one run two versions, compare
+each version's objects in a run of their own.
 
 ## Images from your own registry
 
