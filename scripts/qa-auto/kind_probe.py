@@ -85,11 +85,12 @@ def builtin(cases):
         if j is None:
             cases.append(case("kind", key, error=True, why=tail))
         elif n.startswith("control"):
-            cases.append(case("kind", key, mismatch=j.get("verdict") == "BLOCKED", exit=code, verdict=j.get("verdict")))
+            cases.append(case("kind", key, mismatch=j.get("verdict") == "BLOCKED", error=code in NO_ANSWER, exit=code,
+                              verdict=j.get("verdict")))
         else:
             cases.append(case("kind", key, wrongpass=is_pass(code, j),
                               mismatch=(j.get("verdict") not in ("BLOCKED", "UNKNOWN")) and not is_pass(code, j),
-                              exit=code, verdict=j.get("verdict")))
+                              error=code in NO_ANSWER, exit=code, verdict=j.get("verdict")))
 
 
 def crd(cases, kc, crd_cases):
@@ -151,13 +152,13 @@ def crd(cases, kc, crd_cases):
             code, j, tail = prufyx("scan", fn, f"{proj}={crd_oracle.tag_version(prefs, f)}", f"{proj}={crd_oracle.tag_version(prefs, t)}")
             if j is None:
                 cases.append(case("kind", key, error=True, why=tail))
-            elif not hit:
+            elif not hit and code not in NO_ANSWER:
                 cases.append(case("kind", key, note="no object of a removed GVK in the live dump; skipped",
                                   dumped=len(dumped)))
             else:
                 cases.append(case("kind", key, wrongpass=is_pass(code, j),
                                   mismatch=(j.get("verdict") not in ("BLOCKED", "UNKNOWN")) and not is_pass(code, j),
-                                  exit=code, verdict=j.get("verdict"), removedDumped=hit[:5]))
+                                  error=code in NO_ANSWER, exit=code, verdict=j.get("verdict"), removedDumped=hit[:5]))
         except Exception as e:
             cases.append(case("kind", key, error=True, why=repr(e)[:200]))
 
