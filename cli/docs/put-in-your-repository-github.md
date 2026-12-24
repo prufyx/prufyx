@@ -21,11 +21,22 @@ export PATH="$HOME/prufyx-bin:$PATH"
 Then go to the top folder of your own repository, on the branch with the change,
 and commit it. These commands make the same two folders as the workflow does:
 
+`prufyx compare` has two forms, and they differ in what they run:
+
+- `prufyx compare --before DIR --after DIR` RUNS `helm` and `kustomize` (or
+  `kubectl kustomize`) on your machine. This page and the workflow use it. The
+  form with two folders has no `--fail-on`.
+- `prufyx compare --old FILE --new FILE`, on renders you made yourself, runs no
+  program. Only the form with two renders takes `--fail-on`, which defaults to
+  `unknown`. See [render-compare.md](render-compare.md).
+
+The flags of the two forms cannot be mixed.
+
 ```sh
 git fetch --quiet origin
 git worktree add --quiet --detach ../prufyx-before "$(git merge-base origin/main HEAD)"
 git worktree add --quiet --detach ../prufyx-after HEAD
-prufyx check-change --before ../prufyx-before --after ../prufyx-after \
+prufyx compare --before ../prufyx-before --after ../prufyx-after \
   --to kubernetes=1.34.0 \
   --repository-url https://github.com/OWNER/REPO --branch main
 git worktree remove ../prufyx-before
@@ -34,7 +45,7 @@ git worktree remove ../prufyx-after
 
 Put your branch for `main`, your Kubernetes version for `1.34.0` and your
 repository for `OWNER/REPO`. You get the change check of the workflow, from the
-same flags. The line that names the `helm` version can differ. `check-change`
+same flags. The line that names the `helm` version can differ. The command
 ends with status 10 for `BLOCKED` and 11 for `UNKNOWN`, never 0. It takes any
 two folders, so git is not needed for them.
 
@@ -51,7 +62,7 @@ permissions:
   contents: read
 
 jobs:
-  check-change:
+  compare:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -63,7 +74,7 @@ jobs:
         with:
           version: source
           to: kubernetes=1.34.0
-          check-change: "true"
+          compare: "true"
 ```
 
 ## 3. Change one value
@@ -104,7 +115,7 @@ The answer is never "safe".
 
 The job fails on `BLOCKED`, on an API version the target does not serve, and on
 errors. It does not fail on `UNKNOWN`. **A green job is not a pass.** To also
-fail on `UNKNOWN`, add `check-change-fail-on: unknown`.
+fail on `UNKNOWN`, add `compare-fail-on: unknown`.
 
 ## 6. When no chart is found
 
@@ -127,7 +138,7 @@ Nothing was compared. This is not a pass, although a CI job does not fail for it
 ```
 
 In both cases the change check does not fail the job, also with
-`check-change-fail-on: unknown`.
+`compare-fail-on: unknown`.
 
 ## 7. What it reads, and what it does not
 
@@ -148,7 +159,7 @@ of your repository is run to find an Argo CD application.
 A private chart repository, two version steps in one request and a renamed or
 binary file also give `UNKNOWN`. For an Argo CD values file or a `git`
 generator, the command needs `--repository-url` and `--branch`; the workflow
-gives both. More detail is in [check-change.md](check-change.md#what-it-reads).
+gives both. More detail is in [compare-repository.md](compare-repository.md#what-it-reads).
 
 ## 8. What it never does
 

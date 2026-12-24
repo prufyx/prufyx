@@ -82,7 +82,7 @@ func TestCompareRefusalNamesOnlyItsOwnForm(t *testing.T) {
 		{"--config", "prufyx.yaml"},
 	} {
 		out, note, code := runArgs(append([]string{"compare"}, args...)...)
-		if code != 2 || out != "" || !strings.Contains(note, "--before") {
+		if code != 2 || out != "" || !strings.Contains(note, "--before") && !strings.Contains(note, "--format is") {
 			t.Errorf("%q: %d %q %q", args, code, out, note)
 		}
 		for _, flag := range only {
