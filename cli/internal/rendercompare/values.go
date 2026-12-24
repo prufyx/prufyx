@@ -178,7 +178,7 @@ func (c *comparison) shownEntry(value any, depth int) (string, bool) {
 			for i := range places {
 				places[i] = i
 			}
-			if !arguments(typed) || endOfFlags(typed) || mayBeValue(typed, places) {
+			if !arguments(typed) || endOfFlags(typed) || wordMayBeValue(typed, places) {
 				return "", false
 			}
 		}
@@ -217,9 +217,9 @@ func openFlag(item any) bool {
 	return strings.HasPrefix(text, "-") && !strings.Contains(text, "=")
 }
 
-// mayBeValue reports that one of the words at these places of a list of
+// wordMayBeValue reports that one of the words at these places of a list of
 // arguments may be the value of the flag before it.
-func mayBeValue(list []any, at []int) bool {
+func wordMayBeValue(list []any, at []int) bool {
 	return slices.ContainsFunc(at, func(i int) bool { return i > 0 && openFlag(list[i-1]) })
 }
 
@@ -358,7 +358,7 @@ func (c *comparison) diff(path, name string, a, b any, depth int, out *[]string)
 		added, addedAt := without(is, was)
 		all := append(slices.Clone(was), is...)
 		if !slices.ContainsFunc(all, func(item any) bool { return !scalar(item) }) {
-			if argumentList(name, all) && (!arguments(all) || endOfFlags(all) || mayBeValue(was, goneAt) || mayBeValue(is, addedAt)) {
+			if argumentList(name, all) && (!arguments(all) || endOfFlags(all) || wordMayBeValue(was, goneAt) || wordMayBeValue(is, addedAt)) {
 				hidden()
 				return
 			}
