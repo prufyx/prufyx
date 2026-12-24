@@ -170,11 +170,14 @@ func TestEveryRemovedRowNeverPasses(t *testing.T) {
 				text := gapText(result.Report, "")
 				// An option value removed by an earlier row too is named
 				// once, with the earlier release.
-				named := row.Source
+				named := []string{row.Source}
 				if row.Carrier == "flag-value" {
-					named = "--" + row.Names[0]
+					named = nil
+					for _, name := range row.Names {
+						named = append(named, "--"+name)
+					}
 				}
-				if result.Exit == scanreport.ExitPass || !strings.Contains(text, named) && !strings.Contains(text, "in-tree driver") {
+				if result.Exit == scanreport.ExitPass || !slices.ContainsFunc(named, func(word string) bool { return strings.Contains(text, word) }) && !strings.Contains(text, "in-tree driver") {
 					t.Fatalf("exit %d, gaps:\n%s", result.Exit, text)
 				}
 			})
