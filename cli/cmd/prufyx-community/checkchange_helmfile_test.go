@@ -52,6 +52,21 @@ func TestCheckChangeReadsAStaticHelmfile(t *testing.T) {
 	}
 }
 
+// The environments of a helmfile with no template give nothing to a release:
+// the release is read and the report says they were not.
+func TestCheckChangeReadsAHelmfileWithEnvironments(t *testing.T) {
+	c := helmfileRepo(t, "helmDefaults:", "environments:\n  staging:\n  prod:\n    values:\n      - ./env/prod.yaml\n      - replicas: 9\n    secrets: [secrets.yaml]\n    kubeContext: prod\n    missingFileHandler: Warn\nhelmDefaults:")
+	report := c.named(t)
+	for _, want := range []string{"step: helmfile release", "environments of the helmfile are not read"} {
+		if !strings.Contains(report, want) {
+			t.Errorf("want %q in\n%s", want, report)
+		}
+	}
+	if values := c.helmValues(t); strings.Contains(values, "replicas: 9") || !strings.Contains(values, "replicas: 3") {
+		t.Errorf("values: %s", values)
+	}
+}
+
 func TestCheckChangeRunsNoHelmfile(t *testing.T) {
 	for name, one := range map[string]struct{ old, new, reason string }{
 		"a template":                {"namespace: monitoring", "namespace: {{ .Environment.Name }}", "helmfile"},
@@ -60,7 +75,10 @@ func TestCheckChangeRunsNoHelmfile(t *testing.T) {
 		"a post renderer":           {"  wait: true", "  postRenderer: ./run.sh", "helmfile"},
 		"set":                       {"    values:\n", "    set: [{name: a, value: b}]\n    values:\n", "helmfile"},
 		"secrets":                   {"    values:\n", "    secrets: [secrets.yaml]\n    values:\n", "helmfile"},
-		"environments":              {"helmDefaults:", "environments:\n  prod: {}\nhelmDefaults:", "helmfile"},
+		"a templated environment":   {"helmDefaults:", "environments:\n  prod:\n    values: ['{{ env \"N\" }}']\nhelmDefaults:", "helmfile"},
+		"an environment field":      {"helmDefaults:", "environments:\n  prod:\n    releases: []\nhelmDefaults:", "helmfile"},
+		"a list of environments":    {"helmDefaults:", "environments: [prod]\nhelmDefaults:", "helmfile"},
+		"a chosen release":          {"    values:\n", "    condition: a.enabled\n    values:\n", "helmfile"},
 		"other helmfiles":           {"helmDefaults:", "helmfiles: [other.yaml]\nhelmDefaults:", "helmfile"},
 		"not installed":             {"    values:\n", "    installed: false\n    values:\n", "helmfile"},
 		"a values template file":    {"./values/grafana.yaml", "./values/grafana.yaml.gotmpl", "a values file is not a file of this repository"},
