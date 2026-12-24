@@ -159,6 +159,8 @@ type comparison struct {
 	found differences
 	// noValues says that no value of the object being named is shown.
 	noValues bool
+	// held are the values of the Secrets of the renders.
+	held []string
 }
 
 // renders are the streams given, the old ones first.
@@ -216,6 +218,15 @@ func Compare(in Input) (Result, error) {
 		}
 		c.nextAgain = &again
 	}
+	streams := [][]byte{c.old.raw, c.next.raw, c.againRaw()}
+	if c.nextAgain != nil {
+		streams = append(streams, c.nextAgain.raw)
+	}
+	held, read := secretValues(streams...)
+	if !read {
+		return Result{}, ErrInput
+	}
+	c.held = held
 	// Two files that differ only in a dropped entry are two files.
 	if bytes.Equal(c.old.raw, c.next.raw) && (len(in.Old.Repeats)+len(in.New.Repeats) == 0 || slices.EqualFunc(in.Old.Files, in.New.Files,
 		func(a, b File) bool { return a.SHA256 == b.SHA256 })) {
@@ -292,6 +303,7 @@ func Compare(in Input) (Result, error) {
 	if in.PlainFiles {
 		report.plain()
 	}
+	c.withhold(reflect.ValueOf(&report))
 	return Result{Report: report, Scan: c.scan, NotServed: c.notServed}, nil
 }
 
