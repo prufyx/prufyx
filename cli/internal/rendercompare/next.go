@@ -73,7 +73,7 @@ func (c *comparison) secondRender() string {
 func (c *comparison) gapStep(reason fixedfields.Reason) string {
 	switch reason {
 	case fixedfields.DefaultNotCited:
-		return "write the field in the new version with the value the object in the cluster has (read it: kubectl get KIND NAME -n NS -o yaml), render and run again"
+		return "write the field in the new version with the value the object in the cluster has (read it: kubectl get KIND NAME -o yaml, with -n NS if it has a namespace), render and run again"
 	case fixedfields.SelfDifference:
 		return "compare your two renders of the old version (diff OLDFILE OLDAGAINFILE); if a value is made at random or from the time, set it to a fixed one, render all sides and run again"
 	case fixedfields.NoSecondRender:
@@ -116,8 +116,12 @@ func (c *comparison) fixedStep(f fixedfields.Finding, old, next *Place) string {
 	case !c.in.ClusterMatchesOld:
 		look := "compare it with what the cluster holds"
 		if f.Object.Kind != "Secret" {
-			look = "look (reads only): kubectl get " + clean(f.Object.Kind) + " " + c.nameArg(f.Object.Name) + " -n " +
-				c.namespaceArg(f.Object.Namespace) + " -o yaml, and compare this field with OLD (" + where(old) + ")"
+			inNamespace := ""
+			if !fixedfields.ClusterScoped(f.Object.APIVersion, f.Object.Kind) {
+				inNamespace = " -n " + c.namespaceArg(f.Object.Namespace)
+			}
+			look = "look (reads only): kubectl get " + clean(f.Object.Kind) + " " + c.nameArg(f.Object.Name) + inNamespace +
+				" -o yaml, and compare this field with OLD (" + where(old) + ")"
 		}
 		return look + "; if it matches, add --cluster-matches-old\nif it is then BLOCKED: " + first
 	}
