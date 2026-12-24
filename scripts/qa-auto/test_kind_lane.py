@@ -205,9 +205,27 @@ class Order(unittest.TestCase):
         self.assertEqual(self.lane.second, {"again"})
         self.assertEqual(self.lane.repeating, set())
 
-    def test_a_failed_pull_holds_second_runs_and_nothing_else(self):
-        self.add("elsewhere", "pull-failed", key="k", finished=lane().kq.now())
+    def test_a_rate_limit_holds_second_runs_and_nothing_else(self):
+        self.add("elsewhere", "pull-failed", key="k", finished=lane().kq.now(),
+                 reason="pull rate limit; ImagePullBackOff demo:1")
         self.assertEqual(self.order(), ["new", "asked", "doubted", "other"])
+
+    def test_an_image_that_does_not_come_holds_nothing(self):
+        self.add("elsewhere", "pull-failed", key="k", finished=lane().kq.now(),
+                 reason="ImagePullBackOff gcr.io/demo/proxy:v0.1.429; the release is not ready at from")
+        self.assertEqual(self.order(), ["new", "asked", "doubted", "again", "other"])
+
+
+class RateLimit(unittest.TestCase):
+    def test_the_words_of_a_rate_limit_and_nothing_else(self):
+        said = lane().RATE_LIMIT.search
+        for text in ("toomanyrequests: You have reached your pull rate limit", "429 Too Many Requests",
+                     "unexpected status code 429", "response status: 429", "HTTP/1.1 429", "TOOMANYREQUESTS: x",
+                     "you have exceeded: rate limit exceeded"):
+            self.assertTrue(said(text), text)
+        for text in ("ImagePullBackOff gcr.io/demo/proxy:v0.15.0", "ErrImagePull demo:429", "failed to pull image: "
+                     "not found", "sha256:429429", "client rate limiter Wait returned an error"):
+            self.assertIsNone(said(text), text)
 
 
 class State(unittest.TestCase):
@@ -404,12 +422,24 @@ class Lane(base.Base):
     def test_no_repeat_for_six_hours_after_a_failed_pull_but_new_work_runs(self):
         ids = self.steps(2)
         db = self.aged(ids)
-        db.add({"step": "elsewhere", "key": "k", "result": "pull-failed", "reason": "ImagePullBackOff x",
+        db.add({"step": "elsewhere", "key": "k", "result": "pull-failed", "reason": "toomanyrequests x",
                 "finished": lane().kq.now()})
         more = self.steps(3)
         code, out = self.run_queue("--once")
         self.assertEqual(code, 0, out)
         self.assertEqual(self.started(), [more[2]])
+
+    def test_a_rate_limit_only_the_run_log_names_is_kept_in_the_reason(self):
+        ids = self.steps(3)
+        for step_id in ids[:2]:
+            self.behave(step_id, "pull")
+        (self.dir / ("log-" + ids[0])).write_text("Error: unexpected status code 429\n")
+        (self.dir / ("log-" + ids[1])).write_text("Error: manifest unknown\n")
+        code, out = self.run_queue("--once")
+        self.assertEqual(code, 0, out)
+        history = lane().State(self.state / "state.db").history()
+        reasons = [history[step_id][0]["reason"] for step_id in ids]
+        self.assertEqual(reasons, ["ImagePullBackOff demo:1 [pull rate limit]", "ImagePullBackOff demo:1", ""])
 
     def test_only_the_first_and_the_latest_disagreement_are_kept(self):
         one = self.steps(1)[0]

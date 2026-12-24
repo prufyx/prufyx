@@ -53,6 +53,7 @@ while [ $# -gt 0 ]; do case "$1" in --step) step="$2";; --out) out="$2";; --step
 mkdir -p "$out"; cp "$steps" "$FAKE_DIR/seen-$step.json"
 [ ! -e "$FAKE_DIR/render-$step" ] || cp "$FAKE_DIR/render-$step" "$out/render.json"
 [ ! -e "$FAKE_DIR/pods-$step" ] || cp "$FAKE_DIR/pods-$step" "$out/pods"
+[ ! -e "$FAKE_DIR/log-$step" ] || cp "$FAKE_DIR/log-$step" "$out/run.log"
 [ ! -e "$FAKE_DIR/fetched-$step" ] || cp "$FAKE_DIR/fetched-$step" "$out/fetched.txt"
 behave=agree; [ ! -e "$FAKE_DIR/behave/$step" ] || behave=$(cat "$FAKE_DIR/behave/$step")
 name="kind-upgrade-${step//[^a-z0-9]/-}"
