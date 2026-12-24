@@ -63,10 +63,45 @@ func (r *Report) summarize(c *comparison) {
 	r.Changes = c.changes(r.Checks)
 }
 
+// judgedTail ends the line about the names of part: what judges them. A finding
+// about a field judges the entries that lie in it.
+func (c *comparison) judgedTail(part namedText, checks []Check) string {
+	judged, rest := map[int]bool{}, false
+	for _, entry := range c.found.entries {
+		if !slices.Contains(part.kinds, entry.kind) {
+			continue
+		}
+		about := false
+		for _, check := range checks {
+			for _, finding := range check.Findings {
+				about = about || finding.Object == entry.object && within(entry.field, finding.path)
+			}
+		}
+		if about {
+			judged[entry.number] = true
+		} else {
+			rest = true
+		}
+	}
+	const found = "part of a field a finding under Findings is about"
+	const others = found + "; no check judges the others"
+	switch {
+	case len(judged) == 0:
+		return "no check judges them"
+	case !rest:
+		return "each is " + found
+	case len(judged) < part.objects:
+		return fmt.Sprintf("in %d of them at least one is %s", len(judged), others)
+	case part.objects > 1:
+		return "at least one in each of them is " + others
+	}
+	return "at least one is " + others
+}
+
 // namedChanges lists, per kind of object, every object that the first line
 // counts as new, gone or changed in something else than its images, and the
 // label and annotation differences.
-func (c *comparison) namedChanges() []Change {
+func (c *comparison) namedChanges(checks []Check) []Change {
 	var out []Change
 	// A new and a gone object have one text each.
 	for _, group := range []struct{ how, what, next string }{
@@ -86,18 +121,19 @@ func (c *comparison) namedChanges() []Change {
 	}
 	for _, part := range namedParts(c.found.named, c.found.unsteady) {
 		// Why a name differs is not known: nothing is laid on the new version.
-		next := "the two sides write them differently; no check judges them"
+		tail := c.judgedTail(part, checks)
+		next := "the two sides write them differently; " + tail
 		switch {
 		case part.unsteady > 0:
 			// Say it only of the objects, and the entries, where it holds.
 			const own = " also differs between two renders of the installed version"
 			switch {
 			case part.unsteady < part.objects:
-				next = fmt.Sprintf("in %d of them at least one%s, in the others the two sides write them differently; no check judges them", part.unsteady, own)
+				next = fmt.Sprintf("in %d of them at least one%s, in the others the two sides write them differently; %s", part.unsteady, own, tail)
 			case part.objects > 1:
-				next = "at least one in each of them" + own + "; no check judges them"
+				next = "at least one in each of them" + own + "; " + tail
 			default:
-				next = "at least one" + own + "; no check judges them"
+				next = "at least one" + own + "; " + tail
 			}
 		case part.checksum && c.again == nil:
 			next += " (a checksum can change on every render: rendering the installed version twice and passing --old-again shows that)"
@@ -135,7 +171,7 @@ func (c *comparison) changes(checks []Check) []Change {
 	if len(out) > maxNamed {
 		out = append(out[:maxNamed], Change{What: fmt.Sprintf("%d more image changes", len(out)-maxNamed), Next: "compare the two sides by hand"})
 	}
-	out = append(out, c.namedChanges()...)
+	out = append(out, c.namedChanges(checks)...)
 	before, _ := c.old.byIdentity(isConfigMap)
 	after, _ := c.next.byIdentity(isConfigMap)
 	var entries []Change

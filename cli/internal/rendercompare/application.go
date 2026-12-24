@@ -321,11 +321,9 @@ func promtool(to string) string {
 		" (the file may hold secrets: keep it on your machine)"
 }
 
-// forCompare rewrites what the scan says for itself: compare has no
-// --project-image, and it is not run again as a scan.
+// forCompare rewrites what the scan says for itself: compare is not run again
+// as a scan.
 var forCompare = strings.NewReplacer(
-	"; declare yours with --project-image prometheus=REPOSITORY", "",
-	"; if it is yours, declare --project-image prometheus=REPOSITORY", "",
 	"scan them one at a time", "compare one release at a time",
 	"scan has not reviewed this --from version for the rule", "the rule is not given for this --from version",
 	"the review of rule", "the evidence of rule",
@@ -335,13 +333,71 @@ var forCompare = strings.NewReplacer(
 
 // scanStep is the action of a gap of the scan, in words that hold for compare.
 func scanStep(action string) string {
-	switch {
-	case strings.Contains(action, "--project-image"):
-		return "look in the args and the configuration of that workload for what the rule names, by hand; compare cannot be told that an image is this project's"
-	case action == "" || strings.Contains(action, "scan again") || strings.Contains(action, "--require-basis"):
+	if action == "" || strings.Contains(action, "scan again") || strings.Contains(action, "--require-basis") {
 		return "check this change by hand against the project's release notes"
 	}
 	return forCompare.Replace(plainText(action))
+}
+
+// placed reports that an image is known to be slug's: it is of a repository of
+// the project whose tags compare reads, or the caller declared it.
+func (c *comparison) placed(slug string, image any) bool {
+	reference, _ := image.(string)
+	named, _, known := scanrun.TaggedVersion(reference, c.in.ProjectImages)
+	return known && named == slug || c.in.ProjectImages.Has(slug, reference)
+}
+
+// unplaced words which of the two images of a container compare does not know
+// to be slug's, and is all zero when it knows both.
+type unplaced struct{ the, are, them, their string }
+
+func (c *comparison) unplacedImages(slug string, was, is podContainer) unplaced {
+	old, next := !c.placed(slug, was.value["image"]), !c.placed(slug, is.value["image"])
+	switch {
+	case old && next:
+		return unplaced{"the images", "are", "them", "for each of their repositories"}
+	case old:
+		return unplaced{"the old image", "is", "it", "with its repository"}
+	case next:
+		return unplaced{"the new image", "is", "it", "with its repository"}
+	}
+	return unplaced{}
+}
+
+// declaredWords says that a container is slug's on the caller's word, or "".
+func (c *comparison) declaredWords(slug string, was, is podContainer) string {
+	before, _ := was.value["image"].(string)
+	after, _ := is.value["image"].(string)
+	old, next := c.in.ProjectImages.Has(slug, before), c.in.ProjectImages.Has(slug, after)
+	said := ""
+	switch {
+	case old && next:
+		said = "its images are "
+	case old:
+		said = "its old image is "
+	case next:
+		said = "its new image is "
+	default:
+		return ""
+	}
+	return " (your --project-image declaration says " + said + slug + ")"
+}
+
+// declaredOnly reports that every container of d that writes a removed flag of
+// slug is slug's on the caller's word.
+func (c *comparison) declaredOnly(d intake.Document, slug string) bool {
+	found := false
+	for _, container := range podContainers(map[identity]intake.Document{identityOf(d): d}) {
+		if named, known := scanrun.ContainerProject(container.value, c.in.ProjectImages); !known || named != slug || len(flagsWritten(container.value, slug)) == 0 {
+			continue
+		}
+		image, _ := container.value["image"].(string)
+		if !c.in.ProjectImages.Has(slug, image) {
+			return false
+		}
+		found = true
+	}
+	return found
 }
 
 func application(c *comparison) (Check, error) {
@@ -376,15 +432,18 @@ func application(c *comparison) (Check, error) {
 	}
 
 	versions := [2]map[string]string{}
-	// fromTag marks the versions that only the image tags give.
+	// fromTag marks the versions that only the image tags give, declaredTag
+	// those that only the tags of declared images give.
 	fromTag := [2]map[string]bool{{}, {}}
+	declaredTag := [2]map[string]bool{{}, {}}
 	for side, documents := range [][]intake.Document{c.old.documents, c.next.documents} {
 		found, err := scanrun.DetectedVersions(documents, scanrun.ReaderComponents(), c.now())
 		if err != nil {
 			return Check{}, err
 		}
 		declared := [2]map[string]string{c.in.FromComponents, c.in.ToComponents}[side]
-		tags := taggedVersions([]map[containerID]podContainer{old, next}[side])
+		tags := taggedVersions([]map[containerID]podContainer{old, next}[side], c.in.ProjectImages)
+		upstreamTags := taggedVersions([]map[containerID]podContainer{old, next}[side], nil)
 		for _, slug := range scanrun.ReaderComponents() {
 			named := tags[slug]
 			switch version := declared[slug]; {
@@ -397,6 +456,7 @@ func application(c *comparison) (Check, error) {
 				found[slug] = version
 			case found[slug] == "" && len(named) == 1:
 				found[slug], fromTag[side][slug] = named[0], true
+				declaredTag[side][slug] = !slices.Contains(upstreamTags[slug], named[0])
 			}
 		}
 		versions[side] = found
@@ -415,9 +475,9 @@ func application(c *comparison) (Check, error) {
 	for _, id := range ids {
 		is := next[id]
 		was, existed := old[id]
-		slug, known := scanrun.ContainerProject(is.value)
+		slug, known := scanrun.ContainerProject(is.value, c.in.ProjectImages)
 		if !known && existed {
-			slug, known = scanrun.ContainerProject(was.value)
+			slug, known = scanrun.ContainerProject(was.value, c.in.ProjectImages)
 		}
 		// The text of the image is compared, not what can be read of it.
 		sameImage := existed && reflect.DeepEqual(was.value["image"], is.value["image"])
@@ -472,14 +532,25 @@ func application(c *comparison) (Check, error) {
 			check.notDone("no rule knows this image: read its release notes from the old tag to the new one", "%s: %s: no record", who, step)
 			continue
 		}
+		who += c.declaredWords(slug, was, is)
+		other := c.unplacedImages(slug, was, is)
 		from, to := versions[0][slug], versions[1][slug]
 		// A version from a tag holds for the containers whose own tag names it.
 		own := func(side int, container map[string]any, version string) bool {
 			image, _ := container["image"].(string)
-			named, tag, known := scanrun.TaggedVersion(image)
+			named, tag, known := scanrun.TaggedVersion(image, c.in.ProjectImages)
 			return !fromTag[side][slug] || known && named == slug && tag == version
 		}
 		if from == "" || to == "" || !own(0, was.value, from) || !own(1, is.value, to) {
+			// Versions alone do not make an image of another repository the
+			// project's.
+			if other != (unplaced{}) {
+				check.notDone(fmt.Sprintf("if %s %s %s, add --project-image %s=REPOSITORY %s, and --from %s=X.Y.Z and --to %s=X.Y.Z where the tags do not give the versions, then run again",
+					other.the, other.are, slug, slug, other.their, slug, slug),
+					"%s: %s: the version of %s is not known from the manifests; %s %s not from a %s repository whose tags compare reads, and no --project-image declares %s",
+					who, step, slug, other.the, other.are, slug, other.them)
+				continue
+			}
 			check.notDone("add --from "+slug+"=X.Y.Z and --to "+slug+"=X.Y.Z with the versions of those two images",
 				"%s: %s: the version of %s is not known from the manifests; declare it with --from %s=X.Y.Z and --to %s=X.Y.Z", who, step, slug, slug, slug)
 			continue
@@ -515,16 +586,40 @@ func application(c *comparison) (Check, error) {
 			}
 		}
 		if !answer.added {
-			check.Findings = append(check.Findings, answer.findings...)
-			check.Notes = append(check.Notes, answer.notes...)
+			// A version that only a declared image names is one the answer rests
+			// on the declaration for.
+			rests := declaredTag[0][slug] || declaredTag[1][slug]
+			for _, finding := range answer.findings {
+				if rests {
+					finding.DeclaredEvidence = scanreport.DeclaredEvidenceProjectImage
+				}
+				check.Findings = append(check.Findings, finding)
+			}
+			for _, note := range answer.notes {
+				if rests && !strings.HasSuffix(note, scanreport.DeclaredEvidenceProjectImage) {
+					note += ", " + scanreport.DeclaredEvidenceProjectImage
+				}
+				check.Notes = append(check.Notes, note)
+			}
 			if fromTag[0][slug] || fromTag[1][slug] {
-				var read []string
+				var read, declared []string
 				for side, version := range []string{from, to} {
+					name := []string{"old", "new"}[side]
 					if fromTag[side][slug] {
-						read = append(read, []string{"old", "new"}[side]+" "+clean(version))
+						read = append(read, name+" "+clean(version))
+					}
+					if declaredTag[side][slug] {
+						declared = append(declared, name)
 					}
 				}
-				check.Notes = append(check.Notes, "version of "+slug+" read from the image tag: "+strings.Join(read, ", "))
+				note := "version of " + slug + " read from the image tag: " + strings.Join(read, ", ")
+				switch len(declared) {
+				case 1:
+					note += "; the " + declared[0] + " one from an image you declared with --project-image"
+				case 2:
+					note += "; both from images you declared with --project-image"
+				}
+				check.Notes = append(check.Notes, note)
 			}
 			answer.added = true
 			answers[slug] = answer
@@ -534,6 +629,17 @@ func application(c *comparison) (Check, error) {
 			continue
 		}
 		next := strings.Join(answer.next, "; ")
+		switch {
+		case other == (unplaced{}):
+			// Both images are known to be the project's: no mirror is left to
+			// declare.
+			if c.declaredWords(slug, was, is) != "" {
+				next = strings.ReplaceAll(next, " (a mirror: --project-image)", "")
+			}
+		case !answer.noRule:
+			next = fmt.Sprintf("if %s %s %s, declare %s with --project-image %s=REPOSITORY and run again; %s",
+				other.the, other.are, slug, other.them, slug, next)
+		}
 		if slug == installedReader && aboutConfiguration(answer) {
 			next += "; " + promtool(to)
 		}
@@ -649,11 +755,11 @@ func (c *comparison) nothingToAsk() string {
 
 // taggedVersions are, per reader component, the versions that the tags of its
 // own images name, sorted.
-func taggedVersions(containers map[containerID]podContainer) map[string][]string {
+func taggedVersions(containers map[containerID]podContainer, ties scanrun.ProjectImages) map[string][]string {
 	out := map[string][]string{}
 	for _, container := range containers {
 		image, _ := container.value["image"].(string)
-		if slug, version, known := scanrun.TaggedVersion(image); known && version != "" && !slices.Contains(out[slug], version) {
+		if slug, version, known := scanrun.TaggedVersion(image, ties);known && version != "" && !slices.Contains(out[slug], version) {
 			out[slug] = append(out[slug], version)
 		}
 	}
@@ -668,19 +774,31 @@ func taggedVersions(containers map[containerID]podContainer) map[string][]string
 func removedFlags(d intake.Document, slug string) []string {
 	var out []string
 	for _, container := range podContainers(map[identity]intake.Document{identityOf(d): d}) {
-		args, _ := container.value["args"].([]any)
-		command, _ := container.value["command"].([]any)
-		for _, word := range append(slices.Clone(command), args...) {
-			text, _ := word.(string)
-			for _, flag := range scanrun.RemovedFlags(slug) {
-				name, _, _ := strings.Cut(strings.TrimLeft(text, "-"), "=")
-				if strings.HasPrefix(text, "-") && name == flag && !slices.Contains(out, "--"+flag) {
-					out = append(out, "--"+flag)
-				}
+		for _, flag := range flagsWritten(container.value, slug) {
+			if !slices.Contains(out, flag) {
+				out = append(out, flag)
 			}
 		}
 	}
 	slices.Sort(out)
+	return out
+}
+
+// flagsWritten are the flags of the reviewed removed list that one container
+// writes.
+func flagsWritten(container map[string]any, slug string) []string {
+	var out []string
+	args, _ := container["args"].([]any)
+	command, _ := container["command"].([]any)
+	for _, word := range append(slices.Clone(command), args...) {
+		text, _ := word.(string)
+		for _, flag := range scanrun.RemovedFlags(slug) {
+			name, _, _ := strings.Cut(strings.TrimLeft(text, "-"), "=")
+			if strings.HasPrefix(text, "-") && name == flag {
+				out = append(out, "--"+flag)
+			}
+		}
+	}
 	return out
 }
 
@@ -813,6 +931,7 @@ func (c *comparison) askScan(slug, from, to string) (componentAnswer, error) {
 	request := scanRequest(c.in)
 	request.From, request.To = map[string]string{slug: from}, map[string]string{slug: to}
 	request.Distribution = nil
+	request.ProjectImages = c.in.ProjectImages
 	result, err := scanrun.Run(request, options)
 	if err != nil {
 		return componentAnswer{}, err
@@ -834,7 +953,11 @@ func (c *comparison) askScan(slug, from, to string) (componentAnswer, error) {
 		for _, citation := range f.Citations {
 			source += fmt.Sprintf("; %s lines %d-%d", citation.URL, citation.StartLine, citation.EndLine)
 		}
-		base := Finding{Blocked: c.renderedForTarget(), Field: "container arguments or configuration file", Message: forCompare.Replace(f.Title), Source: source, Action: forCompare.Replace(f.Fix)}
+		base := Finding{Blocked: c.renderedForTarget(), Field: "container arguments or configuration file", Message: forCompare.Replace(f.Title), Source: source, Action: forCompare.Replace(f.Fix),
+			DeclaredEvidence: f.DeclaredEvidence, readFrom: "new"}
+		if slug == installedReader {
+			base.readFrom = "old"
+		}
 		inConfiguration := ""
 		if slug == installedReader {
 			inConfiguration = "\nmake this change in the configuration the new version reads; " + promtool(to)
@@ -855,6 +978,9 @@ func (c *comparison) askScan(slug, from, to string) (componentAnswer, error) {
 			}
 			if d, ok := documents[at{location.Document, location.Item}]; ok {
 				finding.Object = c.objectOf(d)
+				if c.declaredOnly(d, slug) {
+					finding.DeclaredEvidence = scanreport.DeclaredEvidenceProjectImage
+				}
 				if template := read.sourceFile(d); template != "" {
 					finding.Template = c.private(template)
 				}
