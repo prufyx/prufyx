@@ -181,7 +181,7 @@ func TestCheckChangeRefusedPostRenderers(t *testing.T) {
 
 // The patches as kustomize itself applies them, where it is installed.
 func TestCheckChangePostRenderersWithKustomize(t *testing.T) {
-	real, err := exec.LookPath("kustomize")
+	installed, err := exec.LookPath("kustomize")
 	if err != nil {
 		t.Skip("kustomize is not installed")
 	}
@@ -199,7 +199,7 @@ func TestCheckChangePostRenderersWithKustomize(t *testing.T) {
 	if err := os.Remove(filepath.Join(c.dir, "path", "kustomize")); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(real, filepath.Join(c.dir, "path", "kustomize")); err != nil {
+	if err := os.Symlink(installed,filepath.Join(c.dir, "path", "kustomize")); err != nil {
 		t.Fatal(err)
 	}
 	report, stderr, code := c.check(t, declared()...)
