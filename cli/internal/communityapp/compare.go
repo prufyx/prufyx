@@ -193,9 +193,15 @@ var plainRefusal = strings.NewReplacer("a render's", "a side's", "a render ", "a
 func compareInputMessage(name string, err error, redact bool) string {
 	const writable = "; run chmod go-w on that file"
 	const oneRelease = "a side is over the bound of 16 MiB, or of the files or documents read; compare one release at a time"
+	var twice *intake.RepeatedKey
 	if !redact {
 		if errors.Is(err, intake.ErrLimit) {
 			return name + ": " + oneRelease
+		}
+		// The key is not printed: a flow entry written without a space is a key,
+		// and holds a value.
+		if errors.As(err, &twice) {
+			return name + ": " + strconv.QuoteToASCII(twice.File) + ": " + twice.What() + ": write it once"
 		}
 		message := name + ": " + err.Error()
 		if errors.Is(err, intake.ErrPermissions) {
@@ -204,7 +210,6 @@ func compareInputMessage(name string, err error, redact bool) string {
 		return message
 	}
 	cause := "it cannot be read"
-	var twice *intake.RepeatedKey
 	switch {
 	case errors.As(err, &twice):
 		cause = twice.What()
