@@ -30,6 +30,8 @@ func TestOwnWords(t *testing.T) {
 func TestEveryFlagOfTheComparisonIsKnown(t *testing.T) {
 	known := map[string]bool{
 		"--to": true, "--from": true, "--distribution": true, "--cluster-matches-old": true, "--redact": true,
+		// The --config.file flag of a program in a render.
+		"--config": true,
 		// helm and kubectl.
 		"--kube-version": true, "--include-crds": true, "--is-upgrade": true, "--version": true, "--namespace": true, "--cascade": true,
 	}
