@@ -43,7 +43,11 @@ func TestFileSizeLimitChild(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	_, importErr := importAtClock(t, store, os.Getenv("PRUFYX_FSIZE_CHILD_PACKAGE"), time.Time{}, nil)
+	stages := func(stage string, _ *storeFS) error {
+		os.Stdout.WriteString("CHILD-STAGE: " + stage + "\n")
+		return nil
+	}
+	_, importErr := importAtClock(t, store, os.Getenv("PRUFYX_FSIZE_CHILD_PACKAGE"), time.Time{}, stages)
 	// Written to a pipe, which the limit does not cover.
 	os.Stdout.WriteString("CHILD-IMPORT-ERROR: " + errString(importErr) + "\n")
 }
@@ -75,17 +79,6 @@ func TestFirstStateWriteFailsForReal(t *testing.T) {
 	if done, err := importAtClock(t, probe, pkg, time.Time{}, sizes); err != nil || done.Status != "IMPORTED" {
 		t.Fatalf("probe import: %+v %v", done, err)
 	}
-	baseTree := treeDigest(t, base.store)
-	_ = baseTree
-	filepath.WalkDir(probe, func(p string, d os.DirEntry, err error) error {
-		if err == nil && !d.IsDir() {
-			if info, statErr := d.Info(); statErr == nil && info.Size() > 3000 {
-				rel, _ := filepath.Rel(probe, p)
-				t.Logf("file over 3000 bytes in the finished import: %s (%d)", rel, info.Size())
-			}
-		}
-		return nil
-	})
 	maxState := int64(0)
 	for name := range stateNames(t, probe) {
 		if before[name] {
@@ -135,6 +128,11 @@ func TestFirstStateWriteFailsForReal(t *testing.T) {
 			}
 			if childErr == "" || childErr == "<nil>" {
 				t.Fatalf("the import under the size limit did not fail:\n%s", out)
+			}
+			for _, line := range strings.Split(string(out), "\n") {
+				if strings.HasPrefix(line, "CHILD-STAGE: ") {
+					t.Log(line)
+				}
 			}
 			t.Logf("the write failed for real: %s (limit %d bytes, first state.json %d bytes)", childErr, limit, maxState)
 			baseTree := treeDigest(t, base.store)
