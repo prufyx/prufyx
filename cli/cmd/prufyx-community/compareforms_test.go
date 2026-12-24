@@ -42,7 +42,7 @@ func TestCompareFormsDoNotMix(t *testing.T) {
 	t.Setenv("PATH", filepath.Join(c.dir, "path")+string(os.PathListSeparator)+os.Getenv("PATH"))
 	renders := map[string][]string{
 		"--old": {"--old", "a"}, "--new": {"--new", "b"}, "--old-again": {"--old-again=a"}, "--new-again": {"-new-again", "b"},
-		"--plain-files": {"--plain-files"}, "--rendered-for": {"--rendered-for", "1.34"}, "--fail-on": {"--fail-on", "none"},
+		"--plain-files": {"--plain-files"}, "--rendered-for": {"--rendered-for", "1.34"},
 		"--renders-include-crds": {"--renders-include-crds"}, "--option-records": {"--option-records", c.dir},
 		"--kubernetes-not-stated": {"--kubernetes-not-stated"},
 	}
@@ -72,7 +72,7 @@ func TestCompareFormsDoNotMix(t *testing.T) {
 // A refusal of one form names no flag that only the other form has.
 func TestCompareRefusalNamesOnlyItsOwnForm(t *testing.T) {
 	c := twoFolders(t, "flux", fluxEdit)
-	only := []string{"--old", "--new", "--plain-files", "--rendered-for", "--renders-include-crds", "--fail-on", "--option-records", "--kubernetes-not-stated"}
+	only := []string{"--old", "--new", "--plain-files", "--rendered-for", "--renders-include-crds", "--option-records", "--kubernetes-not-stated"}
 	for _, args := range [][]string{
 		{"--before", c.before},
 		{"--before", c.before, "--after", c.after, "--format", "sarif"},
@@ -132,7 +132,7 @@ func TestCompareHelpSaysBothForms(t *testing.T) {
 				t.Errorf("the renders form lacks %q:\n%s", want, renders)
 			}
 		}
-		for _, want := range []string{"This form RUNS helm and kustomize", "It has no --fail-on:", "never 0"} {
+		for _, want := range []string{"This form RUNS helm and kustomize", "[--fail-on blocked|unknown|none]", "--fail-on means what it means for scan and defaults to unknown."} {
 			if !strings.Contains(folders, want) {
 				t.Errorf("the folder form lacks %q:\n%s", want, folders)
 			}
@@ -151,8 +151,7 @@ func TestPagesSayWhatEachFormRuns(t *testing.T) {
 		for _, want := range []string{
 			"`prufyx compare --before DIR --after DIR` RUNS `helm` and `kustomize` (or `kubectl kustomize`) on your machine.",
 			"`prufyx compare --old FILE --new FILE`, on renders you made yourself, runs no program.",
-			"The form with two folders has no `--fail-on`",
-			"the form with two renders takes `--fail-on`, which defaults to `unknown`.",
+			"Both forms take `--fail-on blocked|unknown|none`, with the meaning it has for `scan`; it defaults to `unknown`.",
 		} {
 			if !strings.Contains(text, want) {
 				t.Errorf("%s lacks %q", one.page, want)
