@@ -36544,6 +36544,10 @@
           {
             "version": "1.7.0",
             "commit": "e26d183dbbc1bb782b78addbd26faba03955c152"
+          },
+          {
+            "version": "1.7.1",
+            "commit": "1f723f2ee5474d6d375cecabe132415ed3ad0bef"
           }
         ]
       },
@@ -38210,18 +38214,361 @@
             "gateway.networking.k8s.io/v1beta1/HTTPRoute",
             "gateway.networking.k8s.io/v1beta1/ReferenceGrant"
           ]
+        },
+        {
+          "version": "1.7.1",
+          "commit": "1f723f2ee5474d6d375cecabe132415ed3ad0bef",
+          "id": "experimental",
+          "artifacts": [
+            {
+              "path": "config/crd/experimental/gateway.networking.k8s.io_backendtlspolicies.yaml",
+              "digest": "sha256:a9abdc96bab8f7b56fb313f5b937bfe759a27b593d46e17d0820cb0945ca5b47",
+              "source": {
+                "id": "profile-1-7-1-experimental-0",
+                "url": "https://github.com/kubernetes-sigs/gateway-api/blob/1f723f2ee5474d6d375cecabe132415ed3ad0bef/config/crd/experimental/gateway.networking.k8s.io_backendtlspolicies.yaml",
+                "revision": "1f723f2ee5474d6d375cecabe132415ed3ad0bef",
+                "contentDigest": "sha256:a9abdc96bab8f7b56fb313f5b937bfe759a27b593d46e17d0820cb0945ca5b47",
+                "startLine": 1,
+                "endLine": 1432
+              }
+            },
+            {
+              "path": "config/crd/experimental/gateway.networking.k8s.io_gatewayclasses.yaml",
+              "digest": "sha256:4a4d016a3afc29fa9f56cbc029b57c61b382048bcaf583c20cd192668d62ae8b",
+              "source": {
+                "id": "profile-1-7-1-experimental-1",
+                "url": "https://github.com/kubernetes-sigs/gateway-api/blob/1f723f2ee5474d6d375cecabe132415ed3ad0bef/config/crd/experimental/gateway.networking.k8s.io_gatewayclasses.yaml",
+                "revision": "1f723f2ee5474d6d375cecabe132415ed3ad0bef",
+                "contentDigest": "sha256:4a4d016a3afc29fa9f56cbc029b57c61b382048bcaf583c20cd192668d62ae8b",
+                "startLine": 1,
+                "endLine": 512
+              }
+            },
+            {
+              "path": "config/crd/experimental/gateway.networking.k8s.io_gateways.yaml",
+              "digest": "sha256:87342ab728e92cbd84310542bceb6a120ca37f10fa5c4919d3c9c331685c2d28",
+              "source": {
+                "id": "profile-1-7-1-experimental-2",
+                "url": "https://github.com/kubernetes-sigs/gateway-api/blob/1f723f2ee5474d6d375cecabe132415ed3ad0bef/config/crd/experimental/gateway.networking.k8s.io_gateways.yaml",
+                "revision": "1f723f2ee5474d6d375cecabe132415ed3ad0bef",
+                "contentDigest": "sha256:87342ab728e92cbd84310542bceb6a120ca37f10fa5c4919d3c9c331685c2d28",
+                "startLine": 1,
+                "endLine": 4241
+              }
+            },
+            {
+              "path": "config/crd/experimental/gateway.networking.k8s.io_grpcroutes.yaml",
+              "digest": "sha256:2364c07b16875e212e4fd8babe472ddd52dd699abf086414f62bfdb38c98dffd",
+              "source": {
+                "id": "profile-1-7-1-experimental-3",
+                "url": "https://github.com/kubernetes-sigs/gateway-api/blob/1f723f2ee5474d6d375cecabe132415ed3ad0bef/config/crd/experimental/gateway.networking.k8s.io_grpcroutes.yaml",
+                "revision": "1f723f2ee5474d6d375cecabe132415ed3ad0bef",
+                "contentDigest": "sha256:2364c07b16875e212e4fd8babe472ddd52dd699abf086414f62bfdb38c98dffd",
+                "startLine": 1,
+                "endLine": 2344
+              }
+            },
+            {
+              "path": "config/crd/experimental/gateway.networking.k8s.io_httproutes.yaml",
+              "digest": "sha256:45818185db9ee3e2819cbd9e91cc4b9cbd0c37db637a9f77c56d6419ee5a13c5",
+              "source": {
+                "id": "profile-1-7-1-experimental-4",
+                "url": "https://github.com/kubernetes-sigs/gateway-api/blob/1f723f2ee5474d6d375cecabe132415ed3ad0bef/config/crd/experimental/gateway.networking.k8s.io_httproutes.yaml",
+                "revision": "1f723f2ee5474d6d375cecabe132415ed3ad0bef",
+                "contentDigest": "sha256:45818185db9ee3e2819cbd9e91cc4b9cbd0c37db637a9f77c56d6419ee5a13c5",
+                "startLine": 1,
+                "endLine": 8753
+              }
+            },
+            {
+              "path": "config/crd/experimental/gateway.networking.k8s.io_listenersets.yaml",
+              "digest": "sha256:dc63157672c57b48997bcd1b0068ab22cb38b453ace3c5c6aa91ef67ca40b58d",
+              "source": {
+                "id": "profile-1-7-1-experimental-5",
+                "url": "https://github.com/kubernetes-sigs/gateway-api/blob/1f723f2ee5474d6d375cecabe132415ed3ad0bef/config/crd/experimental/gateway.networking.k8s.io_listenersets.yaml",
+                "revision": "1f723f2ee5474d6d375cecabe132415ed3ad0bef",
+                "contentDigest": "sha256:dc63157672c57b48997bcd1b0068ab22cb38b453ace3c5c6aa91ef67ca40b58d",
+                "startLine": 1,
+                "endLine": 1160
+              }
+            },
+            {
+              "path": "config/crd/experimental/gateway.networking.k8s.io_referencegrants.yaml",
+              "digest": "sha256:c1c3dea26d0e5af9edac8e90fbe62c41f7bb4207bb1e8be13a3dc052525019b2",
+              "source": {
+                "id": "profile-1-7-1-experimental-6",
+                "url": "https://github.com/kubernetes-sigs/gateway-api/blob/1f723f2ee5474d6d375cecabe132415ed3ad0bef/config/crd/experimental/gateway.networking.k8s.io_referencegrants.yaml",
+                "revision": "1f723f2ee5474d6d375cecabe132415ed3ad0bef",
+                "contentDigest": "sha256:c1c3dea26d0e5af9edac8e90fbe62c41f7bb4207bb1e8be13a3dc052525019b2",
+                "startLine": 1,
+                "endLine": 351
+              }
+            },
+            {
+              "path": "config/crd/experimental/gateway.networking.k8s.io_tcproutes.yaml",
+              "digest": "sha256:6646cb5f5e8da45ca7fec3dd540fd9133a6ca539a6479b69f742f3edf20df7ce",
+              "source": {
+                "id": "profile-1-7-1-experimental-7",
+                "url": "https://github.com/kubernetes-sigs/gateway-api/blob/1f723f2ee5474d6d375cecabe132415ed3ad0bef/config/crd/experimental/gateway.networking.k8s.io_tcproutes.yaml",
+                "revision": "1f723f2ee5474d6d375cecabe132415ed3ad0bef",
+                "contentDigest": "sha256:6646cb5f5e8da45ca7fec3dd540fd9133a6ca539a6479b69f742f3edf20df7ce",
+                "startLine": 1,
+                "endLine": 1470
+              }
+            },
+            {
+              "path": "config/crd/experimental/gateway.networking.k8s.io_tlsroutes.yaml",
+              "digest": "sha256:ad43eac5d5c35bf02da50e07cd906f531b3b209d301b199cd9d47fab7a363a46",
+              "source": {
+                "id": "profile-1-7-1-experimental-8",
+                "url": "https://github.com/kubernetes-sigs/gateway-api/blob/1f723f2ee5474d6d375cecabe132415ed3ad0bef/config/crd/experimental/gateway.networking.k8s.io_tlsroutes.yaml",
+                "revision": "1f723f2ee5474d6d375cecabe132415ed3ad0bef",
+                "contentDigest": "sha256:ad43eac5d5c35bf02da50e07cd906f531b3b209d301b199cd9d47fab7a363a46",
+                "startLine": 1,
+                "endLine": 2426
+              }
+            },
+            {
+              "path": "config/crd/experimental/gateway.networking.k8s.io_udproutes.yaml",
+              "digest": "sha256:09c0872a2deea6ffd90d1f103bb30151b666b33ae1d0feee8bf4111d6ecaf3c5",
+              "source": {
+                "id": "profile-1-7-1-experimental-9",
+                "url": "https://github.com/kubernetes-sigs/gateway-api/blob/1f723f2ee5474d6d375cecabe132415ed3ad0bef/config/crd/experimental/gateway.networking.k8s.io_udproutes.yaml",
+                "revision": "1f723f2ee5474d6d375cecabe132415ed3ad0bef",
+                "contentDigest": "sha256:09c0872a2deea6ffd90d1f103bb30151b666b33ae1d0feee8bf4111d6ecaf3c5",
+                "startLine": 1,
+                "endLine": 1470
+              }
+            },
+            {
+              "path": "config/crd/experimental/gateway.networking.x-k8s.io_xbackends.yaml",
+              "digest": "sha256:864140f881d9d2ecd778e175c45c57cdaa947eb7bb8abc5f558449de1a4782cd",
+              "source": {
+                "id": "profile-1-7-1-experimental-10",
+                "url": "https://github.com/kubernetes-sigs/gateway-api/blob/1f723f2ee5474d6d375cecabe132415ed3ad0bef/config/crd/experimental/gateway.networking.x-k8s.io_xbackends.yaml",
+                "revision": "1f723f2ee5474d6d375cecabe132415ed3ad0bef",
+                "contentDigest": "sha256:864140f881d9d2ecd778e175c45c57cdaa947eb7bb8abc5f558449de1a4782cd",
+                "startLine": 1,
+                "endLine": 864
+              }
+            },
+            {
+              "path": "config/crd/experimental/gateway.networking.x-k8s.io_xbackendtrafficpolicies.yaml",
+              "digest": "sha256:93fbb5771c3a140a32bf6d2b187e6ad82baad1611e76a83b008bc3c048d9de51",
+              "source": {
+                "id": "profile-1-7-1-experimental-11",
+                "url": "https://github.com/kubernetes-sigs/gateway-api/blob/1f723f2ee5474d6d375cecabe132415ed3ad0bef/config/crd/experimental/gateway.networking.x-k8s.io_xbackendtrafficpolicies.yaml",
+                "revision": "1f723f2ee5474d6d375cecabe132415ed3ad0bef",
+                "contentDigest": "sha256:93fbb5771c3a140a32bf6d2b187e6ad82baad1611e76a83b008bc3c048d9de51",
+                "startLine": 1,
+                "endLine": 635
+              }
+            },
+            {
+              "path": "config/crd/experimental/gateway.networking.x-k8s.io_xmeshes.yaml",
+              "digest": "sha256:099d73c1e1a923fff7c61a57d7615cb8ccaae388f1e048fcca0484a7db5f4615",
+              "source": {
+                "id": "profile-1-7-1-experimental-12",
+                "url": "https://github.com/kubernetes-sigs/gateway-api/blob/1f723f2ee5474d6d375cecabe132415ed3ad0bef/config/crd/experimental/gateway.networking.x-k8s.io_xmeshes.yaml",
+                "revision": "1f723f2ee5474d6d375cecabe132415ed3ad0bef",
+                "contentDigest": "sha256:099d73c1e1a923fff7c61a57d7615cb8ccaae388f1e048fcca0484a7db5f4615",
+                "startLine": 1,
+                "endLine": 242
+              }
+            },
+            {
+              "path": "config/crd/experimental/gateway.networking.x-k8s.io_xtelemetrypolicies.yaml",
+              "digest": "sha256:c8856499181d29e88d5a28724895924aeb573fd451ef26374af3aa29d9b21ace",
+              "source": {
+                "id": "profile-1-7-1-experimental-13",
+                "url": "https://github.com/kubernetes-sigs/gateway-api/blob/1f723f2ee5474d6d375cecabe132415ed3ad0bef/config/crd/experimental/gateway.networking.x-k8s.io_xtelemetrypolicies.yaml",
+                "revision": "1f723f2ee5474d6d375cecabe132415ed3ad0bef",
+                "contentDigest": "sha256:c8856499181d29e88d5a28724895924aeb573fd451ef26374af3aa29d9b21ace",
+                "startLine": 1,
+                "endLine": 828
+              }
+            }
+          ],
+          "served": [
+            "gateway.networking.k8s.io/v1/BackendTLSPolicy",
+            "gateway.networking.k8s.io/v1/GRPCRoute",
+            "gateway.networking.k8s.io/v1/Gateway",
+            "gateway.networking.k8s.io/v1/GatewayClass",
+            "gateway.networking.k8s.io/v1/HTTPRoute",
+            "gateway.networking.k8s.io/v1/ListenerSet",
+            "gateway.networking.k8s.io/v1/ReferenceGrant",
+            "gateway.networking.k8s.io/v1/TCPRoute",
+            "gateway.networking.k8s.io/v1/TLSRoute",
+            "gateway.networking.k8s.io/v1/UDPRoute",
+            "gateway.networking.k8s.io/v1alpha2/TCPRoute",
+            "gateway.networking.k8s.io/v1alpha2/TLSRoute",
+            "gateway.networking.k8s.io/v1alpha2/UDPRoute",
+            "gateway.networking.k8s.io/v1alpha3/BackendTLSPolicy",
+            "gateway.networking.k8s.io/v1alpha3/TLSRoute",
+            "gateway.networking.k8s.io/v1beta1/Gateway",
+            "gateway.networking.k8s.io/v1beta1/GatewayClass",
+            "gateway.networking.k8s.io/v1beta1/HTTPRoute",
+            "gateway.networking.k8s.io/v1beta1/ReferenceGrant",
+            "gateway.networking.x-k8s.io/v1alpha1/XBackend",
+            "gateway.networking.x-k8s.io/v1alpha1/XBackendTrafficPolicy",
+            "gateway.networking.x-k8s.io/v1alpha1/XMesh",
+            "gateway.networking.x-k8s.io/v1alpha1/XTelemetryPolicy"
+          ]
+        },
+        {
+          "version": "1.7.1",
+          "commit": "1f723f2ee5474d6d375cecabe132415ed3ad0bef",
+          "id": "standard",
+          "artifacts": [
+            {
+              "path": "config/crd/standard/gateway.networking.k8s.io_backendtlspolicies.yaml",
+              "digest": "sha256:27dd981c137669da8b56a0ecff28eadc71a05f79c4a57f422d0fede1cf3d867c",
+              "source": {
+                "id": "profile-1-7-1-standard-0",
+                "url": "https://github.com/kubernetes-sigs/gateway-api/blob/1f723f2ee5474d6d375cecabe132415ed3ad0bef/config/crd/standard/gateway.networking.k8s.io_backendtlspolicies.yaml",
+                "revision": "1f723f2ee5474d6d375cecabe132415ed3ad0bef",
+                "contentDigest": "sha256:27dd981c137669da8b56a0ecff28eadc71a05f79c4a57f422d0fede1cf3d867c",
+                "startLine": 1,
+                "endLine": 1378
+              }
+            },
+            {
+              "path": "config/crd/standard/gateway.networking.k8s.io_gatewayclasses.yaml",
+              "digest": "sha256:4f2f4356ac1af63122f4db3eb272ff0f8cfda108b1019d22b098cad15f26df60",
+              "source": {
+                "id": "profile-1-7-1-standard-1",
+                "url": "https://github.com/kubernetes-sigs/gateway-api/blob/1f723f2ee5474d6d375cecabe132415ed3ad0bef/config/crd/standard/gateway.networking.k8s.io_gatewayclasses.yaml",
+                "revision": "1f723f2ee5474d6d375cecabe132415ed3ad0bef",
+                "contentDigest": "sha256:4f2f4356ac1af63122f4db3eb272ff0f8cfda108b1019d22b098cad15f26df60",
+                "startLine": 1,
+                "endLine": 512
+              }
+            },
+            {
+              "path": "config/crd/standard/gateway.networking.k8s.io_gateways.yaml",
+              "digest": "sha256:3a90e25646561c70152e456e02561231ddd2958beea3976de54c6527b43b7bb1",
+              "source": {
+                "id": "profile-1-7-1-standard-2",
+                "url": "https://github.com/kubernetes-sigs/gateway-api/blob/1f723f2ee5474d6d375cecabe132415ed3ad0bef/config/crd/standard/gateway.networking.k8s.io_gateways.yaml",
+                "revision": "1f723f2ee5474d6d375cecabe132415ed3ad0bef",
+                "contentDigest": "sha256:3a90e25646561c70152e456e02561231ddd2958beea3976de54c6527b43b7bb1",
+                "startLine": 1,
+                "endLine": 3293
+              }
+            },
+            {
+              "path": "config/crd/standard/gateway.networking.k8s.io_grpcroutes.yaml",
+              "digest": "sha256:f29a23e28dd6b7979d9f623d92a0df34ca57df05ab7975d6cd6cd5192647e267",
+              "source": {
+                "id": "profile-1-7-1-standard-3",
+                "url": "https://github.com/kubernetes-sigs/gateway-api/blob/1f723f2ee5474d6d375cecabe132415ed3ad0bef/config/crd/standard/gateway.networking.k8s.io_grpcroutes.yaml",
+                "revision": "1f723f2ee5474d6d375cecabe132415ed3ad0bef",
+                "contentDigest": "sha256:f29a23e28dd6b7979d9f623d92a0df34ca57df05ab7975d6cd6cd5192647e267",
+                "startLine": 1,
+                "endLine": 2094
+              }
+            },
+            {
+              "path": "config/crd/standard/gateway.networking.k8s.io_httproutes.yaml",
+              "digest": "sha256:2aea983654494e1e83a61c8550dfe73d8c02c8e30d4a263f31ba2005f2d9c50f",
+              "source": {
+                "id": "profile-1-7-1-standard-4",
+                "url": "https://github.com/kubernetes-sigs/gateway-api/blob/1f723f2ee5474d6d375cecabe132415ed3ad0bef/config/crd/standard/gateway.networking.k8s.io_httproutes.yaml",
+                "revision": "1f723f2ee5474d6d375cecabe132415ed3ad0bef",
+                "contentDigest": "sha256:2aea983654494e1e83a61c8550dfe73d8c02c8e30d4a263f31ba2005f2d9c50f",
+                "startLine": 1,
+                "endLine": 7137
+              }
+            },
+            {
+              "path": "config/crd/standard/gateway.networking.k8s.io_listenersets.yaml",
+              "digest": "sha256:b0b73b65dfebc46bfe7b51f146d0628882df72c8db2fe25292ff4ae67031f898",
+              "source": {
+                "id": "profile-1-7-1-standard-5",
+                "url": "https://github.com/kubernetes-sigs/gateway-api/blob/1f723f2ee5474d6d375cecabe132415ed3ad0bef/config/crd/standard/gateway.networking.k8s.io_listenersets.yaml",
+                "revision": "1f723f2ee5474d6d375cecabe132415ed3ad0bef",
+                "contentDigest": "sha256:b0b73b65dfebc46bfe7b51f146d0628882df72c8db2fe25292ff4ae67031f898",
+                "startLine": 1,
+                "endLine": 774
+              }
+            },
+            {
+              "path": "config/crd/standard/gateway.networking.k8s.io_referencegrants.yaml",
+              "digest": "sha256:85ef1de386cc2b89ed80673ce860e389274ab5c40f912939eb6d05a42fa6a1f5",
+              "source": {
+                "id": "profile-1-7-1-standard-6",
+                "url": "https://github.com/kubernetes-sigs/gateway-api/blob/1f723f2ee5474d6d375cecabe132415ed3ad0bef/config/crd/standard/gateway.networking.k8s.io_referencegrants.yaml",
+                "revision": "1f723f2ee5474d6d375cecabe132415ed3ad0bef",
+                "contentDigest": "sha256:85ef1de386cc2b89ed80673ce860e389274ab5c40f912939eb6d05a42fa6a1f5",
+                "startLine": 1,
+                "endLine": 351
+              }
+            },
+            {
+              "path": "config/crd/standard/gateway.networking.k8s.io_tcproutes.yaml",
+              "digest": "sha256:1b89e7ccedd020da6d5fed6cd50adb8bda0738b847f3da4a0c6f242a1c8affe0",
+              "source": {
+                "id": "profile-1-7-1-standard-7",
+                "url": "https://github.com/kubernetes-sigs/gateway-api/blob/1f723f2ee5474d6d375cecabe132415ed3ad0bef/config/crd/standard/gateway.networking.k8s.io_tcproutes.yaml",
+                "revision": "1f723f2ee5474d6d375cecabe132415ed3ad0bef",
+                "contentDigest": "sha256:1b89e7ccedd020da6d5fed6cd50adb8bda0738b847f3da4a0c6f242a1c8affe0",
+                "startLine": 1,
+                "endLine": 1292
+              }
+            },
+            {
+              "path": "config/crd/standard/gateway.networking.k8s.io_tlsroutes.yaml",
+              "digest": "sha256:bc7d19f45de7e1ef4a59dcdf6879333398b736f180072103063d2f8ca5368a07",
+              "source": {
+                "id": "profile-1-7-1-standard-8",
+                "url": "https://github.com/kubernetes-sigs/gateway-api/blob/1f723f2ee5474d6d375cecabe132415ed3ad0bef/config/crd/standard/gateway.networking.k8s.io_tlsroutes.yaml",
+                "revision": "1f723f2ee5474d6d375cecabe132415ed3ad0bef",
+                "contentDigest": "sha256:bc7d19f45de7e1ef4a59dcdf6879333398b736f180072103063d2f8ca5368a07",
+                "startLine": 1,
+                "endLine": 2161
+              }
+            },
+            {
+              "path": "config/crd/standard/gateway.networking.k8s.io_udproutes.yaml",
+              "digest": "sha256:992f14e7473781a74dff5ac7e686ad14a4ba427475f0ac6b79419f563ecc7f5b",
+              "source": {
+                "id": "profile-1-7-1-standard-9",
+                "url": "https://github.com/kubernetes-sigs/gateway-api/blob/1f723f2ee5474d6d375cecabe132415ed3ad0bef/config/crd/standard/gateway.networking.k8s.io_udproutes.yaml",
+                "revision": "1f723f2ee5474d6d375cecabe132415ed3ad0bef",
+                "contentDigest": "sha256:992f14e7473781a74dff5ac7e686ad14a4ba427475f0ac6b79419f563ecc7f5b",
+                "startLine": 1,
+                "endLine": 1292
+              }
+            }
+          ],
+          "served": [
+            "gateway.networking.k8s.io/v1/BackendTLSPolicy",
+            "gateway.networking.k8s.io/v1/GRPCRoute",
+            "gateway.networking.k8s.io/v1/Gateway",
+            "gateway.networking.k8s.io/v1/GatewayClass",
+            "gateway.networking.k8s.io/v1/HTTPRoute",
+            "gateway.networking.k8s.io/v1/ListenerSet",
+            "gateway.networking.k8s.io/v1/ReferenceGrant",
+            "gateway.networking.k8s.io/v1/TCPRoute",
+            "gateway.networking.k8s.io/v1/TLSRoute",
+            "gateway.networking.k8s.io/v1/UDPRoute",
+            "gateway.networking.k8s.io/v1beta1/Gateway",
+            "gateway.networking.k8s.io/v1beta1/GatewayClass",
+            "gateway.networking.k8s.io/v1beta1/HTTPRoute",
+            "gateway.networking.k8s.io/v1beta1/ReferenceGrant"
+          ]
         }
       ],
       "evidence": {
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.gateway-api",
-          "version": "2.16.0",
-          "codeDigest": "sha256:47290cff7e8a3cd876626d31f92e5d9cdcd465e46437bf32ebcad8ec33db4543"
+          "version": "2.21.0",
+          "codeDigest": "sha256:834443b170084dc971935afff9e4fa65363a1ed9687426be2195edc4035f3511"
         },
-        "derivedAt": "2026-11-20T09:33:02Z",
-        "reviewedAt": "2026-11-20T09:33:02Z",
-        "validUntil": "2027-01-21T09:33:02Z",
+        "derivedAt": "2026-12-24T03:44:00Z",
+        "reviewedAt": "2026-12-24T03:44:00Z",
+        "validUntil": "2027-03-24T03:44:00Z",
         "sources": [
           {
             "id": "crds-1-6-0",
