@@ -172,6 +172,12 @@ func (c *comparison) changes(checks []Check) []Change {
 		out = append(out[:maxNamed], Change{What: fmt.Sprintf("%d more image changes", len(out)-maxNamed), Next: "compare the two sides by hand"})
 	}
 	out = append(out, c.namedChanges(checks)...)
+	// The fields of the objects written on both sides, under their names above.
+	if fields := c.found.fields; len(fields) > maxNamed {
+		out = append(append(out, fields[:maxNamed]...), Change{What: fmt.Sprintf("fields of %d more objects", len(fields)-maxNamed), Next: "compare the two sides by hand"})
+	} else {
+		out = append(out, fields...)
+	}
 	before, _ := c.old.byIdentity(isConfigMap)
 	after, _ := c.next.byIdentity(isConfigMap)
 	var entries []Change

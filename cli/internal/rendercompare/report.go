@@ -286,6 +286,12 @@ func (r *Report) conclude(c *comparison) {
 		r.Headline = "UNKNOWN: the two sides were compared for what differs. Not checked in full: " + strings.Join(open, "; ") + "."
 	case r.Unchecked != "":
 		r.Headline = "UNKNOWN:"
+	// "nothing found" is said only over two sides read in full that are the
+	// same.
+	case c.found.differ():
+		r.Headline = "UNKNOWN: the two sides differ; the checks that were done found no problem."
+	case !c.found.seen:
+		r.Headline = "UNKNOWN: the checks that were done found no problem; not everything was read."
 	default:
 		r.Headline = "UNKNOWN: nothing found in the checks that were done."
 	}
