@@ -18,7 +18,10 @@ func TestOrderLimitDataCoversTheOracleList(t *testing.T) {
 	// Limits upstream states that the oracle list does not hold yet, or holds
 	// lower: the minimum source each must have here.
 	stricter := map[string]string{"etcd-3.6": "3.5.32"}
-	extra := map[string]string{"etcd-3.7": "3.6.11"}
+	extra := map[string]string{
+		"etcd-3.7": "3.6.11", "harbor-2.16": "2.14.0", "contour-1.24": "1.23.2",
+		"ceph-19.2": "17.2.0", "ceph-18.2": "16.2.0",
+	}
 	floors := func(raw []byte) map[string]map[string]any {
 		var document struct {
 			Floors []map[string]any `json:"floors"`
@@ -104,6 +107,42 @@ func TestOrderLimitEtcdFloors(t *testing.T) {
 	for _, c := range []pair{{from: "3.5.32", to: "3.6.0"}, {from: "3.5.33", to: "3.6.14"}, {from: "3.6.11", to: "3.7.1"}, {from: "3.6.14", to: "3.7.1"}} {
 		if why, broken := UpgradeOrderLimit(etcd, c.from, c.to); broken {
 			t.Errorf("%s -> %s is allowed: %s", c.from, c.to, why)
+		}
+	}
+}
+
+// The oldest source upstream names for a step to Harbor 2.16, Contour 1.24,
+// Ceph 18.2 and Ceph 19.2: nothing older reaches that line or a later one.
+func TestOrderLimitLaterLineFloors(t *testing.T) {
+	const (
+		harbor  = "pkg:github/goharbor/harbor"
+		contour = "pkg:github/projectcontour/contour"
+		ceph    = "pkg:github/ceph/ceph"
+	)
+	for _, c := range []struct{ component, from, to, source string }{
+		{harbor, "2.13.5", "2.16.0", "upgrade/_index.md#L6"},
+		{harbor, "2.12.0", "2.16.0", "upgrade/_index.md#L6"},
+		{harbor, "2.14.0-rc.1", "2.16.0", "upgrade/_index.md#L6"},
+		{harbor, "2.13.5", "2.17.0", "upgrade/_index.md#L6"},
+		{contour, "1.23.1", "1.24.0", "upgrading.md#L121"},
+		{contour, "1.19.0", "1.24.0", "upgrading.md#L121"},
+		{contour, "1.23.1", "1.25.0", "upgrading.md#L121"},
+		{ceph, "15.2.17", "18.2.0", "reef.rst#L2778"},
+		{ceph, "16.2.15", "19.2.0", "squid.rst#L2219"},
+		{ceph, "15.2.17", "19.2.3", "squid.rst#L2219"},
+	} {
+		why, broken := UpgradeOrderLimit(c.component, c.from, c.to)
+		if !broken || !strings.Contains(why, c.source) || !strings.Contains(why, "upstream's steps to ") || !publicText(why) {
+			t.Errorf("%s %s -> %s: %t %s", c.component, c.from, c.to, broken, why)
+		}
+	}
+	for _, c := range []struct{ component, from, to string }{
+		{harbor, "2.14.0", "2.16.0"}, {harbor, "2.15.2", "2.16.0"}, {harbor, "2.12.0", "2.15.2"},
+		{contour, "1.23.2", "1.24.0"}, {contour, "1.23.1", "1.23.2"},
+		{ceph, "16.2.15", "18.2.8"}, {ceph, "17.2.7", "19.2.3"}, {ceph, "18.2.4", "19.2.3"},
+	} {
+		if why, broken := UpgradeOrderLimit(c.component, c.from, c.to); broken {
+			t.Errorf("%s %s -> %s is allowed: %s", c.component, c.from, c.to, why)
 		}
 	}
 }
