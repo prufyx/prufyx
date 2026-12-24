@@ -46,7 +46,8 @@ class ChartSettings(base.Base):
         self.assertEqual((entry["values"], entry["definitionsApply"]), (VALUES, BY_HAND))
         self.assertEqual((step["chart"]["values"], step["chart"]["definitionsApply"]), (VALUES, BY_HAND))
         said = kind_requests.definitions_said(step["chart"])
-        self.assertIn("the new chart's crds/ applied with kubectl apply --server-side before helm upgrade", said)
+        self.assertIn("the new chart's crds/ applied with kubectl apply --server-side --force-conflicts before helm "
+                      "upgrade", said)
         self.assertIn(BY_HAND["source"], said)
         self.assertIn(BY_HAND["source"], kind_requests.suffix(step["chart"]))
 

@@ -96,8 +96,8 @@ def definitions_said(chart):
     if not by_hand:
         return said
     if "files" not in by_hand:  # from the chart settings: the new package's own definitions
-        return "%s; the new chart's crds/ applied with kubectl apply --server-side %s helm upgrade; see %s" % (
-            said, by_hand["when"], by_hand["source"])
+        return "%s; the new chart's crds/ applied with kubectl apply --server-side --force-conflicts %s helm upgrade; " \
+            "see %s" % (said, by_hand["when"], by_hand["source"])
     page = "%s lists these files" % by_hand["source"] if by_hand["listed"] else \
         '%s does not list these files, it says: "%s"' % (by_hand["source"], by_hand["says"])
     return "%s; kubectl apply --server-side -f %s %s helm upgrade; %s" % (
