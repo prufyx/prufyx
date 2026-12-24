@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package knowledge
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/prufyx/prufyx/cli/internal/knowledgefixture"
+)
+
+// Signed metadata lives for days, so most stores are unreadable here and
+// also hold expired timestamp, snapshot and targets metadata. The intact
+// check verifies at the receipt's time, so such a store still counts as
+// intact and is replaced by a readable, unexpired package; an expired new
+// package is still refused.
+func TestOlderStoreWithExpiredMetadataIsReplaced(t *testing.T) {
+	for _, kind := range olderStoreKinds {
+		t.Run(kind, func(t *testing.T) {
+			at := time.Now().UTC().Truncate(time.Second).Add(-5 * 24 * time.Hour)
+			f := buildOlderStoreAt(t, kind, "", at)
+			requireUnreadable(t, f)
+			store, err := ensureStoreRoot(f.store)
+			if err != nil {
+				t.Fatal(err)
+			}
+			current, err := loadCurrentTrustForProfile(store, constraintsProjectsProfile())
+			store.Close()
+			if err != nil {
+				t.Fatal(err)
+			}
+			expires, err := parseTime(current.state.Timestamp.Expires)
+			if err != nil || !expires.Before(time.Now().UTC()) {
+				t.Fatalf("the stored timestamp is not expired: %v %v", expires, err)
+			}
+			receipt, err := f.importPackage(f.write(t, knowledgefixture.ProjectsPackage{Targets: projectsTargets(t, "6", nil)}))
+			if err != nil || receipt.Status != "IMPORTED" || !receipt.SelectionChanged || receipt.TrustReceipt.KnowledgeRevision != "6" {
+				t.Fatalf("receipt=%+v err=%v", receipt, err)
+			}
+		})
+	}
+}
+
+func TestOlderStoreWithExpiredMetadataRefusesExpiredPackage(t *testing.T) {
+	for _, kind := range olderStoreKinds {
+		t.Run(kind, func(t *testing.T) {
+			at := time.Now().UTC().Truncate(time.Second).Add(-5 * 24 * time.Hour)
+			f := buildOlderStoreAt(t, kind, "", at)
+			kept := requireUnreadable(t, f)
+			before := treeDigest(t, f.store)
+			receipt, err := f.importPackage(f.write(t, knowledgefixture.ProjectsPackage{Targets: projectsTargets(t, "6", nil), SignedAt: at}))
+			if err == nil || !errors.Is(err, ErrExpired) || receipt.SelectionChanged {
+				t.Fatalf("expired package: receipt=%+v err=%v", receipt, err)
+			}
+			assertSelectionKept(t, f.store, kept, receipt)
+			// The selection and its admission are what they were; only the
+			// trust bookkeeping of a refused import may move.
+			after := treeDigest(t, f.store)
+			for name, sum := range before {
+				if name == "selection.json" && after[name] != sum {
+					t.Fatalf("selection changed: %s", name)
+				}
+			}
+			if good, err := f.importPackage(f.write(t, knowledgefixture.ProjectsPackage{Targets: projectsTargets(t, "7", nil)})); err != nil || good.Status != "IMPORTED" {
+				t.Fatalf("good update after the refusal: %+v err=%v", good, err)
+			}
+		})
+	}
+}
+
+// A stored digest pointer that is not a well formed digest is a damaged
+// store (integrity failure), never a bad request.
+func TestChangedTrustPointerIsIntegrityNotInvalid(t *testing.T) {
+	f := newProjectsFixture(t)
+	if _, err := f.importPackage(f.write(t, knowledgefixture.ProjectsPackage{Targets: projectsTargets(t, "5", nil)})); err != nil {
+		t.Fatal(err)
+	}
+	pointer := filepath.Join(f.store, "trust", "current.json")
+	raw, err := os.ReadFile(pointer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Change one hex character of the digest to a non-hex one: the file stays
+	// canonical JSON, the digest does not.
+	i := len(raw) - 1
+	for i > 0 && raw[i] != 'a' && !(raw[i] >= '0' && raw[i] <= '9') && !(raw[i] >= 'b' && raw[i] <= 'f') {
+		i--
+	}
+	changed := append([]byte(nil), raw...)
+	changed[i] = 'g'
+	if err := os.Chmod(pointer, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(pointer, changed, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := InspectConstraintsProjects(f.store); !errors.Is(err, ErrIntegrity) || errors.Is(err, ErrInvalid) {
+		t.Fatalf("status err=%v", err)
+	}
+	if _, err := f.importPackage(f.write(t, knowledgefixture.ProjectsPackage{Targets: projectsTargets(t, "6", nil)})); !errors.Is(err, ErrIntegrity) || errors.Is(err, ErrInvalid) {
+		t.Fatalf("import err=%v", err)
+	}
+}
