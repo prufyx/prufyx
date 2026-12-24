@@ -706,7 +706,10 @@ every 3.5 member to run `3.5.32` or later first. That transition always
 reports `UNKNOWN` (`RULE_EVIDENCE_WITHDRAWN`), including for an argv that
 holds one of the eight options. For the reviewed `3.2.32`,
 `3.3.27`, `3.4.45`, `3.5.33`, and `3.6.14` origins to `3.7.1` it checks the
-finite documented set of 3.7-removed experimental flag names.
+finite documented set of 3.7-removed experimental flag names. Only the
+`3.6.14` origin can be a PASS there: upstream requires every member on `3.6.11`
+or later before `3.7`, and etcd upgrades one minor version at a time, so from
+the other origins an absent flag is `UNKNOWN` with that upgrade order limit.
 
 ```sh
 umask 077
