@@ -488,7 +488,12 @@ def check_execcred(node, name, p):
 
 
 def check_authprovider(node, name, p):
-    config = {"access-token": "made-up", "expiry": "2035-01-01T00:00:00Z"}
+    # The gcp plugin asks for default credentials unless it has a command.
+    node.write(WORK + "/gcp-token.sh", "#!/bin/sh\necho '%s'\n" % json.dumps(
+        {"access_token": "made-up", "token_expiry": "2035-01-01T00:00:00Z"}))
+    node.run("chmod 0755 %s/gcp-token.sh" % WORK)
+    config = {"cmd-path": WORK + "/gcp-token.sh", "token-key": "{.access_token}",
+              "expiry-key": "{.token_expiry}"}
     if p["name"] == "azure":
         config = {"access-token": "made-up", "refresh-token": "made-up", "apiserver-id": "a",
                   "client-id": "b", "tenant-id": "c", "environment": "AzurePublicCloud",
