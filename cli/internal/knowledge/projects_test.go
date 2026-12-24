@@ -31,11 +31,21 @@ type projectsFixture struct {
 
 func newProjectsFixture(t *testing.T) *projectsFixture {
 	t.Helper()
+	return newProjectsFixtureKeys(t, true)
+}
+
+// newProjectsFixtureKeys is newProjectsFixture; with clearKeys false the
+// signing keys outlive the test, for a repository shared by the copies of a
+// store that is built once per run.
+func newProjectsFixtureKeys(t *testing.T, clearKeys bool) *projectsFixture {
+	t.Helper()
 	repo, err := knowledgefixture.NewProjectsRepository(time.Now().UTC().Truncate(time.Second))
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(repo.Close)
+	if clearKeys {
+		t.Cleanup(repo.Close)
+	}
 	dir := t.TempDir()
 	return &projectsFixture{repo: repo, dir: dir, store: filepath.Join(dir, "projects-store"), root: writeConstraintsFixtureFile(t, dir, "root.json", repo.Root)}
 }
