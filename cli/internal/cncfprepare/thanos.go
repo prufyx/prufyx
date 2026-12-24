@@ -17,6 +17,18 @@ const (
 	ThanosLatestTo  = "0.42.4"
 )
 
+// thanosLaterPatch names the other 0.42 patches whose Receive and Store flag
+// registration and Dockerfile ENTRYPOINT were read: neither removed option is
+// back in v0.42.1 (0d38f5bc), v0.42.2 (a698b526), v0.42.3 (b2b2b535) or v0.42.5
+// (4f05efee). A patch is added here only after it has been read.
+func thanosLaterPatch(to string) bool {
+	switch to {
+	case "0.42.1", "0.42.2", "0.42.3", "0.42.5":
+		return true
+	}
+	return false
+}
+
 const (
 	ReasonThanosRemovedFlagPresent    Reason = "THANOS_REMOVED_RECEIVE_OR_STORE_FLAG_PRESENT"
 	ReasonThanosRemovedFlagAbsent     Reason = "THANOS_REMOVED_RECEIVE_OR_STORE_FLAG_ABSENT"
@@ -48,6 +60,11 @@ func PrepareThanos(raw []byte, from, to string) (Prepared, error) {
 	if grammar, reviewed := thanosReviewedTransition(from, to); reviewed {
 		present, ok, sourceDerivedEntrypoint = thanosRemovedFlagFact(value, to, grammar)
 		reason = ReasonThanosWorkloadUnsupported
+		// A later patch may only block: a removed option that is present
+		// is declared, its absence is not.
+		if thanosLaterPatch(to) && !present {
+			ok = false
+		}
 	}
 	if ok {
 		fact.State = "declared"
@@ -94,11 +111,12 @@ const (
 // grammar exactly. The latest-target pairs accept only the source-qualified
 // /bin/thanos command or its Dockerfile-derived omission. The exact origins
 // make this a target argv constraint, not a claim about every hop's behavior.
+// The later 0.42 patches use the same target grammar.
 func thanosReviewedTransition(from, to string) (thanosCommandGrammar, bool) {
 	if from == ThanosFrom && to == ThanosTo {
 		return thanosLegacyExplicitCommand, true
 	}
-	if to != ThanosLatestTo {
+	if to != ThanosLatestTo && !thanosLaterPatch(to) {
 		return 0, false
 	}
 	switch from {

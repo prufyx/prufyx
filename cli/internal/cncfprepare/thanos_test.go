@@ -121,6 +121,31 @@ func TestPrepareThanosRejectsUnreviewedVersionPair(t *testing.T) {
 	}
 }
 
+func TestPrepareThanosLaterPatchDeclaresOnlyAPresentRemovedFlag(t *testing.T) {
+	container := func(to, args string) string {
+		return thanosWorkload(`{"name":"thanos","image":"quay.io/thanos/thanos:v` + to + `","args":` + args + `}`)
+	}
+	for _, to := range []string{"0.42.1", "0.42.2", "0.42.3", "0.42.5"} {
+		present, err := PrepareThanos([]byte(container(to, `["receive","--shipper.ignore-unequal-block-size"]`)), "0.41.0", to)
+		if err != nil || present.State != StatePrepared || present.Reason != ReasonThanosRemovedFlagPresent {
+			t.Fatalf("to=%s present = %#v, %v", to, present, err)
+		}
+		absent, err := PrepareThanos([]byte(container(to, `["receive","--log.level=info"]`)), "0.41.0", to)
+		if err != nil || absent.State != StateUnknown || absent.Reason != ReasonThanosWorkloadUnsupported {
+			t.Fatalf("to=%s absent = %#v, %v", to, absent, err)
+		}
+		if _, state := thanosCanonicalFact(t, absent.CanonicalInputJSON); state != "unsupported" {
+			t.Fatalf("to=%s absent fact state=%q", to, state)
+		}
+	}
+	for _, to := range []string{"0.42.6", "0.43.0"} {
+		unread, err := PrepareThanos([]byte(container(to, `["receive","--shipper.ignore-unequal-block-size"]`)), "0.41.0", to)
+		if err != nil || unread.State != StateUnknown || unread.Reason != ReasonThanosTransitionUnsupported {
+			t.Fatalf("to=%s = %#v, %v", to, unread, err)
+		}
+	}
+}
+
 func thanosWorkload(containers string) string {
 	return `{"apiVersion":"apps/v1","kind":"StatefulSet","metadata":{"name":"receive","namespace":"observability"},"spec":{"template":{"spec":{"containers":[` + containers + `]}}}}`
 }
