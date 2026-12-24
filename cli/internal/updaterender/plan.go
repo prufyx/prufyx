@@ -709,8 +709,8 @@ func (p *planner) flux(h hit, file string) (target, error) {
 // release reads what a HelmRelease in file says about its render, wherever its
 // chart comes from: the release name, the namespace and the values.
 func (p *planner) release(t *target, doc *yaml.Node, file string) error {
-	if child(child(doc, "spec"), "postRenderers") != nil {
-		return unknown(reasonPost)
+	if renderers := child(child(doc, "spec"), "postRenderers"); renderers != nil {
+		return postRendered(renderers)
 	}
 	doc, err := p.substituteDocument(doc, file)
 	if err != nil {
@@ -923,6 +923,9 @@ func (p *planner) umbrella(h hit, file string) (target, error) {
 	t.chart, t.crds = text(dependency, "name"), true
 	if !chartRE.MatchString(t.chart) {
 		return t, unknown(reasonChartName)
+	}
+	if strings.HasPrefix(text(dependency, "repository"), "oci://") {
+		return t, unknown(reasonOCIDependency)
 	}
 	if t.repo, err = https(text(dependency, "repository")); err != nil {
 		return t, err
