@@ -41,9 +41,11 @@ func doubtCases() []uncompared {
 		{name: "a helmfile template", setUp: file("helmfile.yaml.gotmpl", "version: 1\n", "version: 2\n")},
 		{name: "a terraform release", setUp: file("infra/main.tf", "resource \"helm_release\" \"a\" {\n  version = \"1.0.0\"\n}\n", "resource \"helm_release\" \"a\" {\n  version = \"2.0.0\"\n}\n")},
 		{name: "a values file in JSON", setUp: file("apps/values.json", "{\"tag\": 1}\n", "{\"tag\": 2}\n")},
-		{name: "source code", setUp: file("src/main.go", "package a\n", "package b\n")},
 		{name: "a text file of a chart", setUp: chart("files/list.txt")},
-		{name: "a markdown file of a chart", setUp: chart("README.md")},
+		{name: "a markdown file a template reads", setUp: func(t *testing.T, c change) {
+			chart("README.md")(t, c)
+			c.sides(t, "c/templates/cm.yaml", "{{ .Files.Get \"README.md\" }}\n", "{{ .Files.Get \"README.md\" }}\n")
+		}},
 	}
 	for i := range cases {
 		cases[i].reason = "cannot tell"
@@ -142,7 +144,7 @@ func TestFilesOutsideTheStep(t *testing.T) {
 	for _, one := range []struct{ name, file, before, after string }{
 		{"a terraform file", "infra/main.tf", "a\n", "b\n"},
 		{"another image", "other/values.yaml", "imageTag: 16\n", "imageTag: 17\n"},
-		{"a new manifest", "other/cm.yaml", "", configMap},
+		{"a new custom resource", "other/cr.yaml", "", "apiVersion: example.com/v1\nkind: Widget\nmetadata: {name: a}\n"},
 	} {
 		t.Run(one.name, func(t *testing.T) {
 			c := twoFolders(t, "flux", fluxEdit)
