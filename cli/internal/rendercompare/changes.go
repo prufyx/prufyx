@@ -4,6 +4,7 @@ package rendercompare
 
 import (
 	"fmt"
+	"maps"
 	"reflect"
 	"regexp"
 	"slices"
@@ -96,18 +97,231 @@ func movingTag(image string) bool {
 
 type imagePair struct{ before, after string }
 
+// The names that differ by themselves at every new version, by kind.
+const (
+	versionLabel = iota
+	chartLabel
+	checksumAnnotation
+	namedKinds
+)
+
+var namedWords = [namedKinds]string{"version labels", "chart labels", "checksum annotations"}
+
+// namedPart is the entries of one kind among those withoutNamed took out.
+func namedPart(taken map[string]any, kind int) map[string]any {
+	out := map[string]any{}
+	for path, value := range taken {
+		found := versionLabel
+		switch key := path[strings.LastIndexByte(path, 0)+1:]; {
+		case strings.HasPrefix(key, "checksum/"):
+			found = checksumAnnotation
+		case key == "helm.sh/chart" || key == "chart":
+			found = chartLabel
+		}
+		if found == kind {
+			out[path] = value
+		}
+	}
+	return out
+}
+
+// namedParts words the label and annotation differences. Only a kind that does
+// differ is named, and kinds are counted together only when the same objects
+// differ in them.
+func namedParts(objects [namedKinds][]int) []string {
+	var out []string
+	var worded [namedKinds]bool
+	for kind := range namedKinds {
+		if worded[kind] || len(objects[kind]) == 0 {
+			continue
+		}
+		var words []string
+		for other := kind; other < namedKinds; other++ {
+			if !worded[other] && slices.Equal(objects[kind], objects[other]) {
+				worded[other] = true
+				words = append(words, namedWords[other])
+			}
+		}
+		text := strings.Replace(strings.Join(words, " and "), "version labels and chart labels", "version and chart labels", 1)
+		out = append(out, text+" in "+plural(len(objects[kind]), "object"))
+	}
+	return out
+}
+
+// How an object differs in more than its images and the names above.
+const (
+	objectNew     = "new"
+	objectGone    = "gone"
+	objectChanged = "changed"
+)
+
+type objectChange struct {
+	object Object
+	how    string
+}
+
+// otherImage is an image that changes outside the image field of a container:
+// in an argument or a variable of one, or in a custom resource.
+type otherImage struct {
+	where         string
+	before, after string
+}
+
 // differences is what the two sides differ in.
 type differences struct {
 	images map[imagePair]int
-	// labelled counts the objects whose version labels or checksum annotations
-	// differ, others names the objects that differ in anything else.
-	labelled int
-	others   []string
+	// elsewhere are the image changes outside the image field of a container.
+	elsewhere []otherImage
+	// named holds, per kind of name, the objects that differ in it, others the
+	// objects that differ in anything else.
+	named  [namedKinds][]int
+	others []objectChange
 	// moving are the images written the same way whose tag can move.
-	moving           []string
+	moving []string
+	// secrets counts the Secrets of both sides whose data differs.
 	secrets          int
 	unreadContainers bool
 	unpaired         bool
+}
+
+// imageSetting is an image given to a container in an argument or a variable;
+// blank removes it from the object it was read from.
+type imageSetting struct {
+	image string
+	blank func()
+}
+
+// versionedImage splits an image reference that names its registry and has a
+// tag that is a version. Nothing else of an argument or a variable is read as an
+// image: it could be a value the user keeps to themselves.
+func versionedImage(value string) (repository string, ok bool) {
+	if len(value) > 512 || !imageRef.MatchString(value) {
+		return "", false
+	}
+	name, _, _ := strings.Cut(value, "@")
+	host, _, found := strings.Cut(name, "/")
+	tag := tagOf(name)
+	if !found || !strings.ContainsAny(host, ".:") || !releaseTag.MatchString(tag) {
+		return "", false
+	}
+	return strings.TrimSuffix(name, tag), true
+}
+
+// imageName reports a name of an argument or a variable under which an image may
+// be printed: one that does not speak of anything secret.
+func imageName(name string) bool {
+	return len(name) > 2 && settingName.MatchString(name) && !secretPath(name) && !strings.Contains(strings.ToLower(name), "pass")
+}
+
+// imageSettings are the images that the containers of a copied workload are
+// given in arguments and variables.
+func imageSettings(path []string, object map[string]any) map[string]imageSetting {
+	body := object
+	for _, step := range path {
+		body, _ = body[step].(map[string]any)
+	}
+	out := map[string]imageSetting{}
+	add := func(container, what, name, value string, blank func()) {
+		if _, ok := versionedImage(value); !ok || !imageName(name) {
+			return
+		}
+		key := container + "\x00" + what + "\x00" + name
+		if _, twice := out[key]; !twice {
+			out[key] = imageSetting{value, blank}
+		}
+	}
+	for _, list := range []string{"initContainers", "containers"} {
+		entries, _ := body[list].([]any)
+		for _, entry := range entries {
+			fields, _ := entry.(map[string]any)
+			name, _ := fields["name"].(string)
+			container := list + "\x00" + name
+			for _, member := range []string{"command", "args"} {
+				words, _ := fields[member].([]any)
+				for index, word := range words {
+					text, _ := word.(string)
+					if !strings.HasPrefix(text, "-") {
+						continue
+					}
+					flag, value, joined := strings.Cut(text, "=")
+					at := index
+					if !joined && index+1 < len(words) {
+						value, _ = words[index+1].(string)
+						at = index + 1
+					}
+					add(container, "argument", strings.TrimLeft(flag, "-"), value, func() {
+						if joined {
+							words[at] = flag + "="
+						} else {
+							words[at] = ""
+						}
+					})
+				}
+			}
+			variables, _ := fields["env"].([]any)
+			for _, variable := range variables {
+				setting, _ := variable.(map[string]any)
+				called, _ := setting["name"].(string)
+				value, _ := setting["value"].(string)
+				add(container, "variable", called, value, func() { setting["value"] = "" })
+			}
+		}
+	}
+	return out
+}
+
+// settingImages records the images that change in arguments and variables and
+// takes them out of the two copies.
+func (c *comparison) settingImages(found *differences, object Object, path []string, was, is map[string]any) {
+	before, after := imageSettings(path, was), imageSettings(path, is)
+	for _, key := range slices.Sorted(maps.Keys(after)) {
+		old, existed := before[key]
+		next := after[key]
+		if !existed || old.image == next.image {
+			continue
+		}
+		first, _ := versionedImage(old.image)
+		second, _ := versionedImage(next.image)
+		if first != second {
+			continue
+		}
+		parts := strings.Split(key, "\x00")
+		container, what, name := parts[1], parts[2], parts[3]
+		if what == "argument" {
+			name = "--" + clean(name)
+		} else {
+			name = c.private(name)
+		}
+		found.elsewhere = append(found.elsewhere, otherImage{
+			where:  fmt.Sprintf("%s %s of %s, container %s", what, name, object, c.private(container)),
+			before: c.shownImage(old.image), after: c.shownImage(next.image),
+		})
+		old.blank()
+		next.blank()
+	}
+}
+
+// blankCustom empties the image fields of a custom resource whose paths are
+// listed; it walks as customImages does.
+func blankCustom(node any, path string, depth int, listed map[string]bool) {
+	if depth > 20 {
+		return
+	}
+	switch value := node.(type) {
+	case map[string]any:
+		for key, item := range value {
+			here := path + "." + key
+			if listed[here] {
+				value[key] = ""
+				continue
+			}
+			blankCustom(item, here, depth+1, listed)
+		}
+	case []any:
+		for index, item := range value {
+			blankCustom(item, fmt.Sprintf("%s[%d]", path, index), depth+1, listed)
+		}
+	}
 }
 
 func (c *comparison) differences() differences {
@@ -116,19 +330,20 @@ func (c *comparison) differences() differences {
 	before, unpairedOld := c.old.byIdentity(all)
 	after, unpairedNew := c.next.byIdentity(all)
 	out.unpaired = unpairedOld || unpairedNew
-	for _, key := range keys(before, after) {
-		if key.group == "" && key.kind == "Secret" {
-			out.secrets++
-		}
+	for number, key := range keys(before, after) {
 		old, inOld := before[key]
 		next, inNew := after[key]
 		switch {
 		case !inOld:
-			out.others = append(out.others, c.objectOf(next).String()+", new")
+			out.others = append(out.others, objectChange{c.objectOf(next), objectNew})
 			continue
 		case !inNew:
-			out.others = append(out.others, c.objectOf(old).String()+", gone")
+			out.others = append(out.others, objectChange{c.objectOf(old), objectGone})
 			continue
+		}
+		if key.group == "" && key.kind == "Secret" && (!reflect.DeepEqual(old.Value["data"], next.Value["data"]) ||
+			!reflect.DeepEqual(old.Value["stringData"], next.Value["stringData"])) {
+			out.secrets++
 		}
 		was, _ := deepCopy(old.Value).(map[string]any)
 		is, _ := deepCopy(next.Value).(map[string]any)
@@ -159,11 +374,25 @@ func (c *comparison) differences() differences {
 			customImages(old.Value, "", 0, oldImages)
 			customImages(next.Value, "", 0, newImages)
 			secret := secretDocument(old) || secretDocument(next)
-			for path, image := range newImages {
-				if oldImages[path] == image && movingTag(image) {
+			listed := map[string]bool{}
+			for _, path := range slices.Sorted(maps.Keys(newImages)) {
+				image, previous := newImages[path], oldImages[path]
+				switch {
+				case previous == image && movingTag(image):
 					out.moving = append(out.moving, c.shownCustomImage(secret, path, image))
+				case previous != "" && previous != image && !secret && !secretPath(path) && isFieldName(path):
+					out.elsewhere = append(out.elsewhere, otherImage{
+						where:  fmt.Sprintf("field %s of %s", c.fieldPath(strings.TrimPrefix(path, ".")), c.objectOf(next)),
+						before: c.shownImage(previous), after: c.shownImage(image),
+					})
+					listed[path] = true
 				}
 			}
+			blankCustom(was, "", 0, listed)
+			blankCustom(is, "", 0, listed)
+		}
+		if isWorkload(old) && isWorkload(next) {
+			c.settingImages(&out, c.objectOf(next), podPath(next), was, is)
 		}
 		if reflect.DeepEqual(was, is) {
 			continue
@@ -171,11 +400,13 @@ func (c *comparison) differences() differences {
 		oldTaken, newTaken := map[string]any{}, map[string]any{}
 		was, _ = withoutNamed(was, "", "", "", oldTaken).(map[string]any)
 		is, _ = withoutNamed(is, "", "", "", newTaken).(map[string]any)
-		if !reflect.DeepEqual(oldTaken, newTaken) {
-			out.labelled++
+		for kind := range namedKinds {
+			if !reflect.DeepEqual(namedPart(oldTaken, kind), namedPart(newTaken, kind)) {
+				out.named[kind] = append(out.named[kind], number)
+			}
 		}
 		if !reflect.DeepEqual(was, is) {
-			out.others = append(out.others, c.objectOf(next).String())
+			out.others = append(out.others, objectChange{c.objectOf(next), objectChanged})
 		}
 	}
 	return out
@@ -191,6 +422,7 @@ func plural(count int, noun string) string {
 // opening is the first line of the report.
 func (c *comparison) opening() string {
 	found := c.differences()
+	c.found = found
 	var parts, unseen []string
 
 	pairs := make([]imagePair, 0, len(found.images))
@@ -209,15 +441,41 @@ func (c *comparison) opening() string {
 	if cut > 0 {
 		parts = append(parts, fmt.Sprintf("%d more image changes", cut))
 	}
-	if found.labelled > 0 {
-		parts = append(parts, "version and chart labels and checksum annotations in "+plural(found.labelled, "object"))
+	// An image given elsewhere than in an image field is named by itself.
+	said := map[imagePair]bool{}
+	for _, image := range found.elsewhere {
+		pair := imagePair{image.before, image.after}
+		if said[pair] || len(said) >= maxNamed {
+			continue
+		}
+		said[pair] = true
+		parts = append(parts, "image "+image.before+" becomes "+image.after+" ("+image.where+")")
 	}
-	if count := len(found.others); count > 0 {
-		names := strings.Join(found.others[:min(count, maxExamples)], "; ")
+	parts = append(parts, namedParts(found.named)...)
+	for _, group := range []struct{ how, one, many string }{
+		{objectNew, "1 new object", "%d new objects"},
+		{objectGone, "1 object gone", "%d objects gone"},
+		{objectChanged, "other changes in 1 object", "other changes in %d objects"},
+	} {
+		var objects []string
+		for _, other := range found.others {
+			if other.how == group.how {
+				objects = append(objects, other.object.String())
+			}
+		}
+		count := len(objects)
+		if count == 0 {
+			continue
+		}
+		names := strings.Join(objects[:min(count, maxExamples)], "; ")
 		if count > maxExamples {
 			names += " and others"
 		}
-		parts = append(parts, "other changes in "+plural(count, "object")+" ("+names+")")
+		text := group.one
+		if count > 1 {
+			text = fmt.Sprintf(group.many, count)
+		}
+		parts = append(parts, text+" ("+names+")")
 	}
 
 	if c.old.unread != "" || c.next.unread != "" {
@@ -230,7 +488,7 @@ func (c *comparison) opening() string {
 		unseen = append(unseen, "a container that cannot be read")
 	}
 	if found.secrets > 0 {
-		unseen = append(unseen, "the data of "+plural(found.secrets, "Secret"))
+		unseen = append(unseen, "what changes in the data of "+plural(found.secrets, "Secret"))
 	}
 	if len(found.moving) > 0 {
 		slices.Sort(found.moving)
