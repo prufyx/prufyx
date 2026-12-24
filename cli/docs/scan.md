@@ -777,7 +777,8 @@ Of a document without `apiVersion` and `kind`, `scan` reads the keys
 Removed options and feature gates in them are named in `REMOVED_IN_TARGET` gaps;
 the document is still reported as not a Kubernetes object. They block only when
 the table records, in `distributionSeen`, a refusal on the declared
-distribution. The table records none today, so these stay `UNKNOWN`. RKE2 cannot
+distribution, and no file of the input sets the same key (without `+`) without
+that option or gate. The table records none today, so these stay `UNKNOWN`. RKE2 cannot
 be declared as a distribution, so an RKE2 file never blocks. Talos machine
 configuration and Kubespray variables are not read.
 
