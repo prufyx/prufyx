@@ -123,6 +123,11 @@ type comparison struct {
 	// appUnread says that not all were seen.
 	appAsked, appDone, appSame int
 	appUnread                  bool
+	// helperOpen says that an init helper, which is no application of its own,
+	// was not checked.
+	helperOpen bool
+	// found is what the two sides differ in, as the first line says it.
+	found differences
 }
 
 // renders are the streams given, the old ones first.
@@ -273,8 +278,11 @@ func (c *comparison) notChecked() []string {
 		"fields that may not change and API versions of custom resources",
 		"images named anywhere but in a container of a built-in workload, or in a custom resource field called image",
 	}
-	if c.in.PlainFiles {
-		out = slices.DeleteFunc(out, func(text string) bool { return strings.Contains(text, "comes with a chart") })
+	// Values and charts are Helm's: nothing says so of files it did not write.
+	if !c.helm {
+		out = slices.DeleteFunc(out, func(text string) bool {
+			return strings.Contains(text, "comes with a chart") || strings.HasPrefix(text, "values you set")
+		})
 	}
 	out = append(out, c.operatorImages()...)
 	out = append(out, c.environment()...)
