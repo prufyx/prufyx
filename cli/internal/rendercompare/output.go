@@ -130,7 +130,28 @@ func Render(r Report, format string) ([]byte, error) {
 			}
 			line("- %s%s, %s", mark, f.Object, f.Field)
 			line("  %s", f.Message)
-			line("  %s: %s; %s: %s", oldSide, place(f.Old), newSide, place(f.New))
+			// A side the finding is not read from may hold what it is about: it
+			// is not called unwritten.
+			read := oldSide
+			if f.readFrom == "new" {
+				read = newSide
+			}
+			at := func(p *Place) string {
+				if p == nil && f.readFrom != "" {
+					return "no line given"
+				}
+				return place(p)
+			}
+			from := func(side string, p *Place) string {
+				if p == nil && f.readFrom != "" && side != read {
+					return at(p) + " (this finding is read from the " + read + ")"
+				}
+				return at(p)
+			}
+			line("  %s: %s; %s: %s", oldSide, from(oldSide, f.Old), newSide, from(newSide, f.New))
+			if f.DeclaredEvidence != "" {
+				line("  %s", f.DeclaredEvidence)
+			}
 			if f.Template != "" {
 				line("  template: %s", f.Template)
 			}
