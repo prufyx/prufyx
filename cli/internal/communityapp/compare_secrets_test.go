@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -246,34 +247,32 @@ data:
 // holds a Secret, or where a name on the way to it speaks of one.
 func TestCompareWithholdsImagesOfSecretFields(t *testing.T) {
 	switchCompare(t)
-	resource := func(api, kind, spec string) string {
-		return "---\napiVersion: " + api + "\nkind: " + kind + "\nmetadata: {name: w, namespace: shop}\nspec: " + spec + "\n"
+	resource := func(api, kind, name, spec string) string {
+		return "---\napiVersion: " + api + "\nkind: " + kind + "\nmetadata: {name: " + name + ", namespace: shop}\nspec: " + spec + "\n"
 	}
-	cases := map[string]func(value string) string{
-		"secret held by a resource": func(v string) string {
-			return resource("example.io/v1", "Widget", "{manifest: {apiVersion: v1, kind: Secret, stringData: {image: "+v+"}}}")
-		},
-		"secret held in a list": func(v string) string {
-			return resource("example.io/v1", "Widget", "{image: "+v+", resources: [{apiVersion: v1, kind: Secret}]}")
-		},
-		"sealed secret": func(v string) string {
-			return resource("bitnami.com/v1alpha1", "SealedSecret", "{template: {image: "+v+"}}")
-		},
-	}
-	for _, field := range []string{"password", "passwd", "pwd", "pw", "db-pw", "dbPw", "auth", "cert", "certificates", "caBundle",
-		"ca", "client-ca", "clientCA", "caImage", "pem", "crt", "token", "apiKey", "credentials"} {
-		cases["field "+field] = func(v string) string {
-			return resource("example.io/v1", "Widget", "{"+field+": {image: "+v+"}}")
+	// All resources go into one comparison; they are fewer than the lines the
+	// report lists, so none is cut off.
+	build := func(v string) string {
+		out := resource("example.io/v1", "Widget", "held", "{manifest: {apiVersion: v1, kind: Secret, stringData: {image: "+v+"}}}") +
+			resource("example.io/v1", "Widget", "listed", "{image: "+v+", resources: [{apiVersion: v1, kind: Secret}]}") +
+			resource("bitnami.com/v1alpha1", "SealedSecret", "sealed", "{template: {image: "+v+"}}")
+		for index, field := range []string{"password", "passwd", "pwd", "pw", "db-pw", "dbPw", "auth", "cert", "certificates", "caBundle",
+			"ca", "client-ca", "clientCA", "caImage", "pem", "crt", "token", "apiKey", "credentials"} {
+			out += resource("example.io/v1", "Widget", fmt.Sprintf("field-%d", index), "{"+field+": {image: "+v+"}}")
 		}
+		return out
 	}
-	for name, build := range cases {
-		deployment := thanosDeployment("0.41.0", "--tsdb.path=/a")
-		// Written the same on both sides with a tag that can move, changed, and
-		// added.
-		noMarker(t, name+", same", stepArgs(t, deployment+build(marker), thanosDeployment("0.42.4", "--tsdb.path=/a")+build(marker), "--renders-include-crds"))
-		noMarker(t, name+", changed", stepArgs(t, deployment+build(marker), deployment+build(marker+"x"), "--renders-include-crds"))
-		noMarker(t, name+", added", stepArgs(t, deployment, deployment+build(marker), "--renders-include-crds"))
+	deployment := thanosDeployment("0.41.0", "--tsdb.path=/a")
+	// Written the same on both sides with a tag that can move, changed, and
+	// added.
+	noMarker(t, "images, same", stepArgs(t, deployment+build(marker), thanosDeployment("0.42.4", "--tsdb.path=/a")+build(marker), "--renders-include-crds"))
+	noMarker(t, "images, changed", stepArgs(t, deployment+build(marker), deployment+build(marker+"x"), "--renders-include-crds"))
+	noMarker(t, "images, added", stepArgs(t, deployment, deployment+build(marker), "--renders-include-crds"))
+	// Only the old side holds a Secret: what it held is printed beside the new.
+	held := func(kind, value string) string {
+		return resource("example.io/v1", "Widget", "w", "{manifest: {kind: "+kind+", stringData: {image: "+value+"}}}")
 	}
+	noMarker(t, "secret on the old side only", stepArgs(t, deployment+held("Secret", marker), deployment+held("ConfigMap", "plain"), "--renders-include-crds"))
 }
 
 // A key that is no name, such as a flow entry written without a space, can hold a
