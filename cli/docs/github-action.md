@@ -50,7 +50,7 @@ jobs:
           distribution: official_upstream
           resource-scope-complete: "true"
           target-api-apply-required: "true"
-          kubelet-version-min: 1.24.17 # what your nodes really run
+          # kubelet-version-min: x.y.z # only the oldest version your nodes really run
           format: sarif
 
       - name: Upload SARIF
