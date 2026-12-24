@@ -130,12 +130,18 @@ func TestNothingCheckedNeedsPositiveEvidence(t *testing.T) {
 	}{
 		"listed object":                     {listed, configMap, false},
 		"no served list":                    {unlisted, configMap, true},
-		"removal matched, no served list":   {unlisted, "apiVersion: batch/v1beta1\nkind: CronJob\nmetadata: {name: a}\n", false},
 		"group without a dot":               {listed, "apiVersion: skaffold/v4beta11\nkind: Config\n", true},
 		"unlisted kind of a listed version": {listed, "apiVersion: v1\nkind: Nothing\nmetadata: {name: a}\n", true},
 	} {
 		_, paths := files(t, map[string]string{"applyset.yaml": c.manifest})
 		wantNothingChecked(t, name, mustScan(t, c.knowledge, args(paths, "--from", "kubernetes=1.29.6", "--to", "kubernetes=1.30.4")...), c.nothing)
+	}
+	// A matched removal is evidence without a served list. Its gap keeps the
+	// exit code under every value, so only the field is judged.
+	_, paths := files(t, map[string]string{"applyset.yaml": "apiVersion: batch/v1beta1\nkind: CronJob\nmetadata: {name: a}\n"})
+	result := mustScan(t, unlisted, args(paths, "--from", "kubernetes=1.29.6", "--to", "kubernetes=1.30.4")...)
+	if result.Report.Summary.NothingChecked || !ReportHasNotServedGap(result.Report) {
+		t.Errorf("removal matched: nothingChecked %v, gaps %v", result.Report.Summary.NothingChecked, gapReasons(result.Report))
 	}
 }
 
