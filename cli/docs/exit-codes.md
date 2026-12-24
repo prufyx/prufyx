@@ -146,6 +146,25 @@ them keeps exit `11` all the same, see below). An input with no document at all
   exit `11` (see above).
 - Usage (`2`) and integrity (`3`) errors are never changed.
 
+## `compare`
+
+Both forms of `prufyx compare` answer `BLOCKED` or `UNKNOWN`, never a pass.
+
+| Exit | `compare` |
+| --- | --- |
+| `0` | a verdict that `--fail-on` lowered, or (`--before`/`--after` only) a change with no upgrade step |
+| `10` | `BLOCKED` |
+| `11` | `UNKNOWN`, also when something was not compared |
+| `2` | command line or input not accepted |
+| `3` | knowledge or input integrity failure |
+
+`--fail-on unknown` is the default. `blocked` turns the `UNKNOWN` of a comparison
+into `0`; `none` also turns `BLOCKED` into `0`. When the new side uses an API
+version the target does not serve, the verdict's code stays under every value.
+For `--before`/`--after`, when something was there to compare and was not, or a
+changed file was not covered by the step, only `none` gives `0`. A lowered
+verdict prints a note on standard error: it is not a pass.
+
 ## `--strict-exit`
 
 ```sh
