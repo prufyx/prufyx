@@ -106,8 +106,8 @@ pass. It does not pass a scan that read or checked nothing of the input
 (only unrendered templates, only files that are not manifests, only objects no
 check covers, a wrong path): nothing read is never a green check, and only
 `none` lets that through. The action reads `summary.nothingChecked` from the
-JSON report; with an installed release that does not write it, it fails when no
-document was read and no chart values were. The other exception is the gap
+JSON report; with an older installed release, which does not write it, only the
+case where no document was read (and no chart values were) fails. The other exception is the gap
 `API_VERSION_NOT_SERVED`: a manifest uses an API
 version the target Kubernetes release does not serve, which the reviewed removal
 table establishes. That fails the step under `blocked`, `unknown`

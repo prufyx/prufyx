@@ -97,8 +97,12 @@ Nothing read is never a green check. When nothing of the input was read or
 checked, `--fail-on blocked` keeps exit `11`; only `none` reports it as exit
 `0`. That is so when the files hold only unrendered templates, only files under
 other names, hidden directories or symlinks, only documents that are not
-Kubernetes objects, or only custom resources that no check covers; and when no
-targeted component is checked at all. The JSON report then has
+Kubernetes objects, only files a client or a component reads from disk (a
+kustomization, a kubeconfig, a component configuration), or only custom
+resources that no check covers; and when no targeted component is checked at
+all. A check that runs over no object of the input (a custom-resource target
+with none of its objects) and a chart rule that decides nothing about the
+values do not count. The JSON report then has
 `summary.nothingChecked: true`, and `scan` prints on standard error:
 `prufyx: note: nothing of the input was read or checked, so --fail-on blocked keeps exit 11; only --fail-on none reports it as exit 0`.
 An input in which some documents were read and checked and others were not is
