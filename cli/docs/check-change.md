@@ -84,7 +84,7 @@ Not handled, and answered UNKNOWN: an `ApplicationSet` other than described
 below, a version held in a Flux
 `Kustomization`, a kustomization that names a remote address, a chart or a
 plugin, a chart from a
-private repository, an `oci://` dependency of your own chart, a change that moves more than one version or
+private repository, a change that moves more than one version or
 changes more than the version in files the render reads, and a renamed or binary
 file.
 
@@ -145,7 +145,8 @@ chart from the address written in the before folder; there is no other network
 request. The chart's templates run on your machine.
 
 A chart in an OCI registry (a Flux `OCIRepository`, a `HelmRepository` of type
-`oci`, or an Argo CD `repoURL` without a scheme) is taken from a public registry
+`oci`, an Argo CD `repoURL` without a scheme, or an `oci://` dependency of your
+own chart) is taken from a public registry
 only. The address has a host name with a top level domain and no port or user,
 and a source that names a secret, a service account, a cloud provider or an
 insecure connection answers UNKNOWN. helm gets no registry configuration. What
