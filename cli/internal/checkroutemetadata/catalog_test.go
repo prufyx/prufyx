@@ -268,7 +268,7 @@ func TestDiscoverRefusesAMixOfBothGenerations(t *testing.T) {
 				bound++
 			}
 		}
-		if want := 186 + len(identities) - len(base); bound != want {
+		if want := 189 + len(identities) - len(base); bound != want {
 			t.Errorf("%s: bound %d, want %d", name, bound, want)
 		}
 	}
