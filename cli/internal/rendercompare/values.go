@@ -35,12 +35,51 @@ const (
 
 // secretWords are looked for in a name written in lower case without its
 // separators.
-var secretWords = []string{"password", "passwd", "passphrase", "pass", "pwd", "key", "token", "secret", "credential", "cred",
+var secretWords = []string{"password", "passwd", "passphrase", "pass", "pwd", "pw", "key", "token", "secret", "credential", "cred",
 	"auth", "cert", "crt", "pem", "cabundle", "private", "salt", "cookie", "bearer", "jwt", "psk", "dsn", "connectionstring", "connstr", "webhookurl"}
+
+// caWord finds the two letters of a certificate authority in one part of a
+// name: at its end (rootca, clientcas, but not replica), or before a word for a
+// file or its content (cafile).
+var caWord = regexp.MustCompile(`cas?[0-9]*$|^ca(?:file|path|dir|bundle|data|key|crt|pem|cert|name)`)
+
+// shortCA reports a part of a name that may be a certificate authority. The
+// parts are cut at everything that is no letter or digit and where a small
+// letter meets a capital.
+func shortCA(name string) bool {
+	var parts []string
+	var part strings.Builder
+	small := false
+	cut := func() {
+		if part.Len() > 0 {
+			parts = append(parts, strings.ToLower(part.String()))
+			part.Reset()
+		}
+	}
+	for _, r := range name {
+		switch {
+		case !unicode.IsLetter(r) && !unicode.IsDigit(r):
+			cut()
+		case unicode.IsUpper(r) && small:
+			cut()
+			part.WriteRune(r)
+		default:
+			part.WriteRune(r)
+		}
+		small = unicode.IsLower(r)
+	}
+	cut()
+	return slices.ContainsFunc(parts, func(one string) bool {
+		return !strings.HasSuffix(one, "replica") && !strings.HasSuffix(one, "replicas") && caWord.MatchString(one)
+	})
+}
 
 // speaks reports a name that may be that of a secret. A name with a character
 // that is not ASCII is taken as one, as it may only look like another.
 func speaks(name string) bool {
+	if shortCA(name) {
+		return true
+	}
 	var plain strings.Builder
 	for _, r := range name {
 		if r > unicode.MaxASCII {
