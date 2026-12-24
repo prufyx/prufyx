@@ -140,6 +140,14 @@ class Index(unittest.TestCase):
         doc = {"apiVersion": "v1", "entries": {"demo": [{"version": "1.0.0", "urls": ["a.tgz"]}]}}
         self.assertEqual(kw.parse_index(json.dumps(doc).encode(), "demo"), {"1.0.0": ("", "a.tgz")})
 
+    def test_a_repeated_pre_release_refuses_nothing_a_repeated_release_does(self):
+        def twice(version):
+            entries = [{"version": "1.0.0"}, {"version": version}, {"version": version}]
+            return json.dumps({"apiVersion": "v1", "entries": {"demo": entries}}).encode()
+        self.assertEqual(list(kw.parse_index(twice("1.1.0-alpha"), "demo")), ["1.0.0"])
+        with self.assertRaisesRegex(kw.Broken, "twice"):
+            kw.parse_index(twice("1.1.0"), "demo")
+
     def test_anything_else_refuses_the_whole_index(self):
         good = Repo("1.0.0").index().decode()
         bad = ["", "<html></html>", good.replace("apiVersion: v1\n", "", 1), good.replace("  demo:", "  other:"),
