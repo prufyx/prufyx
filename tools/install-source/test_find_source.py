@@ -167,7 +167,7 @@ class IndexTests(unittest.TestCase):
         self.assertEqual(s.state, "found")
         self.assertEqual(s.kind, "chart_index")
         self.assertEqual(s.digest, "sha256:aaaa1111")
-        self.assertEqual(s.digest_kind, "index field")
+        self.assertEqual(s.digest_kind, "index")
         self.assertEqual(s.address, "https://charts.test/repo/charts/demo-0.9.1.tgz")
         self.assertEqual((s.chartName, s.chartVersion), ("demo", "0.9.1"))
         # same index for a second side: no second request
@@ -257,7 +257,7 @@ class RegistryTests(unittest.TestCase):
         s = f.find_side("demo", "oci=oci://ghcr.io/acme/charts/demo", "0.2")
         self.assertEqual((s.state, s.kind), ("found", "oci_chart"))
         self.assertEqual(s.digest, dg)
-        self.assertEqual(s.digest_kind, "registry digest")
+        self.assertEqual(s.digest_kind, "registry")
         self.assertEqual(s.version_used, "0.2.1")
         self.assertIn("highest patch", s.version_why)
 
@@ -315,7 +315,7 @@ class GithubTests(unittest.TestCase):
         self.assertEqual((s.state, s.kind), ("found", "release_manifest"))
         self.assertEqual(s.address, "https://github.com/acme/demo/releases/download/v0.8.0/install.yaml")
         self.assertEqual(s.digest, "sha256:" + hashlib.sha256(self.BODY).hexdigest())
-        self.assertIn("computed sha256", s.digest_kind)
+        self.assertEqual(s.digest_kind, "bytes")
         self.assertEqual(s.version_used, "v0.8.0")
         imgs = dict((i["image"], i) for i in s.images)
         self.assertEqual(imgs["ghcr.io/acme/demo:v0.8.0"]["digest"], "sha256:" + "9" * 64)
@@ -339,7 +339,9 @@ class GithubTests(unittest.TestCase):
         r["https://raw.githubusercontent.com/acme/demo/v0.8.0/deploy/helm/demo/Chart.yaml"] = (200, {}, chart)
         f, web, *_ = make(r)
         s = f.find_side("demo", "repo=acme/demo", "0.8.0")
-        self.assertEqual((s.state, s.kind), ("found", "git_dir_at_tag"))
+        # the digest is of ONE file, the tarball of a directory is not stable
+        self.assertEqual((s.state, s.kind), ("proposal", "git_dir_at_tag"))
+        self.assertEqual(s.digest_kind, "dir_file")
         self.assertEqual(s.digest, "sha256:" + hashlib.sha256(chart).hexdigest())
         self.assertEqual(s.chartName, "demo")
         # the second side learns the path and does not probe the others again
@@ -369,6 +371,76 @@ class GithubTests(unittest.TestCase):
         f, *_ = make({})
         s = f.find_side("demo", "repo=acme/demo", "0.8.0")
         self.assertEqual((s.state, s.reason), ("none_found", "no_repo_known"))
+
+
+class DigestKindTests(unittest.TestCase):
+    ALLOWED = ("bytes", "registry", "index", "dir_file")
+
+    def test_directory_at_tag_never_found_with_digest(self):
+        chart = b"apiVersion: v2\nname: demo\nversion: 1.0.0\n"
+        f, *_ = make({
+            "https://github.com/acme/demo.git/info/refs?service=git-upload-pack":
+                (200, {}, refs([("v0.8.0", "2" * 40)])),
+            "https://raw.githubusercontent.com/acme/demo/v0.8.0/charts/demo/Chart.yaml": (200, {}, chart)})
+        rec = f.find_step("demo", "0.8.0", "0.8.0", "repo=acme/demo")
+        self.assertEqual(rec["step_class"], "proposal_only")
+        self.assertEqual(rec["old_side"]["digest_kind"], "dir_file")
+
+    def test_single_file_at_tag_stays_bytes(self):
+        f, *_ = make({
+            "https://github.com/acme/capi.git/info/refs?service=git-upload-pack":
+                (200, {}, refs([("v1.0.0", "1" * 40)])),
+            "https://raw.githubusercontent.com/acme/capi/v1.0.0/bundle.yaml": (200, {}, b"kind: x\n")})
+        s = f.find_side("capi", "repo=acme/capi", "1.0.0")
+        self.assertEqual((s.state, s.digest_kind), ("found", "bytes"))
+
+    def test_hint_manifest_is_bytes(self):
+        f, *_ = make({"https://h.test/demo-1.0.0.yaml": (200, {}, b"kind: x\n")})
+        s = f.find_side("demo", "manifest=https://h.test/demo-{version}.yaml", "1.0.0")
+        self.assertEqual((s.state, s.digest_kind), ("found", "bytes"))
+
+    def test_proposal_from_index_is_index(self):
+        f, *_ = make({"https://charts.test/repo/index.yaml": (200, {}, INDEX.encode())})
+        s = f.find_side("demo", "chart_repo=https://charts.test/repo chart=demo", "9.9.9")
+        if s.digest:
+            self.assertEqual(s.digest_kind, "index")
+
+    def test_every_digest_has_an_allowed_kind(self):
+        d = fs.Side("1").to_dict()
+        self.assertEqual(d["digest_kind"], "")
+        s = fs.Side("1")
+        s.digest = "sha256:" + "a" * 64
+        s.digest_kind = "computed sha256 of the bytes"      # old free text
+        with self.assertRaises(AssertionError):
+            s.to_dict()
+
+
+class CompareDigestTests(unittest.TestCase):
+    def sd(self, kind, digest):
+        return {"digest": digest, "digest_kind": kind, "state": "found"}
+
+    def test_agree(self):
+        a, b = "sha256:" + "a" * 64, "sha256:" + "a" * 64
+        self.assertEqual(fs.compare_digests(self.sd("bytes", a), self.sd("index", b)), "agree")
+        self.assertEqual(fs.compare_digests(self.sd("index", b), self.sd("bytes", a)), "agree")
+
+    def test_differ(self):
+        self.assertEqual(fs.compare_digests(self.sd("bytes", "sha256:" + "a" * 64),
+                                            self.sd("index", "sha256:" + "b" * 64)), "differ")
+
+    def test_other_pairs_are_not_compared(self):
+        a = "sha256:" + "a" * 64
+        for k1, k2 in (("bytes", "bytes"), ("index", "index"), ("registry", "index"), ("dir_file", "index")):
+            self.assertEqual(fs.compare_digests(self.sd(k1, a), self.sd(k2, a)), "", (k1, k2))
+        self.assertEqual(fs.compare_digests(self.sd("bytes", ""), self.sd("index", a)), "")
+
+    def test_prefix_form_is_normalised(self):
+        h = "a" * 64
+        self.assertEqual(fs.compare_digests(self.sd("bytes", "sha256:" + h), self.sd("index", h)), "agree")
+
+    def test_unknown_input_fails_closed(self):
+        self.assertEqual(fs.compare_digests({}, {}), "")
+        self.assertEqual(fs.compare_digests(None, None), "")
 
 
 class HintTests(unittest.TestCase):
@@ -414,7 +486,7 @@ class HintTests(unittest.TestCase):
             self.TL: (200, {}, self.TAGS),
             "https://raw.githubusercontent.com/acme/kueue/v0.15.8/cmd/x/charts/kueue/Chart.yaml": (200, {}, chart)})
         s = f.find_side("kueue", "repo=acme/kueue;chart_dir=cmd/x/charts/kueue", "0.15.8")
-        self.assertEqual((s.state, s.kind), ("found", "git_dir_at_tag"))
+        self.assertEqual((s.state, s.kind), ("proposal", "git_dir_at_tag"))
         raws = [c[1] for c in web.calls if "raw.githubusercontent.com" in c[1]]
         self.assertTrue(raws[0].endswith("cmd/x/charts/kueue/Chart.yaml"))
 
