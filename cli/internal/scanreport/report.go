@@ -116,6 +116,10 @@ type Summary struct {
 	Notices                   int `json:"notices"`
 	Leads                     int `json:"leads"`
 	Unsupported               int `json:"unsupported"`
+	// NothingChecked is true on an UNKNOWN report when nothing of the input
+	// was read or checked; --fail-on blocked then keeps exit 11. The caller
+	// sets it before Finalize, which clears it on any other verdict.
+	NothingChecked bool `json:"nothingChecked,omitempty"`
 }
 
 // Component is one component named by a version declaration.
@@ -608,6 +612,7 @@ func Finalize(report *Report) {
 	report.Summary.Leads = len(report.Leads)
 	report.Summary.Unsupported = len(report.Unsupported)
 	report.Verdict = verdict(*report)
+	report.Summary.NothingChecked = report.Summary.NothingChecked && report.Verdict == VerdictUnknown
 	if report.Verdict != VerdictPass {
 		// The served list is named only where a PASS rests on it.
 		for p := range report.Paths {

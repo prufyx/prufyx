@@ -3,7 +3,7 @@
 package actionscript
 
 import (
-	"encoding/json"
+	"bytes"
 	"errors"
 	"os"
 	"os/exec"
@@ -12,9 +12,11 @@ import (
 	"testing"
 )
 
-// TestNothingReadInventory logs what the program and the action do today with
-// each way of reading nothing. It asserts nothing yet.
-func TestNothingReadInventory(t *testing.T) {
+// TestNothingReadIsNeverGreen runs the program and the action over every known
+// way of reading nothing. Under --fail-on blocked such a scan keeps exit 11 and
+// the step is red; only none passes it. A scan that checked something keeps
+// answering as before. The action is run with jq and without it.
+func TestNothingReadIsNeverGreen(t *testing.T) {
 	bash, err := exec.LookPath("bash")
 	if err != nil {
 		t.Skip("bash is not available")
@@ -35,6 +37,17 @@ func TestNothingReadInventory(t *testing.T) {
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
+	// A PATH that holds the tools the script uses and no jq.
+	noJQ := t.TempDir()
+	for _, tool := range []string{"bash", "cat", "chmod", "dirname", "grep", "mkdir", "mktemp", "rm", "sed", "tr", "wc"} {
+		path, err := exec.LookPath(tool)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(path, filepath.Join(noJQ, tool)); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	const (
 		cm        = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a\n"
@@ -43,48 +56,61 @@ func TestNothingReadInventory(t *testing.T) {
 		deploy    = "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: a\nspec:\n  template:\n    spec:\n      containers:\n      - name: a\n        image: nginx:1\n"
 		cert      = "apiVersion: cert-manager.io/v1\nkind: Certificate\nmetadata:\n  name: a\n"
 		widget    = "apiVersion: example.com/v1\nkind: Widget\nmetadata:\n  name: a\n"
+		holder    = "apiVersion: example.com/v1\nkind: Bundle\nmetadata:\n  name: a\nitems: []\n"
 	)
 	kube := []string{"kubernetes=1.24.17", "kubernetes=1.25.3"}
+	sameKube := []string{"kubernetes=1.25.3", "kubernetes=1.25.3"}
 	certManager := []string{"cert-manager=1.14.0", "cert-manager=1.15.0"}
+	keda := []string{"keda=2.15.0", "keda=2.16.0"}
+	kedaChart := []string{"--chart", "keda=keda"}
+	type files = map[string]string
 	cases := []struct {
 		name     string
-		files    map[string]string // path below the input directory
+		files    files // path below the input directory
 		links    map[string]string
 		versions []string // from, to
 		extra    []string
+		// blocked is the exit under --fail-on blocked: 0 something was
+		// checked, 11 nothing was, 2 the input is refused.
+		blocked int
 	}{
-		{name: "empty directory", versions: kube},
-		{name: "comments only", files: map[string]string{"a.yaml": "# nothing\n"}, versions: kube},
-		{name: "empty file", files: map[string]string{"a.yaml": ""}, versions: kube},
-		{name: "null documents", files: map[string]string{"a.yaml": "---\n---\nnull\n"}, versions: kube},
-		{name: "templated file only", files: map[string]string{"a.yaml": templated}, versions: kube},
-		{name: "chart not rendered", files: map[string]string{"Chart.yaml": chartYAML, "values.yaml": "replicas: 1\n", "templates/a.yaml": templated}, versions: kube},
-		{name: "Chart.yaml only", files: map[string]string{"Chart.yaml": chartYAML}, versions: kube},
-		{name: "other file names only", files: map[string]string{"notes.txt": "x\n", "a.tpl": "y\n"}, versions: kube},
-		{name: "README only", files: map[string]string{"README.md": "# x\n"}, versions: kube},
-		{name: "hidden directory only", files: map[string]string{".h/a.yaml": cm}, versions: kube},
-		{name: "symlink only", links: map[string]string{"a.yaml": "/dev/null"}, versions: kube},
-		{name: "values.yaml only", files: map[string]string{"values.yaml": "replicas: 1\n"}, versions: kube},
-		{name: "ScanConfig only", files: map[string]string{"prufyx.yaml": "apiVersion: prufyx.io/v1alpha1\nkind: ScanConfig\n"}, versions: kube},
-		{name: "foreign custom resource only", files: map[string]string{"a.yaml": widget}, versions: kube},
-		{name: "empty List", files: map[string]string{"a.yaml": "apiVersion: v1\nkind: List\nitems: []\n"}, versions: kube},
-		{name: "nested list only", files: map[string]string{"a.yaml": "apiVersion: v1\nkind: List\nitems:\n- apiVersion: v1\n  kind: List\n  items: []\n"}, versions: kube},
-		{name: "paginated empty list", files: map[string]string{"a.yaml": "apiVersion: v1\nkind: ConfigMapList\nmetadata:\n  continue: abc\nitems: []\n"}, versions: kube},
-		{name: "unparseable file only", files: map[string]string{"a.yaml": "foo: [\n"}, versions: kube},
-		{name: "one ConfigMap (control)", files: map[string]string{"a.yaml": cm}, versions: kube},
-		{name: "ConfigMap beside templated (partial)", files: map[string]string{"a.yaml": cm, "b.yaml": templated}, versions: kube},
-		{name: "not covered component", files: map[string]string{"a.yaml": deploy}, versions: []string{"nginx=1.0.0", "nginx=1.1.0"}},
-		{name: "no scan rules component", files: map[string]string{"a.yaml": deploy}, versions: []string{"falco=0.40.0", "falco=0.41.0"}},
-		{name: "other version scheme", files: map[string]string{"a.yaml": deploy}, versions: []string{"linkerd=edge-24.1.1", "linkerd=edge-24.2.1"}},
-		{name: "cert-manager, no custom resource of it", files: map[string]string{"a.yaml": deploy}, versions: certManager},
-		{name: "cert-manager, foreign custom resource", files: map[string]string{"a.yaml": widget}, versions: certManager},
-		{name: "cert-manager, its Certificate", files: map[string]string{"a.yaml": cert}, versions: certManager},
-		{name: "cert-manager, templated", files: map[string]string{"a.yaml": templated}, versions: certManager},
-		{name: "patch step, templated", files: map[string]string{"a.yaml": templated}, versions: []string{"cert-manager=1.15.0", "cert-manager=1.15.1"}},
-		{name: "same version, templated", files: map[string]string{"a.yaml": templated}, versions: []string{"kubernetes=1.25.3", "kubernetes=1.25.3"}},
-		{name: "same version, ConfigMap", files: map[string]string{"a.yaml": cm}, versions: []string{"kubernetes=1.25.3", "kubernetes=1.25.3"}},
-		{name: "chart declared, empty directory", versions: []string{"keda=2.15.0", "keda=2.16.0"}, extra: []string{"--chart", "keda=keda"}},
-		{name: "chart declared, not rendered", files: map[string]string{"Chart.yaml": chartYAML, "templates/a.yaml": templated}, versions: []string{"keda=2.15.0", "keda=2.16.0"}, extra: []string{"--chart", "keda=keda"}},
+		{name: "empty directory", versions: kube, blocked: 2},
+		{name: "comments only", files: files{"a.yaml": "# nothing\n"}, versions: kube, blocked: 2},
+		{name: "empty file", files: files{"a.yaml": ""}, versions: kube, blocked: 2},
+		{name: "null documents", files: files{"a.yaml": "---\n---\nnull\n"}, versions: kube, blocked: 2},
+		{name: "templated file only", files: files{"a.yaml": templated}, versions: kube, blocked: 11},
+		{name: "chart not rendered", files: files{"Chart.yaml": chartYAML, "values.yaml": "replicas: 1\n", "templates/a.yaml": templated}, versions: kube, blocked: 11},
+		{name: "Chart.yaml only", files: files{"Chart.yaml": chartYAML}, versions: kube, blocked: 11},
+		{name: "other file names only", files: files{"notes.txt": "x\n", "a.tpl": "y\n"}, versions: kube, blocked: 11},
+		{name: "README only", files: files{"README.md": "# x\n"}, versions: kube, blocked: 2},
+		{name: "hidden directory only", files: files{".h/a.yaml": cm}, versions: kube, blocked: 11},
+		{name: "symlink only", links: map[string]string{"a.yaml": "/dev/null"}, versions: kube, blocked: 11},
+		{name: "values.yaml only", files: files{"values.yaml": "replicas: 1\n"}, versions: kube, blocked: 11},
+		{name: "ScanConfig only", files: files{"prufyx.yaml": "apiVersion: prufyx.io/v1alpha1\nkind: ScanConfig\n"}, versions: kube, blocked: 11},
+		{name: "foreign custom resource only", files: files{"a.yaml": widget}, versions: kube, blocked: 11},
+		{name: "foreign custom resource beside templated", files: files{"a.yaml": widget, "b.yaml": templated}, versions: kube, blocked: 11},
+		{name: "empty List", files: files{"a.yaml": "apiVersion: v1\nkind: List\nitems: []\n"}, versions: kube, blocked: 11},
+		{name: "nested list only", files: files{"a.yaml": "apiVersion: v1\nkind: List\nitems:\n- apiVersion: v1\n  kind: List\n  items: []\n"}, versions: kube, blocked: 11},
+		{name: "paginated empty list", files: files{"a.yaml": "apiVersion: v1\nkind: ConfigMapList\nmetadata:\n  continue: abc\nitems: []\n"}, versions: kube, blocked: 11},
+		{name: "object holding items only", files: files{"a.yaml": holder}, versions: kube, blocked: 11},
+		{name: "unparseable file only", files: files{"a.yaml": "foo: [\n"}, versions: kube, blocked: 2},
+		{name: "templated, kubelet declared", files: files{"a.yaml": templated}, versions: kube, extra: []string{"--kubelet-version-min", "1.24.17"}, blocked: 11},
+		{name: "same version, templated", files: files{"a.yaml": templated}, versions: sameKube, blocked: 11},
+		{name: "not covered component", files: files{"a.yaml": deploy}, versions: []string{"nginx=1.0.0", "nginx=1.1.0"}, blocked: 2},
+		{name: "component without scan rules", files: files{"a.yaml": deploy}, versions: []string{"falco=0.40.0", "falco=0.41.0"}, blocked: 11},
+		{name: "other version scheme", files: files{"a.yaml": deploy}, versions: []string{"linkerd=edge-24.1.1", "linkerd=edge-24.2.1"}, blocked: 11},
+		{name: "cert-manager, no custom resource of it", files: files{"a.yaml": deploy}, versions: certManager, blocked: 11},
+		{name: "cert-manager, foreign custom resource", files: files{"a.yaml": widget}, versions: certManager, blocked: 11},
+		{name: "cert-manager, its Certificate", files: files{"a.yaml": cert}, versions: certManager, blocked: 11},
+		{name: "cert-manager, templated", files: files{"a.yaml": templated}, versions: certManager, blocked: 11},
+		{name: "patch step, templated", files: files{"a.yaml": templated}, versions: []string{"cert-manager=1.15.0", "cert-manager=1.15.1"}, blocked: 11},
+		{name: "chart declared, empty directory", versions: keda, extra: kedaChart, blocked: 11},
+		{name: "chart declared, not rendered", files: files{"Chart.yaml": chartYAML, "templates/a.yaml": templated}, versions: keda, extra: kedaChart, blocked: 11},
+		// Controls: something of the input was read and checked.
+		{name: "one ConfigMap", files: files{"a.yaml": cm}, versions: kube, blocked: 0},
+		{name: "ConfigMap beside templated", files: files{"a.yaml": cm, "b.yaml": templated}, versions: kube, blocked: 0},
+		{name: "same version, ConfigMap", files: files{"a.yaml": cm}, versions: sameKube, blocked: 0},
+		{name: "ConfigMap beside a component without rules", files: files{"a.yaml": cm}, versions: kube, extra: []string{"--from", "falco=0.40.0", "--to", "falco=0.41.0"}, blocked: 0},
 	}
 	for _, tc := range cases {
 		input := t.TempDir()
@@ -102,8 +128,9 @@ func TestNothingReadInventory(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+		kubernetes := strings.HasPrefix(tc.versions[0], "kubernetes=")
 		args := []string{"scan", input, "--from", tc.versions[0], "--to", tc.versions[1], "--knowledge", "embedded"}
-		if strings.HasPrefix(tc.versions[0], "kubernetes=") {
+		if kubernetes {
 			args = append(args, "--distribution", "official_upstream", "--resource-scope-complete=true", "--target-api-apply-required=true")
 		}
 		args = append(args, tc.extra...)
@@ -119,47 +146,49 @@ func TestNothingReadInventory(t *testing.T) {
 			return command.ProcessState.ExitCode(), out, stderr.String()
 		}
 		unknown, out, stderr := run("--format", "json")
-		blocked, _, _ := run("--fail-on", "blocked")
+		blocked, _, note := run("--fail-on", "blocked")
 		none, _, _ := run("--fail-on", "none")
-		var report struct {
-			Headline string
-			Summary  struct{ DocumentsRead, DocumentsOmitted, Hops, Passes, ComponentsWithRules int }
-			Gaps     []struct{ Reason string }
-			Custom   []struct{ Status string } `json:"customResources"`
+		wantUnknown, wantNone := 11, 0
+		if tc.blocked == 2 {
+			wantUnknown, wantNone = 2, 2
 		}
-		info := strings.ReplaceAll(strings.TrimSpace(stderr), "\n", " ")
-		if json.Unmarshal(out, &report) == nil {
-			reasons := map[string]bool{}
-			for _, gap := range report.Gaps {
-				reasons[gap.Reason] = true
+		if unknown != wantUnknown || blocked != tc.blocked || none != wantNone {
+			t.Errorf("%s: exit unknown=%d blocked=%d none=%d, want %d %d %d\n%s", tc.name, unknown, blocked, none, wantUnknown, tc.blocked, wantNone, stderr)
+		}
+		if tc.blocked != 2 {
+			if got := bytes.Contains(out, []byte(`"nothingChecked": true`)); got != (tc.blocked == 11) {
+				t.Errorf("%s: summary.nothingChecked %v", tc.name, got)
 			}
-			data, _ := json.Marshal(report.Summary)
-			keys, _ := json.Marshal(reasons)
-			custom, _ := json.Marshal(report.Custom)
-			info = report.Headline + " " + string(data) + " " + string(keys) + " " + string(custom)
+			if got := strings.Contains(note, "nothing of the input was read or checked"); got != (tc.blocked == 11) {
+				t.Errorf("%s: note under --fail-on blocked %v: %s", tc.name, got, note)
+			}
 		}
 
-		step := func(failOn string) string {
-			output := filepath.Join(t.TempDir(), "output")
-			command := exec.Command(bash, script)
-			env := []string{
-				"PATH=" + os.Getenv("PATH"), "HOME=" + t.TempDir(), "RUNNER_TEMP=" + runner, "GITHUB_OUTPUT=" + output,
-				"PRUFYX_IN_PATHS=" + input, "PRUFYX_IN_FROM=" + tc.versions[0], "PRUFYX_IN_TO=" + tc.versions[1], "PRUFYX_IN_FAIL_ON=" + failOn,
-			}
-			if strings.HasPrefix(tc.versions[0], "kubernetes=") {
-				env = append(env, "PRUFYX_IN_DISTRIBUTION=official_upstream", "PRUFYX_IN_RESOURCE_SCOPE_COMPLETE=true", "PRUFYX_IN_TARGET_API_APPLY_REQUIRED=true")
-			}
-			command.Env = env
-			_ = command.Run()
-			if command.ProcessState.ExitCode() == 0 {
-				return "green"
-			}
-			return "red"
+		// The action has no input for a chart or for further versions.
+		if len(tc.extra) != 0 {
+			continue
 		}
-		action := "-"
-		if len(tc.extra) == 0 {
-			action = "blocked=" + step("blocked") + " default=" + step("blocked,unknown")
+		for tools, path := range map[string]string{"jq": os.Getenv("PATH"), "no jq": noJQ} {
+			for _, failOn := range []string{"blocked", "blocked,unknown", "none"} {
+				env := []string{
+					"PATH=" + path, "HOME=" + t.TempDir(), "RUNNER_TEMP=" + runner, "GITHUB_OUTPUT=" + filepath.Join(t.TempDir(), "output"),
+					"PRUFYX_IN_PATHS=" + input, "PRUFYX_IN_FROM=" + tc.versions[0], "PRUFYX_IN_TO=" + tc.versions[1], "PRUFYX_IN_FAIL_ON=" + failOn,
+				}
+				if kubernetes {
+					env = append(env, "PRUFYX_IN_DISTRIBUTION=official_upstream", "PRUFYX_IN_RESOURCE_SCOPE_COMPLETE=true", "PRUFYX_IN_TARGET_API_APPLY_REQUIRED=true")
+				}
+				command := exec.Command(bash, script)
+				command.Env = env
+				log, _ := command.CombinedOutput()
+				code := command.ProcessState.ExitCode()
+				green := tc.blocked != 2 && (failOn == "none" || failOn == "blocked" && tc.blocked == 0)
+				if (code == 0) != green {
+					t.Errorf("%s (%s, fail-on %s): step exit %d, want green %v\n%s", tc.name, tools, failOn, code, green, log)
+				}
+				if failOn == "blocked" && tc.blocked == 11 && !bytes.Contains(log, []byte("nothing of the input was read or checked")) {
+					t.Errorf("%s (%s): the log does not say why\n%s", tc.name, tools, log)
+				}
+			}
 		}
-		t.Logf("ROW %s | cli unknown=%d blocked=%d none=%d | action %s | %s", tc.name, unknown, blocked, none, action, info)
 	}
 }

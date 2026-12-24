@@ -140,7 +140,7 @@ new_env; run_scan PRUFYX_IN_TO='' PRUFYX_IN_CONFIG=prufyx.yaml
 expect_ok "config without to"
 
 # --- exit code handling ------------------------------------------------------
-NOGAPS='{"gaps":[]}'
+NOGAPS='{"gaps":[],"summary":{"documentsRead":1}}'
 new_env; run_scan FAKE_EXIT=10
 [ "$RC" -ne 0 ] && grep -q '^verdict=blocked$' "$root/w/out" && ok "blocked fails by default" || bad "blocked default" "rc=$RC"
 new_env; run_scan FAKE_EXIT=10 PRUFYX_IN_FAIL_ON=none
@@ -237,7 +237,7 @@ new_env; run_scan PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 FAKE_STDOUT="$NOTSERVED
 [ "$RC" -ne 0 ] && ok "not-served gap fails under the default fail-on" || bad "not-served default" "rc=$RC"
 new_env; run_scan FAKE_EXIT=11 FAKE_STDOUT="$NOTSERVED" PRUFYX_IN_FAIL_ON=none
 [ "$RC" -eq 0 ] && ok "not-served gap passes under fail-on none" || bad "not-served none" "rc=$RC"
-new_env; run_scan PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 FAKE_STDOUT='{"gaps":[{"reason":"LINE_NOT_ATTESTED"}]}'
+new_env; run_scan PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 FAKE_STDOUT='{"gaps":[{"reason":"LINE_NOT_ATTESTED"}],"summary":{"documentsRead":1}}'
 [ "$RC" -eq 0 ] && ok "other UNKNOWN gaps keep the default" || bad "other unknown default" "rc=$RC"
 new_env; run_scan PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 FAKE_STDOUT="$NOTSERVED"
 grep -q 'API_VERSION_NOT_SERVED' "$root/w/log" && ! grep -q 'no blocker in the checks that ran' "$root/w/log" && ok "not-served log line does not say no blocker" || bad "not-served log" "$(cat "$root/w/log")"
@@ -332,7 +332,8 @@ BIGGAP='{
 }'
 BIGNOGAP='{
   "pad": "'"$PAD"'",
-  "gaps": [ { "reason": "LINE_NOT_ATTESTED" } ]
+  "gaps": [ { "reason": "LINE_NOT_ATTESTED" } ],
+  "summary": { "documentsRead": 1 }
 }'
 for rep in 1 2 3; do
   new_env; nojq_run PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 FAKE_STDOUT="$BIGGAP"
@@ -343,6 +344,33 @@ for rep in 1 2 3; do
   [ "$RC" -ne 0 ] && grep -q 'manifests use API versions' "$root/w/log" && ok "large report with the gap fails ($rep)" || bad "big gap" "rc=$RC $(cut -c1-200 "$root/w/log")"
   new_env; run_scan PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 FAKE_STDOUT="$BIGNOGAP"
   [ "$RC" -eq 0 ] && ok "large report without the gap stays green ($rep)" || bad "big nogap" "rc=$RC $(cut -c1-200 "$root/w/log")"
+done
+
+# --- nothing of the input was read or checked ----------------------------------
+# Under fail-on blocked this fails the step; only none passes it. With and
+# without jq. A report from a program that does not write the field is judged by
+# its count of documents read: zero documents and no chart values path read.
+MARKED='{"gaps":[{"reason":"DOCUMENTS_TEMPLATED"}],"summary":{"documentsRead":1,"nothingChecked":true}}'
+UNREAD='{"gaps":[{"reason":"DOCUMENTS_TEMPLATED"}],"paths":[],"summary":{"documentsRead":0}}'
+CHARTREAD='{"gaps":[],"paths":[{"chart":{"name":"c","pathsRead":3}}],"summary":{"documentsRead":0}}'
+CHARTUNREAD='{"gaps":[],"paths":[{"chart":{"name":"c","pathsRead":0}}],"summary":{"documentsRead":0}}'
+UNCOUNTED='{"gaps":[]}'
+TEXTCOUNT='{"gaps":[],"summary":{"documentsRead":"1"}}'
+for run in run_scan nojq_run; do
+  for pair in "MARKED fails" "UNREAD fails" "CHARTUNREAD fails" "UNCOUNTED fails" "TEXTCOUNT fails" "CHARTREAD passes"; do
+    report="${pair%% *}"
+    for v in blocked none blocked,unknown; do
+      want="${pair##* }"
+      [ "$v" = none ] && want=passes
+      [ "$v" = blocked,unknown ] && want=fails
+      new_env; "$run" PRUFYX_IN_FAIL_ON="$v" FAKE_EXIT=11 FAKE_STDOUT="${!report}"
+      if { [ "$want" = fails ] && [ "$RC" -ne 0 ]; } || { [ "$want" = passes ] && [ "$RC" -eq 0 ]; }; then ok "$run $report fail-on=$v $want"; else bad "$run $report fail-on=$v" "wanted $want, rc=$RC $(cat "$root/w/log")"; fi
+    done
+  done
+  new_env; "$run" PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 FAKE_STDOUT="$MARKED"
+  grep -q 'nothing of the input was read or checked' "$root/w/log" && ! grep -q 'no blocker in the checks that ran' "$root/w/log" && ok "$run nothing-checked log line" || bad "$run nothing-checked log" "$(cat "$root/w/log")"
+  new_env; "$run" PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 PRUFYX_IN_FORMAT=sarif FAKE_CONFIRM_SET=1 FAKE_CONFIRM_EXIT=11 FAKE_CONFIRM_STDOUT="$MARKED"
+  [ "$RC" -ne 0 ] && ok "$run confirming scan finds nothing-checked" || bad "$run confirm nothing-checked" "rc=$RC"
 done
 
 # --- two uses in one job keep both reports -------------------------------------
