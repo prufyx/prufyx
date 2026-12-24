@@ -305,7 +305,7 @@ class Unit(unittest.TestCase):
         args, rest = lane().arguments(command[2:])
         self.assertEqual(args.command, "run")
         given = lane().kq.arguments(["--out", "x"] + rest)
-        self.assertEqual((given.clusters, given.max_load, given.reserve_disk_gb), (16, 40.0, 40))
+        self.assertEqual((given.clusters, given.max_load, given.reserve_disk_gb), (14, 40.0, 40))
 
 
 class Lane(base.Base):

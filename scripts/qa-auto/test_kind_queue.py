@@ -227,16 +227,16 @@ class Limits(Base):
         self.assertEqual(code, 0, out)
         self.assertEqual(self.most_at_once(), 2, "16 cores less 8 kept free, 4 per cluster")
 
-    def test_eight_clusters_at_once_and_at_most_sixteen(self):
+    def test_eight_clusters_at_once_and_at_most_twenty(self):
         self.steps(12)
         self.memory(61)
         self.env = {"FAKE_SECONDS": "2"}
         code, out = self.run_queue("--cpus", "16")
         self.assertEqual(code, 0, out)
         self.assertEqual(self.most_at_once(), 8)
-        code, out = self.run_queue("--clusters", "17")
+        code, out = self.run_queue("--clusters", "21")
         self.assertEqual(code, 2, out)
-        code, out = self.run_queue("--clusters", "16")
+        code, out = self.run_queue("--clusters", "20")
         self.assertEqual(code, 0, out)
 
     def test_high_load_leaves_one_step_moving(self):
