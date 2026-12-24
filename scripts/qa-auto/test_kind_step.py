@@ -320,6 +320,9 @@ if upgraded and os.environ.get("FAKE_NOT_READY") and any(w.startswith("deploymen
     print(json.dumps({"items": [{"kind": "Deployment", "metadata": {"namespace": "demo"}, "spec": {"replicas": 1},
                                  "status": {}}]}))
     sys.exit(0)
+if os.environ.get("FAKE_WORKLOADS") and any(w.startswith("deployments,") for w in a):
+    print(os.environ["FAKE_WORKLOADS"])
+    sys.exit(0)
 if "pods" in a and os.environ.get("FAKE_PULL"):
     print(json.dumps({"items": [{"status": {"containerStatuses": [
         {"image": "demo:1.1.0", "state": {"waiting": {"reason": "ImagePullBackOff"}}}]}}]}))
@@ -392,8 +395,8 @@ class Observe(Base):
         return run, out
 
     def test_a_chart_step_is_run_and_judged_here(self):
-        run, out = self.observe(5, "observed-ok (objects kept 1 of 1; no controller in the release; no served version "
-                                   "removed)", manifest=False)
+        run, out = self.observe(5, "observed-ok (objects kept 1 of 1; no controller in the release, no pod scheduled; "
+                                   "no served version removed)", manifest=False)
         self.assertIn("no published answer; this run: observed-ok", out)
         self.assertTrue(run.find("helm", "upgrade"))
         self.assertEqual(run.find("kindval", "hop"), "")
@@ -449,6 +452,74 @@ class Observe(Base):
             run.steps_file(one)
             self.assert_verdict(run.run(), 3, "could not run")
             self.assertEqual(run.calls(), [])
+
+
+def workload(kind, name="demo", namespace="demo", pods=1):
+    """A workload that is as ready as it wants to be, wanting that many pods."""
+    status = {"desiredNumberScheduled": pods, "updatedNumberScheduled": pods, "numberAvailable": pods} \
+        if kind == "DaemonSet" else {"replicas": pods, "updatedReplicas": pods, "readyReplicas": pods}
+    return {"kind": kind, "metadata": {"namespace": namespace, "name": name},
+            "spec": {} if kind == "DaemonSet" else {"replicas": pods}, "status": status}
+
+
+class Pods(Base):
+    """"ready" is said only when a pod was wanted and ran."""
+
+    def seen(self, items, answer="observe", seed=True, **env):
+        run = self.new_run()
+        one = step()
+        one["answer"], one["answerSource"] = answer, "test"
+        one["from"] = {"manifestUrl": "https://example.org/1.yaml", "appVersion": "1.0.0"}
+        one["to"] = {"manifestUrl": "https://example.org/2.yaml", "appVersion": "1.1.0"}
+        if not seed:
+            one.pop("seed")
+        run.steps_file(one)
+        run.executable("kubectl", KUBECTL_MANIFEST)
+        run.env = {"FAKE_WORKLOADS": json.dumps({"items": items}), **env}
+        code, out = run.run()
+        pods = run.dir / "out" / "pods"
+        return code, out.strip().splitlines()[-1], pods.read_text().strip() if pods.exists() else None
+
+    def test_a_workload_that_wants_no_pod_is_not_ready_pods(self):
+        for kind in ("Deployment", "StatefulSet", "DaemonSet"):
+            with self.subTest(kind):
+                code, last, pods = self.seen([workload(kind, pods=0)])
+                self.assertEqual((code, pods), (5, "none"), last)
+                self.assertIn("; no pod scheduled; ", last)
+                self.assertNotIn("controller ready", last)
+
+    def test_one_wanted_and_ready_pod_is_said(self):
+        code, last, pods = self.seen([workload("Deployment"), workload("DaemonSet", "agent", pods=0)])
+        self.assertEqual((code, pods), (5, "ran"), last)
+        self.assertIn("; controller ready; ", last)
+        self.assertNotIn("no pod scheduled", last)
+
+    def test_a_judged_step_without_a_pod_says_so(self):
+        none = [workload("Deployment", pods=0)]
+        code, last, pods = self.seen(none, answer="ready")
+        self.assertEqual((code, last, pods), (0, "verdict: agree (no pod scheduled)", "none"))
+        code, last, pods = self.seen([], answer="ready")
+        self.assertEqual((code, last, pods),
+                         (0, "verdict: agree (no controller in the release, no pod scheduled)", "none"))
+        code, last, pods = self.seen(none, answer="ready", seed=False)
+        self.assertEqual((code, last, pods), (4, "verdict: agree-definitions-only (served versions kept, no pod "
+                                                 "scheduled, no object tested)", "none"))
+        self.assertEqual(self.seen([workload("Deployment")], answer="ready"), (0, "verdict: agree", "ran"))
+
+    def test_the_clusters_own_workloads_are_not_the_releases(self):
+        own = [workload("Deployment", "coredns", "kube-system"), workload("DaemonSet", "kindnet", "kube-system"),
+               workload("DaemonSet", "kube-proxy", "kube-system"),
+               workload("Deployment", "local-path-provisioner", "local-path-storage")]
+        _, last, pods = self.seen(own)
+        self.assertEqual(pods, "none", last)
+        self.assertIn("no controller in the release, no pod scheduled", last)
+        # a release that installs into kube-system is still seen
+        _, last, pods = self.seen(own + [workload("Deployment", "metrics-server", "kube-system")])
+        self.assertEqual(pods, "ran", last)
+
+    def test_nothing_is_said_of_pods_when_the_new_release_was_not_seen_ready(self):
+        _, last, pods = self.seen([workload("Deployment")], FAKE_UPGRADE_ERR="boom")
+        self.assertIsNone(pods, last)
 
 
 class LeftOver(Base):

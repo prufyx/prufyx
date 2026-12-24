@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tarfile
@@ -87,6 +88,13 @@ class Committed(unittest.TestCase):
         self.assertNotIn("sha256:" + "0" * 64, [s[side] for s in doc["steps"] for side in ("fromSha256", "toSha256")])
 
 
+    def test_a_project_whose_namespace_a_shared_cluster_refuses_runs_alone(self):
+        doc = requests().read(COMMITTED)
+        refused = {s["project"] for s in doc["steps"] if re.match(r"default$|kube-|local-path-storage$", s["project"])}
+        self.assertIn("kube-prometheus-stack", refused)
+        self.assertLessEqual(refused, set(requests().kq.ALONE.split(",")))
+
+
 class Lane(lanes.Lane):
     """The lane with requested steps. The lane's own tests are not run again here."""
 
@@ -149,6 +157,36 @@ class Lane(lanes.Lane):
         self.state.mkdir(exist_ok=True)
         lanes.lane().State(self.state / "state.db")
         return self.tsv()
+
+    def test_the_table_says_which_cluster_and_whether_pods_ran(self):
+        self.steps(0)
+        self.requested(one("a", count=4), one("b", count=3), one("c", count=2), one("d"))
+        for chart, pods in (("a", "ran"), ("b", "none"), ("c", "perhaps")):
+            (self.dir / ("pods-chart.%s.2.0.0-to-2.0.1" % chart)).write_text(pods + "\n")
+        for chart in "abcd":
+            self.behave("chart.%s.2.0.0-to-2.0.1" % chart, "observed-ok")
+        code, out = self.run_queue("--once")
+        self.assertEqual(code, 0, out)
+        self.assertEqual([(r["chart"], r["pods"], r["cluster"]) for r in self.tsv()],
+                         [("a", "ran", "alone"), ("b", "none", "alone"), ("c", "unknown", "alone"),
+                          ("d", "unknown", "alone")])
+        self.assertIn("no pod scheduled", "\n".join(line for line in self.table("table") if "chart b " in line))
+
+    def test_a_result_of_other_package_bytes_is_not_printed(self):
+        self.steps(0)
+        self.requested(one("a", count=2), one("b"))
+        other = "sha256:" + "b" * 64
+        for chart, to in (("a", other), ("b", base.DIGEST)):
+            (self.dir / ("fetched-chart.%s.2.0.0-to-2.0.1" % chart)).write_text(
+                "fetched from %s x\nfetched to %s x\n" % (base.DIGEST, to))
+            self.behave("chart.%s.2.0.0-to-2.0.1" % chart, "observed-ok")
+        code, out = self.run_queue("--once")
+        self.assertEqual(code, 0, out)
+        self.assertEqual([(r["chart"], r["result"], r["pods"], r["date"] != "") for r in self.tsv()],
+                         [("a", "not run", "", False), ("b", "observed-ok", "unknown", True)])
+        # a changed pin takes the earlier result out of print
+        self.requested(one("b", fromSha256=other))
+        self.assertEqual([(r["result"], r["from_digest"]) for r in self.tsv()], [("not run", "")])
 
     def test_no_answer_of_ours_is_claimed_for_a_chart_step(self):
         self.steps(0)

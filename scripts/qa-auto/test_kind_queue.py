@@ -52,6 +52,8 @@ STEP_SCRIPT = """#!/usr/bin/env bash
 while [ $# -gt 0 ]; do case "$1" in --step) step="$2";; --out) out="$2";; --steps) steps="$2";; esac; shift; done
 mkdir -p "$out"; cp "$steps" "$FAKE_DIR/seen-$step.json"
 [ ! -e "$FAKE_DIR/render-$step" ] || cp "$FAKE_DIR/render-$step" "$out/render.json"
+[ ! -e "$FAKE_DIR/pods-$step" ] || cp "$FAKE_DIR/pods-$step" "$out/pods"
+[ ! -e "$FAKE_DIR/fetched-$step" ] || cp "$FAKE_DIR/fetched-$step" "$out/fetched.txt"
 behave=agree; [ ! -e "$FAKE_DIR/behave/$step" ] || behave=$(cat "$FAKE_DIR/behave/$step")
 name="kind-upgrade-${step//[^a-z0-9]/-}"
 [ "$behave" = stubborn ] && trap '' TERM
@@ -648,6 +650,18 @@ class Shared(Base):
 
     def creates(self):
         return [c for c in self.calls().splitlines() if c.startswith("kind create")]
+
+    def test_a_project_whose_namespace_no_shared_cluster_takes_runs_alone_at_once(self):
+        self.projects(["kube-prometheus-stack", "other"])
+        code, out = self.run_queue()
+        self.assertEqual(code, 0, out)
+        where = {line[0]: line[1] for line in self.placed()}
+        self.assertEqual(where["kube-prometheus-stack.0"], "alone", out)
+        self.assertNotEqual(where["other.1"], "alone", out)
+        lines = [json.loads(x) for x in (self.out / "results.jsonl").read_text().splitlines()]
+        self.assertEqual({r["step"]: (r["result"], r["cluster"]) for r in lines},
+                         {"kube-prometheus-stack.0": ("agree", "alone"), "other.1": ("agree", "shared")})
+        self.assertEqual(len(lines), 2, "no rerun")
 
     def test_several_projects_at_once_in_at_most_three_clusters(self):
         names = ["p%d" % i for i in range(14)]

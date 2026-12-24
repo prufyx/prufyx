@@ -41,7 +41,10 @@
 # Needs python3, kind, kubectl, docker, timeout; a chart step helm and kindval (cli: go build ./internal/tools/kindval);
 # a manifest step curl.
 #
-#   last line  "verdict: agree" | "verdict: agree-definitions-only (why)" | "verdict: disagree (why)"
+#   pods       a step judged by this script says "controller ready" only when a pod was wanted and ready, else "no pod
+#              scheduled"; OUT/pods then holds "ran" or "none" (absent: not observed)
+#   last line  "verdict: agree" ["(... no pod scheduled)"] | "verdict: agree-definitions-only (why)"
+#              | "verdict: disagree (why)"
 #              | "verdict: could not run (why)" | "verdict: pull failed (why)" (exit 7: a registry refused or an image
 #              could not be pulled, so nothing was seen of the upgrade); with "observe" only "verdict: observed-ok (what)",
 #              "verdict: observed-failed (what)" or "could not run"
@@ -100,7 +103,7 @@ finish() {
   esac
   echo "verdict: $final"
   case "$final" in
-    agree) exit 0 ;; agree-definitions-only*) exit 4 ;; disagree*) exit 1 ;;
+    agree|"agree ("*) exit 0 ;; agree-definitions-only*) exit 4 ;; disagree*) exit 1 ;;
     observed-ok*) exit 5 ;; observed-failed*) exit 6 ;; "pull failed"*) exit 7 ;; *) exit 3 ;;
   esac
 }
@@ -381,7 +384,7 @@ PY
 # kubectl and helm call names this run's kubeconfig. The last line is the verdict.
 judge_hop() {
   python3 -I - "$tmp" "$kubeconfig" "$log" "$method" "$given_ns" <<'PY'
-import glob, json, re, subprocess, sys, time
+import glob, json, os, re, subprocess, sys, time
 
 tmp, kubeconfig, log_path, method, shared = sys.argv[1:6]
 step = json.load(open(tmp + "/step.json"))
@@ -506,43 +509,60 @@ def install(side):
     print("definitions applied by hand %s the upgrade, as %s has it" % (by_hand["when"], by_hand["source"]))
     return chart() if by_hand["when"] == "before" and not applied.returncode else applied
 
+# what every kind cluster runs by itself; anything else, also in these namespaces, is the release's
+KIND_OWN = {("kube-system", "coredns"), ("kube-system", "kindnet"), ("kube-system", "kube-proxy"),
+            ("local-path-storage", "local-path-provisioner")}
+
+# (all as ready as they want to be, the number of workloads, the number of pods they want): a workload that wants no
+# pod is as ready as it wants to be, so only the last says that anything ran
 def ready():
     r = kubectl("get", "deployments,statefulsets,daemonsets", "-A", "-o", "json")
     if r.returncode:
-        return False, 0
-    count, ok = 0, True
+        return False, 0, 0
+    count, ok, pods = 0, True, 0
     for o in json.loads(r.stdout)["items"]:
         where = o["metadata"]["namespace"]
-        if where not in spaces if shared else where in ("kube-system", "local-path-storage"):
+        if (where, o["metadata"].get("name")) in KIND_OWN or shared and where not in spaces:
             continue
         count += 1
         spec, st = o.get("spec", {}), o.get("status", {})
+        if o["kind"] == "DaemonSet":
+            want = st.get("desiredNumberScheduled", 0)
+        else:
+            want = spec.get("replicas", 1)
+        pods += want
         if st.get("observedGeneration", 0) < o["metadata"].get("generation", 0):
             ok = False
         elif o["kind"] == "DaemonSet":
-            want = st.get("desiredNumberScheduled", 0)
             ok = ok and want == st.get("updatedNumberScheduled", 0) == st.get("numberAvailable", 0)
         else:
-            want = spec.get("replicas", 1)
             ok = ok and want == st.get("updatedReplicas", 0) == st.get("readyReplicas", 0) == st.get("replicas", 0)
-    return ok, count
+    return ok, count, pods
 
 def stable(what):
-    count = settled()
-    if count is None:
+    found = settled()
+    if found is None:
         end("could not run", "the release is not ready " + what)
-    return count
+    return found
 
-# the number of workloads once they are ready twice in a row, or None when the step's time runs out
+# (workloads, wanted pods) once they are ready twice in a row, or None when the step's time runs out
 def settled():
     deadline, seen = time.monotonic() + budget, 0
     while time.monotonic() < deadline:
-        ok, count = ready()
+        ok, count, pods = ready()
         seen = seen + 1 if ok else 0
         if seen == 2:
-            return count
+            return count, pods
         time.sleep(5)
     return None
+
+# what may be said of the new release once it is settled; OUT/pods keeps it: "ran" or "none"
+def controllers(count, pods):
+    with open(os.path.join(os.path.dirname(log_path), "pods"), "w") as f:
+        f.write("ran\n" if pods else "none\n")
+    if pods:
+        return "controller ready"
+    return "no pod scheduled" if count else "no controller in the release, no pod scheduled"
 
 def served():
     r = kubectl("get", "crd", "-o", "json")
@@ -559,12 +579,13 @@ def resource(o):
 # what happened in a step we have no answer for, from the upgrade on: facts only, nothing compared
 def observed(error, shipped, before):
     if error:  # nothing to wait for: the workloads as they stand
-        ok, count = ready()
+        ok, count, pods = ready()
         if not ok and not count:
             end("could not run", "the workloads cannot be read")
     else:
-        count = settled()
-        ok = count is not None
+        found = settled()
+        ok = found is not None
+        count, pods = found or (0, 0)
     after = served()
     removed = ["%s %s" % (n, v) for n, versions in sorted(before.items()) for v in versions if v not in after.get(n, [])]
     dropped = sorted(set(before) - shipped)
@@ -595,9 +616,16 @@ def observed(error, shipped, before):
     if not before and not wanted and ok and not count and not error:
         end("could not run", "the run saw nothing to observe")
     kept = len(wanted) - len(lost) - len(unread)
+    # after a refused upgrade what stands is the old release: it says nothing of the new one's pods
+    if not ok:
+        state = "controller not ready"
+    elif not error:
+        state = controllers(count, pods)
+    else:
+        state = "the old release's controller still ready" if pods else "no pod scheduled"
     facts = ["objects kept %d of %d%s" % (kept, len(wanted), ", lost " + ", ".join(lost) if lost else "")
              if wanted else "no object tested",
-             "controller not ready" if not ok else "controller ready" if count else "no controller in the release",
+             state,
              "served versions removed: " + ", ".join(removed) if removed else
              "no served version removed" if before else "no custom-resource definitions seen", *wrong]
     end("observed-failed" if failed else "observed-ok", "; ".join(facts + ([error] if error else [])))
@@ -671,7 +699,8 @@ try:
         kubectl("wait", "--for=condition=Established", "crd", *sorted(shipped), "--timeout=120s")
     if observe:
         observed(error, shipped, before)
-    workloads = stable("after the upgrade")
+    workloads, pods = stable("after the upgrade")
+    state = controllers(workloads, pods)
     after = served()
     removed = ["%s %s" % (n, v) for n, versions in sorted(before.items()) for v in versions if v not in after.get(n, [])]
     if removed:
@@ -688,8 +717,8 @@ try:
             end("could not run", "sample object not read: " + r.stderr)
     conditions("after")
     if not seed:
-        end("agree-definitions-only", "served versions kept, %s, no object tested" % ("controller ready" if workloads else "no controller in the release"))
-    end("agree")
+        end("agree-definitions-only", "served versions kept, %s, no object tested" % state)
+    end("agree", "" if pods else state)
 except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
     end("could not run", "the manifest run failed: %s" % type(e).__name__)
 PY

@@ -70,7 +70,9 @@ ROW_VALUES = {"project": r"[a-z0-9][a-z0-9._-]*", "repository": r"[\w.-]+/[\w.-]
 SLUG = {"cloudnativepg": "cloudnative-pg"}  # a table's name to the name the step ids use
 # policy engines, meshes, network and admission projects, and shared definitions: a cluster of their own
 ALONE = ("cilium,gatekeeper,gateway-api,istio,kmesh,koordinator,kubemod,kubewarden,kuma,kyverno,linkerd,opa,openkruise,"
-         "openyurt,volcano")
+         "openyurt,volcano,"
+         # its namespace is one the step script refuses in a shared cluster (kube-*)
+         "kube-prometheus-stack")
 SHARED_OPTIONS = (b"--cluster-kubeconfig)", b"--namespace)")
 NODE_LIMIT_GB = 6  # a step alone; kind_step.sh sets the same on its node
 NO_SOURCE = "no known chart or manifest source"
@@ -389,7 +391,19 @@ def render_facts(log):
     return facts
 
 
-def record(out, public, step, entry, inputs, result, reason, started, log, ran):
+NO_POD = "no pod scheduled"  # as kind_step.sh says it
+
+
+def pods_of(log):
+    """From the step's pods file: "ran", "none" (no pod was scheduled) or, for anything else, "unknown"."""
+    try:
+        said = (Path(log).parent / "run" / "pods").read_text().strip() if log else ""
+    except (OSError, ValueError):
+        said = ""
+    return said if said in ("ran", "none") else "unknown"
+
+
+def record(out, public, step, entry, inputs, result, reason, started, log, ran, cluster=None):
     if result == "could-not-run" and not ran:
         result = "not-attempted"  # "could not run" is only for a run that was tried
     releases = versions(step, entry)[0]
@@ -397,7 +411,7 @@ def record(out, public, step, entry, inputs, result, reason, started, log, ran):
                        "answer": step["answer"], "answerSource": step["answerSource"], "result": result,
                        **({"chart": step["chart"]} if "chart" in step else {}),
                        "comparison": comparison(answer_for(public, step, releases), result), "reason": reason,
-                       "objects": objects(entry), **render_facts(log),
+                       "objects": objects(entry), **render_facts(log), "pods": pods_of(log), "cluster": cluster,
                        "definitionsApplied": ((entry or {}).get("definitionsApply") or {}).get("when"),
                        "started": started, "finished": now(), "log": log, "ran": ran, "inputs": inputs}) + "\n"
     with open(out / "results.jsonl", "ab") as f:
@@ -418,6 +432,8 @@ def table(out, public, steps):
             result = "waiting to run alone" if r["result"] == "rerun" else r["result"]
             if result in OBSERVED:  # what happened is the whole of such a result
                 result = "%s (%s)" % (result, " ".join(str(r.get("reason", "")).split()).replace("|", "/"))
+            if r.get("pods") == "none" and NO_POD not in result:
+                result = "%s (%s)" % (result, NO_POD)
             # a step that ran alone has the ledger of its own cluster beside its log
             where = "alone" if Path(r["log"]).with_name("clusters").exists() else "shared, no harness controls"
             if r.get("definitionsApplied"):  # judged by the step script itself, also when the cluster was its own
@@ -794,8 +810,9 @@ class Queue:
             result, reason = "rerun", "%s in a shared cluster: %s" % (result, reason)
             self.alone_now.add(step["id"])
             self.pending.append((step, one["entry"]))
+        ran = bool(cluster) or (one["dir"] / "clusters").exists()
         line = record(self.out, self.public, step, one["entry"], one["inputs"], result, reason, one["started"],
-                      str(log), bool(cluster) or (one["dir"] / "clusters").exists())
+                      str(log), ran, ("shared" if cluster else "alone") if ran else None)
         if self.on_result:
             self.on_result(one["stamp"], step, line)
         words = comparison(answer_for(self.public, step, versions(step, one["entry"])[0]), result)

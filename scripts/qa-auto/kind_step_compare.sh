@@ -63,7 +63,7 @@ try:
     if crds["removed"]:
         verdict("disagree", "served version removed: " + ", ".join(map(str, crds["removed"])))
     if len(sys.argv) > 4:
-        verdict("agree-definitions-only", "served versions kept, controller ready, no object tested")
+        verdict("agree-definitions-only", "served versions kept, pods not counted, no object tested")
     verdict("agree")
 except (OSError, ValueError, KeyError, TypeError, AttributeError):
     verdict("could not run", "the results or the run file cannot be read")
