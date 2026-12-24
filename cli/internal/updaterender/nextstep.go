@@ -49,6 +49,9 @@ var nextSteps = map[string]string{
 	reasonTemplate:   stepBothSide,
 	reasonGenerator:  stepBothSide,
 	reasonHelmfile:   stepBothSide,
+
+	reasonOCIDependency: "render both versions with your own registry access and give them to prufyx compare",
+	reasonPinnedTag:     "render both pinned charts yourself and give the renders to prufyx compare",
 }
 
 // NextStep is what a user does about a plan that was not made. A reason of the

@@ -16,6 +16,9 @@ import (
 const (
 	reasonOCI    = "the OCI chart source is not one of a public registry without credentials"
 	reasonShared = "the OCI source is not used by exactly one HelmRelease"
+
+	reasonOCIDependency = "a dependency of the repository's own chart comes from an OCI registry, which is not read here"
+	reasonPinnedTag     = "the OCIRepository pins a digest beside the tag, which is not read here"
 )
 
 var ociRE = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z](/[a-z0-9]+([._-]+[a-z0-9]+)*)+$`)
@@ -65,6 +68,9 @@ func ociSpec(spec *yaml.Node) (string, error) {
 		}
 	}
 	ref := child(spec, "ref")
+	if child(ref, "tag") != nil && child(ref, "digest") != nil {
+		return "", unknown(reasonPinnedTag)
+	}
 	if ref == nil || ref.Kind != yaml.MappingNode || len(ref.Content) != 2 || ref.Content[0].Value != "tag" {
 		return "", unknown(reasonOCI)
 	}
