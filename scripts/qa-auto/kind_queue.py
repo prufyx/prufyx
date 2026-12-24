@@ -385,9 +385,11 @@ def comparison(answer, result):
         return words + "; observed only, nothing confirmed"
     if not kind:
         return words + "; nothing confirmed"
-    says = {"agree": "confirms that served versions stay; sample objects kept",
-            "agree-definitions-only": "confirms only that served versions stay, no object tested",
-            "disagree": "the run differs from it"}.get(result) if kind == "pass" else None
+    says = {"pass": {"agree": "confirms that served versions stay; sample objects kept",
+                     "agree-definitions-only": "confirms only that served versions stay, no object tested",
+                     "disagree": "the run differs from it"},
+            "blocked": {"agree": "confirms that a served version is removed",
+                        "disagree": "the run differs from it"}}[kind].get(result)
     return "%s; %s" % (words, says or "not compared")
 
 

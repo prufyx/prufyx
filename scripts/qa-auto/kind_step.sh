@@ -7,7 +7,8 @@
 #   kind_step.sh --step ID --dry-run [--steps FILE]   (prints the plan; no cluster tool is needed or called)
 #
 # Steps file (stable): {"schema": "prufyx.io/kind-step-steps/v1", "steps": [STEP, ...]}. STEP members:
-#   required  id, project, repo (github.com/o/n), answer ("ready", or "observe": we have no answer, see OBSERVE),
+#   required  id, project, repo (github.com/o/n), answer ("ready"; "blocked": our answer is that the upgrade stops
+#             serving a custom-resource version, judged by this script; or "observe": we have no answer, see OBSERVE),
 #             answerSource (may be empty with "observe"), line ("1.33"), release, namespace, timeoutSeconds (60..1800),
 #             from, to
 #   from, to  both a chart {chartRepository (https:// or oci://), chartName, chartVersion, appVersion, chartSha256?},
@@ -174,7 +175,7 @@ bad += ["empty field " + k for k in text
         if k in s and not (isinstance(s[k], str) and (s[k] or observe and k == "answerSource"))]
 if s.get("id") and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", str(s["id"])):
     bad.append("field id is not a file name")
-if s.get("answer") and s["answer"] not in ("ready", "observe"):
+if s.get("answer") and s["answer"] not in ("ready", "blocked", "observe"):
     bad.append("answer %s is not one this script compares" % s["answer"])
 if s.get("repo") and not str(s["repo"]).startswith("github.com/"):
     bad.append("field repo is not github.com/<owner>/<name>")
@@ -348,7 +349,7 @@ with open(out + "/facts", "w") as f:
                                              "objects" if seed else "none",
                                              # the harness takes a chart only by repository and leaves crds/ to helm
                                              "here" if by_hand or method == "archive" or observe or "beforeUpgrade" in s
-                                             else "harness"))
+                                             or s["answer"] == "blocked" else "harness"))
     f.write("observe\n" if observe else "%s (%s)\n" % (s["answer"], " ".join(s["answerSource"].split())))
 PY
 }
@@ -590,6 +591,8 @@ def install(side):
         for n in range(len(by_hand["files"])):
             applied = kubectl("apply", "--server-side", "-f", tmp + "/definitions-%d.yaml" % n, seconds=600)
             if applied.returncode:
+                if "storedVersions" in applied.stderr:  # the new definitions drop a stored version: seen of the upgrade
+                    return applied
                 end("could not run", "the documented definitions step was refused: " + applied.stderr)
     else:
         text = definitions(side)
@@ -751,6 +754,9 @@ def conditions(when, fatal=True):
 
 ns, spaces, owned = shared or step["namespace"], set(), set()
 observe = step["answer"] == "observe"
+# "blocked": the answer says this upgrade stops serving a custom-resource version. Seen: agree. A finished upgrade with
+# every version still served: disagree. Anything else that goes wrong says nothing of that answer.
+blocked = step["answer"] == "blocked"
 spaces.add(ns)
 try:
     with open(tmp + "/values.json", "w") as f:
@@ -784,7 +790,7 @@ try:
         error = "upgrade refused: " + (" ".join(r.stderr.split()) or "no message")
     elif r.returncode:
         if "storedVersions" in r.stderr:
-            end("disagree", "a definition with a removed stored version was refused: " + r.stderr)
+            end("agree" if blocked else "disagree", "a definition with a removed stored version was refused: " + r.stderr)
         end("could not run", "upgrade apply refused: " + r.stderr)
     if method == "chart" and not error:
         shipped = shipped_by("to")
@@ -797,10 +803,15 @@ try:
     after = served()
     removed = ["%s %s" % (n, v) for n, versions in sorted(before.items()) for v in versions if v not in after.get(n, [])]
     if removed:
-        end("disagree", "served version removed: " + ", ".join(removed))
+        end("agree" if blocked else "disagree", "served version removed: " + ", ".join(removed))
     dropped = sorted(set(before) - shipped)
     if dropped:
         end("could not run", "definitions not in the new release: " + ", ".join(dropped))
+    if blocked:
+        for o in seed:
+            if not o.get("after") and kubectl("get", resource(o), "-o", "name").returncode:
+                end("could not run", "sample object not read, and no served version removed: " + resource(o))
+        end("disagree", "no served version removed, %s: the answer says this upgrade removes one" % state)
     create([o for o in seed if o.get("after")], "after the upgrade")
     for o in seed:
         r = kubectl("get", resource(o), "-o", "name")

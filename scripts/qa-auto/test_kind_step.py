@@ -586,7 +586,7 @@ class Observe(Base):
         self.observe(3, "could not run (hash mismatch", change=lambda s: s["to"].update(manifestSha256=DIGEST))
 
     def test_only_the_word_observe_is_taken(self):
-        for answer in ("", "unknown", "blocked"):
+        for answer in ("", "unknown", "BLOCKED"):
             run = self.new_run()
             one = step()
             one["answer"], one["answerSource"] = answer, ""
