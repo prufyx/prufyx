@@ -92,6 +92,20 @@ func inChartOrKustomization(name string, sides [2]folder) bool {
 	}
 }
 
+// inChart says that the file is in a chart, its Chart.yaml included.
+func inChart(name string, sides [2]folder) bool {
+	for dir := path.Dir(name); ; dir = path.Dir(dir) {
+		for _, side := range sides {
+			if _, ok := side.entries[path.Join(dir, "Chart.yaml")]; ok {
+				return true
+			}
+		}
+		if dir == "." {
+			return false
+		}
+	}
+}
+
 // step is what the changed files are. unchecked are the deployment files that
 // changed, were read and name no other version. notRead are the files that are
 // no YAML and no documentation. doubts are the files of which it cannot be said
@@ -154,7 +168,7 @@ func withoutStep(ctx context.Context, o Options, sides [2]folder) (out step, _ e
 			}
 		}
 		base := path.Base(name)
-		if !known && inAfter && base != "Chart.yaml" && !kustomizationName(base) && newObjects(raw[0], raw[1]) && proofs < maxServed {
+		if !known && inAfter && !inChart(name, sides) && !kustomizationName(base) && newObjects(raw[0], raw[1]) && proofs < maxServed {
 			proofs++
 			var err error
 			if known, err = provenServed(ctx, o, raw[1]); err != nil {
