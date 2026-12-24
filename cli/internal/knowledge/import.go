@@ -321,18 +321,11 @@ func importWithProfile(req ImportRequest, profile profileSpec, admit AdmitFunc, 
 	if verified.nothingAccepted {
 		return finishBeforeWrite(refused, classifyTUFError(verified.refreshErr))
 	}
-	// The same when only a later role has expired: the package is refused as
-	// expired and nothing of it is kept, unless it brought a root rotation,
-	// which stays.
-	if verified.refreshErr != nil && errors.Is(classifyTUFError(verified.refreshErr), ErrExpired) {
-		rootUnchanged := len(verified.material.state.RootHistory) <= 1
-		if base != nil {
-			rootUnchanged = len(verified.material.state.RootHistory) == len(base.state.RootHistory)
-		}
-		if rootUnchanged {
-			return finishBeforeWrite(refused, classifyTUFError(verified.refreshErr))
-		}
-	}
+	// Only the targets can have expired when the material was built: the
+	// timestamp and snapshot it carries are proven, and they stay recorded
+	// exactly as they always were (so an older package is still a rollback).
+	// The package is then refused as expired below, after the write, and its
+	// own mark goes with it (nothing is selected, nothing is left to resume).
 	// A package the pinned root signed but this build cannot read must not
 	// advance trust: a later, readable package with the same TUF versions
 	// would otherwise be refused as trust advanced beyond selection forever.
