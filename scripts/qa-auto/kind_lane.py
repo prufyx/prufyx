@@ -39,9 +39,9 @@ it is printed or recorded: only fixed words of the reason, and that sha256. A fi
 address that no reviewed file names, is not used. Nor is a file whose sha256 is not a line "sha256:<hex>" of
 STATE/values.allowed (no such file: none), a link, or anything but a regular file of at most 256 KiB.
 
-A file STATE/fed-queue.json names the used projects, their newest two minor versions and their use rank (kind_fed.py
-says its form and takes it as hostile). The steps of those versions that have reviewed inputs run in use order; every
-other row is only listed, by table, as waiting. Nothing is made or fetched from a row.
+A file STATE/fed-queue.json, in the queue form, names the used projects and their newest two minor versions, the most
+used first (kind_fed.py says its form and takes it as hostile). The steps of those versions that have reviewed inputs
+run in use order; every other row is only listed, by table, as waiting. Nothing is made or fetched from a row.
 
 A test has a key: project, from, to, the digests of the install sources, the Kubernetes version, the values set, our
 answer and the version of the step script. A change of any part makes it due.
