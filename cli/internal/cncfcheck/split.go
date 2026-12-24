@@ -522,7 +522,9 @@ func BuildEmbeddedCompatibleExternalTargets(revision string, projectRevisions ma
 	if json.Unmarshal(index.Bytes, &document) != nil {
 		return ExternalTarget{}, nil, ErrIntegrity
 	}
-	document.BaseCapabilityDigest = baseCapabilityDigest(base)
+	if err := markBaseCapability(&document, base, baseCapabilityDigest); err != nil {
+		return ExternalTarget{}, nil, err
+	}
 	index.Bytes, err = json.Marshal(document)
 	if err != nil {
 		return ExternalTarget{}, nil, ErrIntegrity
@@ -617,7 +619,7 @@ func BuildEmbeddedExternalTargetsForClient(revision string, previousIndex []byte
 	if err != nil {
 		return ExternalTarget{}, nil, PublishExclusions{}, err
 	}
-	return buildForClient(base, revision, previousIndex, &listedPolicy{oldestClient: oldestClient, forClient: true})
+	return buildForClient(base, revision, previousIndex, &listedPolicy{oldestClient: oldestClient, forClient: true, minClient: PublicationMinClientVersion, minClientReason: PublicationMinClientReason})
 }
 
 func buildForClient(base bundle, revision string, previousIndex []byte, policy *listedPolicy) (ExternalTarget, []ExternalTarget, PublishExclusions, error) {
@@ -838,6 +840,13 @@ func buildExternalTargetsPolicy(base bundle, revision, purpose string, revisionF
 			}
 			index.MinClientVersion = floorOf(listed)
 			break
+		}
+	}
+	// A publication may state a higher minimum for another reason
+	// (minclient.go). It never lowers the floor above.
+	if listed != nil && listed.forClient {
+		if err := raiseMinClient(&index, listed.minClient, listed.minClientReason); err != nil {
+			return ExternalTarget{}, nil, 0, err
 		}
 	}
 	if len(records) > 0 {

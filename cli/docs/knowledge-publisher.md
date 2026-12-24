@@ -569,13 +569,30 @@ capability: the publisher writes `baseCapabilityDigest` into the index of every
 package (and refuses to build when it cannot compute it), and a client whose own
 base capability is equal reads the package although its engine capability
 differs. `v0.1.0-beta.1` and `v0.1.0-beta.2` do this; `v0.1.0-beta.0` does not
-and refuses with exit `15`. The base capability binds the engine contract, the
-policy and the admission rules, not the fact registry or the landscape, so a
-new fact or project does not stop these clients. A project they do not know is
-unknown for them. Adding a project to
+and refuses with exit `15`. The base capability binds hand-kept names of the
+engine contract, the policy and the admission rules, not their behaviour, and
+not the fact registry or the landscape: a changed meaning under an unchanged
+name does not move it, so it cannot stop a client that would read the new
+meaning the old way. A new fact or project does not stop these clients. A
+project they do not know is unknown for them. Adding a project to
 `cli/internal/customresources/table.json`, registering a fact or changing the
-engine moves it; so does regenerating `cli/internal/cncfcheck/data/**`. The push
-trigger watches these paths so that such a merge publishes at once.
+engine moves the engine capability; so does regenerating
+`cli/internal/cncfcheck/data/**`. The push trigger watches these paths so that
+such a merge publishes at once.
+
+Two ways shut older clients out when a change would otherwise be read the old
+way (the guard tests in `cli/internal/cncfcheck` name them, and the known rows
+of `cli/internal/customresources/table.json` are add-only for the same reason).
+A minimum client version is set with `PublicationMinClientVersion` and
+`PublicationMinClientReason` in `cli/internal/cncfcheck/minclient.go`, both or
+neither: a client below it refuses the package before it reads anything else,
+exit `15`, "the package requires prufyx X or newer". A new base capability makes
+a released client refuse the package too. If the engine capability differs as
+well, it reports the capability mismatch, exit `15`. If the engine capability is
+equal, `v0.1.0-beta.1` and `v0.1.0-beta.2` cannot tell the two apart and report
+the index as unreadable, exit `15`, "too new for this prufyx: upgrade prufyx".
+A build that has the new base capability reads the live package as a capability
+mismatch, which the publish run goes on from (step 1 below).
 
 A package published before the change, without the base capability, no longer
 parses under the new build. The workflow therefore handles it in three steps (steps 2 and 3 hold no secret or
