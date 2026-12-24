@@ -24,6 +24,9 @@ type projectsFixture struct {
 	store   string
 	root    string
 	version int64
+	// unreadable is set on a copy of a built older store whose unreadability
+	// was already proved on the original.
+	unreadable *selectionPointer
 }
 
 func newProjectsFixture(t *testing.T) *projectsFixture {
