@@ -3,6 +3,8 @@
 package communityapp
 
 import (
+	"bytes"
+	"context"
 	"crypto/md5"
 	"crypto/sha1"
 	"crypto/sha256"
@@ -281,6 +283,8 @@ spec:
 	if !strings.Contains(report, "qzregistry.example/qzteam/thanos") {
 		t.Errorf("control: the image is not in the unredacted report\n%s", report)
 	}
+	// compare does not take --project-image yet: until it does, these runs are
+	// refusals, and only the refusal is held against the planted words.
 	for name, extra := range map[string][]string{
 		"declared image":            {"--project-image", "thanos=qzregistry.example/qzteam/thanos"},
 		"declared and versions":     {"--project-image", "thanos=qzregistry.example/qzteam/thanos", "--from", "thanos=0.41.0", "--to", "thanos=0.42.4"},
@@ -293,10 +297,15 @@ spec:
 }
 
 // A --project-image value that is not accepted is not repeated with what may be
-// a credential in it.
+// a credential in it. The flag is scan's: compare does not take it yet.
 func TestCompareLeaksProjectImageValues(t *testing.T) {
-	switchCompare(t)
-	old, next := thanosDeployment("0.41.0", "--tsdb.path=/a"), thanosDeployment("0.42.4", "--tsdb.path=/a")
+	manifests := renderFile(t, "new.yaml", thanosDeployment("0.42.4", "--tsdb.path=/a"))
+	scan := func(value string, extra ...string) (int, string, string) {
+		var stdout, stderr bytes.Buffer
+		args := append([]string{"scan", manifests, "--from", "thanos=0.41.0", "--to", "thanos=0.42.4", "--project-image", value}, extra...)
+		code := Run(context.Background(), args, &stdout, &stderr, "test")
+		return code, stdout.String(), stderr.String()
+	}
 	const word = "qzimagepass"
 	for name, value := range map[string]string{
 		"credentials":      "thanos=user:" + word + "@registry.example/thanos",
@@ -313,15 +322,22 @@ func TestCompareLeaksProjectImageValues(t *testing.T) {
 		"long":             "thanos=" + strings.Repeat("a", 600) + word,
 		"nothing after it": "thanos=",
 	} {
-		args := stepArgs(t, old, next, "--project-image", value)
-		if code, stdout, _ := compareRun(t, args...); code != ExitUsage || stdout != "" {
-			t.Errorf("%s: the value is accepted: %d\n%s", name, code, stdout)
+		for _, extra := range [][]string{nil, {"--format", "json"}, {"--redact"}, {"--format", "json", "--redact"}} {
+			code, stdout, stderr := scan(value, extra...)
+			if code != ExitUsage || stdout != "" {
+				t.Errorf("%s %v: the value is accepted: %d\n%s", name, extra, code, stdout)
+			}
+			for _, form := range leakForms(word) {
+				if strings.Contains(stdout+stderr, form) {
+					t.Errorf("LEAK %s %v:\n%s%s", name, extra, stdout, stderr)
+					break
+				}
+			}
 		}
-		noLeak(t, name, args, []string{word}, nil)
 	}
 	// A repository, with a registry port too, is still taken.
 	for _, value := range []string{"thanos=registry.example:5000/team/thanos_x-1.y", "thanos=thanos"} {
-		if code, stdout, stderr := compareRun(t, stepArgs(t, old, next, "--project-image", value)...); code == ExitUsage || stdout == "" {
+		if code, stdout, stderr := scan(value); code == ExitUsage || stdout == "" {
 			t.Errorf("control %s: refused: %d\n%s", value, code, stderr)
 		}
 	}
