@@ -103,6 +103,8 @@ jobs:
       # Comma-separated bot kinds to pause; a value the gate cannot read pauses
       # every bot kind. Unset pauses none.
       BOT_SIGNER_PAUSED_KINDS: ${{ vars.KNOWLEDGE_BOT_SIGNER_PAUSED_KINDS }}
+      # Only the word "on" admits a bot approval of an attesting target.
+      BOT_ATTEST: ${{ vars.KNOWLEDGE_BOT_ATTEST }}
       # The raw value is passed to the gate on every run, pull request and queue
       # alike: empty and "false" pause nothing, any other value (a typo
       # included) pauses every content-bound approval.
@@ -512,6 +514,9 @@ jobs:
           fi
           if [ -n "${BOT_SIGNER_PAUSED_KINDS}" ]; then
             args+=(--bot-signer-paused-kinds "${BOT_SIGNER_PAUSED_KINDS}")
+          fi
+          if [ "${BOT_ATTEST}" = on ]; then
+            args+=(--bot-attest on)
           fi
           # base-is-tip:begin
           # The gate may admit a bot approval only when the base it counts the
