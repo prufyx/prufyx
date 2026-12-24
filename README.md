@@ -4,7 +4,7 @@
 
 Prufyx checks a planned upgrade against upstream evidence and returns
 `PASS`, `BLOCKED`, or `UNKNOWN`. Every rule cites the exact upstream commit,
-file, and line range it relies on, and says how it was established.
+file, and line range it relies on.
 
 The code, the rules and their sources are open. Every rule names the exact
 source lines it rests on, and programs check that those lines are there: before
@@ -15,8 +15,8 @@ for the project. See [How rules are checked](#how-rules-are-checked).
 Of the 308 active rules shipped today, 262 with basis `reviewed`, 46 with basis `mechanical`. A `reviewed` rule was established by a person who read the cited upstream evidence. A `mechanical` rule was derived from upstream source by an extractor program that is re-run and checked before the rule is accepted; no person reviewed it rule by rule. The 411 release-line attestations and served-API lists are separate records: 411 with basis `mechanical`.
 <!-- basis-counts:end -->
 
-Each rule states which way it was established, and
-you can limit a `scan` to the ways you trust (by default `scan` uses every
+Of the 308 rules, the 46 `mechanical` ones record that basis; the others record
+none and count as `reviewed` by default. You can limit a `scan` to the ways you trust (by default `scan` uses every
 basis except `lead`; `--require-basis reviewed` keeps only rules with the mark
 reviewed). Prufyx evaluates locally and offline, uploads nothing, and a
 deterministic engine computes every verdict: no model runs on your machine. When the
@@ -152,8 +152,8 @@ Scope limits: node and kubelet version skew not evaluated; Kubernetes: only API 
 Evidence: every finding cites pinned upstream source (--verbose). No network used.
 ```
 
-The first line is the answer: `UNKNOWN` is not a pass. The five entries under
-`NOT CHECKED` say what is missing. Three of them are facts only you can state
+The first line is the answer: `UNKNOWN` is not a pass. The six entries under
+`NOT CHECKED` say what is missing. Four of them are facts only you can state
 (see [declarations](cli/docs/declarations.md)).
 
 **3. Declare what is true, run again.** If `rendered.yaml` is every manifest you
@@ -390,8 +390,9 @@ Two sorts of evidence stand behind a rule. Only the first is part of any
 verdict today.
 
 **Rules derived from upstream source.** Every rule cites the exact upstream
-commit, file and line range it comes from. Each rule also records its basis, how
-it was established. Basis `reviewed` means the cited source was checked in our
+commit, file and line range it comes from. Each rule has a basis, how it was
+established: a `mechanical` rule records it, and a rule that records none counts
+as `reviewed`. Basis `reviewed` means the cited source was checked in our
 own process, mostly by automated programs; we cannot show for each rule that a
 person read it.
 Basis `mechanical` means an extractor program derived the rule from the
@@ -409,6 +410,9 @@ not production fidelity: a passing test record will show what happened on a
 test cluster and will not certify an upgrade of yours.
 
 ## Coverage
+
+In the table below, the row of projects that decide at least one upgrade also
+counts an answer from the Kubernetes served-API check, not only A, B and S.
 
 <!-- coverage:begin -->
 Generated on 2026-12-24 by `scripts/readme-coverage.sh` (do not edit this block by hand). 9 projects were appended to the snapshot with their own capture dates; the date clock of the block is 2026-12-23 (the later of the snapshot's evaluation date and every capture date). The block is evaluated at 2026-12-24T03:44:00Z, the time of the newest line attestation or rule review, which is later than the date clock above.
@@ -750,7 +754,7 @@ X.509-SVID, CloudEvents and TiKV.
 
 CNCF projects with rules include Argo CD, Cilium, containerd, Contour (its one rule is withdrawn), CoreDNS,
 Cortex, CRI-O (its one rule is withdrawn), Crossplane, Envoy, etcd, Falco, Flux, Harbor, Helm, Istio,
-Jaeger, Karmada, KEDA, Knative, KubeEdge, KubeVirt, Kyverno, Linkerd, Longhorn,
+Jaeger, Karmada, KEDA, Knative, KubeEdge, KubeVirt, Kyverno (all its rules are withdrawn), Linkerd, Longhorn,
 MetalLB, OPA, OpenTelemetry, Prometheus, Rook, SPIRE, Strimzi, Tekton, Thanos,
 Velero and others.
 
