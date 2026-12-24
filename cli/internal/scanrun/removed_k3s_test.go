@@ -178,6 +178,42 @@ func TestK3sNearMissesStayUnknown(t *testing.T) {
 	}
 }
 
+// TestIncompleteDistributionSightingNeverBlocks: a sighting of a gate that
+// names none, names another, has no value or another value, or does not agree
+// with its row, is not used.
+func TestIncompleteDistributionSightingNeverBlocks(t *testing.T) {
+	t.Parallel()
+	row := removedRow{Carrier: "feature-gate", Components: []string{"kubelet"}, Names: []string{"A", "B"},
+		Source: "https://kubernetes.io/docs/", Release: "1.24", minor: 24}
+	good := distributionSighting{Distribution: "k3s", Value: "true", seenRefusal: seenRefusal{Component: "kubelet", Name: "A",
+		Message: "unrecognized feature gate: A", Accepted: "1.23.17", Refused: "1.24.17", Date: "2026-12-24"}}
+	row.DistributionSeen = []distributionSighting{good}
+	if row.seenForDistribution("k3s", "kubelet", "A", "true") == nil {
+		t.Fatal("the complete sighting is not used")
+	}
+	if row.seenForDistribution("k3s", "kubelet", "B", "true") != nil || row.seenForDistribution("k3s", "kubelet", "A", "false") != nil {
+		t.Error("another gate or value is used")
+	}
+	for name, change := range map[string]func(*distributionSighting){
+		"no name":              func(s *distributionSighting) { s.Name = "" },
+		"a placeholder":        func(s *distributionSighting) { s.Name, s.Message = "", "unrecognized feature gate: NAME" },
+		"no value":             func(s *distributionSighting) { s.Value = "" },
+		"no distribution":      func(s *distributionSighting) { s.Distribution = "" },
+		"message of another":   func(s *distributionSighting) { s.Message = "unrecognized feature gate: B" },
+		"no date":              func(s *distributionSighting) { s.Date = "" },
+		"releases of no hop":   func(s *distributionSighting) { s.Accepted = "1.22.0" },
+		"another component":    func(s *distributionSighting) { s.Component = "kube-proxy" },
+		"another distribution": func(s *distributionSighting) { s.Distribution = "rke2" },
+	} {
+		s := good
+		change(&s)
+		row.DistributionSeen = []distributionSighting{s}
+		if row.seenForDistribution("k3s", "kubelet", "A", "true") != nil {
+			t.Errorf("%s: used", name)
+		}
+	}
+}
+
 // TestK3sTableHoldsExactlyTheSeenRows: no other row, component or distribution
 // is marked as seen.
 func TestK3sTableHoldsExactlyTheSeenRows(t *testing.T) {

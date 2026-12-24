@@ -43,10 +43,12 @@ type configSighting struct {
 }
 
 // distributionSighting records a refusal seen on a distribution that takes the
-// option from its own configuration file.
+// option from its own configuration file. A sighting of a feature gate is of
+// the one gate it names, set to Value.
 type distributionSighting struct {
 	seenRefusal
 	Distribution string `json:"distribution"`
+	Value        string `json:"value,omitempty"`
 }
 
 // seenForConfigGate returns what was seen of the gate set in the component's
@@ -64,23 +66,23 @@ func (row removedRow) seenForConfigGate(component, gate, value string) *seenRefu
 	return nil
 }
 
-// seenForDistribution returns what was seen of the option, or of the gate, on
-// the distribution.
+// seenForDistribution returns what was seen of the option, or of the gate set
+// to that value, on the distribution. Unlike an entry of Seen, one gate seen
+// there says nothing of the other gates of its row.
 func (row removedRow) seenForDistribution(distribution, component, name, value string) *seenRefusal {
 	if distribution == "" || distribution == "official_upstream" || !slices.Contains(row.Names, name) {
 		return nil
 	}
 	for i := range row.DistributionSeen {
 		s := row.DistributionSeen[i]
-		if s.Distribution != distribution || s.Component != component || !s.dated(row) {
+		if s.Distribution != distribution || s.Component != component || s.Name != name || !s.dated(row) {
 			continue
 		}
-		switch {
-		case row.Carrier == "flag" && s.Name == name && strings.Contains(s.Message, name):
+		flag := row.Carrier == "flag" && strings.Contains(s.Message, "--"+name)
+		gate := row.Carrier == "feature-gate" && s.Value != "" && s.Value == value && strings.HasSuffix(s.Message, "unrecognized feature gate: "+name)
+		if flag || gate {
 			out := s.seenRefusal
 			return &out
-		case row.Carrier == "feature-gate" && s.Name == "" && strings.Contains(s.Message, "NAME"):
-			return s.wordedFor(name, value)
 		}
 	}
 	return nil
@@ -329,10 +331,11 @@ func nodeUses(rows []removedRow, document map[string]any, distribution string) [
 			}
 			c.arguments(component, tokens, spelled)
 			c.direct = nil
+			readable := whole && oneReadableGateList(args)
 			for gate, set := range gates {
 				for _, row := range c.rows {
 					var seen *seenRefusal
-					if whole && (set == "true" || set == "false") {
+					if readable {
 						seen = row.seenForDistribution(distribution, component, gate, set)
 					}
 					c.namedGate(row, component, gate, spelled, seen)
@@ -344,24 +347,55 @@ func nodeUses(rows []removedRow, document map[string]any, distribution string) [
 	return c.uses
 }
 
-// nodeReplaced reports whether some configuration file of the input sets the
-// component's list, replacing earlier ones, without this option or gate: what
-// a node starts with is then not known.
+// featureGateArguments are the values of the feature-gates entries of a list,
+// in either spelling of the name.
+func featureGateArguments(args []string) []string {
+	var out []string
+	for _, argument := range args {
+		name, value, _ := strings.Cut(argument, "=")
+		if strings.ReplaceAll(name, "_", "-") == "feature-gates" {
+			out = append(out, value)
+		}
+	}
+	return out
+}
+
+// oneReadableGateList reports whether the list has one feature-gates entry and
+// every gate of it can be read. With two, which one the component gets is not
+// known from the input; with an entry it cannot parse, it stops with another
+// message than the one seen.
+func oneReadableGateList(args []string) bool {
+	values := featureGateArguments(args)
+	return len(values) == 1 && len(gateList(values[0])) > 0
+}
+
+// nodeReplaced reports whether what a node starts with is not known: some
+// configuration file of the input sets the component's list, replacing earlier
+// ones, without this option or gate, or (for a gate) some list of the component
+// gives other feature gates that do not set it to true.
 func nodeReplaced(documents []map[string]any, use removedUse) bool {
 	for _, document := range documents {
 		for key, component := range nodeArgKeys {
-			value, found := document[key]
-			if !found || component != use.seen.Component {
+			if component != use.seen.Component {
 				continue
 			}
-			args, _ := nodeArguments(value)
-			options, gates := nodeSettings(args)
-			set := options
-			if use.isGate {
-				set = gates
-			}
-			if _, ok := set[use.seen.Name]; !ok {
-				return true
+			for _, spelled := range []string{key, key + "+"} {
+				value, found := document[spelled]
+				if !found {
+					continue
+				}
+				args, _ := nodeArguments(value)
+				options, gates := nodeSettings(args)
+				set := options
+				if use.isGate {
+					set = gates
+					if len(featureGateArguments(args)) > 0 && gates[use.seen.Name] != "true" {
+						return true
+					}
+				}
+				if _, ok := set[use.seen.Name]; !ok && spelled == key {
+					return true
+				}
 			}
 		}
 	}
