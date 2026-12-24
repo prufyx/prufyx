@@ -91,7 +91,7 @@ func parseOrderEntry(fields map[string]json.RawMessage) orderEntry {
 		Line int    `json:"line"`
 	}
 	if json.Unmarshal(fields["citations"], &citations) == nil && len(citations) > 0 && citations[0].URL != "" {
-		entry.source = citations[0].URL + "#L" + strconv.Itoa(citations[0].Line)
+		entry.source = shortCommit(citations[0].URL) + "#L" + strconv.Itoa(citations[0].Line)
 	}
 	if _, ordered := fields["kind"]; ordered {
 		entry.kind = text("kind")
@@ -133,6 +133,16 @@ func parseOrderEntry(fields map[string]json.RawMessage) orderEntry {
 	}
 	entry.readable = readable
 	return entry
+}
+
+// shortCommit abbreviates the pinned commit of a GitHub file link, so that the
+// limit and its source fit in one next action (maxStringBytes).
+func shortCommit(url string) string {
+	head, rest, found := strings.Cut(url, "/blob/")
+	if !found || len(rest) < 41 || rest[40] != '/' {
+		return url
+	}
+	return head + "/blob/" + rest[:12] + rest[40:]
 }
 
 // plainVersion reads exactly X.Y.Z.
@@ -185,7 +195,7 @@ func (l orderLimits) check(component, from, to string) (string, bool) {
 	}
 	for _, entry := range l.byComponent[component] {
 		if why := entry.violation(from, to); why != "" {
-			return boundedAction(orderLimitPrefix+why+"; upstream source: "+entry.source,
+			return boundedAction(orderLimitPrefix+why+"; source: "+entry.source,
 				orderLimitPrefix+"this pair is not an upgrade the project allows; read the project's upgrade notes"), true
 		}
 	}
@@ -224,21 +234,25 @@ func (e orderEntry) violation(from, to string) string {
 		}
 		for _, version := range [][3]int{source, target} {
 			if versionOrder(version, e.below) < 0 && !found[version] {
-				return dotted(version) + " is not a release upstream lists, so the step cannot be confirmed"
+				return dotted(version) + " is not a release upstream lists"
 			}
 		}
 		if len(skipped) > 0 {
-			return "upstream says not to skip versions below " + dotted(e.below) + "; this step skips " + strings.Join(skipped, ", ")
+			named := strings.Join(skipped, ", ")
+			if len(skipped) > 2 {
+				named = strings.Join(skipped[:2], ", ") + " and " + strconv.Itoa(len(skipped)-2) + " more"
+			}
+			return "no skipping below " + dotted(e.below) + "; this step skips " + named
 		}
 	case orderReleaseOrder:
 		if versionOrder(source, target) >= 0 {
 			return dotted(target) + " is not newer than " + dotted(source)
 		}
 		if !plain || e.days[source] == "" || e.days[target] == "" {
-			return "one of the two versions is not a release upstream lists, so the step cannot be confirmed"
+			return "one of the two versions is not a release upstream lists"
 		}
 		if e.days[source] > e.days[target] {
-			return dotted(target) + " was released on " + e.days[target] + ", before " + dotted(source) + " (" + e.days[source] + "), although its number is higher; that step was never tested upstream"
+			return dotted(target) + " was released on " + e.days[target] + ", before " + dotted(source) + " (" + e.days[source] + "), although its number is higher"
 		}
 	default:
 		if versionOrder(target, source) < 0 {

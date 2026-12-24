@@ -240,7 +240,8 @@ func TestCephCurrentSideScopedResult(t *testing.T) {
 		want  int
 	}{
 		{"filestore", 10},
-		{"bluestore", 0},
+		// 18.2.0 was released before 17.2.7: never a PASS (order_limits.go).
+		{"bluestore", 11},
 	} {
 		prepared, err := projectprepare.PrepareSelectedOSDMetadata(projectprepare.CephProject, []byte(`{"id":7,"osd_objectstore":"`+tc.store+`"}`), "7", projectprepare.CephFrom, projectprepare.CephTo, true)
 		if err != nil {
