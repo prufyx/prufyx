@@ -210,7 +210,7 @@ class Releases(unittest.TestCase):
     def test_release_rows(self):
         with tempfile.TemporaryDirectory() as top:
             path = os.path.join(top, "releases.tsv")
-            for row in ("nginx\tv1\tv1", "thanos\t../x\tv1", "thanos\tv1\ta b"):
+            for row in ("unlisted\tv1\tv1","thanos\t../x\tv1", "thanos\tv1\ta b"):
                 with open(path, "w", encoding="ascii") as handle:
                     handle.write(row + "\n")
                 with self.assertRaises(m.Refuse):
