@@ -200,7 +200,17 @@ func (r *Report) conclude(c *comparison) {
 		}
 		return of
 	}
-	manifests := fmt.Sprintf("manifests %d of %d", count(manifestChecks), len(manifestChecks))
+	// A check with nothing to compare is not one that was left undone.
+	nothing := 0
+	for _, check := range r.Checks {
+		if check.State == StateNone {
+			nothing++
+		}
+	}
+	manifests := fmt.Sprintf("manifests %d of %d", count(manifestChecks), len(manifestChecks)-nothing)
+	if nothing > 0 {
+		manifests += " (no definitions to compare)"
+	}
 	applications := fmt.Sprintf("applications %d of %d", c.appDone, c.appAsked)
 	switch {
 	case c.appUnread:
@@ -221,6 +231,8 @@ func (r *Report) conclude(c *comparison) {
 	switch open := c.appAsked - c.appDone; {
 	case c.appUnread:
 		r.Unchecked = "NOT every application checked (reasons under Checks)."
+	case c.helperOpen && open == 0:
+		r.Unchecked = "An init helper image was NOT checked (reasons under Checks)."
 	case c.appAsked == 0 && c.appSame == 0:
 		// No container seen at all is not "every image was checked".
 		r.Unchecked = "NOT every application checked (no container of a built-in workload is in the renders)."
