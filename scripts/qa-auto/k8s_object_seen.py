@@ -614,12 +614,13 @@ def restart_kubelet(node, values):
     lines = node.journal("", since="@" + mark)
     with open(os.path.join(OUT, "%s-kubelet-restart.log" % node.cluster), "w") as handle:
         handle.write("\n".join(line[:400] for line in lines[:120]) + "\n")
-    failed =[line for line in lines if re.search(r"command failed|Failed to run kubelet|failed to run Kubelet|"
-                                                  r"Failed to set feature gates|failed to validate", line)]
+    failed = [line for line in lines if re.match(r"panic: ", line) or re.search(
+        r"command failed|Failed to run kubelet|failed to run Kubelet|Failed to set feature gates|failed to validate",
+        line)]
     if failed or not active:
         if not failed:
-            failed = [line for line in lines if re.search(r"GitRepoVolumeDriver|feature ?gate|^Error|^E\d{4}", line)]
-        return False, (failed[0] if failed else "kubelet not active")[-600:]
+            failed = [line for line in lines if re.match(r"(Error|E\d{4})", line)]
+        return False, (failed[0] if failed else "kubelet not active")[:600]
     return True, "kubelet active with this config"
 
 
