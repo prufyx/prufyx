@@ -153,6 +153,28 @@ func TestCompareNoImageFromASecretSetting(t *testing.T) {
 	noMarker(t, "image-shaped settings", stepArgs(t, side("1.0.0"), side("2.0.0"), "--renders-include-crds"))
 }
 
+// A word that begins with a dash can be the value of the flag before it: it is
+// not printed as the name of a flag.
+func TestCompareNeverPrintsADashedValueAsAFlag(t *testing.T) {
+	switchCompare(t)
+	for name, words := range map[string]string{
+		"value, then an image":    `"--token", "-` + marker + `", "quay.io/x/tool:TAG"`,
+		"value holding an image":  `"--password", "-` + marker + `=quay.io/x/tool:TAG"`,
+		"after a harmless flag":   `"--verbose", "-` + marker + `", "quay.io/x/tool:TAG"`,
+		"joined, after a flag":    `"--verbose", "--` + marker + `=quay.io/x/tool:TAG"`,
+		"after a flag of command": `"-` + marker + `", "quay.io/x/tool:TAG"`,
+	} {
+		side := func(tag string) string {
+			extra := "args: [" + strings.ReplaceAll(words, "TAG", tag) + "]"
+			if name == "after a flag of command" {
+				return workload3("web", container3("web", "quay.io/example/web:v1.0.0", `command: ["web", "--auth"]`, extra), "")
+			}
+			return workload3("web", container3("web", "quay.io/example/web:v1.0.0", extra), "")
+		}
+		noMarker(t, name, stepArgs(t, side("1.0.0"), side("2.0.0"), "--renders-include-crds"))
+	}
+}
+
 // Applications are programs: an init helper is none, and images of one project
 // that take the same step are one.
 func TestCompareCountsPrograms(t *testing.T) {
