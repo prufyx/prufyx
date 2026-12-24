@@ -42,6 +42,9 @@ type customResourceRun struct {
 	fact         string
 	declarations declarations
 	policy       cncfcheck.TrustPolicy
+	// askedFrom and askedTo are the versions of the whole upgrade, as the call
+	// gave them.
+	askedFrom, askedTo string
 
 	// rules are the project's rules whose every fact is the set.
 	rules    []cncfcheck.ScanRule
@@ -105,6 +108,7 @@ func (r *customResourceRun) evaluate(from, to string) error {
 	r.blocked = map[intake.Source]bool{}
 	r.hops, r.whole = nil, nil
 	r.ran = true
+	r.askedFrom, r.askedTo = from, to
 	r.componentGaps()
 	r.unresolvedSetGap(cncfprepare.KubernetesApplySetReason(r.workspace))
 
@@ -407,7 +411,7 @@ func (r *customResourceRun) hop(hop upgradepath.Hop, only func(cncfcheck.ScanRul
 	// The step is named with its limit, also when no rule matches it.
 	why, outOfOrder := constraintengine.UpgradeOrderLimit(r.component, fromVersion, toVersion)
 	if only == nil && outOfOrder {
-		result.Reasons = append(result.Reasons, r.gap(&ref, scanreport.GapUpgradeOrderLimit, why))
+		result.Reasons = append(result.Reasons, r.gap(&ref, scanreport.GapUpgradeOrderLimit, r.askedStepLimit(why, fromVersion, toVersion)))
 	}
 	if only == nil && hop.From.Exact() && hop.To.Exact() && !outOfOrder {
 		// A patch step (result.PatchStep) is its own answer: no family result,
@@ -742,6 +746,31 @@ func (r *customResourceRun) finding(rule cncfcheck.ScanRule, claim constrainteng
 	}
 	r.findings[rule.Scope.ID] = len(r.report.Findings)
 	r.report.Findings = append(r.report.Findings, finding)
+}
+
+// limitSentencePrefix is what every sentence of an upgrade order limit starts
+// with (constraintengine.OrderLimitText asks for it).
+const limitSentencePrefix = "upgrade order limit: "
+
+// askedStepLimit words the limit a planned hop breaks. A hop of the route
+// ends at a version the call did not name, so the sentence of the hop pair
+// would speak of that version. When the step the call asked for breaks a limit
+// too, the sentence is the one of that step, with its versions as given. When
+// it does not, or the sentence does not fit, the sentence of the hop stays: a
+// limit is never dropped.
+func (r *customResourceRun) askedStepLimit(hopWhy, hopFrom, hopTo string) string {
+	if r.askedFrom == "" || r.askedTo == "" || (r.askedFrom == hopFrom && r.askedTo == hopTo) {
+		return hopWhy
+	}
+	why, broken := constraintengine.UpgradeOrderLimit(r.component, r.askedFrom, r.askedTo)
+	if !broken || !constraintengine.OrderLimitText(why) {
+		return hopWhy
+	}
+	named := limitSentencePrefix + r.askedFrom + " to " + r.askedTo + ": " + strings.TrimPrefix(why, limitSentencePrefix)
+	if len(named) > scanreport.MaxText {
+		return why
+	}
+	return named
 }
 
 func (r *customResourceRun) gap(hop *scanreport.HopRef, key scanreport.GapKey, args ...any) string {
