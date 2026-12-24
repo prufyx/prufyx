@@ -24,6 +24,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 
@@ -208,6 +209,12 @@ type planner struct {
 	// step is the changed line; dependency the name of the chart dependency.
 	step       bump
 	dependency string
+	// What is used of the bounds of the plan, see budget.go.
+	spent int
+	over  bool
+	until time.Time
+	// covered are the Kustomizations of a file already asked about.
+	covered map[string][]fluxFolder
 }
 
 // open returns the bytes of a regular file of the base tree. name is a slash
@@ -235,6 +242,9 @@ func (p *planner) open(name string) ([]byte, error) {
 	raw, err := io.ReadAll(io.LimitReader(file, maxFileBytes+1))
 	if err != nil || len(raw) > maxFileBytes {
 		return nil, unknown(reasonBase)
+	}
+	if err := p.spend(len(raw)); err != nil {
+		return nil, err
 	}
 	return raw, nil
 }
@@ -271,6 +281,9 @@ const (
 )
 
 func (p *planner) documents(raw []byte) ([]document, error) {
+	if err := p.spend(len(raw)); err != nil {
+		return nil, err
+	}
 	decoded, err := intake.DecodeAliased(raw, &p.aliasNodes, &p.aliasBytes)
 	if err != nil {
 		return nil, unknown(reasonYAML)
@@ -396,6 +409,9 @@ func isIndex(key string) bool { return strings.HasPrefix(key, "[") }
 
 // values writes one values file and returns the helm arguments that name it.
 func (p *planner) values(raw []byte) ([]string, error) {
+	if err := p.spend(len(raw)); err != nil {
+		return nil, err
+	}
 	file, err := os.CreateTemp(p.o.Out, "values-*.yaml")
 	if err != nil {
 		return nil, err
@@ -420,6 +436,11 @@ func (p *planner) node(node *yaml.Node) ([]string, error) {
 func https(address string) (string, error) {
 	normal, err := chartidentity.NormalizeRepoURL(address)
 	if err != nil || !strings.HasPrefix(normal, "https://") {
+		return "", unknown(reasonHTTPS)
+	}
+	// As for an OCI registry: a public host name, not this machine or a
+	// network of its own.
+	if host, _, _ := strings.Cut(strings.TrimPrefix(normal, "https://"), "/"); !publicHost(host) {
 		return "", unknown(reasonHTTPS)
 	}
 	return normal, nil
@@ -572,6 +593,9 @@ func (p *planner) yamlFiles(words []string, visit func(file string, raw []byte, 
 		raw, err := os.ReadFile(full)
 		if err != nil {
 			return unknown(reasonBase)
+		}
+		if err := p.spend(len(raw)); err != nil {
+			return err
 		}
 		if !slices.ContainsFunc(words, func(word string) bool { return bytes.Contains(raw, []byte(word)) }) {
 			return nil
@@ -817,6 +841,8 @@ func (p *planner) release(t *target, doc *yaml.Node, file string) error {
 		if refs.Kind != yaml.SequenceNode {
 			return unknown(reasonYAML)
 		}
+		var wanted [][2]string
+		last := map[[2]string]int{}
 		for _, ref := range refs.Content {
 			if text(ref, "kind") != "ConfigMap" || child(ref, "targetPath") != nil || child(ref, "optional") != nil {
 				return unknown(reasonCluster)
@@ -825,7 +851,16 @@ func (p *planner) release(t *target, doc *yaml.Node, file string) error {
 			if key == "" {
 				key = "values.yaml"
 			}
-			values, err := p.fromConfigMap(path.Dir(file), own, text(ref, "name"), key)
+			one := [2]string{text(ref, "name"), key}
+			last[one] = len(wanted)
+			wanted = append(wanted, one)
+		}
+		for i, one := range wanted {
+			// Named again later, the same values win there.
+			if last[one] != i {
+				continue
+			}
+			values, err := p.fromConfigMap(path.Dir(file), own, one[0], one[1])
 			if err != nil {
 				return err
 			}
@@ -1317,8 +1352,12 @@ func (p *planner) declarations() (string, string, []string, error) {
 // Make makes the plan of one diff. A pull request it cannot plan is an
 // *Unknown and the plan is then empty; other errors are failures to write Out.
 func Make(diff []byte, o Options) (Plan, error) {
-	p := &planner{o: o, aliasNodes: maxAliasNodes, aliasBytes: maxAliasBytes}
+	p := &planner{o: o, aliasNodes: maxAliasNodes, aliasBytes: maxAliasBytes, until: time.Now().Add(planTime), covered: map[string][]fluxFolder{}}
 	plan, err := p.plan(diff)
+	// Whatever a reader past the bounds made of it, that is the reason.
+	if p.over {
+		err = unknown(reasonBudget)
+	}
 	if err != nil {
 		var refused *Unknown
 		if errors.As(err, &refused) {
