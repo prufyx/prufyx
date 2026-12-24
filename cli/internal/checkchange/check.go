@@ -360,7 +360,10 @@ func renders(ctx context.Context, plan updaterender.Plan, dirs map[string]string
 		"HELM_PLUGINS=" + home + "/plugins", "HELM_REPOSITORY_CACHE=" + home + "/cache/repository",
 		"HELM_REPOSITORY_CONFIG=" + home + "/config/repositories.yaml", "HELM_REGISTRY_CONFIG=" + home + "/config/registry.json",
 	})
-	out, err = twice(run, [4][]string{plan.Old, plan.Old, plan.New, plan.New}, &refusal{"helm could not render the chart (a private or unreachable repository, a missing dependency or a values error)", "run helm template yourself to see its message"})
+	out, err = twice(run, [4][]string{plan.Old, plan.Old, plan.New, plan.New}, func(side string) *refusal {
+		return &refusal{"helm could not render the chart of the " + side + " side (a private or unreachable repository, a missing dependency or a values error)",
+			"run helm template yourself on that version to see its message"}
+	})
 	if err != nil {
 		return "", out, err
 	}
@@ -420,7 +423,9 @@ func builds(ctx context.Context, plan updaterender.Plan, dirs map[string]string)
 	for i, side := range []int{0, 0, 1, 1} {
 		args[i] = append(slices.Clone(k.prefix), plan.Build[side])
 	}
-	out, err = twice(k.run, args, &refusal{k.name + " could not build the folder", "run " + k.name + " yourself to see its message"})
+	out, err = twice(k.run, args, func(side string) *refusal {
+		return &refusal{k.name + " could not build the folder of the " + side + " side", "run " + k.name + " yourself to see its message"}
+	})
 	if err != nil {
 		return "", out, err
 	}
@@ -479,8 +484,8 @@ func runner(ctx context.Context, path, name, dir string, environment []string) p
 }
 
 // twice makes each side twice, the old one first. A program's messages can
-// quote values, so none is kept.
-func twice(run program, args [4][]string, failed *refusal) ([4][]byte, error) {
+// quote values, so none is kept: failed says only which side it was.
+func twice(run program, args [4][]string, failed func(side string) *refusal) ([4][]byte, error) {
 	var out [4][]byte
 	for i := range args {
 		raw, over, err := run(maxRenderBytes, args[i])
@@ -491,7 +496,7 @@ func twice(run program, args [4][]string, failed *refusal) ([4][]byte, error) {
 		case over:
 			return out, &refusal{"a render is over 8 MiB", "render one release at a time and give the renders to prufyx compare"}
 		case err != nil:
-			return out, failed
+			return out, failed([]string{"old", "new"}[i/2])
 		}
 		out[i] = raw
 	}
