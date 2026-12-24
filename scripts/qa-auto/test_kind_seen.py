@@ -74,7 +74,7 @@ class Fixture(unittest.TestCase):
         record = {"versions": {"from": "1.0.0", "to": "2.0.0"}, "objects": 0, "pods": pods, "cluster": "alone",
                   "started": "2026-12-24T%02d:00:00Z" % (self.number - 1), "definitionsRead": "package"}
         return dict({"step": self.step["id"], "key": key or self.key(), "result": result, "reason": reason,
-                     "from_digest": FROM, "to_digest": TO, "lane": LANE, "finished": finished, "ran": 1,
+                     "reason_type": "", "from_digest": FROM, "to_digest": TO, "lane": LANE, "finished": finished, "ran": 1,
                      "log": str(run / "queue.log"), "record": json.dumps(record)}, **change)
 
     def refused(self, lines=REFUSED, **change):
