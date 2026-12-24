@@ -19,7 +19,7 @@ func runThanosLaterPatch(t *testing.T, from, to, command, args string) (int, str
 	t.Helper()
 	raw := thanosNativeWorkload(`{"name":"thanos","image":"quay.io/thanos/thanos:v` + to + `",` + command + `"args":` + args + `}`)
 	path := writeCNCFFile(t, "thanos-later.json", []byte(raw), 0o600)
-	code, stdout, stderr := runCNCFCLI(t, "check", "cncf", "--project", "thanos", "--native-resource", path, "--from", from, "--to", to, "--now", "2026-12-24T12:00:00Z", "--format", "json")
+	code, stdout, stderr := runCNCFCLI(t, "check", "cncf", "--project", "thanos", "--native-resource", path, "--from", from, "--to", to, "--now", "2026-12-25T00:00:00Z", "--format", "json")
 	if stderr != "" || strings.Contains(stdout, "private-receive") {
 		t.Fatalf("stdout=%q stderr=%q", stdout, stderr)
 	}
