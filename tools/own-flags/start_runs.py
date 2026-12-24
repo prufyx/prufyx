@@ -35,7 +35,7 @@ HUB = "docker.io/"
 MIRROR = "mirror.gcr.io/"
 # What the standard Go flag parser says; it reads one dash and two alike.
 GO_FLAG = "flag provided but not defined"
-OTHER_VALUES = ["1", "1s", "0", "2020-01-01T00:00:00Z", "a"]
+OTHER_VALUES = ["1", "1s", "0", "2020-01-01T00:00:00Z", "2020-01-01", "a"]
 
 START_FIELDS = ["image", "entrypoint", "argument", "result", "after", "exit", "line"]
 LABEL_FIELDS = ["program", "option", "type", "old", "new", "label", "reason", "value", "proof", "old_line",
