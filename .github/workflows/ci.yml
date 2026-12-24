@@ -599,23 +599,28 @@ jobs:
               ;;
           esac
           matrix=$(for pkg in ${selected}; do
-            # communityapp has the slowest end-to-end tests (one runs ~12 min under -race
-            # on an idle 10-core host); it gets the same budget as the nightly package.
-            if [ "${pkg}" = "./internal/communityapp/" ]; then
-              jq -cn --arg p "${pkg}" '{package: $p, timeout_minutes: 90, go_timeout: "85m"}'
-            elif [ "${pkg}" = "./internal/knowledge/" ] || [ "${pkg}" = "./internal/scanrun/" ]; then
-              # passing runs take 28-32 min, too close to the default 40m; scanrun
-              # timed out at 40m twice under load.
-              jq -cn --arg p "${pkg}" '{package: $p, timeout_minutes: 80, go_timeout: "70m"}'
-            else
+            # These take 57-68 minutes in one job on a hosted runner, so their
+            # tests are spread over several jobs by scripts/ci-test-shard.sh
+            # (TestCIRaceShardsAreComplete pins the shards of each package).
+            case "${pkg}" in
+              ./internal/communityapp/) shards=4 ;;
+              ./internal/knowledge/ | ./internal/scanrun/) shards=3 ;;
+              *) shards=1 ;;
+            esac
+            if [ "${shards}" = "1" ]; then
               jq -cn --arg p "${pkg}" '{package: $p, timeout_minutes: 50, go_timeout: "40m"}'
+              continue
             fi
+            for ((shard = 1; shard <= shards; shard++)); do
+              jq -cn --arg p "${pkg}" --argjson i "${shard}" --argjson n "${shards}" \
+                '{package: $p, shard: $i, shards: $n, label: " \($i)/\($n)", timeout_minutes: 50, go_timeout: "40m"}'
+            done
           done | jq -cs '.')
           echo "race matrix: ${matrix}"
           echo "matrix=${matrix}" >> "${GITHUB_OUTPUT:-/dev/stdout}"
 
   race:
-    name: Race detector (${{ matrix.package }})
+    name: Race detector (${{ matrix.package }}${{ matrix.label }})
     needs: race-plan
     if: needs.race-plan.outputs.matrix != '[]'
     runs-on: ubuntu-24.04
@@ -644,10 +649,20 @@ jobs:
           CGO_ENABLED: "1"
           RACE_PACKAGE: ${{ matrix.package }}
           RACE_TIMEOUT: ${{ matrix.go_timeout }}
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ matrix.shards }}
         # Published binaries stay CGO_ENABLED=0; only this job needs cgo for -race.
         # knowledgegate is raced by the race-knowledgegate job below (nightly
-        # and manual runs only).
-        run: go test -race -timeout "${RACE_TIMEOUT}" "${RACE_PACKAGE}"
+        # and manual runs only). An entry with either shard value goes to the
+        # shard script, which fails on a missing or wrong one; -race is before
+        # the `--` so the tests are listed from the same build that runs them.
+        run: |
+          set -euo pipefail
+          if [ -n "${SHARD}${SHARDS}" ]; then
+            ../scripts/ci-test-shard.sh "${SHARD}" "${SHARDS}" "${RACE_PACKAGE}" -race -- -timeout "${RACE_TIMEOUT}"
+          else
+            go test -race -timeout "${RACE_TIMEOUT}" "${RACE_PACKAGE}"
+          fi
 
   race-knowledgegate:
     # knowledgegate is too slow under -race for one job and for every commit,

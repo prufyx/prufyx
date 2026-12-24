@@ -274,6 +274,11 @@ func ciShardProblems(raw []byte) []string {
 	var problems []string
 	sharded := 0
 	for id, job := range wf.Jobs {
+		// The shards of the race job come from the race plan, not from a
+		// fixed matrix: TestCIRaceShardsAreComplete checks that job.
+		if id == ciPlanShardedJob {
+			continue
+		}
 		uses := false
 		for _, st := range job.Steps {
 			if strings.Contains(st.Run, "ci-test-shard.sh") {
