@@ -88,7 +88,7 @@ func uncomparedCases() []uncompared {
 			if err != nil {
 				t.Fatal(err)
 			}
-			c.sides(t, "apps/other/release.yaml",string(raw), strings.Replace(string(raw), `"6.5.0"`, `"6.6.0"`, 1))
+			c.sides(t, "apps/other/release.yaml", string(raw), strings.Replace(string(raw), `"6.5.0"`, `"6.6.0"`, 1))
 		}},
 		{name: "a version that is no step", reason: "not a chart or image step", setUp: file("settings.yaml", manifest+"version: 1.0.0\n", manifest+"version: 1.1.0\n")},
 		{name: "a file that cannot be parsed", reason: "cannot tell", setUp: file("broken.yaml", "a: {{ .one }}\n", "a: {{ .two }}\n")},
