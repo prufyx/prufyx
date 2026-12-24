@@ -295,6 +295,14 @@ func importWithProfile(req ImportRequest, profile profileSpec, admit AdmitFunc, 
 	// is another import's (not replaced yet) or already holds an accepted or
 	// published state: that mark is the floor of an earlier stop and stays.
 	finishBeforeWrite := func(receipt ImportReceipt, result error) (ImportReceipt, error) {
+		// A first import that is refused leaves the store as it found it (no
+		// clock floor either), so a later readable package can still
+		// bootstrap it.
+		if prior == nil && !floorExisted {
+			if rmErr := store.remove("clock-floor.json"); rmErr != nil && !os.IsNotExist(rmErr) {
+				return failureReceipt(errors.Join(result, rmErr))
+			}
+		}
 		if !ownMark || active.AcceptedTrustStateDigest != "" || active.PublishedTrustStateDigest != "" {
 			return receipt, result
 		}
@@ -323,13 +331,6 @@ func importWithProfile(req ImportRequest, profile profileSpec, admit AdmitFunc, 
 	// advance trust: a later, readable package with the same TUF versions
 	// would otherwise be refused as trust advanced beyond selection forever.
 	if unsupported := unsupportedBeforePersist(req, pkg, &verified, admit); unsupported != nil {
-		// A first import leaves the store as it found it (no clock floor
-		// either), so a later readable package can still bootstrap it.
-		if prior == nil && !floorExisted {
-			if rmErr := store.remove("clock-floor.json"); rmErr != nil && !os.IsNotExist(rmErr) {
-				return failureReceipt(errors.Join(unsupported, rmErr))
-			}
-		}
 		return finishBeforeWrite(refused, unsupported)
 	}
 	// A package that replaces the mark of another import is held to the floor
