@@ -2,12 +2,12 @@
   "schema": "prufyx.io/coverage-readme-counts/v2",
   "report": {
     "schema": "prufyx.io/coverage-report/v1",
-    "now": "2026-12-24T03:44:00Z",
+    "now": "2026-12-24T08:19:10Z",
     "window": 6,
     "pack": {
       "revision": "cncf-2026-09-13.8",
-      "schema": "prufyx.io/cncf-source-rule-pack/v1alpha11",
-      "digest": "sha256:bb06021d40e8868495bd9548a0961bdc8c2c75bcd5c5d04814d3f7abfa721038"
+      "schema": "prufyx.io/cncf-source-rule-pack/v1alpha12",
+      "digest": "sha256:c4428e82709b0cf8284061574f0efae42c46b1f722ff5221736e31e3fdae20e7"
     },
     "lines": {
       "capturedOn": "2026-12-23",
@@ -18,10 +18,10 @@
       "entries": 9,
       "clockOn": "2026-12-23"
     },
-    "clockAttestedAt": "2026-12-24T03:44:00Z",
+    "clockAttestedAt": "2026-12-24T08:19:10Z",
     "packProjectsCovered": 76,
     "crdVersionProjects": 118,
-    "crdPublishedProjects": 48,
+    "crdPublishedProjects": 49,
     "fleet": {
       "projects": 258,
       "pairs": 1216,
@@ -14361,7 +14361,7 @@
     "cncfSourceRulesWithdrawn": 15,
     "communityProjectRuleProjects": 10,
     "communityProjectSourceRules": 51,
-    "executableProjects": 67,
+    "executableProjects": 68,
     "selectedSourceOnlyProjects": 12,
     "selectedSourceProjects": 58
   },
@@ -17397,5 +17397,5 @@
       "g": 45
     }
   },
-  "readmeBlockSha256": "524491d6ab360448a6bb07fdfb9e60ae891287a6f19e87a630518356774416cf"
+  "readmeBlockSha256": "31893831ed56a27407a3d50fb7574740fe56534b9c6b19349d53a5f0ba69fd50"
 }

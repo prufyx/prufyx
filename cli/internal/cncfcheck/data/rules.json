@@ -1,5 +1,5 @@
 {
-  "schema": "prufyx.io/cncf-source-rule-pack/v1alpha11",
+  "schema": "prufyx.io/cncf-source-rule-pack/v1alpha12",
   "revision": "cncf-2026-09-13.8",
   "policyId": "cncf-source-preview-v1",
   "policyDigest": "sha256:59fb35dd1cf0241cb704b10de6d8040cd584da29fb17443a353bab4542aeb83d",
@@ -3842,6 +3842,101 @@
           "component": "pkg:github/crossplane/crossplane",
           "from": "1.20.0",
           "to": "2.0.0"
+        }
+      }
+    },
+    {
+      "description": "crownlabs 0.12.0 no longer serves version v1alpha1 of Tenant (CustomResourceDefinition tenants.crownlabs.polito.it), which 0.11.0 served. Derived from the complete CustomResourceDefinition manifests at every release of 0.11 and 0.12, with a scan of the whole repository at each; it holds for upgrades from any 0.11 release to any 0.12 release. Storage versions, stored objects, conversion and schema changes are not checked.",
+      "project": "crownlabs",
+      "requiredFacts": [
+        {
+          "component": "pkg:github/netgroup-polito/crownlabs",
+          "description": "Custom-resource versions (group/version/Kind) of the crownlabs custom resources in the complete target apply set.",
+          "enumTokens": null,
+          "id": "component.crownlabs.custom_resource_versions_set",
+          "side": "proposed",
+          "type": "set"
+        }
+      ],
+      "rule": {
+        "evidence": {
+          "basis": "mechanical",
+          "derivedAt": "2026-12-24T08:07:21Z",
+          "extractor": {
+            "codeDigest": "sha256:a4e380038dd047ea7e26e351a84a1c89abbaadcf0f112ad932133171b73f1d4f",
+            "id": "crd.version-removal.crownlabs",
+            "version": "2.21.0"
+          },
+          "reviewedAt": "2026-12-24T08:07:21Z",
+          "sources": [
+            {
+              "contentDigest": "sha256:29491c227274c6f67c29658aef0e3124f92919bf139eb5dcb900479deb6babef",
+              "endLine": 253,
+              "id": "crd-0-12-0",
+              "revision": "3038208a7b182d32a5988dbc5df44ebad1cb57a8",
+              "startLine": 1,
+              "url": "https://github.com/netgroup-polito/crownlabs/blob/3038208a7b182d32a5988dbc5df44ebad1cb57a8/operators/deploy/crds/crownlabs.polito.it_tenants.yaml"
+            },
+            {
+              "contentDigest": "sha256:39590ca9f660d976843a548ce81027360e894fd4e22e41b04e1b759abb0332b2",
+              "endLine": 260,
+              "id": "crd-versions-0-11-0",
+              "revision": "0dccc75100860115f90ebf218761b32db385c9c1",
+              "startLine": 19,
+              "url": "https://github.com/netgroup-polito/crownlabs/blob/0dccc75100860115f90ebf218761b32db385c9c1/operators/deploy/crds/crownlabs.polito.it_tenants.yaml"
+            }
+          ],
+          "state": "active",
+          "validUntil": "2027-03-24T08:07:21Z"
+        },
+        "id": "crownlabs.crd-version-removal.tenants-crownlabs-polito-it.0-11-0-to-0-12-0",
+        "nextAction": "migrate Tenant manifests/clients to crownlabs.polito.it/v1alpha2; for managed objects, follow supported controller migration or investigate before upgrade to 0.12.0",
+        "operator": "forbid_set_member",
+        "range": {
+          "bounds": [
+            {
+              "basis": "PREVIOUS_MINOR_LINE",
+              "bound": "from.gte",
+              "sourceId": "crd-versions-0-11-0"
+            },
+            {
+              "basis": "REMOVED_IN_RELEASE",
+              "bound": "from.lt",
+              "sourceId": "crd-versions-0-11-0"
+            },
+            {
+              "basis": "REMOVED_IN_RELEASE",
+              "bound": "to.gte",
+              "sourceId": "crd-0-12-0"
+            },
+            {
+              "basis": "TARGET_SERIES",
+              "bound": "to.lt",
+              "sourceId": "crd-0-12-0"
+            }
+          ],
+          "from": {
+            "gte": "0.11.0",
+            "lt": "0.12.0"
+          },
+          "to": {
+            "gte": "0.12.0",
+            "lt": "0.13.0"
+          }
+        },
+        "reasonCode": "CRD_VERSION_NOT_SERVED",
+        "setCondition": {
+          "component": "pkg:github/netgroup-polito/crownlabs",
+          "factId": "component.crownlabs.custom_resource_versions_set",
+          "members": [
+            "crownlabs.polito.it/v1alpha1/Tenant"
+          ],
+          "side": "proposed"
+        },
+        "subject": {
+          "component": "pkg:github/netgroup-polito/crownlabs",
+          "from": "0.11.0",
+          "to": "0.12.0"
         }
       }
     },
@@ -30571,12 +30666,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.k8s-cleaner",
-          "version": "2.13.0",
-          "codeDigest": "sha256:3ab79325243d88be130ca7f3ebd02a8578b5c3efd8b44487b0f53861abe18a77"
+          "version": "2.21.0",
+          "codeDigest": "sha256:a7ab26d3446a862d68d80852f8c5d757776326454a15b67c01751ecd16d0d0f5"
         },
-        "derivedAt": "2026-11-12T14:51:24Z",
-        "reviewedAt": "2026-11-12T14:51:24Z",
-        "validUntil": "2027-02-10T14:51:24Z",
+        "derivedAt": "2026-12-24T08:15:01Z",
+        "reviewedAt": "2026-12-24T08:15:01Z",
+        "validUntil": "2027-03-24T08:15:01Z",
         "sources": [
           {
             "id": "crds-0-19-0",
@@ -30621,12 +30716,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.k8s-cleaner",
-          "version": "2.13.0",
-          "codeDigest": "sha256:3ab79325243d88be130ca7f3ebd02a8578b5c3efd8b44487b0f53861abe18a77"
+          "version": "2.21.0",
+          "codeDigest": "sha256:a7ab26d3446a862d68d80852f8c5d757776326454a15b67c01751ecd16d0d0f5"
         },
-        "derivedAt": "2026-11-12T14:51:24Z",
-        "reviewedAt": "2026-11-12T14:51:24Z",
-        "validUntil": "2027-02-10T14:51:24Z",
+        "derivedAt": "2026-12-24T08:15:01Z",
+        "reviewedAt": "2026-12-24T08:15:01Z",
+        "validUntil": "2027-03-24T08:15:01Z",
         "sources": [
           {
             "id": "crds-0-20-0",
@@ -30671,12 +30766,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.k8s-cleaner",
-          "version": "2.13.0",
-          "codeDigest": "sha256:3ab79325243d88be130ca7f3ebd02a8578b5c3efd8b44487b0f53861abe18a77"
+          "version": "2.21.0",
+          "codeDigest": "sha256:a7ab26d3446a862d68d80852f8c5d757776326454a15b67c01751ecd16d0d0f5"
         },
-        "derivedAt": "2026-11-12T14:51:24Z",
-        "reviewedAt": "2026-11-12T14:51:24Z",
-        "validUntil": "2027-02-10T14:51:24Z",
+        "derivedAt": "2026-12-24T08:15:01Z",
+        "reviewedAt": "2026-12-24T08:15:01Z",
+        "validUntil": "2027-03-24T08:15:01Z",
         "sources": [
           {
             "id": "crds-0-21-0",
@@ -30721,12 +30816,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.k8s-cleaner",
-          "version": "2.13.0",
-          "codeDigest": "sha256:3ab79325243d88be130ca7f3ebd02a8578b5c3efd8b44487b0f53861abe18a77"
+          "version": "2.21.0",
+          "codeDigest": "sha256:a7ab26d3446a862d68d80852f8c5d757776326454a15b67c01751ecd16d0d0f5"
         },
-        "derivedAt": "2026-11-12T14:51:24Z",
-        "reviewedAt": "2026-11-12T14:51:24Z",
-        "validUntil": "2027-02-10T14:51:24Z",
+        "derivedAt": "2026-12-24T08:15:01Z",
+        "reviewedAt": "2026-12-24T08:15:01Z",
+        "validUntil": "2027-03-24T08:15:01Z",
         "sources": [
           {
             "id": "crds-0-22-0",
@@ -30771,12 +30866,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.k8s-cleaner",
-          "version": "2.13.0",
-          "codeDigest": "sha256:3ab79325243d88be130ca7f3ebd02a8578b5c3efd8b44487b0f53861abe18a77"
+          "version": "2.21.0",
+          "codeDigest": "sha256:a7ab26d3446a862d68d80852f8c5d757776326454a15b67c01751ecd16d0d0f5"
         },
-        "derivedAt": "2026-11-12T14:51:24Z",
-        "reviewedAt": "2026-11-12T14:51:24Z",
-        "validUntil": "2027-02-10T14:51:24Z",
+        "derivedAt": "2026-12-24T08:15:01Z",
+        "reviewedAt": "2026-12-24T08:15:01Z",
+        "validUntil": "2027-03-24T08:15:01Z",
         "sources": [
           {
             "id": "crds-0-23-0",
@@ -32385,12 +32480,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.koordinator",
-          "version": "2.15.0",
-          "codeDigest": "sha256:9322ac68112e155743cff197b21953fbd4063c345995f7384468542c0bbab462"
+          "version": "2.21.0",
+          "codeDigest": "sha256:eb9e4b1d8a32fff1078b2bc4add743c39c5134ceeb645b99a3796bd6c6107cd5"
         },
-        "derivedAt": "2026-11-17T15:57:05Z",
-        "reviewedAt": "2026-11-17T15:57:05Z",
-        "validUntil": "2027-02-01T15:57:05Z",
+        "derivedAt": "2026-12-24T08:16:10Z",
+        "reviewedAt": "2026-12-24T08:16:10Z",
+        "validUntil": "2027-03-03T08:16:10Z",
         "sources": [
           {
             "id": "crds-1-3-0",
@@ -32439,12 +32534,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.koordinator",
-          "version": "2.15.0",
-          "codeDigest": "sha256:9322ac68112e155743cff197b21953fbd4063c345995f7384468542c0bbab462"
+          "version": "2.21.0",
+          "codeDigest": "sha256:eb9e4b1d8a32fff1078b2bc4add743c39c5134ceeb645b99a3796bd6c6107cd5"
         },
-        "derivedAt": "2026-11-17T15:57:05Z",
-        "reviewedAt": "2026-11-17T15:57:05Z",
-        "validUntil": "2027-02-01T15:57:05Z",
+        "derivedAt": "2026-12-24T08:16:10Z",
+        "reviewedAt": "2026-12-24T08:16:10Z",
+        "validUntil": "2027-03-03T08:16:10Z",
         "sources": [
           {
             "id": "crds-1-4-0",
@@ -32493,12 +32588,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.koordinator",
-          "version": "2.15.0",
-          "codeDigest": "sha256:9322ac68112e155743cff197b21953fbd4063c345995f7384468542c0bbab462"
+          "version": "2.21.0",
+          "codeDigest": "sha256:eb9e4b1d8a32fff1078b2bc4add743c39c5134ceeb645b99a3796bd6c6107cd5"
         },
-        "derivedAt": "2026-11-17T15:57:05Z",
-        "reviewedAt": "2026-11-17T15:57:05Z",
-        "validUntil": "2027-02-01T15:57:05Z",
+        "derivedAt": "2026-12-24T08:16:10Z",
+        "reviewedAt": "2026-12-24T08:16:10Z",
+        "validUntil": "2027-03-03T08:16:10Z",
         "sources": [
           {
             "id": "crds-1-5-0",
@@ -32547,12 +32642,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.koordinator",
-          "version": "2.15.0",
-          "codeDigest": "sha256:9322ac68112e155743cff197b21953fbd4063c345995f7384468542c0bbab462"
+          "version": "2.21.0",
+          "codeDigest": "sha256:eb9e4b1d8a32fff1078b2bc4add743c39c5134ceeb645b99a3796bd6c6107cd5"
         },
-        "derivedAt": "2026-11-17T15:57:05Z",
-        "reviewedAt": "2026-11-17T15:57:05Z",
-        "validUntil": "2027-02-01T15:57:05Z",
+        "derivedAt": "2026-12-24T08:16:10Z",
+        "reviewedAt": "2026-12-24T08:16:10Z",
+        "validUntil": "2027-03-03T08:16:10Z",
         "sources": [
           {
             "id": "crds-1-6-0",
@@ -32597,12 +32692,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.koordinator",
-          "version": "2.15.0",
-          "codeDigest": "sha256:9322ac68112e155743cff197b21953fbd4063c345995f7384468542c0bbab462"
+          "version": "2.21.0",
+          "codeDigest": "sha256:eb9e4b1d8a32fff1078b2bc4add743c39c5134ceeb645b99a3796bd6c6107cd5"
         },
-        "derivedAt": "2026-11-17T15:57:05Z",
-        "reviewedAt": "2026-11-17T15:57:05Z",
-        "validUntil": "2027-02-01T15:57:05Z",
+        "derivedAt": "2026-12-24T08:16:10Z",
+        "reviewedAt": "2026-12-24T08:16:10Z",
+        "validUntil": "2027-03-03T08:16:10Z",
         "sources": [
           {
             "id": "crds-1-7-0",
@@ -32616,6 +32711,56 @@
             "id": "crds-1-8-0",
             "url": "https://github.com/koordinator-sh/koordinator/blob/989ca85c62abcca92b303aa12fd2ccff2ed30fed/config/crd/bases/analysis.koordinator.sh_recommendations.yaml",
             "revision": "989ca85c62abcca92b303aa12fd2ccff2ed30fed",
+            "contentDigest": "sha256:db99527784dced6611ddc1ee6b5cddb65bbf20c940dcc85026d71dcdefcce669",
+            "startLine": 1,
+            "endLine": 233
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/koordinator-sh/koordinator",
+      "line": "1.9",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "1.8.0",
+            "commit": "989ca85c62abcca92b303aa12fd2ccff2ed30fed"
+          }
+        ],
+        "to": [
+          {
+            "version": "1.9.0",
+            "commit": "fe928ee5e37bc24e05f27eba2c6a2c563540b0ea"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.koordinator",
+          "version": "2.21.0",
+          "codeDigest": "sha256:eb9e4b1d8a32fff1078b2bc4add743c39c5134ceeb645b99a3796bd6c6107cd5"
+        },
+        "derivedAt": "2026-12-24T08:16:10Z",
+        "reviewedAt": "2026-12-24T08:16:10Z",
+        "validUntil": "2027-03-03T08:16:10Z",
+        "sources": [
+          {
+            "id": "crds-1-8-0",
+            "url": "https://github.com/koordinator-sh/koordinator/blob/989ca85c62abcca92b303aa12fd2ccff2ed30fed/config/crd/bases/analysis.koordinator.sh_recommendations.yaml",
+            "revision": "989ca85c62abcca92b303aa12fd2ccff2ed30fed",
+            "contentDigest": "sha256:db99527784dced6611ddc1ee6b5cddb65bbf20c940dcc85026d71dcdefcce669",
+            "startLine": 1,
+            "endLine": 233
+          },
+          {
+            "id": "crds-1-9-0",
+            "url": "https://github.com/koordinator-sh/koordinator/blob/fe928ee5e37bc24e05f27eba2c6a2c563540b0ea/config/crd/bases/analysis.koordinator.sh_recommendations.yaml",
+            "revision": "fe928ee5e37bc24e05f27eba2c6a2c563540b0ea",
             "contentDigest": "sha256:db99527784dced6611ddc1ee6b5cddb65bbf20c940dcc85026d71dcdefcce669",
             "startLine": 1,
             "endLine": 233
@@ -33028,6 +33173,10 @@
           {
             "version": "0.41.0",
             "commit": "2ce542cb472916ea56e7c68d74548b779da76cee"
+          },
+          {
+            "version": "0.41.1",
+            "commit": "8fa85d3e7ea79f7d5a219f3bc195eb06b405dcbc"
           }
         ]
       },
@@ -33038,9 +33187,9 @@
           "version": "2.21.0",
           "codeDigest": "sha256:85b2b32456ada002308966988884ebf717754f1cacb965e9997238db53a75cfc"
         },
-        "derivedAt": "2026-12-19T15:15:00Z",
-        "reviewedAt": "2026-12-19T15:15:00Z",
-        "validUntil": "2027-02-23T15:15:00Z",
+        "derivedAt": "2026-12-24T08:17:31Z",
+        "reviewedAt": "2026-12-24T08:17:31Z",
+        "validUntil": "2027-03-24T08:17:31Z",
         "sources": [
           {
             "id": "crds-0-40-0",
@@ -45735,12 +45884,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.contour",
-          "version": "2.16.0",
-          "codeDigest": "sha256:7ec0b22e23bcec0bc06b7b64580bb1d4e21cc2039a7426e8136a50e621209d5f"
+          "version": "2.21.0",
+          "codeDigest": "sha256:f0858d9eb9cfb3a7a7523a38c88b4edb41581891b0aed5d16677378db73ea643"
         },
-        "derivedAt": "2026-11-20T09:42:39Z",
-        "reviewedAt": "2026-11-20T09:42:39Z",
-        "validUntil": "2027-02-11T09:42:39Z",
+        "derivedAt": "2026-12-24T08:19:10Z",
+        "reviewedAt": "2026-12-24T08:19:10Z",
+        "validUntil": "2027-02-24T08:19:10Z",
         "sources": [
           {
             "id": "crds-1-28-0",
@@ -45825,12 +45974,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.contour",
-          "version": "2.16.0",
-          "codeDigest": "sha256:7ec0b22e23bcec0bc06b7b64580bb1d4e21cc2039a7426e8136a50e621209d5f"
+          "version": "2.21.0",
+          "codeDigest": "sha256:f0858d9eb9cfb3a7a7523a38c88b4edb41581891b0aed5d16677378db73ea643"
         },
-        "derivedAt": "2026-11-20T09:42:39Z",
-        "reviewedAt": "2026-11-20T09:42:39Z",
-        "validUntil": "2027-02-11T09:42:39Z",
+        "derivedAt": "2026-12-24T08:19:10Z",
+        "reviewedAt": "2026-12-24T08:19:10Z",
+        "validUntil": "2027-02-24T08:19:10Z",
         "sources": [
           {
             "id": "crds-1-29-0",
@@ -45919,12 +46068,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.contour",
-          "version": "2.16.0",
-          "codeDigest": "sha256:7ec0b22e23bcec0bc06b7b64580bb1d4e21cc2039a7426e8136a50e621209d5f"
+          "version": "2.21.0",
+          "codeDigest": "sha256:f0858d9eb9cfb3a7a7523a38c88b4edb41581891b0aed5d16677378db73ea643"
         },
-        "derivedAt": "2026-11-20T09:42:39Z",
-        "reviewedAt": "2026-11-20T09:42:39Z",
-        "validUntil": "2027-02-11T09:42:39Z",
+        "derivedAt": "2026-12-24T08:19:10Z",
+        "reviewedAt": "2026-12-24T08:19:10Z",
+        "validUntil": "2027-02-24T08:19:10Z",
         "sources": [
           {
             "id": "crds-1-30-0",
@@ -46013,12 +46162,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.contour",
-          "version": "2.16.0",
-          "codeDigest": "sha256:7ec0b22e23bcec0bc06b7b64580bb1d4e21cc2039a7426e8136a50e621209d5f"
+          "version": "2.21.0",
+          "codeDigest": "sha256:f0858d9eb9cfb3a7a7523a38c88b4edb41581891b0aed5d16677378db73ea643"
         },
-        "derivedAt": "2026-11-20T09:42:39Z",
-        "reviewedAt": "2026-11-20T09:42:39Z",
-        "validUntil": "2027-02-11T09:42:39Z",
+        "derivedAt": "2026-12-24T08:19:10Z",
+        "reviewedAt": "2026-12-24T08:19:10Z",
+        "validUntil": "2027-02-24T08:19:10Z",
         "sources": [
           {
             "id": "crds-1-31-0",
@@ -46115,12 +46264,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.contour",
-          "version": "2.16.0",
-          "codeDigest": "sha256:7ec0b22e23bcec0bc06b7b64580bb1d4e21cc2039a7426e8136a50e621209d5f"
+          "version": "2.21.0",
+          "codeDigest": "sha256:f0858d9eb9cfb3a7a7523a38c88b4edb41581891b0aed5d16677378db73ea643"
         },
-        "derivedAt": "2026-11-20T09:42:39Z",
-        "reviewedAt": "2026-11-20T09:42:39Z",
-        "validUntil": "2027-02-11T09:42:39Z",
+        "derivedAt": "2026-12-24T08:19:10Z",
+        "reviewedAt": "2026-12-24T08:19:10Z",
+        "validUntil": "2027-02-24T08:19:10Z",
         "sources": [
           {
             "id": "crds-1-32-0",
@@ -46137,6 +46286,88 @@
             "contentDigest": "sha256:bd6e15c8fbd49fd9169b586807983b42a60490ee62cc6b9e32495ee61755c08a",
             "startLine": 1,
             "endLine": 8884
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/projectcontour/contour",
+      "line": "1.34",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "1.33.0",
+            "commit": "3635b068e25d74b7089c272eefd6ccb6a08f2861"
+          },
+          {
+            "version": "1.33.1",
+            "commit": "38be74f39591e2170c8685b62b27c9ad9ed99b48"
+          },
+          {
+            "version": "1.33.2",
+            "commit": "34c4ebc9bf67cb16b7d55c1c038ecdee552e5a9f"
+          },
+          {
+            "version": "1.33.3",
+            "commit": "33278ce35c125f8f2338910c983587ac667f95e8"
+          },
+          {
+            "version": "1.33.4",
+            "commit": "6eb0dafc582ae5742301af846968c3a8e0cd4b52"
+          },
+          {
+            "version": "1.33.5",
+            "commit": "2713ad0e0ebd5d192a53803cef4c1c3a69692b1c"
+          },
+          {
+            "version": "1.33.6",
+            "commit": "b83fb6edb8c1843d4f00f3cd653533eb88f9f843"
+          },
+          {
+            "version": "1.33.7",
+            "commit": "81c4e28c38177ed1f3a3265389a86f8926c332cb"
+          },
+          {
+            "version": "1.33.8",
+            "commit": "4de356a66eb923ba5f09fa7986cb5673eabb3b76"
+          }
+        ],
+        "to": [
+          {
+            "version": "1.34.0",
+            "commit": "ac4be5072b7e6a17f6a7d66f5de501343bf67916"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.contour",
+          "version": "2.21.0",
+          "codeDigest": "sha256:f0858d9eb9cfb3a7a7523a38c88b4edb41581891b0aed5d16677378db73ea643"
+        },
+        "derivedAt": "2026-12-24T08:19:10Z",
+        "reviewedAt": "2026-12-24T08:19:10Z",
+        "validUntil": "2027-02-24T08:19:10Z",
+        "sources": [
+          {
+            "id": "crds-1-33-0",
+            "url": "https://github.com/projectcontour/contour/blob/3635b068e25d74b7089c272eefd6ccb6a08f2861/examples/contour/01-crds.yaml",
+            "revision": "3635b068e25d74b7089c272eefd6ccb6a08f2861",
+            "contentDigest": "sha256:bd6e15c8fbd49fd9169b586807983b42a60490ee62cc6b9e32495ee61755c08a",
+            "startLine": 1,
+            "endLine": 8884
+          },
+          {
+            "id": "crds-1-34-0",
+            "url": "https://github.com/projectcontour/contour/blob/ac4be5072b7e6a17f6a7d66f5de501343bf67916/examples/contour/01-crds.yaml",
+            "revision": "ac4be5072b7e6a17f6a7d66f5de501343bf67916",
+            "contentDigest": "sha256:a336d2fcc005371a864770c0a78dc8d323cec462f43b2a6937f1a43a098ad903",
+            "startLine": 1,
+            "endLine": 9818
           }
         ]
       }
@@ -52563,6 +52794,56 @@
             "contentDigest": "sha256:9eec58a465b192d076e64ac15b8d7b0b1d80a9af0f42899de57fa4c57cd32d89",
             "startLine": 1,
             "endLine": 227
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/ricoberger/vault-secrets-operator",
+      "line": "1.29",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "1.28.0",
+            "commit": "da9e7e083870bd4c304485c5168377a2c89e0fae"
+          }
+        ],
+        "to": [
+          {
+            "version": "1.29.0",
+            "commit": "fe0806bf74ec0c59eda34716ed828b38e4b3bf06"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.vault-secrets-operator",
+          "version": "2.21.0",
+          "codeDigest": "sha256:62e175990afa587be2b5ed4f2bc5698263ac2a9c7f9d2f18ce7974e94bed6bf7"
+        },
+        "derivedAt": "2026-12-24T08:06:07Z",
+        "reviewedAt": "2026-12-24T08:06:07Z",
+        "validUntil": "2027-03-10T08:06:07Z",
+        "sources": [
+          {
+            "id": "crds-1-28-0",
+            "url": "https://github.com/ricoberger/vault-secrets-operator/blob/da9e7e083870bd4c304485c5168377a2c89e0fae/charts/vault-secrets-operator/crds/ricoberger.de_vaultsecrets.yaml",
+            "revision": "da9e7e083870bd4c304485c5168377a2c89e0fae",
+            "contentDigest": "sha256:9eec58a465b192d076e64ac15b8d7b0b1d80a9af0f42899de57fa4c57cd32d89",
+            "startLine": 1,
+            "endLine": 227
+          },
+          {
+            "id": "crds-1-29-0",
+            "url": "https://github.com/ricoberger/vault-secrets-operator/blob/fe0806bf74ec0c59eda34716ed828b38e4b3bf06/charts/vault-secrets-operator/crds/ricoberger.de_vaultsecrets.yaml",
+            "revision": "fe0806bf74ec0c59eda34716ed828b38e4b3bf06",
+            "contentDigest": "sha256:447c812f9ad9766df107a704afaa2eb200cda7a5c460fe8749084b391d88a51a",
+            "startLine": 1,
+            "endLine": 231
           }
         ]
       }
