@@ -24,7 +24,8 @@ const compareUsage = "Usage: prufyx " + compareCommand + " --old FILE|DIR --new 
 	"  plain files:     --plain-files\n" +
 	"  declarations:    [--cluster-matches-old] [--from kubernetes=X.Y.Z] [--distribution NAME]\n" +
 	"                   [--from COMPONENT=X.Y.Z] [--to COMPONENT=X.Y.Z] (" + compareComponents + ")\n" +
-	"  report:          [--format human|json|markdown] [--redact] [--fail-on blocked|unknown|none]"
+	"  report:          [--format human|json|markdown] [--redact] [--fail-on blocked|unknown|none]\n" +
+	"  program records: [--option-records DIR]"
 
 const compareHelp = compareUsage + "\n\n" +
 	"The answer is BLOCKED or UNKNOWN. A finding covers only what its check read.\n" +
@@ -106,6 +107,7 @@ func (r runtime) compare(args []string) int {
 	fs.BoolVar(&in.ClusterMatchesOld, "cluster-matches-old", false, "the cluster holds what the old render shows")
 	fs.BoolVar(&in.CRDsIncluded, "renders-include-crds", false, "the renders hold the crds/ folder")
 	fs.StringVar(&in.Distribution, "distribution", "", "distribution of the cluster")
+	fs.Func("option-records", "directory of program option records", optionRecords(&in))
 	if compareDuplicates(args) || fs.Parse(args) != nil || fs.NArg() != 0 || oldPath == "" || newPath == "" {
 		return r.usage(compareUsage)
 	}
