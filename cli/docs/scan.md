@@ -568,6 +568,7 @@ Every gap has a reason, a detail and an action.
 | `DOCUMENTS_NOT_EVALUATED` | Nested or unresolved lists, paginated lists, objects of a kind other than `List` that hold a top-level `items` array, documents that are not Kubernetes objects, skipped symlinks or special files, hidden directories and files without a `.yaml`, `.yml` or `.json` name found in a scanned directory, or Helm values that set a key to `null`; for a project with custom-resource versions, also objects of custom-resource groups that no reviewed project owns; for a Kubernetes upgrade, also an input with no object of a Kubernetes API group. | Pass only rendered Kubernetes objects; check unowned custom resources by hand. |
 | `UNSUPPORTED_COMBINATION` | A support-range rule finds the planned combination outside its documented support range (see "Unsupported combinations"). | Follow the rule's next action, or accept the risk knowingly; the answer cannot pass. |
 | `API_VERSION_NOT_SERVED` | A manifest uses an API version that was removed on a release line at or below the target (every removal Prufyx has reviewed, including those before 1.22 such as `extensions/v1beta1` workloads), and no reviewed rule decided it: it was removed at or before your current line, or on a line the upgrade enters where the rule is missing, left out by `--require-basis`, or could not decide (for example a missing declaration). The headline then says so instead of "no blockers". | Migrate it to a served version before upgrading and scan again; the `RULE_NOT_DECIDED` gaps for the step that enters the line say why no rule decided it (no rule for the line, a rule left out by `--require-basis`, a rule that covers only part of the step, or a rule that could not decide). |
+| `NOT_ONE_STEP` | A Kubernetes upgrade goes over several minor versions. | Upgrade one minor version at a time. |
 | `REMOVED_IN_TARGET` | The manifests use something other than an API version that the target release removed. See [removed things](#removed-things-other-than-api-versions). | Take it out before upgrading, then scan again. |
 | `API_VERSION_NOT_REVIEWED` | A manifest uses a version of a reviewed kind that the reviewed removals do not name, or a version and kind of a Kubernetes API group that the reviewed list of the target line does not name as served; or that list is missing, not current, for another line or component, or rests on a basis `--require-basis` leaves out. The built-in knowledge does not carry such lists yet, so today every scan with Kubernetes manifests names this gap. | Check those versions against the target's API reference by hand, or request coverage. |
 | `ALPHA_API_NOT_COVERED` | A manifest uses an alpha version of a Kubernetes API group (core, `apps`, `batch`, `autoscaling`, `policy`, `extensions` or `*.k8s.io`); removed-API reviews cover beta and stable versions only. | Check alpha APIs by hand for every line. |
@@ -603,6 +604,15 @@ patch release notes by hand. For a project of the custom-resource table, a
 patch upgrade can instead get a [patch step](custom-resources.md#patch-step-inside-one-line),
 which says only that no served custom-resource version is lost between the two
 releases and does not judge your manifests.
+
+A Kubernetes upgrade over several minor versions (1.29 to 1.32) is not one
+step: the control plane moves one minor version at a time. `scan` judges each
+step, and the answer is never a pass: it is `UNKNOWN` (exit `11`, gap
+`NOT_ONE_STEP`) with the first line naming the versions to go through (`not one
+step, go through 1.30, 1.31, 1.32; each step is judged below`), or `BLOCKED`
+(`10`) when a step breaks. The `stepwise` answer speaks of the steps, not of
+the span. `check cncf --project kubernetes` answers `BLOCKED` for a pair its
+version-skew rules name.
 
 When the plan has more than one hop, the whole upgrade is also evaluated as one
 transition. For an upgrade across several lines that transition carries only

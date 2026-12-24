@@ -115,6 +115,9 @@ func (r *kubernetesRun) evaluate(from, to string) (err error) {
 	// empty when no upgrade can be planned.
 	entered := map[string]bool{}
 	jumpable := false
+	// steps are the minor lines a span over several of them has to go
+	// through; empty for one step.
+	var steps []string
 	defer func() {
 		path.ServedList = r.apiVersionGaps(to, entered)
 		if removedErr := r.removedThingGaps(from, to, r.redact); removedErr != nil {
@@ -125,6 +128,11 @@ func (r *kubernetesRun) evaluate(from, to string) (err error) {
 		}
 		if jumpable {
 			r.composeJump(&path)
+		}
+		// After the jump: it answers for the steps one at a time, and this
+		// gap says only that the span is not one of them.
+		if len(steps) > 0 {
+			r.gap(nil, scanreport.GapSpanNotOneStep, spanSteps(steps))
 		}
 		r.report.Paths = append(r.report.Paths, path)
 		if len(r.excluded)+len(r.excludedLeads) > 0 {
@@ -173,6 +181,9 @@ func (r *kubernetesRun) evaluate(from, to string) (err error) {
 	for _, line := range enteredLines(from, to) {
 		entered[line] = true
 	}
+	if lines := enteredLines(from, to); !unplanned && len(plan.Hops) > 1 && len(lines) > 1 {
+		steps = lines
+	}
 	r.kubeletRaise = r.firstKubeletRaise(plan.Hops)
 	for _, hop := range plan.Hops {
 		evaluated, err := r.hop(hop, unplanned)
@@ -188,6 +199,17 @@ func (r *kubernetesRun) evaluate(from, to string) (err error) {
 		jumpable = !unplanned && len(path.Hops) == len(plan.Hops)
 	}
 	return nil
+}
+
+// maxNamedSteps is how many minor lines a span names one by one.
+const maxNamedSteps = 10
+
+// spanSteps words the minor lines of a span.
+func spanSteps(lines []string) string {
+	if len(lines) > maxNamedSteps {
+		return "every minor version from " + lines[0] + " to " + lines[len(lines)-1]
+	}
+	return strings.Join(lines, ", ")
 }
 
 // nothingEvaluated takes back what an upgrade over no Kubernetes object
