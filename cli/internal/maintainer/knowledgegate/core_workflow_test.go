@@ -249,7 +249,7 @@ func TestCoreEvidenceCollectorLeavesNothingOnAnyGap(t *testing.T) {
 				t.Fatal(err)
 			}
 		},
-		"a job of another name": func(l collectLab) { job(l, 100, "Another job", l.parent) },
+		"a job of another name":   func(l collectLab) { job(l, 100, "Another job", l.parent) },
 		"a job of another commit": func(l collectLab) { job(l, 100, botRequiredChecks[0].name, l.base) },
 	} {
 		t.Run(name, func(t *testing.T) {
