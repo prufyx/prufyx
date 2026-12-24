@@ -74,7 +74,7 @@ func TestCompareNamesChangedFields(t *testing.T) {
 		"added container": {[][2]string{image, {"      containers:\n", "      containers:\n      - {name: side, image: \"registry.example/side:1.0.0\"}\n"}}, []string{"container side added"}},
 		"a service port":  {[][2]string{image, {"targetPort: 8080", "targetPort: 9090"}}, []string{"fields of Service shop/web: spec.ports changed"}},
 		"only a port":     {[][2]string{{"containerPort: 8080", "containerPort: 9090"}}, []string{"container web: ports changed"}},
-		"an object more":  {[][2]string{image, {"---\n", "---\napiVersion: v1\nkind: ServiceAccount\nmetadata: {name: extra, namespace: shop}\n---\n"}}, []string{"new object: ServiceAccount shop/extra"}},
+		"an object more":  {[][2]string{image, {"---\n", "---\napiVersion: v1\nkind: ServiceAccount\nmetadata: {name: extra, namespace: shop}\n---\n"}}, []string{"- new ServiceAccount shop/extra"}},
 	} {
 		_, stdout, code := opening(t, fieldsOld, fields(t, tc.edits...))
 		if code != ExitUnknown || strings.Contains(stdout, "nothing found") || strings.Contains(stdout, "VALUE") {

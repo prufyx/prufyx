@@ -18,6 +18,7 @@ func TestOwnWords(t *testing.T) {
 		"make --old again with --old-again x\nif BLOCKED: put back":   ownStep + "\nif BLOCKED: put back",
 		"remove --web.enable-admin-api from the args":                 "remove --web.enable-admin-api from the args",
 		"add --cluster-matches-old":                                   "add --cluster-matches-old",
+		"a\nnext: add it to the --option-records directory":           "a\nnext: " + ownStep,
 	} {
 		if got := ownWords(in); got != want {
 			t.Errorf("%q: %q, want %q", in, got, want)
@@ -32,8 +33,10 @@ func TestEveryFlagOfTheComparisonIsKnown(t *testing.T) {
 		"--to": true, "--from": true, "--distribution": true, "--cluster-matches-old": true, "--redact": true,
 		// The --config.file flag of a program in a render.
 		"--config": true,
+		// The form of an option of a program in a render.
+		"--name": true,
 		// helm and kubectl.
-		"--kube-version": true, "--include-crds": true, "--is-upgrade": true, "--version": true, "--namespace": true, "--cascade": true,
+		"--server-side": true, "--kube-version": true, "--include-crds": true, "--is-upgrade": true, "--version": true, "--namespace": true, "--cascade": true,
 	}
 	flag := regexp.MustCompile(`--[a-z][a-z-]*`)
 	quoted := regexp.MustCompile(`"(?:[^"\\\n]|\\.)*"`)
