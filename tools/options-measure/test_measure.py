@@ -1,0 +1,257 @@
+"""Tests of the measuring of options; nothing is started.
+
+The tests of the guard around the real runner need own_flags.py, committed
+under tools/own-flags on the branch that holds it: set PRUFYX_OPTION_RUNNER.
+"""
+
+import io
+import json
+import os
+import stat
+import sys
+import tempfile
+import types
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import measure as m  # noqa: E402
+
+DIGEST = "sha256:" + "a" * 64
+REF = "quay.io/thanos/thanos@" + DIGEST
+NAME = "options-measure-test"
+
+
+def command(args=("query", "--help"), path="/bin/thanos", ref=REF, flags=None):
+    return (["docker", "run", "--name", NAME] + list(m.REQUIRED if flags is None else flags)
+            + ["--entrypoint", path, ref] + list(args))
+
+
+class CommandCheck(unittest.TestCase):
+    def refuses(self, built, container=NAME):
+        with self.assertRaises(m.Refuse):
+            m.check_command(built, container)
+
+    def test_allowed(self):
+        for args in (["query", "--help"], ["query", "--version"], ["--version"], ["query", "--store"],
+                     ["query", "--store=prufyx-bad-value"], ["query", "--store", "prufyx-bad-value"]):
+            m.check_command(command(args), NAME)
+
+    def test_every_required_flag_is_required(self):
+        for index in range(len(m.REQUIRED)):
+            self.refuses(command(flags=m.REQUIRED[:index] + m.REQUIRED[index + 1:]))
+
+    def test_no_flag_more_and_no_weaker_value(self):
+        for extra in (["-v", "/:/host"], ["-e", "A=b"], ["--privileged"], ["--env-file", "x"],
+                      ["--security-opt", "seccomp=unconfined"], ["--cap-add", "ALL"], ["--network", "host"]):
+            self.refuses(command(flags=m.REQUIRED + extra))
+        for old, new in (("none", "host"), ("64", "128"), ("65534:65534", "0:0"), ("never", "always")):
+            self.refuses(command(flags=[new if word == old else word for word in m.REQUIRED]))
+
+    def test_image_program_and_arguments(self):
+        self.refuses(command(ref="quay.io/thanos/thanos:v0.38.0"))
+        self.refuses(command(ref="quay.io/other/thanos@" + DIGEST))
+        self.refuses(command(path="/bin/sh"))
+        self.refuses(command(path="-"))
+        for args in (["sh", "-c", "id"], ["query", "-c", "id"], ["query", "--a;id"], ["query", "--a=$(id)"],
+                     ["query", "--a", "id"], ["query", "positional"], ["query", "--a", "--b"],
+                     ["tools", "--help"], ["query"]):
+            self.refuses(command(args))
+        self.refuses(command(), container="other")
+
+
+class Images(unittest.TestCase):
+    def found(self, **changes):
+        out = {"Os": "linux", "Architecture": "amd64", "RepoDigests": [REF], "Size": 100,
+               "Config": {"Entrypoint": ["/bin/thanos"], "Cmd": None}}
+        out.update(changes)
+        return out
+
+    def test_start(self):
+        self.assertEqual(m.checked_image(self.found(), DIGEST), {"entrypoint": ["/bin/thanos"], "args": []})
+        self.assertIsNone(m.checked_image(self.found(Config={"Entrypoint": ["a\nb"]}), DIGEST))
+
+    def test_refused_images(self):
+        for changes in ({"Architecture": "arm64"}, {"Os": "windows"}, {"RepoDigests": []}, {"Size": 0},
+                        {"Size": m.MAX_IMAGE_BYTES + 1}):
+            with self.assertRaises(m.NoObservation):
+                m.checked_image(self.found(**changes), DIGEST)
+
+    def test_platform_manifest(self):
+        child = "sha256:" + "b" * 64
+        index = json.dumps({"manifests": [
+            {"digest": "sha256:" + "c" * 64, "platform": {"os": "linux", "architecture": "arm64"}},
+            {"digest": child, "platform": {"os": "linux", "architecture": "amd64"}}]}).encode()
+        runner = types.SimpleNamespace(fetch=lambda url, headers=None: (index, {}))
+        self.assertEqual(m.platform_digest(runner, "quay.io/thanos/thanos", "v1"), child)
+        with self.assertRaises(m.NoObservation):
+            m.platform_digest(runner, "quay.io/thanos/thanos", "sha256:" + "d" * 64)
+
+
+class Budget(unittest.TestCase):
+    def docker(self, answer, clock=lambda: 0):
+        runner = types.SimpleNamespace(START_TIMEOUT=15, OUTPUT_CAP=1000,
+                                       docker_run=lambda ref, path, args, timeout: answer(timeout))
+        return m.Docker(runner, REF, m.PROGRAMS["thanos"], {}, clock)
+
+    def test_twenty_minutes_per_image(self):
+        ticks = iter([0, m.IMAGE_SECONDS])
+        run = self.docker(lambda timeout: (1, ""), lambda: next(ticks))
+        run(["--version"])
+        with self.assertRaises(m.NoObservation):
+            run(["--version"])
+
+    def test_never_more_than_thirty_seconds(self):
+        seen = []
+        run = self.docker(lambda timeout: seen.append(timeout) or (1, ""))
+        run(["--version"], 600)
+        run(["--version"])
+        self.assertEqual(seen, [30, 15])
+
+    def test_cut_output_and_failed_container(self):
+        for answer in ((1, "x" * 1000), (125, "")):
+            with self.assertRaises(m.NoObservation):
+                self.docker(lambda timeout: answer)(["--version"])
+
+
+def parse_flags(text):
+    """Stands for the runner's reading of a help text: one `-name kind` per line."""
+    found = {}
+    for line in text.splitlines():
+        spelled, _, kind = line.partition(" ")
+        found[spelled] = {"takes_value": kind == "int", "default": None, "desc": ""}
+    return found
+
+
+RUNNER = types.SimpleNamespace(parse_flags=parse_flags, untimed=lambda text: text)
+SPEC = {"subs": ("",), "help": "-help", "version": "-version", "typed": "port"}
+
+
+def fake(help_text="-port int\n-debug bool"):
+    def run(args, timeout=None):
+        if args[-1] == "-help":
+            return 2, help_text
+        if args[-1] == "-version":
+            return 0, "x, version 1.0.0"
+        name = args[0].lstrip("-").partition("=")[0]
+        noise = "\n".join("  -other.%d  text" % n for n in range(50))
+        return 2, "flag provided but not defined: -%s\nUsage of x:\n%s" % (name, noise)
+    return run
+
+
+class Observations(unittest.TestCase):
+    def one(self, others=()):
+        run = fake()
+        helps = {"": m.read_help(RUNNER, run, [], "-help")}
+        return m.observe(RUNNER, run, SPEC, helps, {"": set(others)})
+
+    def test_form(self):
+        got = self.one(["gone"])
+        self.assertEqual(sorted(got), ["subcommands", "version"])
+        self.assertEqual(got["version"], {"code": 0, "output": "x, version 1.0.0"})
+        sub = got["subcommands"][""]
+        self.assertEqual(sorted(sub), ["help", "starts"])
+        self.assertEqual(sub["help"], [{"code": 2, "output": "-port int\n-debug bool"}] * 2)
+        self.assertEqual([start["args"] for start in sub["starts"]], [
+            ["-prufyx-no-such-option"], ["-port"], ["-gone"],
+            ["-port=prufyx-bad-value"], ["-port=prufyx-bad-value"], ["--port=prufyx-bad-value"],
+            ["-prufyx-no-such-option=prufyx-bad-value"], ["--prufyx-no-such-option=prufyx-bad-value"],
+            ["-port", "prufyx-bad-value"], ["-no-debug"]])
+        for start in sub["starts"]:
+            self.assertEqual(sorted(start), ["args", "code", "lines"])
+
+    def test_no_judgement_in_it(self):
+        text = json.dumps(self.one(["gone"]))
+        for word in ("accepted", "refused", "forms", "deprecated", "takesValue"):
+            self.assertNotIn('"%s"' % word, text)
+
+    def test_only_the_lines_that_say_something_are_kept(self):
+        start = self.one()["subcommands"][""]["starts"][0]
+        self.assertEqual(start["lines"], ["flag provided but not defined: -prufyx-no-such-option"])
+
+    def test_every_line_of_an_unknown_option_is_kept(self):
+        text = "\n".join(["unknown flag: --a%d" % n for n in range(30)] + ["--port is here"] * 30)
+        kept = m.kept_lines(RUNNER, ["--port"], text)
+        self.assertEqual(len([line for line in kept if "unknown" in line]), 30)
+        self.assertEqual(len(kept), 30 + m.NAMING_LINES)
+
+    def test_too_much_is_no_observation(self):
+        text = "\n".join("unknown flag: --a%d" % n for n in range(m.MAX_LINES + 1))
+        with self.assertRaises(m.NoObservation):
+            m.kept_lines(RUNNER, ["--port"], text)
+
+    def test_help_must_name_options(self):
+        with self.assertRaises(m.NoObservation):
+            m.read_help(RUNNER, lambda args, timeout=None: (0, ""), [], "-help")
+        with self.assertRaises(m.NoObservation):
+            m.read_help(RUNNER, lambda args, timeout=None: (None, "-a int"), [], "-help")
+
+    def test_files(self):
+        old = os.umask(0o002)
+        self.addCleanup(os.umask, old)
+        with tempfile.TemporaryDirectory() as top:
+            out = os.path.join(top, "o")
+            document = m.document("thanos", "v0.38.0", DIGEST, None, self.one())
+            self.assertEqual(sorted(document), ["image", "program", "release", "schema", "start", "subcommands",
+                                                "version"])
+            self.assertEqual(document["schema"], "prufyx.io/option-observations/v1")
+            self.assertEqual(document["image"], {"repository": "quay.io/thanos/thanos", "digest": DIGEST,
+                                                 "platform": "linux/amd64"})
+            m.write(out, document)
+            path = os.path.join(out, "thanos@v0.38.0.json")
+            self.assertEqual(stat.S_IMODE(os.stat(out).st_mode), 0o755)
+            self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o644)
+            with open(path, "rb") as handle:
+                self.assertEqual(handle.read(), m.canonical(document))
+            with self.assertRaises(FileExistsError):
+                m.write(out, document)
+
+
+class Releases(unittest.TestCase):
+    def test_release_rows(self):
+        with tempfile.TemporaryDirectory() as top:
+            path = os.path.join(top, "releases.tsv")
+            for row in ("nginx\tv1\tv1", "thanos\t../x\tv1", "thanos\tv1\ta b"):
+                with open(path, "w", encoding="ascii") as handle:
+                    handle.write(row + "\n")
+                with self.assertRaises(m.Refuse):
+                    m.read_releases(path, None)
+        here = os.path.dirname(os.path.abspath(__file__))
+        self.assertTrue(m.read_releases(os.path.join(here, "releases.tsv"), None))
+
+
+@unittest.skipUnless(os.environ.get("PRUFYX_OPTION_RUNNER"), "PRUFYX_OPTION_RUNNER is not set")
+class RealRunner(unittest.TestCase):
+    def load(self):
+        return m.load_runner(os.environ["PRUFYX_OPTION_RUNNER"])
+
+    def test_its_command_line_passes_the_guard(self):
+        runner = self.load()
+        m.tighten(runner, NAME)
+        built = []
+
+        def popen(line, **options):
+            built.append(line)
+            return types.SimpleNamespace(stdout=io.BytesIO(b"ok"), stderr=io.BytesIO(), wait=lambda timeout=None: 0)
+
+        runner.subprocess.real = types.SimpleNamespace(Popen=popen, PIPE=-1, DEVNULL=-3,
+                                                       TimeoutExpired=TimeoutError)
+        self.assertEqual(runner.docker_run(REF, "/bin/thanos", ["--version"], 30), (0, "ok"))
+        self.assertEqual(built, [command(["--version"])])
+        runner.SANDBOX = [word for word in runner.SANDBOX if word != "--read-only"]
+        with self.assertRaises(m.Refuse):
+            runner.docker_run(REF, "/bin/thanos", ["--version"], 30)
+        with self.assertRaises(m.Refuse):
+            runner.docker_run(REF, "-", ["--version"], 30)
+        self.assertEqual(len(built), 1)
+
+    def test_weaker_flags_or_other_bytes_are_not_run(self):
+        runner = self.load()
+        runner.SANDBOX = [word for word in runner.SANDBOX if word not in ("--network", "none")]
+        with self.assertRaises(m.Refuse):
+            m.tighten(runner, NAME)
+        with self.assertRaises(m.Refuse):
+            m.load_runner(os.path.abspath(__file__))
+
+
+if __name__ == "__main__":
+    unittest.main()
