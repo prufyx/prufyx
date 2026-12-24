@@ -281,8 +281,9 @@ def second(history, key, now):
     last = since[-1] if since else None
     if last and last["result"] == "rerun":
         return SECOND, True
-    if last and last["result"] in NOTHING_SEEN:
-        tries = sum(r["result"] in NOTHING_SEEN for r in since)
+    failed = NOTHING_SEEN + ("not-attempted",)  # also a run that got no cluster: else it would be due at once again
+    if last and last["result"] in failed:
+        tries = sum(r["result"] in failed for r in since)
         if tries > len(BACKOFF) or now - seconds(last["finished"]) < BACKOFF[tries - 1]:
             return None
     elif now - seconds(first["finished"]) < SECOND_AFTER:
@@ -950,12 +951,15 @@ def agreement(rows, key):
     first, other = runs_of(rows, key)
     if not first:
         return "", "", []
-    results = [r["result"] for r in rows if r["key"] == key and r["result"] in FINAL and not old_reading(r)]
-    said = [SEEN_ONCE] if other else []
+    results = [(r["result"], said(r, "pods", ("ran", "none"))) for r in rows
+               if r["key"] == key and r["result"] in FINAL and not old_reading(r)]
+    notes = [SEEN_ONCE] if other else []
     if len(set(results)) > 1:
-        changes = [result for n, result in enumerate(results) if not n or result != results[n - 1]]
-        return 2 if other else 1, "no", said + ["the runs do not agree: %s" % ", then ".join(changes)]
-    return (2, "yes", said) if other else (1, "", said)
+        pods = len({one[1] for one in results}) > 1  # named only when they are what differs
+        words = ["%s (pods %s)" % one if pods else one[0] for one in results]
+        changes = [word for n, word in enumerate(words) if not n or word != words[n - 1]]
+        return 2 if other else 1, "no", notes + ["the runs do not agree: %s" % ", then ".join(changes)]
+    return (2, "yes", notes) if other else (1, "", notes)
 
 
 def asked_table(state, path, hosts=HERE / kind_watch.HOSTS_FILE):
