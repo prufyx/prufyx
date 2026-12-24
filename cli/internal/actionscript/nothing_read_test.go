@@ -4,6 +4,7 @@ package actionscript
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
@@ -39,7 +40,7 @@ func TestNothingReadIsNeverGreen(t *testing.T) {
 	}
 	// A PATH that holds the tools the script uses and no jq.
 	noJQ := t.TempDir()
-	for _, tool := range []string{"bash", "cat", "chmod", "dirname", "grep", "mkdir", "mktemp", "rm", "sed", "tr", "wc"} {
+	for _, tool := range []string{"awk", "bash", "cat", "chmod", "cp", "cut", "date", "dirname", "env", "grep", "head", "ln", "mkdir", "mktemp", "mv", "od", "printf", "rm", "sed", "sort", "tail", "tee", "tr", "uniq", "wc"} {
 		path, err := exec.LookPath(tool)
 		if err != nil {
 			t.Fatal(err)
@@ -156,7 +157,13 @@ func TestNothingReadIsNeverGreen(t *testing.T) {
 			t.Errorf("%s: exit unknown=%d blocked=%d none=%d, want %d %d %d\n%s", tc.name, unknown, blocked, none, wantUnknown, tc.blocked, wantNone, stderr)
 		}
 		if tc.blocked != 2 {
-			if got := bytes.Contains(out, []byte(`"nothingChecked": true`)); got != (tc.blocked == 11) {
+			var report struct {
+				Summary struct{ NothingChecked bool }
+			}
+			if err := json.Unmarshal(out, &report); err != nil {
+				t.Fatalf("%s: %v", tc.name, err)
+			}
+			if got := report.Summary.NothingChecked; got != (tc.blocked == 11) {
 				t.Errorf("%s: summary.nothingChecked %v", tc.name, got)
 			}
 			if got := strings.Contains(note, "nothing of the input was read or checked"); got != (tc.blocked == 11) {
