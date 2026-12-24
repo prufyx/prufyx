@@ -145,6 +145,10 @@ type comparison struct {
 	helperOpen bool
 	// found is what the two sides differ in, as the first line says it.
 	found differences
+	// noValues says that no value of the object being named is shown, and
+	// secrets are the values of the renders' Secrets.
+	noValues bool
+	secrets  []string
 }
 
 // renders are the streams given, the old ones first.
