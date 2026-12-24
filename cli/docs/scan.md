@@ -118,7 +118,7 @@ prufyx scan [PATH ...] [-] --to COMPONENT=VERSION [--from COMPONENT=VERSION ...]
 | `--distribution` | `official_upstream`, `custom_build`, or a provider: `eks`, `gke`, `aks`, `k3s`. Only `official_upstream` is evaluated as upstream Kubernetes; a provider is treated like `custom_build` by every rule (gap `DISTRIBUTION_NOT_COVERED`) and additionally gets the advisory provider facts below. |
 | `--resource-scope-complete` | Declares that the inputs are every manifest you apply. |
 | `--target-api-apply-required` | Declares that the inputs are applied to the target Kubernetes API. |
-| `--kubelet-version-min X.Y.Z` | Declares the lowest kubelet version of any node after the control plane upgrade. It feeds the Kubernetes version-skew rules. The version is declared by you and not observed: see "Declared kubelet versions". Each flag at most once. |
+| `--kubelet-version-min X.Y.Z` | Declares the lowest kubelet version of any node as the nodes run now. A version newer than the `--from` Kubernetes version never passes. It feeds the Kubernetes version-skew rules. The version is declared by you and not observed: see "Declared kubelet versions". Each flag at most once. |
 | `--kubelet-version-max X.Y.Z` | Declares the highest kubelet version, for a mixed fleet. Needs `--kubelet-version-min` and is not below it; without it the highest kubelet is taken to be the lowest. |
 | `--chart P=NAME[@SOURCE]` | Declares that the `--from`/`--to` versions of project `P` are versions of the Helm chart `NAME`, not of the application. The chart is resolved through the reviewed [chart-source table](chart-identity.md): exactly one current row must tie `P` to `NAME` (name the repository as `@SOURCE` when there are several). See "Helm chart values". |
 | `--helm-values FILE` | A values file supplied for the declared chart. Repeatable, in Helm's order: a later file wins. Needs exactly one chart declaration. |
@@ -686,6 +686,12 @@ prufyx scan manifests/ --from kubernetes=1.35.2 --to kubernetes=1.37.0 \
   the target (two when it is older than 1.25), and the highest (the maximum,
   else the minimum) is too new when its minor is above the target's. Patch
   levels are ignored.
+- Declare the versions the nodes run now, not the versions you plan to roll out.
+  A kubelet must never be newer than the control plane, before an upgrade as
+  well as after it. When the highest declared version is on a newer minor than
+  the `--from` Kubernetes version, the scan is never `PASS`: it reports a
+  `DECLARATION_MISMATCH` gap that names both versions (exit 11), or `BLOCKED`
+  when a skew rule blocks the target.
 - A value is exactly `x.y.z`: no `v`, no build suffix, no leading zeros, no
   minor-only form. A maximum needs a minimum and is not below it. Anything else
   is a usage error (exit 2): it is never ignored and never read as a pass. A

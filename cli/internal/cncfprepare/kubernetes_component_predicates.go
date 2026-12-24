@@ -151,13 +151,37 @@ const KubernetesKubeletSkewFact = "component.kubernetes.kubelet_version_skew_uns
 // ignored. The lowest kubelet is too old when it is more than three minor
 // versions behind the target (two when it is older than 1.25). The highest
 // kubelet (the declared maximum, else the minimum) is too new when its minor is
-// above the target's.
+// above the target's. A highest kubelet that is inside the target's window but
+// newer than the control plane that runs now is unresolved, never false.
 func k8sKubeletSkewUnsupported(m *k8sComponentModel) k8sResult {
 	if !m.minKubeletOK || !m.maxKubeletOK || !m.targetOK {
 		return k8sResult{}
 	}
 	present, resolved := KubeletSkewUnsupported(m.minKubelet, m.maxKubelet, m.target)
+	if !present && (!m.currentOK || KubeletNewerThanCurrent(m.maxKubelet, m.current)) {
+		return k8sResult{}
+	}
 	return k8sResult{present: present, resolved: resolved}
+}
+
+// KubeletAheadOf returns the highest declared kubelet version and whether it
+// is newer than from, the control plane that runs now.
+func (s KubernetesComponentSelection) KubeletAheadOf(from string) (string, bool) {
+	declared := s.MaximumKubeletVersion
+	if declared == "" {
+		declared = s.MinimumKubeletVersion
+	}
+	highest, highestOK := kubernetesVersionParts(declared)
+	current, currentOK := kubernetesVersionParts(from)
+	return declared, highestOK && currentOK && KubeletNewerThanCurrent(highest, current)
+}
+
+// KubeletNewerThanCurrent reports whether a kubelet is on a newer major or
+// minor than the control plane that runs now. A kubelet must never be newer
+// than kube-apiserver, before an upgrade step as well as after it. Patch
+// levels are ignored, as in the rest of the skew policy.
+func KubeletNewerThanCurrent(highest, current [3]uint64) bool {
+	return highest[0] > current[0] || highest[0] == current[0] && highest[1] > current[1]
 }
 
 // KubeletSkewUnsupported is the one implementation of the skew predicate, shared

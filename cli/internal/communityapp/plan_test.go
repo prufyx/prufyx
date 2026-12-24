@@ -118,8 +118,9 @@ func TestPlanCommand(t *testing.T) {
 
 // TestPlanOldToLatestExample pins the hop statuses printed for the
 // examples/old-to-latest apply set. A kubelet declaration is one fixed
-// version, so no single declaration spans every hop up to the newest covered
-// line: each run below is COVERED on every hop, and neither is a PASS.
+// version that runs now, so no single declaration spans every hop up to the
+// newest covered line: each leg below is COVERED on every hop, and none is a
+// PASS.
 // The COVERED and PARTIAL counts below depend on knowledge revision
 // cncf-2026-09-13.8; a new revision can change them.
 func TestPlanOldToLatestExample(t *testing.T) {
@@ -138,8 +139,8 @@ func TestPlanOldToLatestExample(t *testing.T) {
 		last    string
 		covered int
 	}{
-		{"1.29.15 to 1.36.0", []string{"--from", "kubernetes=1.29.15", "--to", "kubernetes=1.36.0", "--kubelet-version-min", "1.33.0"}, "1.36.0", 7},
-		{"1.33.5 to newest-covered", []string{"--from", "kubernetes=1.33.5", "--to", "kubernetes=newest-covered", "--kubelet-version-min", "1.34.0"}, "1.37.0", 4},
+		{"1.32.0 to 1.35.0", []string{"--from", "kubernetes=1.32.0", "--to", "kubernetes=1.35.0", "--kubelet-version-min", "1.32.0"}, "1.35.0", 3},
+		{"1.35.0 to newest-covered", []string{"--from", "kubernetes=1.35.0", "--to", "kubernetes=newest-covered", "--kubelet-version-min", "1.35.0"}, "1.37.0", 2},
 	} {
 		code, stdout, stderr := runPlan(t, append(append([]string{path}, tc.args...), declared...)...)
 		var plan upgradeplan.Plan
@@ -160,7 +161,7 @@ func TestPlanOldToLatestExample(t *testing.T) {
 		}
 	}
 	// One kubelet declaration cannot span 1.29 -> 1.37: the skew rule blocks.
-	code, stdout, _ := runPlan(t, append([]string{path, "--from", "kubernetes=1.29.15", "--to", "kubernetes=newest-covered", "--kubelet-version-min", "1.33.0"}, declared...)...)
+	code, stdout, _ := runPlan(t, append([]string{path, "--from", "kubernetes=1.29.15", "--to", "kubernetes=newest-covered", "--kubelet-version-min", "1.29.15"}, declared...)...)
 	var plan upgradeplan.Plan
 	if err := json.Unmarshal([]byte(stdout), &plan); err != nil || code != ExitBlocked || plan.Verdict != upgradeplan.VerdictBlocked {
 		t.Fatalf("full span %d %v", code, err)

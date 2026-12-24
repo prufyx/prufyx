@@ -37,7 +37,7 @@ kind: ComponentConfigSelection
 complete: [kube-apiserver, kube-controller-manager, kube-scheduler, kubelet, kube-proxy, kubeadm, static-pods, workloads]
 declarations:
   linuxNodeCgroupV1: false   # optional: does any Linux node use cgroup v1?
-  # minimumKubeletVersion: "1.33.2"  # optional: lowest kubelet version of any node, x.y.z (prufyx scan: --kubelet-version-min)
+  # minimumKubeletVersion: "1.33.2"  # optional: lowest kubelet version of any node as it runs now, x.y.z (prufyx scan: --kubelet-version-min)
   # maximumKubeletVersion: "1.34.0"  # optional, mixed fleet: highest kubelet version, x.y.z
   # kubeletNoConfigFile: true  # optional: no kubelet uses --config
   # kubeletNoConfigDir: true   # optional: no kubelet uses --config-dir
@@ -172,7 +172,10 @@ A missing source is never read as absence. In particular:
   not below the minimum, refused without the minimum), else the minimum. So a
   mixed fleet with minimum 1.34 and maximum 1.37 that targets 1.36.0 is
   unsupported, and the same fleet without the maximum is not flagged. Without
-  the minimum the fact is not emitted and the rule stays `UNKNOWN`.
+  the minimum the fact is not emitted and the rule stays `UNKNOWN`. Declare the
+  versions the nodes run now: when the highest kubelet is on a newer minor than
+  `--from` and the target alone does not block it, the rule stays `UNKNOWN`,
+  because a kubelet must never be newer than the control plane.
   A BLOCKED result means unsupported by the upstream version-skew policy, not
   a broken cluster: kind validation showed such clusters still join and run;
   the policy gives no support for them. Limits:
