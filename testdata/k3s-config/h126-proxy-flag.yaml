@@ -1,2 +1,4 @@
 kube-proxy-arg:
   - "logtostderr=true"
+kubelet-arg:
+  - "feature-gates=KubeletInUserNamespace=true"

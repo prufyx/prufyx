@@ -1,2 +1,4 @@
 kube-proxy-arg:
   - "feature-gates=ReadWriteOncePod=true"
+kubelet-arg:
+  - "feature-gates=KubeletInUserNamespace=true"

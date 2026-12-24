@@ -1,5 +1,5 @@
 kubelet-arg:
   - "container-runtime=remote"
-  - "feature-gates=CSIMigration=true"
+  - "feature-gates=CSIMigration=true,KubeletInUserNamespace=true"
 kube-proxy-arg:
   - "feature-gates=CSIMigration=true"
