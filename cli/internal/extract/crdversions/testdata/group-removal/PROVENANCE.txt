@@ -1,0 +1,40 @@
+CustomResourceDefinition manifests of two projects that removed an API group,
+each at the last release line that serves the old group and at the first
+release that does not, fetched from
+https://raw.githubusercontent.com/<owner>/<name>/<commit>/<path>.
+
+To keep the fixtures small, the body of every version's "schema:" key was
+replaced by a minimal object schema; every other line is unchanged. Line
+numbers and file digests therefore differ from upstream; served and storage
+flags, version order, names and groups do not. The digests below are the
+SHA-256 of the unmodified upstream files.
+
+Only the releases named here are in the fixtures: tags.json does not list the
+other releases of either line, and no other file of either repository is
+included.
+
+github.com/traefik/traefik, path
+docs/content/reference/dynamic-configuration/kubernetes-crd-definition-v1.yml
+  v2.11.0 0c8778639a3cade0cf73aa26f56f822a4fb835e8
+    8e4e4bcfac5106c9bf13701383759c2fd0efbf7d9ff083ed9cb1950d58b58672
+  v3.0.0 d99d2f95e66a28ee8180634dc80fdf13ba68c62a
+    38030b9259e244866ca27cd5a5a1b86373e82e2db5ce5cbf84d94aa2b5d757c9
+Licence: MIT, Copyright Containous SAS and Traefik Labs; see
+LICENSES/Source-Traefik-MIT.txt.
+
+github.com/grafana/grafana-operator, path config/crd/bases/
+  v4.10.1 70a9b41f3778cca532c749448ac67c82664b0f2e
+    c2e140e589c311316dc6a2a29e4cf924d9c67d0aee1e7ce6b43bf0232bdd761f integreatly.org_grafanadashboards.yaml
+    8446291a32e53bc8675b0db6edfa50fc452dd5390e6e736307a2571f8a063bd6 integreatly.org_grafanadatasources.yaml
+    2a7505a5822dd9fbaf5132d1f57f6f70f29b2b5ecdfffafa59798143df524ac4 integreatly.org_grafanafolders.yaml
+    edd2d4f2448ad59cffe9466275c6e22a5adb4bf50aeef73a26a2a287a08e853e integreatly.org_grafananotificationchannels.yaml
+    590b00dc6fe19210a3872b1200fda8c891aa71d1f0e8e84454b668492c4f7756 integreatly.org_grafanas.yaml
+  v5.0.0 590931c43e071ebd88ba28a079e1da198de53f67
+    b4a57c547386aaea7af4171cf925c953444684b2e29f78dca2e939cae0b39f79 grafana.integreatly.org_grafanadashboards.yaml
+    950c9793a6bd2b3aa805eff35c6f86d04c5b34eab5da4e83c1b0a0a1b04327e2 grafana.integreatly.org_grafanadatasources.yaml
+    2e2c3ece393ca8132caab993b68aa42eb6060fbaad407646150e94ec82591558 grafana.integreatly.org_grafanafolders.yaml
+    e4ac2d28f1b8f1852fc46eb80acd0d80ebadf0444100a54e40d1267d71d0869d grafana.integreatly.org_grafanas.yaml
+Licence: Apache-2.0, Copyright the grafana-operator authors; see
+LICENSES/Source-Grafana-Operator-Apache-2.0.txt.
+
+See THIRD-PARTY.md (Modified upstream test fixtures).

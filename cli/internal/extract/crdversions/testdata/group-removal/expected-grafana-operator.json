@@ -1,0 +1,11 @@
+{
+  "from": "4.10.1",
+  "to": "5.0.0",
+  "removed": [
+    {"crd": "grafanadashboards.integreatly.org", "member": "integreatly.org/v1alpha1/GrafanaDashboard", "successor": "grafanadashboards.grafana.integreatly.org"},
+    {"crd": "grafanadatasources.integreatly.org", "member": "integreatly.org/v1alpha1/GrafanaDataSource"},
+    {"crd": "grafanafolders.integreatly.org", "member": "integreatly.org/v1alpha1/GrafanaFolder", "successor": "grafanafolders.grafana.integreatly.org"},
+    {"crd": "grafananotificationchannels.integreatly.org", "member": "integreatly.org/v1alpha1/GrafanaNotificationChannel"},
+    {"crd": "grafanas.integreatly.org", "member": "integreatly.org/v1alpha1/Grafana", "successor": "grafanas.grafana.integreatly.org"}
+  ]
+}
