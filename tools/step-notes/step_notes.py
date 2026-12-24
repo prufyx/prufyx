@@ -131,6 +131,11 @@ def extract(text):
     return out
 
 
+def list_lines(section):
+    """Every list item of an upgrade section, wrapped lines included."""
+    return [line for _, line in extract("# upgrade\n" + section) if line]
+
+
 def changelog_section(text, wanted):
     """The section of one version in a changelog file, heading included."""
     number = re.compile(r"(?<![\d.])v?%s(?![\d]|\.\d|-[A-Za-z])" % re.escape(wanted.lstrip("v")))
@@ -327,7 +332,11 @@ class Client:
         self.last = time.monotonic()
         self.calls += 1
         status, headers, body = split_reply(done.stdout.decode("utf-8", "replace"))
-        check_reply(status, headers, body)
+        try:
+            check_reply(status, headers, body)
+        except Stop as stop:
+            error = done.stderr.decode("utf-8", "replace").strip()[:200]
+            raise Stop("%s (%s) %s" % (stop, path, error)) from stop
         if status in (200, 404):
             with open(name, "w", encoding="utf-8") as handle:
                 json.dump({"path": path, "status": status, "body": body}, handle)
@@ -372,6 +381,12 @@ def detect(client, row):
     }
 
 
+def tag_query(prefix, row):
+    """Narrow the tag listing to one major version: very long listings come back cut."""
+    low, high = version(row["old"]), version(row["new"])
+    return prefix + str(low[0]) if low and high and low[0] == high[0] else prefix
+
+
 def read_component(client, row):
     """Rows of one component of one step: kept lines, or why nothing was."""
     base = {key: row[key] for key in ("step", "component", "old", "new")}
@@ -383,7 +398,7 @@ def read_component(client, row):
         return [out("not read", line=row.get("note") or "no public source known")]
     prefix = "" if row["prefix"] == "-" else row["prefix"]
     repo = row["repo"]
-    wanted, problem = versions_between(client.tags(repo, prefix), prefix, row["old"], row["new"])
+    wanted, problem = versions_between(client.tags(repo, tag_query(prefix, row)), prefix, row["old"], row["new"])
     if problem:
         return [out("not read", line="%s (%s)" % (problem, repo))]
     changelog = None
@@ -428,8 +443,7 @@ def read_component(client, row):
         url = "https://github.com/%s/blob/HEAD/%s" % (repo, row["upgrade_doc"])
         for ver, section in upgrade_sections(text or "", row["old"], row["new"]):
             title = heading(section.split("\n")[0])[1]
-            found = [ITEM.match(line) for line in visible_lines(section)]
-            lines = [line.rstrip() for line, item in zip(visible_lines(section), found) if item]
+            lines = list_lines(section)
             for line in lines or [None]:
                 rows.append(out("line" if line else "heading only", ver, url, title, line or "", "upgrade guide"))
     return rows

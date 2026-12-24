@@ -75,6 +75,10 @@ class Changelog(unittest.TestCase):
         self.assertEqual([version for version, _ in got], ["14.0.0"])
 
 
+    def test_wrapped_item_of_an_upgrade_section_is_whole(self):
+        self.assertEqual(s.list_lines("### To 15.0.0\ntext\n- a or\n  b\n"), ["- a or b"])
+
+
 class Notes(unittest.TestCase):
     def test_description_only_body_is_not_read(self):
         self.assertIsNotNone(s.body_problem("A Helm chart for x"))
@@ -128,6 +132,12 @@ class Budget(unittest.TestCase):
     def test_unknown_reply_stops(self):
         with self.assertRaises(s.Stop):
             s.check_reply(None, {}, "")
+
+
+class TagQuery(unittest.TestCase):
+    def test_one_major_narrows_the_listing(self):
+        self.assertEqual(s.tag_query("v", {"old": "1.2.0", "new": "1.3.0"}), "v1")
+        self.assertEqual(s.tag_query("v", {"old": "1.2.0", "new": "2.0.0"}), "v")
 
 
 class Summary(unittest.TestCase):
