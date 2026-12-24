@@ -124,9 +124,6 @@ func TestCompareNeverShowsSecretValues(t *testing.T) {
 	cases["sealed secret"] = pair{
 		"---\napiVersion: bitnami.com/v1alpha1\nkind: SealedSecret\nmetadata: {name: s, namespace: shop}\nspec: {mode: " + was + "}\n",
 		"---\napiVersion: bitnami.com/v1alpha1\nkind: SealedSecret\nmetadata: {name: s, namespace: shop}\nspec: {mode: " + is + "}\n"}
-	// A value that a Secret of a render holds, written elsewhere too.
-	cases["copied from a secret"] = pair{env("MODE", was) + secret("stringData: {a: "+was+"}"), env("MODE", is) + secret("stringData: {a: "+is+"}")}
-	cases["copied from secret data"] = pair{env("MODE", was) + secret("data: {a: cGxhaW5maXJzdA==}"), env("MODE", is) + secret("data: {a: cGxhaW5zZWNvbmQ=}")}
 	cases["url with user info"] = pair{env("DATABASE", "postgres://me:"+was+"@db/x"), env("DATABASE", "postgres://me:"+is+"@db/x")}
 	cases["user info without scheme"] = pair{env("DATABASE", "me:"+was+"@db"), env("DATABASE", "me:"+is+"@db")}
 	cases["url"] = pair{env("HOOK", "https://hooks.example/"+was), env("HOOK", "https://hooks.example/"+is)}
@@ -140,12 +137,17 @@ func TestCompareNeverShowsSecretValues(t *testing.T) {
 
 	for name, tc := range cases {
 		for format, out := range valuesForms(t, tc.old, tc.next) {
-			for _, leak := range []string{"plainfirst", "plainsecond", "cGxhaW5", "<img", "](x)", "\x1b", "# title"} {
+			for _, leak := range []string{"plainfirst", "plainsecond", "<img", "](x)", "\x1b", "# title"} {
 				if strings.Contains(out, leak) {
 					t.Errorf("%s, %s: %q in\n%s", name, format, leak, out)
 				}
 			}
-			if !strings.Contains(out, "changed") {
+			// The data of a Secret is not read at all: it is named as not seen.
+			said := "changed"
+			if name == "secret data" {
+				said = "data of 1 Secret"
+			}
+			if !strings.Contains(out, said) {
 				t.Errorf("%s, %s: not said to have changed\n%s", name, format, out)
 			}
 		}

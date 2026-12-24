@@ -143,13 +143,14 @@ differ (of a container: `ports`, the probes, `env`, `securityContext`,
 annotations by name), and objects that are new or gone. Under a changed field
 it writes the old and the new value, at most three differences for a field, for
 example `ports changed ([http].containerPort 8989 -> 3001)`. It only says that
-a field changed, without a value, for a Secret or a copy of a Secret's value,
+a field changed, without a value, for a Secret (whose data is not read at all),
 for a variable, key, argument, annotation or field whose name speaks of a
 password, key, token, secret or credential, for a URL, user info, a long or
 opaque string, unusual characters, an argument list that holds a word which is
 not a flag, and, with `--redact`, always. These tests read names and shapes: a
 secret written under a name that says nothing, short and plain, is not known as
-one, so read the report before you pass it on. What is added or removed is named
+one, also when a Secret holds the same text, so read the report before you pass
+it on. What is added or removed is named
 without its value, except an entry of a list without names, such as a rule of a
 role.
 The list holds 30 entries and says how many more there are. Where the two sides
