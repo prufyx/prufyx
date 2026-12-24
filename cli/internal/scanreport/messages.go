@@ -48,6 +48,9 @@ const (
 	// version that the target release removed. Like an unserved API version it
 	// keeps its exit code under every --fail-on value.
 	ReasonRemovedInTarget = "REMOVED_IN_TARGET"
+	// ReasonSpanNotOneStep: the upgrade goes over several minor versions, so
+	// it is not one upgrade step.
+	ReasonSpanNotOneStep = "NOT_ONE_STEP"
 )
 
 // GapKey selects one gap message: a reason, or a reason and a variant.
@@ -102,6 +105,7 @@ const (
 	// GapAPIVersionNotServedCrossed: the removal is on a release line the
 	// upgrade enters, and no reviewed rule decided the object.
 	GapAPIVersionNotServedCrossed GapKey = ReasonAPIVersionNotServed + "/crossed-undecided"
+	GapSpanNotOneStep GapKey = ReasonSpanNotOneStep
 	// The removed things of the manifests, one gap for each.
 	GapRemovedThing        GapKey = ReasonRemovedInTarget
 	GapRemovedDockerSocket GapKey = ReasonRemovedInTarget + "/docker-socket"
@@ -316,6 +320,10 @@ var gapMessages = map[GapKey]gapMessage{
 		"check that API version against the release notes by hand", 0},
 	GapAPIVersionNotServed: {"%[1]d manifest(s) use API versions that Kubernetes %[2]s does not serve (removed at or before that release)",
 		"migrate them to a served API version before upgrading, then scan again", 2},
+	// The argument is the list of minor versions to go through. The headline
+	// quotes this detail.
+	GapSpanNotOneStep: {"not one step, go through %[1]s",
+		"upgrade one minor version at a time; each step is judged on its own", 1},
 	// Arguments: what was found and the release that removed it; the object
 	// (kind, field, file and line); the upstream source.
 	GapRemovedThing:        {"%[1]s: %[2]s", "change it before upgrading; source: %[3]s", 3},
@@ -417,7 +425,7 @@ func GapReasons() []string {
 	return []string{
 		ReasonAlphaAPINotCovered, ReasonAPIVersionNotReviewed, ReasonAPIVersionNotServed, ReasonUnsupportedCombination, ReasonComponentNotCovered, ReasonDeclarationMismatch, ReasonDeclarationMissing,
 		ReasonDistributionNotCovered, ReasonDocumentsNotEvaluated, ReasonDocumentsTemplated, ReasonDowngradeNotReviewed,
-		ReasonEvidenceExpired, ReasonIntermediateLineNotCovered, ReasonLinesNotListed, ReasonLineNotAttested, ReasonMajorHopNotCovered, ReasonNoReviewedPathPolicy,
+		ReasonEvidenceExpired, ReasonIntermediateLineNotCovered, ReasonLinesNotListed, ReasonLineNotAttested, ReasonMajorHopNotCovered, ReasonNoReviewedPathPolicy, ReasonSpanNotOneStep,
 		ReasonPathNotPlannable, ReasonPathPolicyNotCurrent, ReasonProjectNotInKnowledge, ReasonRemovedInTarget, ReasonRuleNotDecided, ReasonVersionConflict, ReasonVersionNotDetected, ReasonVersionSchemeUnsupported,
 	}
 }
@@ -543,6 +551,34 @@ func somethingRan(report Report) bool {
 	return false
 }
 
+// spanHeadline is the first line of an undecided upgrade over several minor
+// versions: the steps to take, then what else the reader must not miss. It is
+// empty for any other report.
+func spanHeadline(report Report) string {
+	steps, notServed, removed := "", false, false
+	for _, gap := range report.Gaps {
+		switch gap.Reason {
+		case ReasonSpanNotOneStep:
+			steps = gap.Detail
+		case ReasonAPIVersionNotServed:
+			notServed = true
+		case ReasonRemovedInTarget:
+			removed = true
+		}
+	}
+	if steps == "" {
+		return ""
+	}
+	text := "UNKNOWN: " + steps + "; each step is judged below"
+	if notServed {
+		text += "; manifests use API versions the target does not serve"
+	}
+	if removed {
+		text += "; manifests use things the target removed"
+	}
+	return bound(text)
+}
+
 func headline(report Report) string {
 	switch report.Verdict {
 	case VerdictBlocked:
@@ -562,6 +598,9 @@ func headline(report Report) string {
 		return fmt.Sprintf(headlineBlockedManyGaps, problems, gaps)
 	case VerdictPass:
 		return headlinePass
+	}
+	if first := spanHeadline(report); first != "" {
+		return first
 	}
 	notServed := 0
 	for _, gap := range report.Gaps {

@@ -797,6 +797,7 @@
             "LINE_NOT_ATTESTED",
             "LINES_NOT_LISTED",
             "MAJOR_HOP_NOT_COVERED",
+            "NOT_ONE_STEP",
             "NO_REVIEWED_PATH_POLICY",
             "PATH_NOT_PLANNABLE",
             "PATH_POLICY_NOT_CURRENT",
