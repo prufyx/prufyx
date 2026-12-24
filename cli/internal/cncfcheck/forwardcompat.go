@@ -70,16 +70,30 @@ func baseCapabilityDigest(base bundle) string {
 
 // admitIndexCapability decides how an index of the given capability is read:
 // exactly (compat false), in compat mode, or not at all.
+//
+// An index of this build's engine capability that carries another base
+// capability was built under other admission rules (the policy or the admission
+// text changed, the engine did not): it is a capability mismatch, exactly as an
+// index of another engine capability is, and not an integrity failure. A mark
+// that is not a digest at all is damage and stays an integrity failure. A
+// build released before this distinction (v0.1.0-beta.1, v0.1.0-beta.2)
+// cannot make it: it refuses the index as unreadable, exit 15, "too new for
+// this prufyx: upgrade prufyx". Empty values: an empty own capability is
+// refused (it would equal an empty index capability); an empty index mark is no
+// mark; an empty index capability never equals a non-empty own one.
 func admitIndexCapability(base bundle, indexCapability, indexBase, ownCapability string) (compat bool, err error) {
 	own := baseCapabilityDigest(base)
-	if own == "" {
+	if own == "" || ownCapability == "" {
 		return false, ErrIntegrity
 	}
 	if indexCapability == ownCapability {
-		if indexBase != "" && indexBase != own {
-			return false, ErrIntegrity
+		switch {
+		case indexBase == "" || indexBase == own:
+			return false, nil
+		case digestPattern.MatchString(indexBase):
+			return false, errors.Join(ErrIntegrity, ErrCapabilityMismatch)
 		}
-		return false, nil
+		return false, ErrIntegrity
 	}
 	if indexBase != "" && indexBase == own && digestPattern.MatchString(indexCapability) {
 		return true, nil
