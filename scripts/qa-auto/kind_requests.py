@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
+"""The chart-version steps of kind_requests.json: what upgrade requests ask for, run with the chart's default values.
+
+A step is named by chart, repository and both chart versions. It is observed only: no answer or rule of ours is claimed
+for it. "requests" says how many different upgrade requests asked for the pair; the lane runs the most asked first.
+"leftOut" names the pairs asked for that the lane does not take, and why.
+
+  kind_requests.py [FILE]   no cluster: fetches both packages of every step, compares each digest with its pin and, for
+                            an https repository, with the repository's index, and compares the crds/ folders of the two
+                            packages with "definitions". Needs helm and curl; exit 1 on any difference.
+"""
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import kind_queue as kq  # noqa: E402  (the program beside this one, also under python -I)
+
+FILE = HERE / "kind_requests.json"
+SCHEMA = "prufyx.io/kind-requests/v1"
+# definitions: the crds/ folders of the new package (none), against those of the old one (same, differ)
+SAME_DEFINITIONS = ("crds/ holds the same bytes in both chart packages (both pinned by digest), so helm upgrade leaving "
+                    "them changes nothing")
+VERSION = r"v?\d+\.\d+\.\d+[\w.+-]*"
+STEP = {"chart": r"[a-z0-9][a-z0-9.-]*", "repository": r"(https|oci)://[A-Za-z0-9./_-]+", "from": VERSION,
+        "to": VERSION, "project": r"[a-z0-9][a-z0-9-]{0,52}", "repo": r"github\.com/[\w.-]+/[\w.-]+",
+        "definitions": r"none|same|differ", "fromSha256": r"sha256:[0-9a-f]{64}", "toSha256": r"sha256:[0-9a-f]{64}"}
+LEFT = {"chart": STEP["chart"], "repository": r"((https?|oci)://[A-Za-z0-9./_-]+)?", "from": VERSION, "to": VERSION,
+        "reason": r"[^\t\n]+"}
+CRDS = re.compile(r"[^/]+(/charts/[^/]+)*/crds/.+\.(ya?ml|json)$")  # as kind_step.sh looks for them
+
+
+def step_id(one):
+    return "chart.%s.%s-to-%s%s" % (one["chart"], one["from"], one["to"],
+                                    ".oci" if one["repository"].startswith("oci://") else "")
+
+
+def read(path):
+    """The file, read strictly: anything unknown refuses it whole."""
+    try:
+        doc = json.loads(Path(path).read_text())
+        if set(doc) - {"note"} != {"schema", "kubernetesLine", "steps", "leftOut"} or doc["schema"] != SCHEMA \
+                or not re.fullmatch(r"\d+\.\d+", doc["kubernetesLine"]):
+            raise kq.Refused("%s: unknown schema or member" % path)
+        for name, form in (("steps", STEP), ("leftOut", LEFT)):
+            seen = set()
+            for one in doc[name]:
+                if set(one) != set(form) | {"requests"} or type(one["requests"]) is not int or one["requests"] < 1 \
+                        or one["from"] == one["to"] \
+                        or not all(isinstance(one[k], str) and re.fullmatch(f, one[k]) for k, f in form.items()):
+                    raise kq.Refused("%s: a member of %s has an unknown form: %.200s" % (path, name, json.dumps(one)))
+                pair = tuple(one[k] for k in ("chart", "repository", "from", "to"))
+                if pair in seen or name == "steps" and step_id(one) in seen:
+                    raise kq.Refused("%s: %s is there twice" % (path, " ".join(pair)))
+                seen |= {pair, step_id(one)}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        raise kq.Refused("%s cannot be read (%s)" % (path, type(e).__name__))
+    return doc
+
+
+def chart_of(one):
+    """What names the pair: a result is about this and nothing else."""
+    return {"name": one["chart"], "repository": one["repository"], "from": one["from"], "to": one["to"],
+            "definitions": one["definitions"]}
+
+
+def add_to(doc, steps, entries):
+    """Puts the file's steps and their inputs beside the others. Returns step id to its number of requests."""
+    counts = {}
+    for one in doc["steps"]:
+        ident = step_id(one)
+        if ident in steps:
+            raise kq.Refused("requested step %s is in the queue already" % ident)
+        step = {"id": ident, "project": one["project"], "repo": one["repo"], "group": "unknown", "answer": "unknown",
+                "answerSource": "", "source": "", "chart": chart_of(one)}
+        entry = {"id": ident, "project": one["project"], "repo": one["repo"], "answer": kq.OBSERVE, "answerSource": "",
+                 "line": doc["kubernetesLine"], "release": one["project"], "namespace": one["project"],
+                 "timeoutSeconds": 900}  # no values: the chart's defaults; no sample object
+        for side in ("from", "to"):
+            plain = one[side].lstrip("v")
+            step[side] = {"line": ".".join(plain.split(".")[:2]), "releases": [plain]}
+            # appVersion is what the queue records as the step's version: here the chart version, and "chart" says so
+            entry[side] = {"chartRepository": one["repository"], "chartName": one["chart"], "chartVersion": one[side],
+                           "appVersion": one[side], "chartSha256": one[side + "Sha256"]}
+        if one["definitions"] == "same":
+            entry["definitionsBy"] = SAME_DEFINITIONS
+        steps[ident], entries[ident], counts[ident] = step, entry, one["requests"]
+    return counts
+
+
+# ---- checking the pins ----
+
+def crds(package):
+    with tarfile.open(fileobj=io.BytesIO(package)) as tar:
+        return {one.name.split("/", 1)[1]: hashlib.sha256(tar.extractfile(one).read()).hexdigest()
+                for one in tar if one.isfile() and CRDS.match(one.name)}
+
+
+def definitions(old, new):
+    """What "definitions" has to say for these two packages."""
+    then, now = crds(old), crds(new)
+    return "none" if not now else "same" if then == now else "differ"
+
+
+def fetch(command, tmp):
+    env = dict(os.environ, HELM_CACHE_HOME=tmp + "/cache", HELM_CONFIG_HOME=tmp + "/config",
+               HELM_DATA_HOME=tmp + "/data")
+    try:
+        r = subprocess.run(command, env=env, capture_output=True, timeout=300, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return r.stdout if r.returncode == 0 else None
+
+
+def verify(doc):
+    """Prints one line per step; returns the number of steps that differ from what the file says."""
+    indexes, wrong = {}, 0
+    for one in doc["steps"]:
+        packages, said = {}, []
+        with tempfile.TemporaryDirectory() as tmp:
+            repository = one["repository"]
+            if repository.startswith("https://") and repository not in indexes:
+                indexes[repository] = fetch(["curl", "-fsSL", "--proto", "=https", "--max-time", "240",
+                                             repository.rstrip("/") + "/index.yaml"], tmp)
+            for side in ("from", "to"):
+                out = Path(tmp) / side
+                out.mkdir()
+                what = [repository.rstrip("/") + "/" + one["chart"]] if repository.startswith("oci://") \
+                    else [one["chart"], "--repo", repository]
+                got = fetch(["helm", "pull", *what, "--version", one[side], "-d", str(out)], tmp)
+                found = list(out.iterdir())
+                if got is None or len(found) != 1:
+                    said.append("%s not fetched" % side)
+                    continue
+                packages[side] = found[0].read_bytes()
+                digest = hashlib.sha256(packages[side]).hexdigest()
+                listed = "oci" if repository.startswith("oci://") else \
+                    "yes" if digest.encode() in (indexes[repository] or b"") else "no"
+                if "sha256:" + digest != one[side + "Sha256"] or listed == "no":
+                    said.append("%s sha256:%s in the index: %s" % (side, digest, listed))
+        if len(packages) == 2:
+            seen = definitions(packages["from"], packages["to"])
+            if seen != one["definitions"]:
+                said.append("definitions are %s" % seen)
+        wrong += bool(said)
+        kq.say("%s %s %s" % ("BAD" if said else "ok", step_id(one), "; ".join(said)))
+    kq.say("%d steps, %d differ" % (len(doc["steps"]), wrong))
+    return wrong
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(1 if verify(read(sys.argv[1] if len(sys.argv) > 1 else FILE)) else 0)
+    except kq.Refused as e:
+        kq.say("refused: %s" % e)
+        sys.exit(2)

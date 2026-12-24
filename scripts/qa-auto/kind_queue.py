@@ -350,6 +350,15 @@ def published(public, repo, releases):
     return "no published answer", ""
 
 
+CHART_ANSWER = ("no published answer: a chart-version step", "")
+
+
+def answer_for(public, step, releases):
+    """As published, but a step named by chart versions is never matched with an answer of ours: those are about
+    releases of the program."""
+    return CHART_ANSWER if step.get("chart") else published(public, step.get("repo", ""), releases)
+
+
 def comparison(answer, result):
     """What a result says about a published answer. It never claims more than the run saw."""
     words, kind = answer
@@ -386,7 +395,8 @@ def record(out, public, step, entry, inputs, result, reason, started, log, ran):
     releases = versions(step, entry)[0]
     line = json.dumps({"step": step["id"], "project": step["project"], "versions": releases,
                        "answer": step["answer"], "answerSource": step["answerSource"], "result": result,
-                       "comparison": comparison(published(public, step["repo"], releases), result), "reason": reason,
+                       **({"chart": step["chart"]} if "chart" in step else {}),
+                       "comparison": comparison(answer_for(public, step, releases), result), "reason": reason,
                        "objects": objects(entry), **render_facts(log),
                        "definitionsApplied": ((entry or {}).get("definitionsApply") or {}).get("when"),
                        "started": started, "finished": now(), "log": log, "ran": ran, "inputs": inputs}) + "\n"
@@ -404,7 +414,7 @@ def table(out, public, steps):
         "definitions differing (render only / server only)")
     for step_id, r in latest.items():
         if r["ran"] and r["result"] != "not-attempted":
-            answer = published(public, steps.get(step_id, {}).get("repo", ""), r["versions"])
+            answer = answer_for(public, r if "chart" in r else steps.get(step_id, {}), r["versions"])
             result = "waiting to run alone" if r["result"] == "rerun" else r["result"]
             if result in OBSERVED:  # what happened is the whole of such a result
                 result = "%s (%s)" % (result, " ".join(str(r.get("reason", "")).split()).replace("|", "/"))
@@ -417,7 +427,8 @@ def table(out, public, steps):
             differ = ["null" if r.get(k) is None else str(r[k])
                       for k in ("definitionsOnlyInRender", "definitionsOnlyInServer")]
             say("%s | %s | %s | %s | %s | %s | %s | %s / %s" % (
-                r["project"], r["versions"]["from"], r["versions"]["to"], result, comparison(answer, r["result"]), where,
+                "chart %s %s" % (r["chart"]["name"], r["chart"]["repository"]) if "chart" in r else r["project"],
+                r["versions"]["from"], r["versions"]["to"], result, comparison(answer, r["result"]), where,
                 equal, *differ))
     rows, ran = {}, set()
     for r in latest.values():
@@ -787,7 +798,7 @@ class Queue:
                       str(log), bool(cluster) or (one["dir"] / "clusters").exists())
         if self.on_result:
             self.on_result(one["stamp"], step, line)
-        words = comparison(published(self.public, step["repo"], versions(step, one["entry"])[0]), result)
+        words = comparison(answer_for(self.public, step, versions(step, one["entry"])[0]), result)
         if result == "disagree":
             say("DISAGREE %s: %s; %s (log %s)" % (step["id"], reason, words, log))
         else:

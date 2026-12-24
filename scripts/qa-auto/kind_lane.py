@@ -4,6 +4,7 @@
 
   kind_lane.py run   --state DIR (--repo CLONE | --tree DIR --rules FILE) [--once] [any option of kind_queue.py]
   kind_lane.py table --state DIR
+  kind_lane.py requests --state DIR
   kind_lane.py import --state DIR (--repo CLONE | --tree DIR --rules FILE) --results results.jsonl
   kind_lane.py check --tree DIR --rules FILE
   kind_lane.py pin   FULL-SHA --state DIR --repo CLONE --by WHO --review TEXT
@@ -16,6 +17,10 @@ lays this program out from a commit and starts it, makes that commit the first p
 out in the clone, so that a restart of the service starts the pinned program.
 
 dump prints a consistent copy of the database: "kind-lane-dump 1 BYTES SHA256", base64 lines, "kind-lane-dump end".
+
+The chart-version steps of kind_requests.json, what upgrade requests ask for, come before all other new work, the most
+asked first. requests prints them as tab-separated lines (chart, repository, both chart versions, result, date and more):
+a result there is about exactly that pair with the chart's default values.
 
 A test has a key: project, from, to, the digests of the install sources, the Kubernetes version, the values set, our
 answer and the version of the step script. A change of any part makes it due.
@@ -54,18 +59,20 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import kind_queue as kq  # noqa: E402  (the program beside this one, also under python -I)
 import kind_found  # noqa: E402
+import kind_requests  # noqa: E402
 
 BACKOFF = (600, 3600, 6 * 3600)  # seconds before the first, second and third retry of "could not run"
 AGREED = ("agree", "agree-definitions-only")
 FINAL = AGREED + kq.OBSERVED + ("disagree",)  # what a run saw; the other results say no run got that far
 NOTHING_SEEN = ("could-not-run", kq.PULL_FAILED)  # a run that is tried again, at growing distance
 REPEAT = 5  # the rank of a repeat: behind everything else
+REQUESTED = 0.5  # the rank of a requested step that is new work: behind a disagreement only
 REPEAT_AFTER = 6 * 3600  # seconds since a step's last run before it is repeated
 REPEATS_AT_ONCE, REPEATS_PER_HOUR = 1, 6  # what pulls without an account bear
 PULL_PAUSE = 6 * 3600  # no repeat starts this long after a run that could not pull: the pulls go to new work
 PULL = re.compile(r"pull fail|toomanyrequests|too many requests|pull rate limit|failed to pull|ErrImagePull|"
                   r"ImagePullBackOff", re.I)
-CODE = ("kind_lane.py", "kind_queue.py", "kind_found.py")
+CODE = ("kind_lane.py", "kind_queue.py", "kind_found.py", "kind_requests.py")
 RUNNING = {name: (HERE / name).read_bytes() for name in CODE}  # as started: a checkout may change the files
 PIN_SUPPORT = b"kind-lane-pin-1"  # a commit whose program lacks this mark would follow a branch again: never pinned
 COMMIT = re.compile(r"[0-9a-f]{40}\Z")
@@ -391,7 +398,7 @@ def derive(steps, entries, reviews):
 class Plan:
     """The steps, their inputs and the step script of one revision."""
 
-    def __init__(self, tree, rules, rest, found="none"):
+    def __init__(self, tree, rules, rest, found="none", requests=None):
         argv = ["--out", "unused", "--queue", str(tree / "kind_queue.json"), "--rows",
                 str(tree / "kind_queue_rows.json"), "--public-inputs", str(tree / "kind_queue_inputs.json"),
                 "--definitions", str(tree / "kind_queue_definitions.json"), "--base-inputs",
@@ -408,7 +415,11 @@ class Plan:
             self.found_note = kind_found.add_to(found, hand, self.steps, self.entries)
             if self.args.definitions != "none":
                 kq.add_definitions(self.args.definitions, self.entries)
-        script = Path(self.args.kind_step)
+        self.requested = {}  # step id to the number of requests that ask for it
+        if requests != "none":  # last: each names its own inputs, no project default is put on it
+            doc = kind_requests.read(requests or tree / "kind_requests.json")
+            self.requested = kind_requests.add_to(doc, self.steps, self.entries)
+        script =Path(self.args.kind_step)
         compare = script.with_name("kind_step_compare.sh")
         try:
             self.script = script.read_bytes() + (compare.read_bytes() if compare.exists() else b"")
@@ -436,7 +447,7 @@ class Lane:
         try:
             if not self.source:
                 self.plan = Plan(Path(self.args.tree).resolve(), Path(self.args.rules).resolve(), self.rest,
-                                 self.args.found_results)
+                                 self.args.found_results, self.args.requests)
             else:
                 rules = self.source.fetch()
                 revision = self.state.pin() or self.first_pin(rules)
@@ -448,7 +459,7 @@ class Lane:
                 if any(not (tree / name).is_file() or (tree / name).read_bytes() != RUNNING[name] for name in CODE):
                     self.upgrade = tree
                     return
-                self.plan = Plan(tree, rules, self.rest, self.args.found_results)
+                self.plan = Plan(tree, rules, self.rest, self.args.found_results, self.args.requests)
                 self.revision = revision
                 self.clean(tree)
         except (kq.Refused, OSError, subprocess.TimeoutExpired, tarfile.TarError) as e:
@@ -582,8 +593,11 @@ class Lane:
                                                                                          releases["to"])
             found = due(step["answer"], key_of(step, entry, digests, self.plan.lane), past, now, new)
             if found:  # repeats among themselves: the one finished longest ago first
-                order = (past[-1]["finished"], number) if found[0] == REPEAT else ("", number)
-                ranked.append((found[0], order, step, entry))
+                rank, order = found[0], (past[-1]["finished"], number) if found[0] == REPEAT else ("", number)
+                asked = self.plan.requested.get(step_id)
+                if asked and 0 < rank < REPEAT:
+                    rank, order = REQUESTED, (-asked, number)
+                ranked.append((rank, order, step, entry))
                 if found[1]:
                     alone.add(step_id)
         ranked.sort(key=lambda item: item[:2])
@@ -679,7 +693,8 @@ class Lane:
     def take(self, results):
         """Adds the runs of a results.jsonl, once each."""
         self.refresh()
-        plan = self.plan or Plan(self.upgrade, self.dir / "rules.json", self.rest, self.args.found_results)
+        plan = self.plan or Plan(self.upgrade, self.dir / "rules.json", self.rest, self.args.found_results,
+                                 self.args.requests)
         self.plan = plan
         have = {(r["step"], r["finished"], r["inputs"]) for rows in self.state.history().values() for r in rows}
         added = 0
@@ -732,6 +747,46 @@ def shown(rows):
     return row, "; ".join(note)
 
 
+def chart_of(row):
+    """The chart pair a row is about, or None for a step of releases."""
+    try:
+        return json.loads(row["record"] or "{}").get("chart")
+    except (ValueError, KeyError, AttributeError, TypeError):
+        return None
+
+
+ASKED = ("chart", "repository", "from", "to", "requests", "result", "date", "values", "kubernetes", "definitions",
+         "from_digest", "to_digest", "reason")
+
+
+def asked_table(state, path):
+    """One tab-separated line for every requested pair, also those not run or left out. A row of the history counts
+    only when it names exactly this chart, repository and both chart versions."""
+    database = Path(state).resolve() / "state.db"
+    if not database.exists():
+        raise kq.Refused("no state in %s" % state)
+    doc = kind_requests.read(path)
+    history = State(database).history()
+    pairs = [(one, False) for one in doc["steps"]] + [(one, True) for one in doc["leftOut"]]
+    kq.say("# results with the chart's default values; %s" % kq.NOTE)
+    kq.say("\t".join(ASKED))
+    for one, left in sorted(pairs, key=lambda pair: -pair[0]["requests"]):
+        got = {k: str(one[k]) for k in ("chart", "repository", "from", "to", "requests")}
+        if left:
+            got.update(result="left out", reason=one["reason"])
+        else:
+            name = kind_requests.chart_of(one)
+            rows = [r for r in history.get(kind_requests.step_id(one), [])
+                    if all((chart_of(r) or {}).get(k) == name[k] for k in ("name", "repository", "from", "to"))]
+            got.update(result="not run", values="default", definitions=one["definitions"])
+            if rows:
+                row, note = shown(rows)
+                got.update(result=row["result"], date=row["finished"], kubernetes=row["kubernetes"],
+                           definitions=chart_of(row).get("definitions", ""), from_digest=row["from_digest"],
+                           to_digest=row["to_digest"], reason="; ".join(filter(None, (row["reason"], note))))
+        kq.say("\t".join(" ".join(str(got.get(k) or "").split()) for k in ASKED))
+
+
 def table(state):
     path = Path(state).resolve() / "state.db"
     if not path.exists():
@@ -748,7 +803,9 @@ def table(state):
                                                           not one[1].startswith("ended differently"),
                                                           one[0]["finished"])):
         if r["result"] != "not-attempted":
-            kq.say("%s | %s | %s | %s | %s | %s | %s | %s" % (r["result"], r["project"], r["from_version"],
+            chart = chart_of(r)  # a chart version is never shown as a version of the project
+            what = "chart %s %s" % (chart["name"], chart["repository"]) if chart else r["project"]
+            kq.say("%s | %s | %s | %s | %s | %s | %s | %s" % (r["result"], what, r["from_version"],
                                                               r["to_version"], r["reason_type"], r["finished"],
                                                               r["log"], note))
     kq.say("steps whose repeats ended differently: %d" % sum(differed))
@@ -818,7 +875,8 @@ def dump(state):
 def arguments(argv):
     p = argparse.ArgumentParser(prog="kind_lane.py", description="The kind lane. " + kq.NOTE + ".",
                                 allow_abbrev=False)
-    p.add_argument("command", choices=("run", "table", "import", "check", "pin", "dump"))
+    p.add_argument("command", choices=("run", "table", "requests", "import", "check", "pin", "dump"))
+    p.add_argument("--requests", help="the requested chart steps, instead of kind_requests.json of the tree; or 'none'")
     p.add_argument("--state", help="the database, the logs and the trees")
     p.add_argument("--repo", help="a clone of the public repository; it is fetched by the lane")
     p.add_argument("--main-ref", default="main", help="the branch our answers are taken from")
@@ -841,7 +899,7 @@ def arguments(argv):
         p.error("--state is needed")
     if args.command == "pin" and (not args.repo or not args.commit or rest):
         p.error("pin takes one full commit id, with --state, --repo, --by and --review")
-    if args.command not in ("table", "dump", "pin") and not (args.repo or args.tree and args.rules):
+    if args.command not in ("table", "requests", "dump", "pin") and not (args.repo or args.tree and args.rules):
         p.error("--repo, or --tree with --rules, is needed")
     if args.command == "import" and not args.results:
         p.error("--results is needed")
@@ -853,13 +911,15 @@ def main(argv):
     try:
         if args.command == "table":
             table(args.state)
+        elif args.command == "requests":
+            asked_table(args.state, args.requests or HERE / "kind_requests.json")
         elif args.command == "pin":
             pin(args)
         elif args.command == "dump":
             dump(args.state)
         elif args.command == "check":
             tree = Path(args.tree).resolve()
-            plan = Plan(tree, Path(args.rules).resolve(), rest, args.found_results)
+            plan = Plan(tree, Path(args.rules).resolve(), rest, args.found_results, args.requests)
             if plan.found_note:
                 kq.say(plan.found_note)
             if subprocess.run(["bash", "-n", plan.args.kind_step], timeout=60).returncode:

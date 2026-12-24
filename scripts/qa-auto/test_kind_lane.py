@@ -188,7 +188,8 @@ class Lane(base.Base):
                 "--inputs", str(self.dir / "inputs.json"), "--kind-step", str(self.bin / "step.sh"), "--slot-cmd",
                 "slot-tool --status", "--meminfo", str(self.dir / "meminfo"), "--cpus", "32", "--poll", "0.1",
                 "--grace", "3", "--warmup", "0", "--rows", "none", "--public-inputs", "none", "--inotify-file",
-                str(self.dir / "inotify"), "--loadavg", str(self.dir / "loadavg"), *extra]
+                str(self.dir / "inotify"), "--loadavg", str(self.dir / "loadavg"),
+                *([] if "--requests" in extra else ["--requests", "none"]), *extra]
 
     def rows(self):
         with sqlite3.connect(self.state / "state.db") as db:
