@@ -125,8 +125,8 @@ func definitions(c *comparison) (Check, error) {
 			applied = "apply the definition with your files, using " + serverSide + " (" + ownAction + ")"
 		case newFile == "":
 		case crdsFolder.MatchString(newFile):
-			applied = "written from crds/: helm upgrade does not install or update it, so update it yourself (" + ownAction + "), " + noApplyCommand +
-				". If a GitOps tool applies this chart, check that it is set to apply definitions"
+			applied = "written from crds/: if a GitOps tool applies this chart, check that it is set to apply definitions. " +
+				"If you use Helm itself: helm upgrade does not install or update it, so update it yourself (" + ownAction + "), " + noApplyCommand
 		default:
 			applied = "written from templates: it is applied with the rest of the chart"
 		}
@@ -137,7 +137,8 @@ func definitions(c *comparison) (Check, error) {
 			finding.Message = "the definition is written by the old render only"
 			switch {
 			case crdsFolder.MatchString(oldFile):
-				finding.Action = "it was written from crds/: helm upgrade leaves it in the cluster as it is; check that the new version no longer needs it"
+				finding.Action = "it was written from crds/: check that the new version no longer needs it. If a GitOps tool applies this chart, check whether it would remove it, " +
+					"and with it every object of its kind; if you use Helm itself, helm upgrade leaves it in the cluster as it is"
 			case !c.helm:
 				finding.Action = "check before the upgrade that the new version no longer needs it: removing a definition removes every object of its kind. " +
 					"Look (reads only): kubectl get crd " + argument + " -o yaml"
