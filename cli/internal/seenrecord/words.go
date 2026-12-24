@@ -61,7 +61,7 @@ func Findings(records []Record, step Step, objects []Object) []Finding {
 			continue
 		}
 		// two records that would say the same say it once
-		key := fmt.Sprintf("%q", more)
+		key := fmt.Sprintf("%#v", more)
 		if !said[key] {
 			said[key] = true
 			found = append(found, more...)
