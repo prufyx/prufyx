@@ -2,7 +2,7 @@
 """Start released programs with their options and write down what they say.
 
     measure.py --runner own_flags.py --releases releases.tsv --out DIR --report FILE
-               [--only PROGRAM,...] [--container NAME]
+               [--only PROGRAM,...] [--container NAME] [--platform linux/amd64|linux/arm64]
 
 The programs are foreign. Every start goes through the locked-down runner of
 own_flags.py, which is loaded as it is (its bytes are pinned) and only
@@ -28,6 +28,8 @@ import time
 
 SCHEMA = "prufyx.io/option-observations/v1"
 PLATFORM = "linux/amd64"
+# The platforms that can be asked for, and the variants an index may give each.
+PLATFORMS = {"linux/amd64": (None,), "linux/arm64": (None, "v8")}
 # own_flags.py as committed at 2e065c599; another file is not run.
 RUNNER_SHA256 = "c8af1e5fbb29a18e8fb1a04418fd8639a02b352b99d8f1aa864e115da9f9da23"
 
@@ -218,17 +220,28 @@ def manifest(runner, repository, reference):
     return digest, json.loads(body)
 
 
-def platform_digest(runner, repository, reference):
-    """The digest of the linux/amd64 manifest behind a tag or digest."""
+def architecture_of(platform):
+    if platform not in PLATFORMS:
+        raise Refuse("not a platform that is measured")
+    return platform.partition("/")[2]
+
+
+def platform_digest(runner, repository, reference, platform=PLATFORM):
+    """The digest of the platform's manifest behind a tag or digest."""
+    architecture = architecture_of(platform)
     digest, document = manifest(runner, repository, reference)
     if "manifests" not in document:
+        # A single manifest does not say its platform; it is only ever taken
+        # for amd64, where the pulled image is then checked.
+        if platform != PLATFORM:
+            raise NoObservation("no index, so no %s manifest is shown" % platform)
         return digest
     found = [item["digest"] for item in document["manifests"]
              if (item.get("platform") or {}).get("os") == "linux"
-             and (item.get("platform") or {}).get("architecture") == "amd64"
-             and not (item.get("platform") or {}).get("variant")]
+             and (item.get("platform") or {}).get("architecture") == architecture
+             and (item.get("platform") or {}).get("variant") in PLATFORMS[platform]]
     if len(found) != 1 or not DIGEST.fullmatch(found[0]):
-        raise NoObservation("no single linux/amd64 manifest")
+        raise NoObservation("no single %s manifest" % platform)
     return found[0]
 
 
@@ -254,10 +267,10 @@ def inspect(ref):
     return json.loads(done.stdout)[0]
 
 
-def checked_image(found, digest):
+def checked_image(found, digest, platform=PLATFORM):
     """The start settings of a pulled image that may be started."""
-    if found.get("Os") != "linux" or found.get("Architecture") != "amd64":
-        raise NoObservation("not a linux/amd64 image")
+    if found.get("Os") != "linux" or found.get("Architecture") != architecture_of(platform):
+        raise NoObservation("not a %s image" % platform)
     if not any(item.endswith("@" + digest) for item in found.get("RepoDigests") or ()):
         raise NoObservation("the image here is not the one asked for")
     if not 0 < found.get("Size", 0) <= MAX_IMAGE_BYTES:
@@ -344,9 +357,9 @@ def observe(runner, run, spec, helps, candidates):
     return {"version": {"code": code, "output": runner.untimed(text)[:MAX_LINE]}, "subcommands": subcommands}
 
 
-def document(name, release, digest, start, observed):
+def document(name, release, digest, start, observed, platform=PLATFORM):
     out = {"schema": SCHEMA, "program": name, "release": release, "start": start,
-           "image": {"repository": PROGRAMS[name]["repository"], "digest": digest, "platform": PLATFORM}}
+           "image": {"repository": PROGRAMS[name]["repository"], "digest": digest, "platform": platform}}
     out.update(observed)
     return out
 
@@ -379,17 +392,17 @@ def read_releases(path, only):
     return rows
 
 
-def measure(runner, rows, out, report, pulled):
+def measure(runner, rows, out, report, pulled, platform=PLATFORM):
     """Observations of the listed releases; what gets none is in the report."""
     spent, ready = {}, {}
     for name, release, reference in rows:
         spec = PROGRAMS[name]
         try:
-            digest = platform_digest(runner, spec["repository"], reference)
+            digest = platform_digest(runner, spec["repository"], reference, platform)
             ref = "%s@%s" % (spec["repository"], digest)
             if runner.pull(ref):
                 pulled.append(ref)
-            start = checked_image(inspect(ref), digest)
+            start = checked_image(inspect(ref), digest, platform)
             run = Docker(runner, ref, spec, spent)
             helps = {sub: read_help(runner, run, sub.split(), spec["help"]) for sub in spec["subs"]}
         except (NoObservation, RuntimeError, subprocess.TimeoutExpired) as error:
@@ -406,7 +419,8 @@ def measure(runner, rows, out, report, pulled):
                 for sub in spec["subs"]:
                     candidates[sub].update(found[3][sub]["names"])
         try:
-            write(out, document(name, release, digest, start, observe(runner, run, spec, helps, candidates)))
+            write(out, document(name, release, digest, start, observe(runner, run, spec, helps, candidates),
+                                platform))
         except (NoObservation, subprocess.TimeoutExpired) as error:
             report.append({"program": name, "release": release, "observed": False, "why": str(error)[:200]})
             continue
@@ -422,6 +436,8 @@ def main(argv=None):
     parser.add_argument("--report", required=True, help="what was and was not observed")
     parser.add_argument("--only", help="program names, comma separated")
     parser.add_argument("--container", default="options-measure-run")
+    parser.add_argument("--platform", choices=sorted(PLATFORMS), default=PLATFORM,
+                        help="which image of the release's index is started")
     args = parser.parse_args(argv)
     pulled, report = [], []
     try:
@@ -434,7 +450,7 @@ def main(argv=None):
         with tempfile.TemporaryDirectory() as client:
             os.environ["DOCKER_CONFIG"] = client
             try:
-                measure(runner, rows, args.out, report, pulled)
+                measure(runner, rows, args.out, report, pulled, args.platform)
             except runner.Stop as error:
                 raise Refuse(str(error))
             finally:
