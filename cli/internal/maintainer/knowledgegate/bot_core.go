@@ -186,6 +186,10 @@ func botCoreAdmission(opts Options, keys *ApprovalKeys, changed []string, raw []
 	if err := botCoreCapControl(opts.Layout, opts.Base, opts.Now); err != nil {
 		return "", err
 	}
+	by, err := botAnnouncerFor(opts.AnnouncerAppID)
+	if err != nil {
+		return "", err
+	}
 	env, err := decodeApproval(raw)
 	if err != nil {
 		return "", err
@@ -231,7 +235,7 @@ func botCoreAdmission(opts Options, keys *ApprovalKeys, changed []string, raw []
 		func() error { return botRequiredChecksControl(ev) },
 		func() error { return botOnlyGateOpenControl(ev, opts.BaseSHA) },
 		func() error { return botReadingsControl(ev, keys, statementDigest, content) },
-		func() error { return botAnnouncedControl(ev, content, announced, opts.Now) },
+		func() error { return botAnnouncedControl(ev, by, content, announced, opts.Now) },
 	} {
 		if err := control(); err != nil {
 			return "", err

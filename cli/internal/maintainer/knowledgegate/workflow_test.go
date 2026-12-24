@@ -85,14 +85,17 @@ func TestWorkflowShape(t *testing.T) {
 	if len(wf.Permissions) != 1 || wf.Permissions["contents"] != "read" {
 		t.Fatalf("permissions %v, want contents: read only", wf.Permissions)
 	}
-	// The workflow names two secrets, once each: the alarm channel's token
-	// in the separate alarm job, and the private key of the read-only App
-	// in the gate job's token step (both checked below).
+	// The workflow names three secrets: the alarm channel's token in the
+	// separate alarm job and the private key of the read-only App in the gate
+	// job's token step, once each (both checked below), and the key of the
+	// check App in the two jobs of the environment gate-check
+	// (own_check_test.go).
 	code := yamlComment.ReplaceAllString(string(raw), "")
-	if len(secretRef.FindAllString(code, -1)) != 2 ||
+	if len(secretRef.FindAllString(code, -1)) != 4 ||
 		strings.Count(code, "secrets.OPS_ISSUES_TOKEN") != 1 ||
-		strings.Count(code, "secrets.KNOWLEDGE_GATE_APP_PRIVATE_KEY") != 1 {
-		t.Fatal("the only secrets the workflow may name are OPS_ISSUES_TOKEN and KNOWLEDGE_GATE_APP_PRIVATE_KEY, once each")
+		strings.Count(code, "secrets.KNOWLEDGE_GATE_APP_PRIVATE_KEY") != 1 ||
+		strings.Count(code, "secrets.KNOWLEDGE_CHECK_APP_PRIVATE_KEY") != 2 {
+		t.Fatal("the only secrets the workflow may name are OPS_ISSUES_TOKEN and KNOWLEDGE_GATE_APP_PRIVATE_KEY, once each, and KNOWLEDGE_CHECK_APP_PRIVATE_KEY twice")
 	}
 	for _, forbidden := range []string{"gh pr merge", "--auto", "pulls/merge", "enable-auto-merge"} {
 		if strings.Contains(string(raw), forbidden) {

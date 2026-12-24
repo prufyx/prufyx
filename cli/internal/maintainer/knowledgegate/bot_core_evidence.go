@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -260,14 +261,49 @@ func botReadingsControl(ev *BotCoreEvidence, keys *ApprovalKeys, statementDigest
 	return nil
 }
 
+// botAnnouncer is who may post the announcement of a core change.
+type botAnnouncer struct {
+	// login is empty for the repository's own App: GitHub names the app of a
+	// comment, and there is one App with a given id.
+	login string
+	appID int64
+}
+
+var announcerAppIDRE = regexp.MustCompile(`^[1-9][0-9]{0,17}$`)
+
+// botAnnouncerFor reads the app id the run was given. Without one the hosted
+// job posts with the workflow token, as GitHub's Actions app. With one only
+// that App counts, never the Actions app, which every workflow of every branch
+// speaks as. A value that is not such an id refuses.
+func botAnnouncerFor(configured string) (botAnnouncer, error) {
+	if configured == "" {
+		return botAnnouncer{login: announcerLogin, appID: githubActionsAppID}, nil
+	}
+	id, err := strconv.ParseInt(configured, 10, 64)
+	if !announcerAppIDRE.MatchString(configured) || err != nil || id == githubActionsAppID {
+		return botAnnouncer{}, errors.New("the announcer app id is not the id of an own app")
+	}
+	return botAnnouncer{appID: id}, nil
+}
+
+func (a botAnnouncer) posted(c BotComment) bool {
+	if c.UserType != "Bot" || c.AppID != a.appID {
+		return false
+	}
+	if a.login != "" {
+		return c.Login == a.login
+	}
+	return strings.HasSuffix(c.Login, "[bot]")
+}
+
 // botAnnouncements are the unedited comments of the hosted job whose whole body
 // is the announcement text of this content. announced builds that text for the
 // commit the comment names; no other byte may differ.
-func botAnnouncements(ev *BotCoreEvidence, announced func(commit string) (string, error)) []BotComment {
+func botAnnouncements(ev *BotCoreEvidence, by botAnnouncer, announced func(commit string) (string, error)) []BotComment {
 	var out []BotComment
 	for _, c := range ev.Comments {
 		lines := strings.Split(c.Body, "\n")
-		if c.Login != announcerLogin || c.UserType != "Bot" || c.AppID != githubActionsAppID || !commentUnedited(c) || len(lines) < 3 {
+		if !by.posted(c) || !commentUnedited(c) || len(lines) < 3 {
 			continue
 		}
 		commit, ok := strings.CutPrefix(lines[2], announcementCommitPrefix)
@@ -292,11 +328,11 @@ func stoodLongEnough(c BotComment, now time.Time) bool {
 // botAnnouncedControl requires an announcement of this content that has stood
 // for the waiting time. The text mentions every owner, so one control holds
 // both the waiting time and that the owner was told.
-func botAnnouncedControl(ev *BotCoreEvidence, contentDigest string, announced func(commit string) (string, error), now time.Time) error {
+func botAnnouncedControl(ev *BotCoreEvidence, by botAnnouncer, contentDigest string, announced func(commit string) (string, error), now time.Time) error {
 	if ev.CommentsTotal != len(ev.Comments) {
 		return errors.New("the list of comments is incomplete")
 	}
-	for _, c := range botAnnouncements(ev, announced) {
+	for _, c := range botAnnouncements(ev, by, announced) {
 		if stoodLongEnough(c, now) {
 			return nil
 		}

@@ -17,7 +17,7 @@ import (
 const headCommitReadTimeout = time.Minute
 
 type botRunFlags struct {
-	gitDir, event, evidence, repository string
+	gitDir, event, evidence, repository, announcerApp string
 }
 
 func (b *botRunFlags) register(f *flag.FlagSet) {
@@ -25,12 +25,14 @@ func (b *botRunFlags) register(f *flag.FlagSet) {
 	f.StringVar(&b.event, "event-name", "", "the workflow event of the run; a bot approval of a core gate file is admitted only in a pull_request_target run")
 	f.StringVar(&b.evidence, "core-evidence", "", "what the hosted job collected from GitHub; without it no bot approval of a core gate file is admitted")
 	f.StringVar(&b.repository, "repository", "", "owner/name of the repository; without it and --head-git-dir and --base-sha no core change is announced or bot-approved")
+	f.StringVar(&b.announcerApp, "announcer-app-id", "", "id of the own GitHub App that posts the announcement of a core change; without it GitHub's Actions app is expected")
 }
 
 // apply never fails the run: what cannot be read is left empty, and the checks
 // that need it refuse.
 func (b botRunFlags) apply(opts *Options) {
 	opts.EventName, opts.Repository = b.event, b.repository
+	opts.AnnouncerAppID = b.announcerApp
 	if b.gitDir != "" {
 		ctx, stop := context.WithTimeout(context.Background(), headCommitReadTimeout)
 		defer stop()

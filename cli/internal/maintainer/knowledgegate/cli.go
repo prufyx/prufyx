@@ -45,6 +45,7 @@ const usage = `usage:
                                   [--report FILE] [--summary FILE]
                                   [--metrics FILE] [--alarms FILE] [--alarms-markdown FILE]
                                   [--head-git-dir DIR] [--event-name NAME] [--core-evidence FILE]
+                                  [--announcer-app-id ID]
   prufyx-maintainer gate paths-statement --base DIR --head DIR --head-commit SHA --candidate-id pr-N
   prufyx-maintainer gate bot-ledger --approval FILE`
 

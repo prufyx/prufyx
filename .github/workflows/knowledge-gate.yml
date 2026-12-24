@@ -32,10 +32,22 @@ name: Knowledge gate
 # CI files) together with a ruleset that requires the pull request Knowledge
 # gate context. The queue merge method must be "merge".
 
+# The check of the gate job is written with the workflow token, and so can any
+# workflow of any branch write a check of that name. Once the repository has its
+# own GitHub App (variable KNOWLEDGE_CHECK_APP_ID), the jobs "pending" and
+# "verdict" also write the check "Knowledge gate verdict" as that App, and the
+# ruleset can require it from that App. Its key is a secret of the environment
+# gate-check, which admits the branch main only: a pull_request_target run is on
+# main, a run that a branch defines is not. Without the variable both jobs are
+# skipped. A merge_group run is defined by the queued commit, so it posts no
+# verdict: a merge queue cannot be used while that check is required.
+
 on:
   pull_request_target:
     branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+    # "edited" is a change of the base branch among other things: without it a
+    # pull request moved onto main is not judged.
+    types: [opened, synchronize, reopened, edited, ready_for_review, labeled, unlabeled]
   merge_group:
     types: [checks_requested]
   schedule:
@@ -93,6 +105,9 @@ jobs:
       # included) pauses every content-bound approval.
       CONTENT_APPROVALS_PAUSED: ${{ vars.KNOWLEDGE_CONTENT_APPROVALS_PAUSED }}
       MAX_LOOSENING: ${{ vars.KNOWLEDGE_MAX_LOOSENING || '200' }}
+      # The id of the own App (not a secret). Empty until the owner makes it;
+      # then the gate accepts an announcement from that App only.
+      CHECK_APP_ID: ${{ vars.KNOWLEDGE_CHECK_APP_ID }}
       # A scheduled run re-derives one slice of the extractors (the slice is
       # the UTC day number mod 7), so every project is fully re-derived at
       # least weekly within the hourly request limit of the workflow token.
@@ -113,6 +128,9 @@ jobs:
       alarm-count: ${{ steps.verify.outputs.alarm_count }}
       # The comment about a change of core gate files, for the announce job.
       core-announcement: ${{ steps.verify.outputs.core_announcement }}
+      # The run attempt that judged: a later attempt that does not judge again
+      # must not repeat the verdict.
+      attempt: ${{ steps.verify.outputs.attempt }}
     steps:
       - name: Resolve the base
         id: base
@@ -518,6 +536,9 @@ jobs:
           # from the object store, the event, and for core gate files what the
           # step above collected.
           args+=(--head-git-dir "${RUNNER_TEMP}/objects.git" --event-name "${GITHUB_EVENT_NAME}" --repository "${GITHUB_REPOSITORY}")
+          if [ -n "${CHECK_APP_ID}" ]; then
+            args+=(--announcer-app-id "${CHECK_APP_ID}")
+          fi
           if [ -f "${RUNNER_TEMP}/core-evidence.json" ]; then
             args+=(--core-evidence "${RUNNER_TEMP}/core-evidence.json")
           fi
@@ -578,6 +599,7 @@ jobs:
             echo "result=$(jq -r 'if .result == "pass" then "pass" else "fail" end' "${RUNNER_TEMP}/gate-report.json")" >> "${GITHUB_OUTPUT}"
             echo "auto_merge_eligible=$(jq -r 'if .autoMerge.eligible == true then "true" else "false" end' "${RUNNER_TEMP}/gate-report.json")" >> "${GITHUB_OUTPUT}"
             echo "head_sha=${HEAD_SHA}" >> "${GITHUB_OUTPUT}"
+            echo "attempt=${GITHUB_RUN_ATTEMPT}" >> "${GITHUB_OUTPUT}"
             # The announcement the gate built, encoded so it stays one line.
             core_announcement="$(jq -r '.coreAnnouncement // empty' "${RUNNER_TEMP}/gate-report.json" | base64 -w0)"
             if [[ "${core_announcement}" =~ ^[A-Za-z0-9+/]+={0,2}$ ]]; then
@@ -626,7 +648,7 @@ jobs:
   announce:
     name: Announce a core gate change
     needs: gate
-    if: ${{ always() && github.event_name == 'pull_request_target' && needs.gate.outputs.core-announcement != '' }}
+    if: ${{ always() && github.event_name == 'pull_request_target' && vars.KNOWLEDGE_CHECK_APP_ID == '' && needs.gate.outputs.core-announcement != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -637,6 +659,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           ANNOUNCEMENT: ${{ needs.gate.outputs.core-announcement }}
+          ANNOUNCER_LOGIN: github-actions[bot]
         run: |
           set -euo pipefail
           # core-announce:begin
@@ -645,13 +668,106 @@ jobs:
           [[ "${body}" == "bot-gate-announcement v1"$'\n'"content: sha256:"* ]]
           # The same text, whichever commit it names, is already there.
           seen="$(BODY="${body}" gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments?per_page=100" \
-            --jq 'def anycommit: gsub("(?<p>commit: |/commit/|/compare/main\\.\\.\\.)[0-9a-f]{40}"; "\(.p)X"); .[] | select(.user.login == "github-actions[bot]" and .created_at == .updated_at and ((.body // "") | anycommit) == (env.BODY | anycommit)) | .id')"
+            --jq 'def anycommit: gsub("(?<p>commit: |/commit/|/compare/main\\.\\.\\.)[0-9a-f]{40}"; "\(.p)X"); .[] | select(.user.login == env.ANNOUNCER_LOGIN and .created_at == .updated_at and ((.body // "") | anycommit) == (env.BODY | anycommit)) | .id')"
           if [ -n "${seen}" ]; then
             echo "This content is already announced."
             exit 0
           fi
           gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" -f body="${body}" > /dev/null
           # core-announce:end
+
+  # Marks the head as not yet judged, as the own App, so an earlier verdict of
+  # the same commit does not stand while the gate runs again. The gate job does
+  # not need this job: a failure here must never skip the gate.
+  pending:
+    name: Open the gate verdict
+    if: ${{ github.event_name == 'pull_request_target' && vars.KNOWLEDGE_CHECK_APP_ID != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: gate-check
+    permissions: {}
+    steps:
+      - name: Create the check App token
+        id: token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          app-id: ${{ vars.KNOWLEDGE_CHECK_APP_ID }}
+          private-key: ${{ secrets.KNOWLEDGE_CHECK_APP_PRIVATE_KEY }}
+          permission-checks: write
+
+      - name: Mark the head as not yet judged
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          [[ "${HEAD_SHA}" =~ ^[0-9a-f]{40}$ ]]
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" -f name='Knowledge gate verdict' -f head_sha="${HEAD_SHA}" -f status=in_progress > /dev/null
+
+  # Writes the gate's verdict as the own App, and the announcement of a core
+  # gate change. No checkout, no code of the change, no workflow token: the
+  # conclusion is success only when the gate job of this very attempt passed
+  # this very head.
+  verdict:
+    name: Post the gate verdict
+    needs: [gate, pending]
+    if: ${{ always() && github.event_name == 'pull_request_target' && vars.KNOWLEDGE_CHECK_APP_ID != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: gate-check
+    permissions: {}
+    steps:
+      - name: Create the check App token
+        id: token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          app-id: ${{ vars.KNOWLEDGE_CHECK_APP_ID }}
+          private-key: ${{ secrets.KNOWLEDGE_CHECK_APP_PRIVATE_KEY }}
+          permission-checks: write
+          permission-pull-requests: write
+
+      - name: Post the verdict
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GATE_JOB: ${{ needs.gate.result }}
+          GATE_RESULT: ${{ needs.gate.outputs.result }}
+          GATE_HEAD: ${{ needs.gate.outputs.head-sha }}
+          GATE_ATTEMPT: ${{ needs.gate.outputs.attempt }}
+        run: |
+          set -euo pipefail
+          # gate-verdict:begin
+          [[ "${HEAD_SHA}" =~ ^[0-9a-f]{40}$ ]]
+          conclusion=failure
+          if [ "${GATE_JOB}" = success ] && [ "${GATE_RESULT}" = pass ] && [ "${GATE_HEAD}" = "${HEAD_SHA}" ] && [ "${GATE_ATTEMPT}" = "${GITHUB_RUN_ATTEMPT}" ]; then
+            conclusion=success
+          fi
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" -f name='Knowledge gate verdict' -f head_sha="${HEAD_SHA}" -f status=completed -f conclusion="${conclusion}" \
+            -f details_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" > /dev/null
+          # gate-verdict:end
+
+      # The same script as the announce job, which is skipped once the App
+      # exists (a test holds the two together).
+      - name: Post the announcement
+        if: needs.gate.outputs.core-announcement != ''
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          ANNOUNCEMENT: ${{ needs.gate.outputs.core-announcement }}
+          ANNOUNCER_LOGIN: ${{ steps.token.outputs.app-slug }}[bot]
+        run: |
+          set -euo pipefail
+          [[ "${PR_NUMBER}" =~ ^[1-9][0-9]{0,8}$ ]]
+          body="$(printf '%s' "${ANNOUNCEMENT}" | base64 -d)"
+          [[ "${body}" == "bot-gate-announcement v1"$'\n'"content: sha256:"* ]]
+          # The same text, whichever commit it names, is already there.
+          seen="$(BODY="${body}" gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments?per_page=100" \
+            --jq 'def anycommit: gsub("(?<p>commit: |/commit/|/compare/main\\.\\.\\.)[0-9a-f]{40}"; "\(.p)X"); .[] | select(.user.login == env.ANNOUNCER_LOGIN and .created_at == .updated_at and ((.body // "") | anycommit) == (env.BODY | anycommit)) | .id')"
+          if [ -n "${seen}" ]; then
+            echo "This content is already announced."
+            exit 0
+          fi
+          gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" -f body="${body}" > /dev/null
 
   # Opens or updates an issue for the alarms, in a separate repository the
   # owner names. It is a no-op until the owner creates the repository
