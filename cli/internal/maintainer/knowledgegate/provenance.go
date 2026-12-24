@@ -256,7 +256,7 @@ func (r *Report) recordCheck(cls *Classification, statements map[string]statemen
 			continue // botApprovalCheck: an entry only with its approval, append-only
 		case strings.HasPrefix(p, opts.Layout.ApprovalDir+"/"+GatePathsPack+"/"):
 			n++
-			why = gatePathsApprovalReason(strings.TrimPrefix(p, opts.Layout.ApprovalDir+"/"+GatePathsPack+"/"), opts, r.ChangedPaths)
+			why = gatePathsApprovalReason(strings.TrimPrefix(p, opts.Layout.ApprovalDir+"/"+GatePathsPack+"/"), opts, r.ChangedPaths, r.onboarded())
 		case strings.HasPrefix(p, opts.Layout.ApprovalDir+"/"+repinbaselines.ApprovalPack+"/"):
 			n++
 			inHead := opts.Head.Exists(p)
