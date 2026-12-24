@@ -106,6 +106,12 @@ type Workspace struct {
 	// kept, never the value; the document is still listed as a
 	// NOT_KUBERNETES_SHAPED omission.
 	Encrypted []Source
+	// NodeConfigs holds, of a top-level document that names no apiVersion and
+	// no kind and hands options to a Kubernetes component as a k3s or RKE2
+	// configuration file does, the *-arg keys and nothing else: such a file
+	// also holds tokens and keys. The document is still listed as a
+	// NOT_KUBERNETES_SHAPED omission.
+	NodeConfigs []Document
 	// Files, Digest and Notices are filled by Open only.
 	Files []FileRecord
 	// Digest is sha256 over the sorted file digests.
@@ -217,6 +223,9 @@ func (w *Workspace) add(source Source, value any, listMetadata any, listAPI, ite
 	if !apiOK || !kindOK || api == "" || kind == "" {
 		omit(ReasonNotKubernetesShaped)
 		w.retainAuxiliary(source, object, api, kind, templated)
+		if !apiOK && !kindOK {
+			w.retainNodeConfig(source, object)
+		}
 		if source.Item < 0 && HasSOPSMetadata(object) {
 			w.Encrypted = append(w.Encrypted, source)
 		}
@@ -624,6 +633,29 @@ func (w *Workspace) retainAuxiliary(source Source, object map[string]any, api, k
 		return
 	}
 	w.Auxiliary = append(w.Auxiliary, Document{Source: source, APIVersion: api, Kind: kind, Value: object})
+}
+
+// nodeConfigKeys are the keys of a k3s or RKE2 configuration file that are
+// kept; each may carry a "+" suffix.
+var nodeConfigKeys = []string{"kube-apiserver-arg", "kube-controller-manager-arg", "kube-scheduler-arg", "kubelet-arg", "kube-proxy-arg"}
+
+// retainNodeConfig keeps the component option keys of a top-level object, and
+// no other key. A value with template syntax or encryption is not kept.
+func (w *Workspace) retainNodeConfig(source Source, object map[string]any) {
+	if source.Item >= 0 || HasSOPSMetadata(object) {
+		return
+	}
+	kept := map[string]any{}
+	for _, key := range nodeConfigKeys {
+		for _, spelled := range []string{key, key + "+"} {
+			if value, found := object[spelled]; found && !valueHasTemplateSyntax(value) {
+				kept[spelled] = value
+			}
+		}
+	}
+	if len(kept) > 0 {
+		w.NodeConfigs = append(w.NodeConfigs, Document{Source: source, Value: kept})
+	}
 }
 
 // HasSOPSMetadata reports the metadata block SOPS adds to a file it encrypts:

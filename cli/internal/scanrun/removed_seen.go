@@ -47,7 +47,7 @@ var exactReleaseRE = regexp.MustCompile(`^1\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
 // with its row: accepted on the line before the row's release and refused on
 // that release. An entry that does not can never block.
 func (s seenRefusal) complete(row removedRow) bool {
-	if row.minor == 0 || !strings.HasPrefix(row.Source, "https://") || !slices.Contains(row.Components, s.Component) {
+	if !s.dated(row) {
 		return false
 	}
 	switch row.Carrier {
@@ -60,6 +60,15 @@ func (s seenRefusal) complete(row removedRow) bool {
 			return false
 		}
 	default:
+		return false
+	}
+	return true
+}
+
+// dated checks what every entry needs, on whatever route it was seen: the row
+// and its source, a component of the row, the date and the two releases.
+func (s seenRefusal) dated(row removedRow) bool {
+	if row.minor == 0 || !strings.HasPrefix(row.Source, "https://") || !slices.Contains(row.Components, s.Component) {
 		return false
 	}
 	if _, err := time.Parse("2006-01-02", s.Date); err != nil {
@@ -92,9 +101,7 @@ func (row removedRow) seenForGate(component, gate, value string) *seenRefusal {
 	}
 	for i := range row.Seen {
 		if s := row.Seen[i]; s.Component == component && s.complete(row) {
-			s.Name = gate
-			s.Message = strings.NewReplacer("NAME", gate, "VALUE", value).Replace(s.Message)
-			return &s
+			return s.wordedFor(gate, value)
 		}
 	}
 	return nil
@@ -109,6 +116,8 @@ type directCommand struct {
 	minor     uint64
 	options   map[string]bool
 	gates     []gateSetting
+	// distribution is set for the options of a k3s or RKE2 configuration file.
+	distribution string
 }
 
 // gateSetting is one Name=true or Name=false of --feature-gates.
@@ -230,20 +239,40 @@ func directCommandOf(object map[string]any) *directCommand {
 type seenBlock struct {
 	use     removedUse
 	sources []intake.Source
+	// indirect: some source is not a component's own command line.
+	indirect bool
 }
 
 // blocksSeen reports whether this use blocks the upgrade: a complete sighting,
-// an upstream distribution, the evidence basis admitted, two releases that
-// cross the removal, neither a pre-release, and an image that runs with the
-// cluster (at the current line or later, not one pinned behind it).
-func (r *kubernetesRun) blocksSeen(use removedUse, from, to string) bool {
-	if use.seen == nil || !r.declarations.distributionSet || r.declarations.distribution != "official_upstream" ||
+// the distribution the sighting is of (official_upstream, or for a node
+// configuration file the distribution seen), the evidence basis admitted, two
+// releases that cross the removal, neither a pre-release, and for the route:
+// on a command line an image that runs with the cluster (at the current line or
+// later, not one pinned behind it); for kubeadm and a component configuration,
+// nothing saying the images are not the upstream ones (upstream).
+func (r *kubernetesRun) blocksSeen(use removedUse, from, to string, upstream bool) bool {
+	want := "official_upstream"
+	if use.route == routeNode {
+		want = use.distribution
+	}
+	if use.seen == nil || !r.declarations.distributionSet || r.declarations.distribution != want ||
 		!r.policy.Admits(constraintengine.BasisEmpirical) || constraintengine.PreRelease(from) || constraintengine.PreRelease(to) {
 		return false
 	}
 	fromMajor, fromMinor, fromOK := majorMinor(from)
 	toMajor, toMinor, toOK := majorMinor(to)
-	return fromOK && toOK && fromMajor == 1 && toMajor == 1 && fromMinor < use.minor && toMinor >= use.minor && use.imageMinor >= fromMinor
+	if !fromOK || !toOK || fromMajor != 1 || toMajor != 1 || fromMinor >= use.minor || toMinor < use.minor {
+		return false
+	}
+	switch use.route {
+	case routeCommand:
+		return use.imageMinor >= fromMinor
+	case routeKubeadm, routeConfig:
+		return upstream
+	case routeNode:
+		return true
+	}
+	return false
 }
 
 // addSeenFindings records one finding for each seen option, at the first hop
@@ -272,12 +301,15 @@ func (r *kubernetesRun) addSeenFinding(path *scanreport.Path, block seenBlock) b
 	domain := "prufyx/removed-flag/v1"
 	id := scanreport.RemovedFlagRulePrefix + seen.Component + "." + seen.Name
 	text := scanreport.RemovedFlagText
-	if block.use.gate {
+	if block.use.isGate {
 		domain = "prufyx/removed-feature-gate/v1"
 		id = scanreport.RemovedGateRulePrefix + seen.Component + "." + seen.Name
 		text = scanreport.RemovedGateText
 	}
 	title, fix, computed := text(seen.Component, seen.Name, release, seen.Accepted, seen.Refused, seen.Date, seen.Message, block.use.source)
+	if block.indirect {
+		fix = scanreport.RemovedSettingFix(seen.Component, seen.Name, release, block.use.source, block.use.isGate)
+	}
 	sum := sha256.Sum256([]byte(strings.Join([]string{domain, id, seen.Message, seen.Accepted, seen.Refused, seen.Date, block.use.source}, "\x00")))
 	finding := scanreport.Finding{
 		RuleID: id, Component: kubernetesSlug, Hop: refs[0], AlsoAt: refs[1:], Title: title, Fix: fix, Computed: computed,
