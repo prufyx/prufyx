@@ -178,12 +178,17 @@ def judge(rows, done, missing):
 
 
 def main(argv):
-    if len(argv) != 2:
-        raise SystemExit("usage: start_runs.py LIST.tsv OUTDIR")
-    listing, outdir = argv
+    if len(argv) not in (2, 3):
+        raise SystemExit("usage: start_runs.py LIST.tsv OUTDIR [NAME]")
+    listing, outdir = argv[:2]
+    # A name keeps the files of a second list apart from those of the first.
+    tag = "-" + argv[2] if len(argv) == 3 else ""
+    if not re.fullmatch(r"(-[A-Za-z0-9]+)?", tag):
+        raise SystemExit("a name is letters and digits only")
+    starts_file, labels_file = "starts%s.tsv" % tag, "labels%s.tsv" % tag
     os.makedirs(outdir, exist_ok=True)
     os.chdir(outdir)
-    log = open("run.log", "a")
+    log = open("run%s.log" % tag, "a")
     os.dup2(os.open(os.devnull, os.O_RDONLY), 0)
     os.dup2(log.fileno(), 1)
     os.dup2(log.fileno(), 2)
@@ -196,15 +201,15 @@ def main(argv):
     rows = [{k: v or "" for k, v in row.items()} for row in rows]
     starts = plan(rows)
     done = {}
-    if os.path.exists("starts.tsv"):
-        for record in own_flags.read_tsv("starts.tsv"):
+    if os.path.exists(starts_file):
+        for record in own_flags.read_tsv(starts_file):
             if record["result"] != "not-decided":
                 done[(record["image"], record["entrypoint"], record["argument"])] = record
 
     def save():
         records = list(done.values())
-        own_flags.write_tsv("starts.tsv", START_FIELDS, records)
-        own_flags.write_tsv("labels.tsv", LABEL_FIELDS, judge(rows, done, missing))
+        own_flags.write_tsv(starts_file, START_FIELDS, records)
+        own_flags.write_tsv(labels_file, LABEL_FIELDS, judge(rows, done, missing))
 
     missing, pulled, local = set(), [], {}
     say("rows %d, starts %d, recorded %d" % (len(rows), len(starts), len(done)))
