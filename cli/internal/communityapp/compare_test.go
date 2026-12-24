@@ -311,7 +311,7 @@ func TestCompareWords(t *testing.T) {
 		code, stdout, stderr := compareRun(t, args...)
 		lower := strings.ToLower(stdout)
 		if code != ExitUnknown || !strings.Contains(stdout, "UNKNOWN: No application was checked: no image or option of a container changes.") ||
-			!strings.Contains(stdout, "Checks done: manifests 2 of 3, application: nothing to ask (1 container with the same image and options).") ||
+			!strings.Contains(stdout, "Checks done: manifests 2 of 2 (no definitions to compare), application: nothing to ask (1 container with the same image and options).") ||
 			strings.Contains(lower, "nothing found") ||
 			strings.Contains(lower, "safe") || strings.Contains(lower, "no changes") || (!strings.Contains(lower, "not checked") && !strings.Contains(stdout, `"notChecked"`)) ||
 			!strings.Contains(stdout, "registry.example/web:1.0.0") {

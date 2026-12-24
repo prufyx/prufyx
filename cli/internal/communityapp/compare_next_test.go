@@ -373,7 +373,7 @@ spec:
 			"Not checked: rules for the programs themselves, for 1 of 1 application(s)",
 		}, tc.want...)
 		if !strings.HasPrefix(human, "With your files this step changes: ") ||
-			!strings.Contains(human, "\n"+tc.first+"\nChecks done: manifests 1 of 3, applications 0 of 1.\n") {
+			!strings.Contains(human, "\n"+tc.first+"\nChecks done: manifests 1 of 2 (no definitions to compare), applications 0 of 1.\n") {
 			t.Errorf("%s: first lines:\n%s\n%s", name, human, stderr)
 		}
 		for _, each := range want {

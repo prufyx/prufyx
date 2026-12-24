@@ -178,7 +178,7 @@ type differences struct {
 	others []objectChange
 	// moving are the images written the same way whose tag can move.
 	moving []string
-	// secrets counts the Secrets of both sides whose data differs.
+	// secrets counts the Secrets of both sides whose data may differ.
 	secrets          int
 	unreadContainers bool
 	unpaired         bool
@@ -341,8 +341,9 @@ func (c *comparison) differences() differences {
 			out.others = append(out.others, objectChange{c.objectOf(old), objectGone})
 			continue
 		}
-		if key.group == "" && key.kind == "Secret" && (!reflect.DeepEqual(old.Value["data"], next.Value["data"]) ||
-			!reflect.DeepEqual(old.Value["stringData"], next.Value["stringData"])) {
+		// The documents hold no payload of a Secret; only one written the same
+		// in both is left out of what was not seen.
+		if key.group == "" && key.kind == "Secret" && !intake.SameSecretPayload(c.old.raw, c.next.raw, key.namespace, key.name) {
 			out.secrets++
 		}
 		was, _ := deepCopy(old.Value).(map[string]any)
@@ -488,7 +489,7 @@ func (c *comparison) opening() string {
 		unseen = append(unseen, "a container that cannot be read")
 	}
 	if found.secrets > 0 {
-		unseen = append(unseen, "what changes in the data of "+plural(found.secrets, "Secret"))
+		unseen = append(unseen, "the data of "+plural(found.secrets, "Secret"))
 	}
 	if len(found.moving) > 0 {
 		slices.Sort(found.moving)
