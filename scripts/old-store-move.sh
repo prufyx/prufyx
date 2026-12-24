@@ -10,12 +10,14 @@
 #   a  scan             c  db status
 #   b  db update        d  scan again
 # plus every remedy the first scan prints, followed as written, and the
-# controls: an older package must never replace a newer one, and a damaged or
-# changed store must stay exit 3.
+# controls: an older package must never replace a newer one, and every old store,
+# damaged or changed, must stay exit 3.
 #
 # One line per case: PASS, FAIL or NA, then program, revision, step, exit code
 # and the first words of the output. NA is only a released program that refuses
-# a revision as too new for it (exit 15), so that store cannot exist. Any FAIL,
+# a revision as too new for it (exit 15), so that store cannot exist, or a
+# rollback case that proves nothing because the candidate refuses that older
+# package even into an empty home (the store must still be unchanged). Any FAIL,
 # a setup that does not work, or a program that could take no revision at all
 # gives exit 1. Usage and missing inputs give exit 2.
 #
@@ -204,6 +206,8 @@ import_args() { # package store
 }
 # older_import HOME REV: the candidate imports the package one revision older
 # than REV over the store. It must be refused and the store must not change.
+# The refusal shows rollback protection only when the candidate takes that
+# package into an empty home; otherwise the case is NA, not PASS.
 older_import() {
   local home=$1 rev=$2 program=$3 label=$4 older before store
   older=$((rev - 1))
@@ -216,17 +220,42 @@ older_import() {
   mapfile -t args < <(import_args "${packages}/cncf-projects-${older}.tar" "${store}")
   # An established store takes no bootstrap arguments.
   run "${home}" "${candidate}" "${args[@]:0:7}"
-  line "$(verdict test "${rc}" -ne 0 -a -n "${before}" -a "${before}" = "$(snapshot "${store}")")" \
-    "${program}" "${label}" "rollback: db import of older revision ${older} refused, store unchanged" "${rc}" "$(words)"
+  local got=${rc} said result=FAIL note
+  said=$(words)
+  note="db import of older revision ${older} refused, store unchanged"
+  case "${got}" in
+    3 | 12 | 15) [ -n "${before}" ] && [ "${before}" = "$(snapshot "${store}")" ] && result=PASS ;;
+  esac
+  if [ "${result}" = PASS ] && ! alone "${older}"; then
+    result=NA
+    note="older revision ${older}: store unchanged, rollback not proven (the candidate refuses this package by itself)"
+  fi
+  line "${result}" "${program}" "${label}" "rollback: ${note}" "${got}" "${said}"
+}
+# alone REV: does the candidate take this package into an empty home?
+declare -A alone_rc
+alone() {
+  if [ -z "${alone_rc[$1]-}" ]; then
+    local home args
+    home=$(mktemp -d "${work}/alone.XXXXXX") || exit 2
+    mkdir -p "$(dirname "$(store_of "${home}")")"
+    mapfile -t args < <(import_args "${packages}/cncf-projects-$1.tar" "$(store_of "${home}")")
+    run "${home}" "${candidate}" "${args[@]}"
+    alone_rc[$1]=${rc}
+  fi
+  [ "${alone_rc[$1]}" = 0 ]
 }
 
 # damage HOME KIND: damaged = the largest file cut in half; changed = one byte
-# of it altered, same size; selection = one byte of selection.json altered.
+# of it altered, same size; selection, trust = one byte of selection.json or of
+# trust/current.json altered.
 damage() {
   local store file size at byte
   store=$(store_of "$1")
   if [ "$2" = selection ]; then
     file="${store}/selection.json"
+  elif [ "$2" = trust ]; then
+    file="${store}/trust/current.json"
   else
     file=$(find "${store}" -type f ! -name .lock -printf '%s %p\n' | sort -rn | head -n 1 | cut -d' ' -f2-)
   fi
@@ -244,7 +273,7 @@ damage() {
 }
 controls() { # source-home program label
   local kind home store broken
-  for kind in damaged changed selection; do
+  for kind in damaged changed selection trust; do
     home=$(fresh "$1")
     store=$(store_of "${home}")
     if ! damage "${home}" "${kind}"; then
@@ -310,7 +339,7 @@ advice() {
 }
 
 for v in "${versions[@]}"; do
-  newest=""
+  built=0
   for rev in "${revisions[@]}"; do
     [ "${rev}" -ge "${start}" ] || continue
     source_home=$(mktemp -d "${work}/old.XXXXXX") || exit 2
@@ -327,7 +356,7 @@ for v in "${versions[@]}"; do
       continue
     fi
     line PASS "${v}" "${rev}" "old db import" "${rc}" "$(words)"
-    newest=${source_home} newest_rev=${rev}
+    built=$((built + 1))
 
     # a: an intact store gives the scan's answer, or exit 3 that names db update
     # (which b, d and the advice lines then have to prove).
@@ -356,12 +385,9 @@ for v in "${versions[@]}"; do
     fi
     home=$(fresh "${source_home}")
     older_import "${home}" "${rev}" "${v}" "${rev}"
+    controls "${source_home}" "${v}" "${rev}"
   done
-  if [ -z "${newest}" ]; then
-    line FAIL "${v}" "-" "no old store of any revision" - ""
-    continue
-  fi
-  controls "${newest}" "${v}" "${newest_rev}"
+  [ "${built}" -gt 0 ] || line FAIL "${v}" "-" "no old store of any revision" - ""
 done
 
 # Controls on a store the candidate built itself.
