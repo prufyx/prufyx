@@ -46,7 +46,6 @@ Save it as `.github/workflows/prufyx.yml`.
 name: Prufyx change check
 on:
   pull_request:
-    branches: [main]
 
 permissions:
   contents: read
@@ -63,34 +62,29 @@ jobs:
       - uses: prufyx/prufyx@shelf/change-core
         with:
           version: source
-          paths: clusters/
           to: kubernetes=1.34.0
           check-change: "true"
-          fail-on: none
 ```
 
-## 3. Change three things
+## 3. Change one value
 
-| Line | Put there |
-|---|---|
-| `branches` | the branch your pull requests go to |
-| `paths` | a folder of plain Kubernetes YAML in your repository. Chart templates are not plain YAML |
-| `to` | the Kubernetes version your cluster will run |
+Put the Kubernetes version your cluster will run in `to`. Nothing else needs a
+change.
+
+You can also delete the `to` line. The check still says what changes, and says
+`Kubernetes version not stated: checks that need it were not done`.
+
+The action can also scan folders of plain YAML (`paths`). This workflow gives
+no `paths`, so no scan runs.
 
 A branch can move. To keep one exact version, replace `shelf/change-core` with
 the full commit SHA of that branch. The branch goes away once the feature is
 merged.
 
-`paths` belongs to `prufyx scan`, which the same action always runs first.
-`fail-on: none` keeps that scan from failing your job. It also lets the scan
-pass an API version your target does not serve. The change check still fails
-the job when the new side uses one.
-
 ## 4. What you see
 
-Open the run and look at the job summary. There are two reports: first the scan
-of `paths`, then the change check. The change check is the one this page is
-about. Its first line starts with `Prufyx change check:`. Under it you find:
+Open the run and look at the job summary. The report's first line starts with
+`Prufyx change check:`. Under it you find:
 
 - which images and fields change, for one version step;
 - `Checks done:` how many of the checks could run;
@@ -169,5 +163,4 @@ data is not printed.
 
 ## 9. Switch it off
 
-Delete the line `check-change: "true"` to stop the change check. The scan still
-runs. Delete the file `.github/workflows/prufyx.yml` to remove everything.
+Delete the file `.github/workflows/prufyx.yml`. That removes everything.
