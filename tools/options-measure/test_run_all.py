@@ -3,6 +3,7 @@
 import os
 import sys
 import tempfile
+import types
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -26,6 +27,28 @@ class Ledger(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             open(os.path.join(temporary, "loki@3.7.1.json"), "w").close()
             self.assertEqual(r.observed([temporary, temporary + "-none"]), {"3.7.1"})
+
+
+class Probe(unittest.TestCase):
+    def test_the_probed_release_is_observed_again(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            probe = os.path.join(temporary, "loki.1")
+            os.mkdir(probe)
+            open(os.path.join(probe, "loki@2.json"), "w").close()
+            run = r.Run(types.SimpleNamespace(out=temporary))
+            asked = []
+
+            def job(name, rows, only, missing, out):
+                asked.append(list(missing))
+                os.mkdir(out)
+                for release in missing:
+                    open(os.path.join(out, "loki@%s.json" % release), "w").close()
+
+            run.job = job
+            directories = [probe]
+            run.jobs("loki", [], ["loki"], ["1", "2"], directories, 1)
+            self.assertEqual(asked, [["1", "2"]])
+            self.assertEqual(len(directories), 2)
 
 
 if __name__ == "__main__":
