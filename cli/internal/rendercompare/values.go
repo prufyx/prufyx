@@ -172,8 +172,15 @@ func (c *comparison) shownEntry(value any, depth int) (string, bool) {
 		}
 		return "{" + strings.Join(parts, ", ") + "}", true
 	case []any:
-		if argumentList("", typed) && !arguments(typed) {
-			return "", false
+		if argumentList("", typed) {
+			// The whole list is written here, so every place of it counts.
+			places := make([]int, len(typed))
+			for i := range places {
+				places[i] = i
+			}
+			if !arguments(typed) || endOfFlags(typed) || mayBeValue(typed, places) {
+				return "", false
+			}
 		}
 		var parts []string
 		for _, item := range typed {
@@ -198,6 +205,22 @@ func argumentList(name string, list []any) bool {
 		text, _ := item.(string)
 		return strings.HasPrefix(text, "-") || strings.Contains(text, "=")
 	})
+}
+
+// endOfFlags reports a list that holds "--": no word after it is a flag.
+func endOfFlags(list []any) bool { return slices.Contains(list, any("--")) }
+
+// openFlag reports a word that is a flag written without "=": the word after it
+// may be its value, dashed or not.
+func openFlag(item any) bool {
+	text, _ := item.(string)
+	return strings.HasPrefix(text, "-") && !strings.Contains(text, "=")
+}
+
+// mayBeValue reports that one of the words at these places of a list of
+// arguments may be the value of the flag before it.
+func mayBeValue(list []any, at []int) bool {
+	return slices.ContainsFunc(at, func(i int) bool { return i > 0 && openFlag(list[i-1]) })
 }
 
 // arguments reports that every argument is a flag with its value in it: a word
@@ -332,10 +355,10 @@ func (c *comparison) diff(path, name string, a, b any, depth int, out *[]string)
 			return
 		}
 		gone, goneAt := without(was, is)
-		added, _ := without(is, was)
+		added, addedAt := without(is, was)
 		all := append(slices.Clone(was), is...)
 		if !slices.ContainsFunc(all, func(item any) bool { return !scalar(item) }) {
-			if argumentList(name, all) && !arguments(all) {
+			if argumentList(name, all) && (!arguments(all) || endOfFlags(all) || mayBeValue(was, goneAt) || mayBeValue(is, addedAt)) {
 				hidden()
 				return
 			}
@@ -405,6 +428,11 @@ func (c *comparison) shownValues(name string, wasIn, isIn map[string]any) string
 	if c.noValues || c.in.Redact || !had || !has || name == "selector" || !isFieldName(name) || speaks(name) || marked(wasIn) || marked(isIn) {
 		return ""
 	}
+	// The command and the arguments of a container are one line: a command that
+	// ends the flags, or ends in an open one, says what the arguments are.
+	if name == "args" && (openCommand(wasIn["command"]) || openCommand(isIn["command"])) {
+		return ""
+	}
 	var parts []string
 	c.diff("", name, a, b, 0, &parts)
 	if len(parts) == 0 {
@@ -414,6 +442,12 @@ func (c *comparison) shownValues(name string, wasIn, isIn map[string]any) string
 		parts = append(parts[:maxValues], fmt.Sprintf("and %d more", len(parts)-maxValues))
 	}
 	return " (" + strings.Join(parts, ", ") + ")"
+}
+
+// openCommand reports a command after which an argument may not be a flag.
+func openCommand(command any) bool {
+	words, _ := command.([]any)
+	return endOfFlags(words) || len(words) > 0 && openFlag(words[len(words)-1])
 }
 
 // secretObject reports an object whose values are never shown.
