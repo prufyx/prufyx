@@ -49,8 +49,10 @@ func cutAtStage(t *testing.T, store, pkg, stage string) {
 		}
 		return nil
 	}
-	if _, err := importAtClock(t, store, pkg, time.Time{}, hook); !errors.Is(err, cut) {
-		t.Fatalf("cut at %s: %v", stage, err)
+	_, err := importAtClock(t, store, pkg, time.Time{}, hook)
+	// The fetch hook runs inside the TUF client, which wraps what it returns.
+	if !fired || err == nil || !errors.Is(err, cut) && stage != "refresh-timestamp-fetch" {
+		t.Fatalf("cut at %s: fired=%t %v", stage, fired, err)
 	}
 }
 
