@@ -3,6 +3,9 @@
  "projects": {
   "kubean": {"definitionsBy": "the chart's pre-upgrade hook job applies crds/ (templates/prehook-job.yml)"},
   "kuma": {"definitionsBy": "the chart's pre-upgrade hook job installs the definitions (templates/pre-upgrade-install-crds-job.yaml, on by default)"},
+  "antrea": {"definitionsApply": {"when": "before", "source": "https://github.com/antrea-io/antrea/blob/v2.7.0/docs/helm.md#upgrade"}},
+  "node-feature-discovery": {"definitionsApply": {"when": "before", "source": "https://github.com/kubernetes-sigs/node-feature-discovery/blob/v0.20.0/docs/deployment/helm.md#upgrading-the-chart"}},
+  "scylla-operator": {"definitionsApply": {"when": "before", "source": "https://github.com/scylladb/scylla-operator/blob/v1.20.0/docs/source/management/upgrading/upgrade.md#upgrade-via-helm"}},
   "dapr": {"definitionsApply": {"when": "before", "source": "https://docs.dapr.io/operations/hosting/kubernetes/kubernetes-upgrade/"}},
   "mongodb-kubernetes": {"definitionsApply": {"when": "before", "source": "https://www.mongodb.com/docs/kubernetes/current/tutorial/install-k8s-operator/"}},
   "strimzi": {"definitionsApply": {"when": "after", "source": "https://github.com/strimzi/strimzi-kafka-operator/blob/1.2.0/helm-charts/helm3/strimzi-kafka-operator/README.md"}}

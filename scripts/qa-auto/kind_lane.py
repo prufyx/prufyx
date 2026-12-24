@@ -641,6 +641,9 @@ class Plan:
         # the release watcher: the steps it has made, and the charts of the hand-written files it reads
         unasked = {step_id for step_id, count in self.requested.items() if not count}
         self.released = kind_watch.add_to(database, self.steps, self.entries, unasked)
+        if requests != "none":
+            settings = Path(requests or tree / "kind_requests.json").with_name(kind_requests.SETTINGS)
+            kind_requests.apply_settings(kind_requests.read_settings(settings), self.steps, self.entries)
         self.watched = kind_watch.addresses(
             None if requests == "none" else requests or tree / "kind_requests.json",
             None if self.args.public_inputs == "none" else self.args.public_inputs, self.steps,
@@ -1072,6 +1075,7 @@ def asked_table(state, path, hosts=HERE / kind_watch.HOSTS_FILE):
         raise kq.Refused("no state in %s" % state)
     doc = kind_requests.read(path)
     publishers = kind_watch.publishers(hosts)
+    settings = kind_requests.read_settings(Path(path).with_name(kind_requests.SETTINGS))
     history = State(database).history()
     pairs = [(one, False) for one in doc["steps"]] + [(one, True) for one in doc["leftOut"]]
     released = set()
@@ -1093,7 +1097,7 @@ def asked_table(state, path, hosts=HERE / kind_watch.HOSTS_FILE):
         if left:
             got.update(result="left out", reason=one["reason"])
         else:
-            name = kind_requests.chart_of(one)
+            name = kind_requests.with_settings(kind_requests.chart_of(one), settings)
             rows = [r for r in history.get(one.get("id") or kind_requests.step_id(one), [])
                     if all((chart_of(r) or {}).get(k) == name[k] for k in ("name", "repository", "from", "to"))
                     and all(chart_of(r).get(k) == name.get(k) for k in ("values", "definitionsApply"))
