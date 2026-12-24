@@ -8,10 +8,14 @@ package cncfcheck
 // and index list a community project outside its own compiled table: the
 // project is told by the shape of its path (the community prefix, a slug of
 // the pattern, at most 64 characters, the community catalog marker in the
-// index), also when the engine capability digest is equal. The target keeps
+// index). This holds once the client reads the package at all: its engine
+// capability digest is equal, or the index carries a base capability equal to
+// the client's own. A project new to the table changes the engine capability,
+// so the base capability decides then. The target keeps
 // every integrity check that holds for any target (signed length and hash, the
 // index entry, bounded and duplicate-free JSON, the envelope's own capability,
-// revision and purpose) and nothing else: its data is neither parsed, stored
+// revision and purpose) and nothing else, so its rule digest, records flag,
+// evidence expiry and ownership are not compared: its data is neither parsed, stored
 // for use, evaluated, nor answered for. Every check of that project is the
 // ordinary answer for an unknown project, and the client counts the projects
 // it does not know.

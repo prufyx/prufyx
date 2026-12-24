@@ -204,15 +204,21 @@ change. Giving `--source` or `--release-plan` keeps the rules described above
   subset can be evaluated. Opaque newer schemas remain unreadable, with no
   target-derived claim and no embedded fallback. Signed lengths, raw hashes,
   revision, expiry and exact remote index-to-target capability still bind.
-  Existing weekly exports keep their legacy bytes without the new marker;
-  `BuildEmbeddedCompatibleExternalTargets` explicitly selects the new format,
-  which older strict clients reject even when its capability otherwise matches.
-  No publication, channel replacement or signature authority follows from this
-  reader or export API.
-  Earlier builds keep the behaviour described here. So `prufyx db update` delivers feed
-  updates only while the feed was built for the same capability as the
-  installed prufyx; after such a change, older builds report the mismatch until
-  they are upgraded. If a database from the old feed is installed and you
+  The knowledge publisher writes `baseCapabilityDigest` into the index of every
+  package it publishes, and it refuses to build a package when it cannot compute
+  it. A client whose engine capability differs from the package, but whose own
+  base capability is equal, reads the package as described above.
+  `v0.1.0-beta.1` and `v0.1.0-beta.2` read such a package, import it and answer
+  from it. A package published without the marker, as the ones before this
+  change, is read only by a client of the same engine capability. A build
+  that does not contain this reader, such as `v0.1.0-beta.0`, refuses the package
+  with exit `15`. A project that a client does not know is reported as
+  unknown for that client. No publication, channel replacement or signature
+  authority follows from this reader or export API.
+  So `prufyx db update` delivers feed updates to a build that contains this
+  reader as long as the base capability is equal. If the base capability
+  changes, or the build is older than the reader, the build reports the
+  mismatch until it is upgraded. If a database from the old feed is installed and you
   upgrade prufyx, run `prufyx db update` first: until then `scan` and `check` may
   stop with exit `3` instead of using the embedded knowledge (addressed in
   `v0.1.0-beta.1`). Since `v0.1.0-beta.1`, `prufyx db status`, the import output and the scan

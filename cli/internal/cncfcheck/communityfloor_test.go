@@ -145,8 +145,12 @@ func TestPublisherShipsEveryProjectTheOldestClientKnowsWithTheBytesOfToday(t *te
 		if err != nil {
 			t.Fatalf("%s: %v", tc.name, err)
 		}
-		if len(tc.policy.communityLeftOut) != 0 || !bytes.Equal(index.Bytes, fullIndex.Bytes) || len(targets) != len(full) {
-			t.Fatalf("%s: left out %v, index equal %v, %d targets", tc.name, tc.policy.communityLeftOut, bytes.Equal(index.Bytes, fullIndex.Bytes), len(targets))
+		// The index of a publication is the plain one plus the base capability.
+		if indexDocumentOf(t, index.Bytes).BaseCapabilityDigest == "" {
+			t.Fatalf("%s: the publication carries no base capability", tc.name)
+		}
+		if len(tc.policy.communityLeftOut) != 0 || !bytes.Equal(withoutMark(t, index.Bytes), fullIndex.Bytes) || len(targets) != len(full) {
+			t.Fatalf("%s: left out %v, index equal %v, %d targets", tc.name, tc.policy.communityLeftOut, bytes.Equal(withoutMark(t, index.Bytes), fullIndex.Bytes), len(targets))
 		}
 		for i := range targets {
 			if targets[i].Path != full[i].Path || !bytes.Equal(targets[i].Bytes, full[i].Bytes) {
@@ -191,7 +195,8 @@ func TestPublisherRefusesWhenItCannotTellWhatTheOldestClientKnows(t *testing.T) 
 }
 
 // Without a community project in the pack the bytes of the publication are
-// those of every publication before this rule, whatever the oldest client is.
+// those of every publication before this rule, whatever the oldest client is,
+// plus the base capability in the index.
 func TestPublisherWithOnlyKnownProjectsPublishesTheSameBytes(t *testing.T) {
 	t.Parallel()
 	plain := plainShippedBundle(t)
@@ -203,7 +208,10 @@ func TestPublisherWithOnlyKnownProjectsPublishesTheSameBytes(t *testing.T) {
 		if wantErr != nil || gotErr != nil {
 			t.Fatalf("oldest %q: %v / %v", oldest, wantErr, gotErr)
 		}
-		if !bytes.Equal(wantIndex.Bytes, gotIndex.Bytes) || len(wantTargets) != len(gotTargets) || len(got.communityLeftOut) != 0 {
+		if indexDocumentOf(t, gotIndex.Bytes).BaseCapabilityDigest == "" || indexDocumentOf(t, wantIndex.Bytes).BaseCapabilityDigest != "" {
+			t.Fatalf("oldest %q: only the publication carries the base capability", oldest)
+		}
+		if !bytes.Equal(wantIndex.Bytes, withoutMark(t, gotIndex.Bytes)) || len(wantTargets) != len(gotTargets) || len(got.communityLeftOut) != 0 {
 			t.Fatalf("oldest %q: the bytes changed", oldest)
 		}
 		for i := range wantTargets {
@@ -346,8 +354,33 @@ func TestCheckCommunityTargetsForClient(t *testing.T) {
 	b := communityBundle(t)
 	index, _ := buildCommunityTargets(t, b)
 	const beta1, beta2 = "v0.1.0-beta.1", "v0.1.0-beta.2"
-	// The control package lists cluster-api, which both releases know.
-	for _, oldest := range []string{beta1, beta2, CommunityTargetFloor, "v1.0.0"} {
+	// The control package lists cluster-api and every community project with
+	// shipped data. A release below the floor accepts it only while it knows
+	// every listed community project: a project with data that a release does
+	// not know is the case the publisher leaves out, and the check names it.
+	for _, oldest := range []string{beta1, beta2} {
+		unknown := ""
+		for slug, entry := range indexProjects(t, index) {
+			if entry.Catalog != CatalogCommunity {
+				continue
+			}
+			ships, err := CommunityTargetShips(slug, oldest)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !ships {
+				unknown = slug
+			}
+		}
+		err := CheckCommunityTargetsForClient(index.Bytes, oldest)
+		if unknown == "" && err != nil {
+			t.Errorf("oldest %s knows every listed community project: %v", oldest, err)
+		}
+		if unknown != "" && (!errors.Is(err, ErrCommunityTargetTooNew) || !errors.Is(err, ErrIntegrity)) {
+			t.Errorf("oldest %s does not know %s: %v", oldest, unknown, err)
+		}
+	}
+	for _, oldest := range []string{CommunityTargetFloor, "v1.0.0"} {
 		if err := CheckCommunityTargetsForClient(index.Bytes, oldest); err != nil {
 			t.Errorf("oldest %s: %v", oldest, err)
 		}
@@ -438,7 +471,7 @@ func TestPublisherLeavesOutAProjectThatChangedCatalogue(t *testing.T) {
 	// The same table without that slug: nothing is left out.
 	p = clientPolicy(testRowClient, knownToAll...)
 	index, _, err = buildWith(t, b, p)
-	if err != nil || len(p.communityLeftOut) != 0 || !bytes.Equal(index.Bytes, fullIndex.Bytes) {
+	if err != nil || len(p.communityLeftOut) != 0 || !bytes.Equal(withoutMark(t, index.Bytes), fullIndex.Bytes) {
 		t.Fatalf("a client that does not know %s as community: %v left out %v", moved, err, p.communityLeftOut)
 	}
 	// A client at the floor reads the project in either catalogue as before.

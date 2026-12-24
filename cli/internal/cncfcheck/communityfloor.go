@@ -18,12 +18,15 @@ import (
 // every supported client knows, or only once the oldest supported client is at
 // CommunityTargetFloor, which accepts such a target by the shape of its path
 // and never reads its data. Until then the publisher leaves the target out and
-// counts it, as it does for the listed attestation family (listedfloor.go).
+// counts it, as it does for the listed attestation family (listedfloor.go). A
+// left-out project is missing for newer clients too. Whether a client reads the
+// package at all is decided first by the capability (forwardcompat.go): equal
+// engine capability, or an index base capability equal to the client's own.
 
 // CommunityTargetFloor is the first release that accepts a target of a
 // community project it does not know: by the shape of its path in the targets
-// role and in the index, also when the engine capability is equal, and without
-// ever reading or answering for that project. It is a build-time constant:
+// role and in the index, when it reads the package at all, and without ever
+// reading or answering for that project. It is a build-time constant:
 // raising it is a code change, and it must be above every release that
 // predates the behaviour. A test pins the tag rule.
 const CommunityTargetFloor = "v0.1.0-beta.3"
@@ -82,7 +85,9 @@ type PublishExclusions struct {
 
 // communityKnownFor decides which community projects a client no older than
 // oldestClient knows. everything is true when the client is at or above floor:
-// it accepts any community target. Otherwise known holds the reviewed list of
+// it accepts the target of any community project by its path shape, except a
+// project that moved between the catalogues, and only when it reads the
+// package at all. Otherwise known holds the reviewed list of
 // its release. A value that is not a version, or a release below the floor
 // without a row, is an error: never a guess.
 func communityKnownFor(table map[string][]string, floor, oldestClient string) (known map[string]bool, everything bool, err error) {

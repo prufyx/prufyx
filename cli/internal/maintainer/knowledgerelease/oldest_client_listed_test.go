@@ -226,9 +226,10 @@ func runVerify(t *testing.T, client, tarPath string, o Options, revision string)
 // The control proves the harness (root, keys, revision and digest
 // assertions, package layout) is one the pinned client accepts, so its exit
 // 15 on the family package is caused by that package's content. It is built
-// by the pinned release code, not this tree's: the pinned client admits only
-// an index made for its own engine capability, which no package of this tree
-// matches. It no longer runs the pinned release command: that command packs
+// by the pinned release code, not this tree's, so that the control does not
+// depend on this tree's publisher (a package of this tree is read by the
+// pinned client through the base capability mark in its index; the test
+// TestOldestClientRefusesListedFamilyTooNewCommunityTargets proves that). It no longer runs the pinned release command: that command packs
 // the pinned embedded knowledge as it is and reads the wall clock, so it
 // fails for good once that knowledge's evidence has expired. Instead a helper
 // built in a temporary copy of the pinned tree runs the same release code
@@ -320,9 +321,10 @@ func TestOldestClientRefusesListedFamilyTooNew(t *testing.T) {
 	}
 	got = runVerify(t, pinned, filepath.Join(bare.OutputDir, "cncf-projects-"+bare.Revision+".tar"), bare, bare.Revision)
 	t.Logf("pinned %s, family package WITHOUT the floor: exit %d stderr=%q", pinVersion, got.code, strings.TrimSpace(got.stderr))
-	// Today the pinned client also refuses on the engine capability (exit 15,
-	// a different cause), so only the cause is asserted: without the floor the
-	// refusal never names the minimum client, and it is never a pass.
+	// This package comes from the pack fixture and carries no base capability
+	// mark, so the pinned client refuses it on the engine capability (exit 15,
+	// a different cause): without the floor the refusal never names the
+	// minimum client, and it is never a pass.
 	if got.code == 0 || strings.Contains(got.stderr, "upgrade prufyx to >=") {
 		t.Fatalf("without the floor the pinned client exited %d with %q", got.code, got.stderr)
 	}
