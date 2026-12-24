@@ -126,7 +126,8 @@ func TestCompareCustomKindKeepsNamespaceAsWritten(t *testing.T) {
 			t.Errorf("no %q in\n%s", want, human)
 		}
 	}
-	if strings.Contains(human, "default") {
+	_, _, raw := compareForm(t, stepArgs(t, compareDeployment+objects("1"), compareDeployment+objects("2"))...)
+	if strings.Contains(human, "default/") || strings.Contains(raw, `"namespace": "default"`) {
 		t.Errorf("%s", human)
 	}
 }
