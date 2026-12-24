@@ -25,17 +25,22 @@ var ociRE = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-
 // privateSuffixes end the names that no public registry has.
 var privateSuffixes = []string{".localhost", ".local", ".localdomain", ".internal", ".svc", ".lan", ".home", ".corp", ".intranet", ".home.arpa", ".test", ".invalid"}
 
+// hostRE is a name with a top level domain: no address in numbers, no port.
+var hostRE = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z]$`)
+
+// publicHost says that host can be one of a public registry or repository.
+func publicHost(host string) bool {
+	return hostRE.MatchString(host) && !slices.ContainsFunc(privateSuffixes, func(suffix string) bool { return strings.HasSuffix(host, suffix) })
+}
+
 // ociChart reads "host/path" of a chart, with or without "oci://".
 func ociChart(address string) (string, error) {
 	name := strings.TrimSuffix(strings.TrimPrefix(address, "oci://"), "/")
 	if len(name) > 255 || !ociRE.MatchString(name) {
 		return "", unknown(reasonOCI)
 	}
-	host, _, _ := strings.Cut(name, "/")
-	for _, suffix := range privateSuffixes {
-		if strings.HasSuffix(host, suffix) {
-			return "", unknown(reasonOCI)
-		}
+	if host, _, _ := strings.Cut(name, "/"); !publicHost(host) {
+		return "", unknown(reasonOCI)
 	}
 	return "oci://" + name, nil
 }
