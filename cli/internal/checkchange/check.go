@@ -23,6 +23,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -69,6 +70,14 @@ const (
 // notComparedText is what the report says when nothing was compared.
 const notComparedText = "Nothing was compared. This is not a pass: no check ran."
 
+// NoUpgradeStep is what a check says of a change with no upgrade step, and
+// uncheckedText what it says of the deployment files that changed.
+const (
+	NoUpgradeStep = "no upgrade step in this change; nothing was compared"
+	uncheckedText = "These files changed without a version change and were not checked: "
+	maxUnchecked  = 20
+)
+
 // Report is the answer. Reason is set when nothing was compared.
 type Report struct {
 	Schema       string                `json:"schema"`
@@ -79,6 +88,10 @@ type Report struct {
 	Step         []string              `json:"step,omitempty"`
 	RenderedWith string                `json:"renderedWith,omitempty"`
 	Comparison   *rendercompare.Report `json:"comparison,omitempty"`
+	// NoStep: the change holds no upgrade step; Unchecked are the deployment
+	// files it changes.
+	NoStep    bool     `json:"noUpgradeStep,omitempty"`
+	Unchecked []string `json:"unchecked,omitempty"`
 	// notServed: the new side uses an API version the target does not serve.
 	notServed bool
 }
@@ -107,7 +120,8 @@ func (o Options) check() error {
 // BLOCKED, 11 otherwise, also when nothing was compared; 2 input not accepted,
 // 3 knowledge integrity failure. It is 0 only when FailOn lowers a verdict, as
 // for scan, and then says so on stderr. Unlike scan, blocked does not lower a
-// check in which nothing was compared: only none does.
+// check in which something was there to compare and was not: only none does.
+// A change with no upgrade step returns 0 and its report says so.
 func Run(ctx context.Context, o Options, stdout, stderr io.Writer) int {
 	report, err := answer(ctx, o, stderr)
 	if err != nil {
@@ -124,6 +138,10 @@ func Run(ctx context.Context, o Options, stdout, stderr io.Writer) int {
 	if err != nil {
 		fmt.Fprintln(stderr, "prufyx: the report cannot be written")
 		return communityapp.ExitIntegrity
+	}
+	if report.NoStep {
+		fmt.Fprintln(stderr, "prufyx: "+NoUpgradeStep)
+		return communityapp.ExitOK
 	}
 	verdict := communityapp.ExitUnknown
 	if report.Verdict == rendercompare.VerdictBlocked {
@@ -150,6 +168,21 @@ func none(stderr io.Writer, reason, next string) (Report, error) {
 
 var errWork = errors.New("the work files cannot be written")
 
+var sideNames = [2]string{"before", "after"}
+
+// noStep is a check of a change with no upgrade step. It is not a pass.
+func noStep(unchecked []string, redact bool) Report {
+	switch n := len(unchecked); {
+	case redact && n == 1:
+		unchecked = []string{"1 file, names withheld"}
+	case redact && n > 1:
+		unchecked = []string{strconv.Itoa(n) + " files, names withheld"}
+	case n > maxUnchecked:
+		unchecked = append(unchecked[:maxUnchecked:maxUnchecked], "and "+strconv.Itoa(n-maxUnchecked)+" more")
+	}
+	return Report{Schema: Schema, Verdict: rendercompare.VerdictUnknown, Reason: NoUpgradeStep, NoStep: true, Unchecked: unchecked}
+}
+
 func skipped(report Report, line string) Report {
 	if line != "" {
 		report.Step = append(report.Step, line)
@@ -174,19 +207,38 @@ func answer(ctx context.Context, o Options, stderr io.Writer) (result Report, _ 
 		if err != nil {
 			var refused *refusal
 			if !errors.As(err, &refused) {
-				return fail(usage([]string{"--before", "--after"}[i] + " is not a folder that can be read"))
+				return fail(usage("found nothing to compare in the " + sideNames[i] + " folder: --" + sideNames[i] + " is not a folder that can be read"))
 			}
 			return fail(err)
 		}
 		defer side.root.Close()
 		sides[i] = side
 	}
-	diff, err := unified(sides[0], sides[1])
+	// One folder for both sides compares a checkout with itself.
+	before, errBefore := os.Stat(o.Before)
+	after, errAfter := os.Stat(o.After)
+	if errBefore != nil || errAfter != nil || os.SameFile(before, after) {
+		return none(stderr, "before and after are the same folder; check the checkout step", "give the folder before the change and the folder after it")
+	}
+	for i, side := range sides {
+		holds, err := side.holdsDeployment()
+		if err != nil {
+			return fail(err)
+		}
+		if !holds {
+			return none(stderr, "found nothing to compare in the "+sideNames[i]+" folder", "give a folder that holds the deployment files of the repository")
+		}
+	}
+	unchecked, doubt, err := withoutStep(sides)
 	if err != nil {
 		return fail(err)
 	}
-	if len(diff) == 0 {
-		return none(stderr, "no version update: the two folders hold the same files", "give the folder before the change and the folder after it")
+	if doubt == "" {
+		return noStep(unchecked, o.Redact), nil
+	}
+	diff, err := unified(sides[0], sides[1])
+	if err != nil {
+		return fail(err)
 	}
 
 	work, err := os.MkdirTemp("", "prufyx-check-")
@@ -211,7 +263,16 @@ func answer(ctx context.Context, o Options, stderr io.Writer) (result Report, _ 
 	})
 	var unplanned *updaterender.Unknown
 	if errors.As(err, &unplanned) {
-		report, err := none(stderr, unplanned.Reason, updaterender.NextStep(unplanned.Reason))
+		reason, next := unplanned.Reason, updaterender.NextStep(unplanned.Reason)
+		// The planner saw no version line, but one changed file cannot be told.
+		if reason == updaterender.ReasonNoVersion {
+			file := "a changed file"
+			if !o.Redact {
+				file = doubt
+			}
+			reason, next = "cannot tell whether "+file+" holds an upgrade step", "check the change of that file by hand"
+		}
+		report, err := none(stderr, reason, next)
 		return skipped(skipped(report, unplanned.Detail), unplanned.Skipped), err
 	}
 	if err != nil {
@@ -554,13 +615,19 @@ func render(r Report, format string) ([]byte, error) {
 		title = "# " + title
 	}
 	switch {
+	case r.NoStep:
+		title = NoUpgradeStep
 	case r.Comparison == nil:
 		title += ": " + r.Reason + ". Next step: " + r.NextStep + "."
 	case r.NextStep != "":
 		title += ". Next step: " + r.NextStep + "."
 	}
 	out.WriteString(title + "\n")
-	if r.Comparison == nil {
+	if r.NoStep {
+		if len(r.Unchecked) > 0 {
+			out.WriteString(uncheckedText + strings.Join(r.Unchecked, ", ") + "\n")
+		}
+	} else if r.Comparison == nil {
 		out.WriteString("\n" + notComparedText + "\n")
 		for _, note := range r.Step {
 			if markdown {

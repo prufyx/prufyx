@@ -45,14 +45,41 @@ prufyx compare --before ./before --after ./after \
 | `--fail-on blocked\|unknown\|none` | which verdicts give a failing exit status, as for `scan`; `unknown` is the default |
 
 The exit status is the verdict's: 10 for BLOCKED, 11 for UNKNOWN, also when
-nothing was compared; 2 for input that is not accepted and 3 for a knowledge
-integrity failure. With the default `--fail-on unknown` it is never 0. With
-`blocked` the UNKNOWN of a comparison ends with 0, with `none` a BLOCKED does
-too, and a note on standard error says so: that is not a pass. When nothing was
-compared, only `none` gives 0: unlike `scan`, `blocked` keeps 11, because no
-check ran. One run compares one version step, so a change that moves several
-versions or several charts compares nothing. An API version the target does not
-serve is never lowered, and neither are 2 and 3.
+something was not compared; 2 for input that is not accepted and 3 for a
+knowledge integrity failure. With `blocked` the UNKNOWN of a comparison ends
+with 0, with `none` a BLOCKED does too, and a note on standard error says so:
+that is not a pass. An API version the target does not serve is never lowered,
+and neither are 2 and 3.
+
+## No upgrade step, or not checked
+
+When nothing is compared, one of two things is true.
+
+**There was something to compare and it was not compared**, or that cannot be
+told: a render failed, a chart was not rendered, a changed deployment file
+cannot be read exactly, a version moved in a place the check does not read, a
+change moves several versions or charts (one run compares one step), a folder
+is empty or holds no deployment file, or both sides are one folder. The exit
+status is 11 and only `--fail-on none` gives 0: unlike `scan`, `blocked` does
+not, because no check ran.
+
+**The change holds no upgrade step.** The exit status is 0 under every
+`--fail-on`, and the report is
+
+```text
+no upgrade step in this change; nothing was compared
+These files changed without a version change and were not checked: FILE, ...
+```
+
+The second line is there when a deployment file changed. The verdict in the
+JSON report stays `UNKNOWN`. It is said only when every changed file is
+documentation, a file that no chart or kustomization holds and that is no
+deployment file, or a YAML file that was read and in which no value that
+differs can name a version. A value can name one when its field is named like
+one (`version`, `tag`, `image`, `revision`, `ref`, `repository`, `url` and the
+like) or when it reads like one (a dotted number, a digest, an address, a name
+with a tag). A template, a text of several lines, an alias or a new file with
+such a value counts as cannot be told.
 
 ## Without a target version
 
@@ -69,14 +96,15 @@ The GitHub step (`compare-fail-on`) and the GitLab component (`fail-on`) give
 their value to the command as `--fail-on`. Their default is `blocked`; the
 command's own default is `unknown`.
 
-| `fail-on` | BLOCKED | UNKNOWN after a comparison | nothing was compared |
+| `fail-on` | BLOCKED | UNKNOWN after a comparison | something was not compared |
 |---|---|---|---|
 | `blocked` (default) | fails | does not fail | fails |
 | `unknown` | fails | fails | fails |
 | `none` | does not fail | does not fail | does not fail |
 
 The job always fails when the new side uses an API version the target does not
-serve, and on any error. When nothing was compared the report says so. A job
+serve, when both sides are one commit, and on any error. A change with no
+upgrade step passes under every value. When nothing was compared the report says so. A job
 that does not fail is not a pass.
 
 Without `--redact` the report prints image references and, under a changed field, the old and the new value where it is not withheld as [render-compare.md](render-compare.md) describes, so values from your configuration can appear in it; ConfigMap entries and Secret data are never printed.
