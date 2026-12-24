@@ -111,13 +111,13 @@ func TestCompareComponentImageDoesNotBlock(t *testing.T) {
 	variable := "env: [{name: EXTRA, valueFrom: {configMapKeyRef: {name: opts, key: extra}}}]"
 	for name, test := range map[string]struct{ old, next, want string }{
 		"option on the old side only": {scheduler("1.21.14", set), scheduler("1.22.0"), lookedOnly},
-		"same release line":           {scheduler("1.21.13", set), scheduler("1.21.14", set), lookedOnly},
+		"same release line":           {scheduler("1.21.13", set), scheduler("1.21.14", set), "no option or feature gate was looked for"},
 		"already past the release":    {scheduler("1.22.0", set), scheduler("1.23.0", set), lookedOnly},
-		"downgrade":                   {scheduler("1.22.0", set), scheduler("1.21.14", set), lookedOnly},
+		"downgrade":                   {scheduler("1.22.0", set), scheduler("1.21.14", set), "no option or feature gate was looked for"},
 		"option never seen refused": {
 			deployment(upstreamImage("kubectl", "1.29.0"), command("kubectl", "apply", "--prune-whitelist=core/v1/Pod")),
 			deployment(upstreamImage("kubectl", "1.30.0"), command("kubectl", "apply", "--prune-whitelist=core/v1/Pod")),
-			"only the options and feature gates kubectl was seen to refuse were looked for"},
+			"no option or feature gate was looked for, as this step newly reaches no release on which kubectl was seen to refuse one"},
 		"registry of the user's own": {
 			strings.Replace(scheduler("1.21.14", set), "registry.k8s.io", "registry.example.com/mirror", 1),
 			strings.Replace(scheduler("1.22.0", set), "registry.k8s.io", "registry.example.com/mirror", 1),
@@ -153,6 +153,11 @@ func TestCompareComponentImageDoesNotBlock(t *testing.T) {
 			t.Errorf("%s: %d %v\n%s", name, code, marks, stdout)
 		}
 		wantText(t, name, text, test.want)
+		if name == "kube-proxy configuration file" {
+			// Only gates are refused at this release, and they are in the file.
+			wantText(t, name, text, "no option or feature gate was looked for")
+			wantNoText(t, name, text, "were looked for")
+		}
 		wantNoText(t, name, stdout, `"blocked": true`)
 	}
 }
@@ -208,6 +213,57 @@ func TestCompareComponentImageRedactsAndKeepsSecrets(t *testing.T) {
 		if len(extra) > 0 && extra[0] == "--redact" {
 			wantNoText(t, "redact", stdout+stderr, "demo/program", `"program"`, "registry.k8s.io/kube-scheduler:v1")
 		}
+	}
+}
+
+// A word that cannot be read is said whatever else on the line is not read, and
+// nothing is said to be looked for in it.
+func TestCompareComponentImageSaysEveryUnreadWord(t *testing.T) {
+	switchCompare(t)
+	side := func(release string) string {
+		return deployment(upstreamImage("kube-apiserver", release), command("kube-apiserver"),
+			`args: ["--v", "2", "--feature-gates=$(GATES)"]`, "env: [{name: GATES, valueFrom: {configMapKeyRef: {name: opts, key: gates}}}]")
+	}
+	code, text, _, stdout := ownRun(t, side("1.21.14"), side("1.22.0"))
+	if code != ExitUnknown {
+		t.Errorf("%d\n%s", code, stdout)
+	}
+	wantText(t, "unread word", text, "part of the command line comes from a variable or a file, which is not read, so it was not checked",
+		"were looked for, in the words written out; other options")
+}
+
+// A check that holds a finding never says that nothing was asked.
+func TestCompareFindingWithoutImageChange(t *testing.T) {
+	switchCompare(t)
+	side := deployment(upstreamImage("kube-apiserver", "1.23.17"), command("kube-apiserver", "--insecure-port=0"))
+	args := []string{"--old", renderFile(t, "o.yaml", side), "--old-again", renderFile(t, "a.yaml", side),
+		"--new", renderFile(t, "n.yaml", side+"---\napiVersion: v1\nkind: ConfigMap\nmetadata: {name: unrelated, namespace: demo}\n"),
+		"--from", "kubernetes=1.23.17", "--to", "kubernetes=1.24.0", "--distribution", "official_upstream", "--rendered-for", "1.24"}
+	for _, format := range []string{"human", "json"} {
+		code, stdout, stderr := compareRun(t, append(args, "--format", format)...)
+		if code != ExitBlocked {
+			t.Fatalf("%d\n%s\n%s", code, stdout, stderr)
+		}
+		wantText(t, format, stdout, "kubernetes.removed-flag.kube-apiserver.insecure-port",
+			"no application was checked beyond what the finding names")
+		wantNoText(t, format, stdout, "nothing to ask", "none was asked", "had nothing to ask")
+	}
+}
+
+// A step that newly reaches no release with a refusal looked for nothing.
+func TestCompareComponentImageLookedForNothing(t *testing.T) {
+	switchCompare(t)
+	const nothing = "no option or feature gate was looked for, as this step newly reaches no release on which kube-scheduler was seen to refuse one"
+	for name, releases := range map[string][2]string{
+		"patch":     {"1.31.0", "1.31.2"},
+		"downgrade": {"1.31.0", "1.30.0"},
+	} {
+		code, text, _, stdout := ownRun(t, scheduler(releases[0]), scheduler(releases[1]))
+		if code != ExitUnknown {
+			t.Errorf("%s: %d\n%s", name, code, stdout)
+		}
+		wantText(t, name, text, nothing)
+		wantNoText(t, name, text, "were looked for")
 	}
 }
 
