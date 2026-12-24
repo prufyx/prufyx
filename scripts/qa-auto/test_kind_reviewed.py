@@ -46,10 +46,11 @@ class Reviewed(unittest.TestCase):
                 self.assertNotIn("/refs/heads/", address, one["id"])
 
     def test_the_step_script_has_every_value_it_needs(self):
+        # as the queue hands them to the step script: project, repository and answer are the queue's own
+        loaded = kq.load(kq.arguments(["--out", "unused", "--base-inputs", "none"]))[2]
+        entries = [loaded[one["id"]] for one in reviewed()]
         with tempfile.TemporaryDirectory() as tmp:
             steps = Path(tmp) / "steps.json"
-            entries = [dict(one, project=one["release"], repo="github.com/o/n", answer="ready",
-                            answerSource="dry run") for one in reviewed()]
             steps.write_text(json.dumps({"schema": kq.INPUTS_SCHEMA, "steps": entries}))
             for one in entries:
                 r = subprocess.run(["bash", str(HERE / "kind_step.sh"), "--step", one["id"], "--dry-run", "--steps",
