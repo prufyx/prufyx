@@ -44,6 +44,13 @@ const (
 	ReasonRuleNotDecided             = "RULE_NOT_DECIDED"
 	ReasonProjectNotInKnowledge      = "PROJECT_NOT_IN_KNOWLEDGE"
 	ReasonVersionSchemeUnsupported   = "VERSION_SCHEME_UNSUPPORTED"
+	// ReasonRemovedInTarget: the manifests use something other than an API
+	// version that the target release removed. Like an unserved API version it
+	// keeps its exit code under every --fail-on value.
+	ReasonRemovedInTarget = "REMOVED_IN_TARGET"
+	// ReasonSpanNotOneStep: the upgrade goes over several minor versions, so
+	// it is not one upgrade step.
+	ReasonSpanNotOneStep = "NOT_ONE_STEP"
 )
 
 // GapKey selects one gap message: a reason, or a reason and a variant.
@@ -98,6 +105,18 @@ const (
 	// GapAPIVersionNotServedCrossed: the removal is on a release line the
 	// upgrade enters, and no reviewed rule decided the object.
 	GapAPIVersionNotServedCrossed GapKey = ReasonAPIVersionNotServed + "/crossed-undecided"
+	GapSpanNotOneStep             GapKey = ReasonSpanNotOneStep
+	// The removed things of the manifests, one gap for each.
+	GapRemovedThing        GapKey = ReasonRemovedInTarget
+	GapRemovedDockerSocket GapKey = ReasonRemovedInTarget + "/docker-socket"
+	// GapRedirectedDriver: the in-tree driver is gone and a CSI driver the
+	// scan cannot see has to serve the object.
+	GapRedirectedDriver GapKey = ReasonRuleNotDecided + "/redirected-driver"
+	// GapFeatureGates: a component sets feature gates, which are not judged.
+	GapFeatureGates GapKey = ReasonRuleNotDecided + "/feature-gates"
+	// GapConfigUnread: a ConfigMap holds a component configuration as text
+	// that could not be read.
+	GapConfigUnread GapKey = ReasonRuleNotDecided + "/config-unread"
 	// GapVersionPreRelease: an end of the hop is a pre-release, which no
 	// reviewed rule covers; the hop is never passed.
 	GapVersionPreRelease GapKey = ReasonLineNotAttested + "/pre-release"
@@ -234,9 +253,9 @@ var gapMessages = map[GapKey]gapMessage{
 	GapPathNotPlannable: {"no upgrade path can be planned for %[1]s from %[2]s to %[3]s",
 		"check the versions, or scan each upgrade step separately", 3},
 	GapComponentNotCovered: {"%[1]s is not evaluated by scan yet",
-		"run prufyx check cncf --project %[1]s, or verify its upgrade notes by hand", 1},
+		"verify its upgrade notes by hand; prufyx catalog cncf --project %[1]s lists the checks that exist for it", 1},
 	GapIntermediateNotVisited: {"rule %[1]s needs a stop on line %[2]s that the planned route does not make",
-		"plan the upgrade through %[2]s.x first, or run prufyx check cncf --project %[3]s", 3},
+		"plan the upgrade through %[2]s.x first, or check by hand what that rule describes for %[3]s", 3},
 	// The second argument is the span of the upgrade, worded by the caller
 	// (" from X to Y"), or empty.
 	GapNoScanKnowledge: {"scan has no knowledge about %[1]s yet, so nothing about this upgrade%[2]s was checked",
@@ -301,6 +320,20 @@ var gapMessages = map[GapKey]gapMessage{
 		"check that API version against the release notes by hand", 0},
 	GapAPIVersionNotServed: {"%[1]d manifest(s) use API versions that Kubernetes %[2]s does not serve (removed at or before that release)",
 		"migrate them to a served API version before upgrading, then scan again", 2},
+	// The argument is the list of minor versions to go through. The headline
+	// quotes this detail.
+	GapSpanNotOneStep: {"not one step, go through %[1]s",
+		"upgrade one minor version at a time; each step is judged on its own", 1},
+	// Arguments: what was found and the release that removed it; the object
+	// (kind, field, file and line); the upstream source.
+	GapRemovedThing:        {"%[1]s: %[2]s", "change it before upgrading; source: %[3]s", 3},
+	GapRemovedDockerSocket: {"%[1]s: %[2]s", "use the CRI, or check that the nodes still provide that socket; source: %[3]s", 3},
+	GapRedirectedDriver:    {"%[1]s: %[2]s", "check that the replacing CSI driver is installed on the target; source: %[3]s", 3},
+	// Arguments: the object, the upstream source.
+	GapFeatureGates: {"feature gates of a Kubernetes component, which releases remove: %[1]s",
+		"check each gate for every release crossed: %[2]s", 2},
+	GapConfigUnread: {"component configuration that could not be read: %[1]s",
+		"check it by hand for removed fields and feature gates", 1},
 	GapStepNotDecided: {"step %[2]s -> %[3]s (enters %[1]s) decided nothing: %[4]s",
 		"check the Kubernetes %[1]s release notes for the removed APIs by hand, or scan with knowledge that reviews this line", 4},
 	GapLineNoScanRules: {"Kubernetes %[1]s removed API versions that scan has no removal rules for",
@@ -318,9 +351,9 @@ var gapMessages = map[GapKey]gapMessage{
 	GapAlphaAPINotCovered: {"%[1]d manifest(s) use alpha API versions of Kubernetes API groups, which removed-API reviews do not cover",
 		"check alpha APIs against the release notes of every line by hand", 1},
 	GapRuleNotDecided: {"rule %[1]s could not be decided (%[2]s)",
-		"run the hop with prufyx check cncf to see the rule's next action, or check by hand", 2},
+		"check by hand what that rule describes", 2},
 	GapRuleNeedsOtherEvidence: {"rule %[1]s applies to this hop but needs evidence that scan does not collect",
-		"run prufyx check cncf --project %[2]s for that rule, or check by hand", 2},
+		"check by hand what that rule describes for %[2]s", 2},
 	GapUnsupportedCombination: {"rule %[1]s finds the planned combination outside a documented support range (%[2]s)",
 		"see UNSUPPORTED COMBINATIONS for the rule's next action; the answer cannot pass while it stands", 2},
 	GapLineTrustPolicy: {"the review of %[1]s %[2]s rests on basis %[3]s, left out by --require-basis",
@@ -392,8 +425,8 @@ func GapReasons() []string {
 	return []string{
 		ReasonAlphaAPINotCovered, ReasonAPIVersionNotReviewed, ReasonAPIVersionNotServed, ReasonUnsupportedCombination, ReasonComponentNotCovered, ReasonDeclarationMismatch, ReasonDeclarationMissing,
 		ReasonDistributionNotCovered, ReasonDocumentsNotEvaluated, ReasonDocumentsTemplated, ReasonDowngradeNotReviewed,
-		ReasonEvidenceExpired, ReasonIntermediateLineNotCovered, ReasonLinesNotListed, ReasonLineNotAttested, ReasonMajorHopNotCovered, ReasonNoReviewedPathPolicy,
-		ReasonPathNotPlannable, ReasonPathPolicyNotCurrent, ReasonProjectNotInKnowledge, ReasonRuleNotDecided, ReasonVersionConflict, ReasonVersionNotDetected, ReasonVersionSchemeUnsupported,
+		ReasonEvidenceExpired, ReasonIntermediateLineNotCovered, ReasonLinesNotListed, ReasonLineNotAttested, ReasonMajorHopNotCovered, ReasonNoReviewedPathPolicy, ReasonSpanNotOneStep,
+		ReasonPathNotPlannable, ReasonPathPolicyNotCurrent, ReasonProjectNotInKnowledge, ReasonRemovedInTarget, ReasonRuleNotDecided, ReasonVersionConflict, ReasonVersionNotDetected, ReasonVersionSchemeUnsupported,
 	}
 }
 
@@ -485,6 +518,9 @@ const (
 	headlineNotServedNone = "UNKNOWN: manifests use API versions the target does not serve; migrate them before upgrading"
 	headlineNotServedOne  = "UNKNOWN: manifests use API versions the target does not serve; migrate them before upgrading (1 other area was not checked)"
 	headlineNotServedMany = "UNKNOWN: manifests use API versions the target does not serve; migrate them before upgrading (%d other areas were not checked)"
+	headlineRemovedNone   = "UNKNOWN: manifests use things the target release removed; fix them before upgrading"
+	headlineRemovedOne    = "UNKNOWN: manifests use things the target release removed; fix them before upgrading (1 other area was not checked)"
+	headlineRemovedMany   = "UNKNOWN: manifests use things the target release removed; fix them before upgrading (%d other areas were not checked)"
 	headlinePass          = "PASS FOR THE DECLARED SCOPE (Kubernetes API versions in the supplied manifests only; not a whole-upgrade pass)"
 )
 
@@ -515,6 +551,60 @@ func somethingRan(report Report) bool {
 	return false
 }
 
+// spanHeadline is the first line of an undecided upgrade over several minor
+// versions: the steps to take, then what else the reader must not miss. It is
+// empty for any other report.
+func spanHeadline(report Report) string {
+	steps, notServed, removed, others := "", false, false, 0
+	for _, gap := range report.Gaps {
+		switch gap.Reason {
+		case ReasonSpanNotOneStep:
+			steps = gap.Detail
+		case ReasonAPIVersionNotServed:
+			notServed = true
+		case ReasonRemovedInTarget:
+			removed = true
+		default:
+			others++
+		}
+	}
+	if steps == "" {
+		return ""
+	}
+	text := "UNKNOWN: " + steps
+	if stepsJudged(report) {
+		text += "; each step is judged below"
+	}
+	if notServed {
+		text += "; manifests use API versions the target does not serve"
+	}
+	if removed {
+		text += "; manifests use things the target removed"
+	}
+	switch {
+	case others == 1:
+		text += "; 1 other area was not checked"
+	case others > 1:
+		text += fmt.Sprintf("; %d other areas were not checked", others)
+	}
+	return bound(text)
+}
+
+// stepsJudged reports whether every Kubernetes hop was decided.
+func stepsJudged(report Report) bool {
+	for _, path := range report.Paths {
+		if path.Component != "kubernetes" {
+			continue
+		}
+		for _, hop := range path.Hops {
+			if hop.Status != HopCovered && hop.Status != HopBlocked {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 func headline(report Report) string {
 	switch report.Verdict {
 	case VerdictBlocked:
@@ -535,6 +625,9 @@ func headline(report Report) string {
 	case VerdictPass:
 		return headlinePass
 	}
+	if first := spanHeadline(report); first != "" {
+		return first
+	}
 	notServed := 0
 	for _, gap := range report.Gaps {
 		if gap.Reason == ReasonAPIVersionNotServed {
@@ -549,6 +642,22 @@ func headline(report Report) string {
 			return headlineNotServedOne
 		default:
 			return fmt.Sprintf(headlineNotServedMany, others)
+		}
+	}
+	removed := 0
+	for _, gap := range report.Gaps {
+		if gap.Reason == ReasonRemovedInTarget {
+			removed++
+		}
+	}
+	if removed > 0 {
+		switch others := len(report.Gaps) - removed; others {
+		case 0:
+			return headlineRemovedNone
+		case 1:
+			return headlineRemovedOne
+		default:
+			return fmt.Sprintf(headlineRemovedMany, others)
 		}
 	}
 	if !somethingRan(report) {
@@ -707,6 +816,7 @@ const (
 	labelSarifGapRule          = "Area not checked: %s"
 	labelSarifGapHelp          = "Prufyx could not decide this area (%s), so the scan is UNKNOWN for it. It is not a blocker and not a pass. The result message says what to do."
 	labelSarifGapHelpNotServed = "A manifest uses an API version the target does not serve (%s). Migrate it to a served API version before you upgrade. The Prufyx GitHub Action fails the step on this."
+	labelSarifGapHelpRemoved   = "A manifest uses something the target release removed (%s). Fix it before you upgrade. The Prufyx GitHub Action fails the step on this."
 	labelSarifTruncated        = "SARIF output is limited to %d results; %d more are in the JSON report"
 	labelMDProblems            = "PROBLEMS TO FIX (%d)"
 	labelMDScoped              = "SCOPED RESULTS (%d)"

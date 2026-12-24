@@ -50,6 +50,7 @@ jobs:
           distribution: official_upstream
           resource-scope-complete: "true"
           target-api-apply-required: "true"
+          # kubelet-version-min: x.y.z # only the oldest version your nodes really run
           format: sarif
 
       - name: Upload SARIF
@@ -86,6 +87,8 @@ not documented for `pull_request_target`.
 | `distribution` | no | `official_upstream` or `custom_build`. |
 | `resource-scope-complete` | no | `true` or `false`. Empty leaves it to `prufyx.yaml`. |
 | `target-api-apply-required` | no | `true` or `false`. Empty leaves it to `prufyx.yaml`. |
+| `kubelet-version-min` | no | The lowest kubelet version that runs now, `x.y.z`, as for [`--kubelet-version-min`](scan.md). It is declared, not observed: give only what is true. Without it (here or in `prufyx.yaml`) a Kubernetes upgrade step stays `UNKNOWN`, which fails the step by default. Empty leaves it to `prufyx.yaml`. |
+| `kubelet-version-max` | no | The highest kubelet version that runs now, `x.y.z`, as for `--kubelet-version-max`, for a mixed fleet. It needs a minimum. Empty leaves it to `prufyx.yaml`. |
 | `format` | no | The report file format: `json` (default), `sarif` or `markdown`. |
 | `redact` | no | `true` replaces paths and object names with digests in the report and the summary. Default `false`. |
 | `require-basis` | no | Comma separated evidence bases, as for `--require-basis`. |
@@ -106,7 +109,10 @@ and `blocked,unknown`; only `none` lets it pass. The step outputs stay `verdict=
 `verdict == 'blocked'` does not catch it; test the step outcome instead. To
 confirm the gap the action reads a JSON report (the report itself when
 `format: json`, else one more scan); if that report cannot be read, or the
-confirming scan does not exit `11`, the step fails rather than passing. The default `fail-on` already stops the job until a person has reviewed
+confirming scan does not exit `11`, the step fails rather than passing. The gap
+`REMOVED_IN_TARGET` (something else the target removed, see
+[scan.md](scan.md#removed-things-other-than-api-versions)) fails the step in the
+same way. The default `fail-on` already stops the job until a person has reviewed
 the gaps (see [answers and exit codes](scan.md#answers-and-exit-codes)).
 Invalid input (exit `2`) and a knowledge integrity failure (exit `3`) always
 fail the step, whatever `fail-on` says. Because `scan` rarely answers PASS
@@ -175,8 +181,9 @@ a short note. With `redact: "true"` the summary has digests, not paths.
 ## How inputs are handled
 
 Inputs reach the scripts as environment variables, never inside a shell
-command line. Each one is checked against a fixed pattern, then added to an
-argument list and passed to `prufyx` without a shell, so a quote, `$(...)`, a
+command line. Each one is checked against a fixed pattern (the two kubelet
+versions are checked by `prufyx` itself, which refuses a malformed one with
+exit `2`), then added to an argument list and passed to `prufyx` without a shell, so a quote, `$(...)`, a
 backtick, a semicolon or a newline in a value is treated as text. Text printed
 by `prufyx` can contain file names from your repository, so it is printed inside
 a `stop-commands` block with a random token and cannot create workflow

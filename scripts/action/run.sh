@@ -106,6 +106,16 @@ case "$in_dist" in
   *) die "input 'distribution' must be official_upstream or custom_build" ;;
 esac
 
+# kubelet versions: prufyx validates them itself and refuses a malformed one
+# (exit 2), so no value is judged or changed here. The --flag=value form keeps
+# each value inside one argument, whatever it holds. Empty declares nothing.
+if [ -n "${PRUFYX_IN_KUBELET_VERSION_MIN:-}" ]; then
+  args+=("--kubelet-version-min=$PRUFYX_IN_KUBELET_VERSION_MIN")
+fi
+if [ -n "${PRUFYX_IN_KUBELET_VERSION_MAX:-}" ]; then
+  args+=("--kubelet-version-max=$PRUFYX_IN_KUBELET_VERSION_MAX")
+fi
+
 # require-basis: comma separated words from the documented set.
 if [ -n "$in_basis" ]; then
   one_line require-basis "$in_basis"
@@ -223,7 +233,7 @@ case "$code" in
         # expected word fails closed.
         if command -v jq >/dev/null 2>&1; then
           set +e
-          answer="$(printf '%s' "$jsonreport" | jq -r 'if ([.. | objects | select(.reason? == "API_VERSION_NOT_SERVED")] | length) > 0 then "gap-found" else "gap-absent" end' 2>/dev/null)"
+          answer="$(printf '%s' "$jsonreport" | jq -r 'if ([.. | objects | select(.reason? == "API_VERSION_NOT_SERVED")] | length) > 0 then "gap-found" elif ([.. | objects | select(.reason? == "REMOVED_IN_TARGET")] | length) > 0 then "removed-found" else "gap-absent" end' 2>/dev/null)"
           jqcode=$?
           set -e
           [ "$jqcode" = 0 ] || die "could not parse the JSON report to confirm the gaps; failing closed"
@@ -232,17 +242,21 @@ case "$code" in
           # reason is matched with optional whitespace around the colon.
           grep -Eq '^[[:space:]]*\{' <<<"$jsonreport" || die "the confirming report is not a JSON object; failing closed"
           set +e
-          hits="$(grep -Ec '"reason"[[:space:]]*:[[:space:]]*"API_VERSION_NOT_SERVED"' <<<"$jsonreport" 2>/dev/null)"
+          hits="$(grep -Ec '"reason"[[:space:]]*:[[:space:]]*"(API_VERSION_NOT_SERVED|REMOVED_IN_TARGET)"' <<<"$jsonreport" 2>/dev/null)"
           grepcode=$?
           set -e
           case "$grepcode:$hits" in
-            0:[1-9]*) answer=gap-found ;;
+            0:[1-9]*)
+              # Both fail the step; this only picks the words.
+              answer=removed-found
+              if grep -Eq '"reason"[[:space:]]*:[[:space:]]*"API_VERSION_NOT_SERVED"' <<<"$jsonreport"; then answer=gap-found; fi ;;
             1:0) answer=gap-absent ;;
             *) die "could not search the JSON report to confirm the gaps; failing closed" ;;
           esac
         fi
         case "$answer" in
           gap-found) notserved=1 ;;
+          removed-found) notserved=2 ;;
           gap-absent) ;;
           *) die "could not confirm the gaps from the JSON report; failing closed" ;;
         esac
@@ -250,6 +264,10 @@ case "$code" in
       if [ "$notserved" = 1 ]; then
         echo "Prufyx: UNKNOWN: manifests use API versions the target does not serve (API_VERSION_NOT_SERVED); migrate them before upgrading."
         die "manifests use API versions the target does not serve (API_VERSION_NOT_SERVED, exit 11); migrate them to a served API version. The step outputs stay verdict=unknown and exit-code=11."
+      fi
+      if [ "$notserved" = 2 ]; then
+        echo "Prufyx: UNKNOWN: manifests use things the target release removed (REMOVED_IN_TARGET); fix them before upgrading."
+        die "manifests use things the target release removed (REMOVED_IN_TARGET, exit 11); the report names them. The step outputs stay verdict=unknown and exit-code=11."
       fi
       echo "Prufyx: UNKNOWN: no blocker in the checks that ran, but some areas were not checked."
       if [ "$fail_unknown" != 1 ]; then

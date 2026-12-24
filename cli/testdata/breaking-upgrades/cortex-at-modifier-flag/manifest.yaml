@@ -1,0 +1,19 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cortex-querier
+  namespace: cortex
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: cortex-querier}
+  template:
+    metadata:
+      labels: {app: cortex-querier}
+    spec:
+      containers:
+        - name: querier
+          image: quay.io/cortexproject/cortex:v1.17.2
+          args:
+            - -target=querier
+            - -querier.at-modifier-enabled=true

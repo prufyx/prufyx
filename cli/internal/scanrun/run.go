@@ -192,8 +192,10 @@ func Run(request Request, options Options) (Result, error) {
 	// name below, with the closest names: a typing error never becomes an
 	// answer.
 	var onlyListed func(slug string) bool
+	// A name the catalog lists without a component identity (curiefense) is
+	// set aside too: it used to be refused with itself as the closest name.
 	if !options.SkipUnknown {
-		onlyListed = scanlisted.Listed
+		onlyListed = func(slug string) bool { return scanlisted.Listed(slug) || slices.Contains(catalog.Projects(), slug) }
 	}
 	unknown = splitUnknown(catalog, &effective, request.NewestCovered, onlyListed)
 	request.NewestCovered = slices.DeleteFunc(slices.Clone(request.NewestCovered), func(slug string) bool {
@@ -559,6 +561,7 @@ func Run(request Request, options Options) (Result, error) {
 		run := &kubernetesRun{
 			knowledge: knowledge, now: now, report: &report, workspace: manifests,
 			component: component.Component, declarations: declared, policy: request.TrustPolicy,
+			redact: request.Redact,
 		}
 		if err := run.evaluate(component.Current, component.Target); err != nil {
 			return Result{}, err

@@ -304,7 +304,13 @@ func loadDigestPointer(store *storeFS, rel string) (string, error) {
 	if decodeCanonicalStrict(raw, &p) != nil || p.APIVersion != trustStateAPIVersion {
 		return "", ErrIntegrity
 	}
-	return normalizeDigest(p.Digest)
+	// A stored digest that is not well formed is a damaged store, not a bad
+	// request: the caller must see ErrIntegrity.
+	digest, err := normalizeDigest(p.Digest)
+	if err != nil {
+		return "", ErrIntegrity
+	}
+	return digest, nil
 }
 func loadSelection(store *storeFS) (selectionPointer, error) {
 	raw, err := store.read("selection.json", 4096)

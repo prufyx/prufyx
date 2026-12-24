@@ -290,8 +290,10 @@ are created private to you (mode 0700), whatever your umask is.
 
 An invalid store is never silently replaced by the embedded knowledge, because that
 could hide tampering. The error says so and names the way
-out: repair it with `prufyx db update`, remove the store, or use
-`--knowledge=embedded`. A store whose signed metadata has expired is not used; the
+out: run `prufyx db update` (it replaces a database made by another prufyx
+version; it refuses a damaged one), remove the store directory (the message
+prints its path; removing it also resets the protection against older
+knowledge) and run `prufyx db update`, or use `--knowledge=embedded`. A store whose signed metadata has expired is not used; the
 embedded knowledge is used instead with a warning on standard error and
 `store-expired` in the report, and every other failure still exits 3.
 

@@ -38,7 +38,8 @@ func Render(report Report, format string, options RenderOptions) ([]byte, error)
 }
 
 // renderOnlyBlocked renders a copy of the report without the items that are
-// not BLOCKED findings (gaps other than API_VERSION_NOT_SERVED, notices, unsupported combinations, leads and
+// not BLOCKED findings (gaps other than API_VERSION_NOT_SERVED and
+// REMOVED_IN_TARGET, notices, unsupported combinations, leads and
 // passes) and ends with one line counting what was left out. The report, the
 // headline, the verdict and the summary are unchanged.
 func renderOnlyBlocked(report Report, format string, options RenderOptions) ([]byte, error) {
@@ -46,7 +47,7 @@ func renderOnlyBlocked(report Report, format string, options RenderOptions) ([]b
 	// removed-API case, and hiding it would make a failing scan look empty.
 	var kept []Gap
 	for _, gap := range report.Gaps {
-		if gap.Reason == ReasonAPIVersionNotServed {
+		if gap.Reason == ReasonAPIVersionNotServed || gap.Reason == ReasonRemovedInTarget {
 			kept = append(kept, gap)
 		}
 	}

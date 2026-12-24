@@ -188,7 +188,7 @@
             {
               "level": "warning",
               "message": {
-                "text": "etcd is not evaluated by scan yet - run prufyx check cncf --project etcd, or verify its upgrade notes by hand"
+                "text": "etcd is not evaluated by scan yet - verify its upgrade notes by hand; prufyx catalog cncf --project etcd lists the checks that exist for it"
               },
               "descriptor": {
                 "id": "COMPONENT_NOT_COVERED"
@@ -232,7 +232,7 @@
             {
               "level": "warning",
               "message": {
-                "text": "rule kubernetes.x could not be decided (STALE) - run the hop with prufyx check cncf to see the rule's next action, or check by hand"
+                "text": "rule kubernetes.x could not be decided (STALE) - check by hand what that rule describes"
               },
               "descriptor": {
                 "id": "RULE_NOT_DECIDED"
@@ -636,7 +636,7 @@
           "ruleIndex": 7,
           "level": "warning",
           "message": {
-            "text": "etcd is not evaluated by scan yet - run prufyx check cncf --project etcd, or verify its upgrade notes by hand"
+            "text": "etcd is not evaluated by scan yet - verify its upgrade notes by hand; prufyx catalog cncf --project etcd lists the checks that exist for it"
           },
           "locations": [
             {
@@ -696,7 +696,7 @@
           "ruleIndex": 9,
           "level": "warning",
           "message": {
-            "text": "rule kubernetes.x could not be decided (STALE) - run the hop with prufyx check cncf to see the rule's next action, or check by hand"
+            "text": "rule kubernetes.x could not be decided (STALE) - check by hand what that rule describes"
           },
           "locations": [
             {

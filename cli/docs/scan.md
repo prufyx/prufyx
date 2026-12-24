@@ -351,6 +351,7 @@ use `check --strict-exit` to tell them apart).
 | `10` | `BLOCKED: N problems must be fixed before this upgrade`, or `BLOCKED: N problems must be fixed; M areas were not checked` when gaps remain | At least one reviewed rule matched an object in your manifests. Gaps may remain; they are still listed. |
 | `11` | `UNKNOWN: no blocker in the checks that ran; M areas were not checked (see NOT CHECKED)` | Nothing blocked in what was checked, and `M` named gaps remain. The answer is `UNKNOWN`, not a pass. |
 | `11` | `UNKNOWN: manifests use API versions the target does not serve; migrate them before upgrading (M other areas were not checked)` | A manifest uses an API version the target line does not serve, and no reviewed rule decided it (gap `API_VERSION_NOT_SERVED`). It fails on the target whatever else was checked; never read this as "no blockers". |
+| `11` | `UNKNOWN: manifests use things the target release removed; fix them before upgrading (M other areas were not checked)` | See [removed things](#removed-things-other-than-api-versions) (gap `REMOVED_IN_TARGET`). Never read this as "no blockers". |
 | `0` | `PASS FOR THE DECLARED SCOPE` | Every hop is covered and nothing is missing (see below). |
 | `2` | `prufyx: ...` on standard error | The command line or an input is not accepted. |
 | `3` | `prufyx: KNOWLEDGE INTEGRITY FAILURE` | The built-in knowledge, or the `--knowledge-db` database, failed verification. |
@@ -359,8 +360,8 @@ use `check --strict-exit` to tell them apart).
 keeps the table above. `blocked` exits `0` for an undecided scan (`11`) and
 still exits `10` for BLOCKED. `none` exits `0` for both. Exit `2` and `3` are
 never suppressed, and a report with an `API_VERSION_NOT_SERVED` gap (manifests
-use an API version the target does not serve) keeps its `10` or `11` under every
-value. When the flag changes a non-zero code, `scan` prints a note on standard
+use an API version the target does not serve) or a `REMOVED_IN_TARGET` gap keeps
+its `10` or `11` under every value. When the flag changes a non-zero code, `scan` prints a note on standard
 error: that `0` is not a pass. See [exit-codes.md](exit-codes.md#scan---fail-on).
 
 The answers rank `BLOCKED` (`10`) over not checked (`11`) over `PASS` (`0`).
@@ -567,6 +568,8 @@ Every gap has a reason, a detail and an action.
 | `DOCUMENTS_NOT_EVALUATED` | Nested or unresolved lists, paginated lists, objects of a kind other than `List` that hold a top-level `items` array, documents that are not Kubernetes objects, skipped symlinks or special files, hidden directories and files without a `.yaml`, `.yml` or `.json` name found in a scanned directory, or Helm values that set a key to `null`; for a project with custom-resource versions, also objects of custom-resource groups that no reviewed project owns; for a Kubernetes upgrade, also an input with no object of a Kubernetes API group. | Pass only rendered Kubernetes objects; check unowned custom resources by hand. |
 | `UNSUPPORTED_COMBINATION` | A support-range rule finds the planned combination outside its documented support range (see "Unsupported combinations"). | Follow the rule's next action, or accept the risk knowingly; the answer cannot pass. |
 | `API_VERSION_NOT_SERVED` | A manifest uses an API version that was removed on a release line at or below the target (every removal Prufyx has reviewed, including those before 1.22 such as `extensions/v1beta1` workloads), and no reviewed rule decided it: it was removed at or before your current line, or on a line the upgrade enters where the rule is missing, left out by `--require-basis`, or could not decide (for example a missing declaration). The headline then says so instead of "no blockers". | Migrate it to a served version before upgrading and scan again; the `RULE_NOT_DECIDED` gaps for the step that enters the line say why no rule decided it (no rule for the line, a rule left out by `--require-basis`, a rule that covers only part of the step, or a rule that could not decide). |
+| `NOT_ONE_STEP` | A Kubernetes upgrade goes over several minor versions. | Upgrade one minor version at a time. |
+| `REMOVED_IN_TARGET` | The manifests use something other than an API version that the target release removed. See [removed things](#removed-things-other-than-api-versions). | Take it out before upgrading, then scan again. |
 | `API_VERSION_NOT_REVIEWED` | A manifest uses a version of a reviewed kind that the reviewed removals do not name, or a version and kind of a Kubernetes API group that the reviewed list of the target line does not name as served; or that list is missing, not current, for another line or component, or rests on a basis `--require-basis` leaves out. The built-in knowledge does not carry such lists yet, so today every scan with Kubernetes manifests names this gap. | Check those versions against the target's API reference by hand, or request coverage. |
 | `ALPHA_API_NOT_COVERED` | A manifest uses an alpha version of a Kubernetes API group (core, `apps`, `batch`, `autoscaling`, `policy`, `extensions` or `*.k8s.io`); removed-API reviews cover beta and stable versions only. | Check alpha APIs by hand for every line. |
 | `EVIDENCE_EXPIRED` | The review of a rule is stale, withdrawn or not yet valid at `--now`. | Use a release with current knowledge, or check by hand. |
@@ -602,6 +605,17 @@ patch upgrade can instead get a [patch step](custom-resources.md#patch-step-insi
 which says only that no served custom-resource version is lost between the two
 releases and does not judge your manifests.
 
+A Kubernetes upgrade over several minor versions (1.29 to 1.32) is not one
+step: the control plane moves one minor version at a time. `scan` judges each
+step, and the answer is never a pass: it is `UNKNOWN` (exit `11`, gap
+`NOT_ONE_STEP`) with the first line naming the versions to go through (`not one
+step, go through 1.30, 1.31, 1.32; each step is judged below`), or `BLOCKED`
+(`10`) when a step breaks. The words `each step is judged below` are left out
+when a step is not decided, and other unchecked areas are counted on the same
+line. The `stepwise` answer speaks of the steps, not of
+the span. `check cncf --project kubernetes` answers `BLOCKED` for a pair its
+version-skew rules name.
+
 When the plan has more than one hop, the whole upgrade is also evaluated as one
 transition. For an upgrade across several lines that transition carries only
 the flow-control fact, so a rule reviewed for that exact pair but reading
@@ -613,6 +627,53 @@ intermediate, for example "go through 1.34 first") is evaluated on every hop and
 on the whole upgrade whenever the transition matches it. It blocks a direct skip
 over that line and is satisfied by a plan that stops on the intermediate line.
 It never gives a pass, and a transition it does not match gets no claim from it.
+
+## Removed things other than API versions
+
+A Kubernetes scan also names uses of things that a release removed. No rule
+decides them: each is a gap, so the answer is never a pass. What was removed,
+from which release and where it can stand is in one data file, with the
+upstream source of every row:
+[kubernetes-removed.json](../internal/scanrun/data/kubernetes-removed.json).
+A thing is read only from its carrier:
+
+- volume types in PersistentVolumes and in every `volumes` list at any depth
+  (every workload kind with a pod template, List items, custom resources), and
+  the in-tree drivers also in a StorageClass `provisioner`;
+- host paths to the Docker or dockershim socket (and their Windows pipes);
+- options and feature gates in the `command` or `args` of a Kubernetes
+  component (known by its program, image name or container name) and in the
+  options kubeadm passes on (also inside Cluster API `KubeadmControlPlane` and
+  `KubeadmConfig` objects and their templates); removed admission plugin names
+  are read from the admission plugin list of any container;
+- fields, API versions, scheduler plugins and feature gates of component
+  configuration documents, also when a ConfigMap holds one as text;
+- Kubernetes annotation keys, and kubeconfig credential plugins.
+
+| Gap | When |
+| --- | --- |
+| `REMOVED_IN_TARGET` | The target release is at or past the row's release. It keeps its exit code under every `--fail-on` value and fails the GitHub Action step, like `API_VERSION_NOT_SERVED`. A Docker socket path is named only on an upgrade that crosses 1.24. |
+| `RULE_NOT_DECIDED` (redirected in-tree driver) | The upgrade crosses the release that removed the in-tree driver: a CSI driver the scan cannot see has to serve the volume. |
+| `RULE_NOT_DECIDED` (feature gates) | A Kubernetes component sets any feature gate and the upgrade crosses a release line. Gates are not judged one by one. |
+| `RULE_NOT_DECIDED` (unread configuration) | A ConfigMap names a component configuration that cannot be decoded, and the upgrade crosses a release line. |
+
+Below a row's release nothing changes. The gap names the kind, the field, the
+file and the line the object starts on, the release and the upstream source,
+never a value from the manifests.
+
+Not found: kubelet options set in systemd units or environment files, the node
+operating system and container runtime (cgroup v1, CRI v1alpha2), CI scripts,
+a host path that mounts a whole directory holding the socket (such as
+`/var/run`), anything set only by a Helm value or a tool and not rendered into
+the manifests, static Pods that reference API objects (1.34), the kube-proxy
+iptables wait-interval option (1.34, its name is not in the release note),
+kubeadm's flex-volume support (1.36), and the kubelet's run-once mode: the 1.32
+release note says it was removed, but the `--runonce` option is still accepted
+by later kubelets, so it is not listed. Also not read: the component settings of
+a kops `Cluster` or of other installer formats, files and commands that a
+Cluster API object writes on a node, a component run under another image and
+container name than its own, and a wrapper other than a shell, `env`, `tini` or
+`dumb-init`.
 
 ## One-way changes
 
@@ -659,8 +720,16 @@ it stands.
 - Node and kubelet version skew, unless you declare the kubelet versions (see
   "Declared kubelet versions"): even then only the versions you declared are
   evaluated, never the nodes.
-- Anything other than API versions in the supplied manifests: live cluster
-  objects, CRDs, stored versions, admission, and component configuration.
+- Live cluster objects, CRDs, stored versions, admission behaviour, and
+  component configuration beyond what is said below.
+- Besides API versions, `scan` looks in the supplied manifests for
+  [things a release removed](#removed-things-other-than-api-versions): volume
+  types and in-tree provisioners, Docker socket paths, options, admission and
+  scheduler plugins, configuration formats and fields, annotations, credential
+  plugins and feature gates. It does not judge them: the answer for such a use
+  is `UNKNOWN`, never `BLOCKED` (another rule may still block the scan). The
+  list was made from the upstream changelogs by keyword and can miss one, so
+  no gap does not mean nothing was removed.
 - Projects other than Kubernetes (reported as `COMPONENT_NOT_COVERED`); for
   the 23 CNCF projects of the custom-resource table only custom-resource versions are
   checked.

@@ -1,0 +1,658 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package scanrun
+
+import (
+	_ "embed"
+	"encoding/json"
+	"path"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+
+	"github.com/prufyx/prufyx/cli/internal/intake"
+	"github.com/prufyx/prufyx/cli/internal/scanreport"
+)
+
+// This file names the things in the manifests, other than API versions, that a
+// Kubernetes release removed. It decides nothing: each one is a gap, so the
+// answer can never pass over it. No rule, no knowledge revision and no patch
+// version takes part. What was removed, when and where it can stand is data
+// (data/kubernetes-removed.json), with an upstream source for every row.
+//
+// A thing is read only from its carrier: a volume or provisioner field, the
+// command or args of a Kubernetes component, a component configuration of its
+// kind, or an annotation key of Kubernetes. A bare word elsewhere is not read.
+
+//go:embed data/kubernetes-removed.json
+var removedData []byte
+
+// removedRow is one row of the table.
+type removedRow struct {
+	// Release is the first release without the thing, "1.N".
+	Release string `json:"release"`
+	// Carrier is where the thing stands: volume, provisioner, host-socket,
+	// flag, flag-value, admission-plugin, config-api, config-field,
+	// scheduler-plugin or annotation.
+	Carrier string `json:"carrier"`
+	// Source is the upstream page or changelog that says so.
+	Source string `json:"source"`
+	// Names are field, provisioner, option, plugin or annotation names.
+	Names      []string `json:"names,omitempty"`
+	Components []string `json:"components,omitempty"`
+	Kinds      []string `json:"kinds,omitempty"`
+	APIVersion string   `json:"apiVersion,omitempty"`
+	Path       string   `json:"path,omitempty"`
+	Values     []string `json:"values,omitempty"`
+	Except     []string `json:"except,omitempty"`
+	// Verb replaces "removed in".
+	Verb string `json:"verb,omitempty"`
+	// Redirected marks an in-tree driver whose operations a CSI driver takes.
+	Redirected bool `json:"redirected,omitempty"`
+
+	minor uint64
+}
+
+var removedTable = sync.OnceValues(func() ([]removedRow, error) {
+	var table struct {
+		Rows []removedRow `json:"rows"`
+	}
+	if err := json.Unmarshal(removedData, &table); err != nil {
+		return nil, err
+	}
+	for i := range table.Rows {
+		row := &table.Rows[i]
+		major, minor, ok := majorMinor(row.Release)
+		if !ok || major != 1 || row.Carrier == "" || row.Source == "" {
+			return nil, ErrIntegrity
+		}
+		row.minor = minor
+	}
+	if len(table.Rows) == 0 {
+		return nil, ErrIntegrity
+	}
+	return table.Rows, nil
+})
+
+// removedUse is one use of something in one document.
+type removedUse struct {
+	what, field string
+	key         scanreport.GapKey
+	verb        string
+	source      string
+	minor       uint64
+	// crossingOnly: a cluster already at or past the release runs with the
+	// replacement (a CSI driver, another Docker provider), so only the upgrade
+	// that crosses the release asks about it. Otherwise any target at or past
+	// the release does.
+	crossingOnly bool
+}
+
+// featureGatesSource is the upstream list of removed feature gates.
+const featureGatesSource = "https://kubernetes.io/docs/reference/command-line-tools-reference/feature-gates-removed/"
+
+// removedThingGaps adds one gap for each removed thing the manifests use and
+// the target release no longer has. It names the first object that uses it and
+// counts the others. It never removes or changes anything else in the report.
+// A table that cannot be read is an integrity failure, never an empty one.
+func (r *kubernetesRun) removedThingGaps(from, to string, redact bool) error {
+	rows, err := removedTable()
+	if err != nil {
+		return ErrIntegrity
+	}
+	toMajor, toMinor, ok := majorMinor(to)
+	if !ok {
+		return nil // no target line: the path already has a gap of its own
+	}
+	fromMajor, fromMinor, fromOK := majorMinor(from)
+	applies := func(use removedUse) bool {
+		if use.key == scanreport.GapFeatureGates || use.key == scanreport.GapConfigUnread {
+			// Any step to another release line.
+			return !fromOK || toMajor != fromMajor || toMinor > fromMinor
+		}
+		if toMajor == 1 && toMinor < use.minor || toMajor < 1 {
+			return false
+		}
+		return !use.crossingOnly || !fromOK || fromMajor < 1 || fromMajor == 1 && fromMinor < use.minor
+	}
+	type found struct {
+		use    removedUse
+		source intake.Source
+		kind   string
+		count  int
+	}
+	seen := map[string]*found{}
+	var order []string
+	for _, document := range r.workspace.Documents {
+		counted := map[string]bool{}
+		for _, use := range removedUses(rows, document.Value) {
+			id := string(use.key) + "\x00" + use.what
+			if !applies(use) || counted[id] {
+				continue
+			}
+			counted[id] = true
+			if existing := seen[id]; existing != nil {
+				existing.count++
+				continue
+			}
+			seen[id] = &found{use: use, source: document.Source, kind: document.Kind, count: 1}
+			order = append(order, id)
+		}
+	}
+	slices.Sort(order)
+	for _, id := range order {
+		f := seen[id]
+		more := ""
+		if f.count > 1 {
+			more = " (+" + strconv.Itoa(f.count-1) + " more)"
+		}
+		r.report.Gaps = append(r.report.Gaps, removedGap(f.use, f.kind, f.source, more, redact))
+	}
+	return nil
+}
+
+// removedGap words one gap. A kind or a path too long for the text is cut, the
+// path from the left, so the file name survives.
+func removedGap(use removedUse, kind string, source intake.Source, more string, redact bool) scanreport.Gap {
+	if len(kind) > 40 {
+		kind = kind[:40]
+	}
+	file := source.Display
+	if redact {
+		file = scanreport.RedactShort(file)
+	}
+	if runes := []rune(file); len(runes) > 48 {
+		file = "..." + string(runes[len(runes)-45:])
+	}
+	place := strconv.Quote(file)
+	if source.Line > 0 {
+		place += " line " + strconv.Itoa(source.Line)
+	}
+	found := kind + " " + use.field + " in " + place + more
+	switch use.key {
+	case scanreport.GapFeatureGates:
+		return scanreport.NewGap(kubernetesSlug, nil, use.key, found, use.source)
+	case scanreport.GapConfigUnread:
+		return scanreport.NewGap(kubernetesSlug, nil, use.key, found)
+	}
+	release := "Kubernetes 1." + strconv.FormatUint(use.minor, 10)
+	fact := use.what + ", " + use.verb + " " + release
+	switch use.key {
+	case scanreport.GapRemovedDockerSocket:
+		fact = use.what + "; dockershim was " + use.verb + " " + release
+	case scanreport.GapRedirectedDriver:
+		fact = use.what + ", in-tree driver " + use.verb + " " + release
+	}
+	return scanreport.NewGap(kubernetesSlug, nil, use.key, fact, found, use.source)
+}
+
+// maxWalkDepth is far above the depth intake accepts.
+const maxWalkDepth = 256
+
+// componentNames are the Kubernetes programs whose options are read.
+var componentNames = []string{"kube-apiserver", "kube-controller-manager", "kube-scheduler", "kubelet", "kube-proxy", "kubectl"}
+
+// componentConfigKinds are the configuration kinds of the components, each
+// with the suffix of its API group.
+var componentConfigKinds = map[string]string{
+	"KubeletConfiguration":               "kubelet.config.k8s.io",
+	"KubeProxyConfiguration":             "kubeproxy.config.k8s.io",
+	"KubeSchedulerConfiguration":         "kubescheduler.config.k8s.io",
+	"KubeControllerManagerConfiguration": "kubecontrollermanager.config.k8s.io",
+	"ClusterConfiguration":               "kubeadm.k8s.io",
+	"InitConfiguration":                  "kubeadm.k8s.io",
+	"JoinConfiguration":                  "kubeadm.k8s.io",
+}
+
+// namedConfig finds a component configuration or kubeconfig named in a text,
+// in YAML (the kind quoted or not) or in JSON.
+var namedConfig = regexp.MustCompile(`\bkind["']?[ \t]*:\s*["']?(Config|KubeletConfiguration|KubeProxyConfiguration|KubeSchedulerConfiguration|KubeControllerManagerConfiguration|ClusterConfiguration|InitConfiguration|JoinConfiguration)\b`)
+
+// clusterAPIKinds are the Cluster API kinds that embed kubeadm configuration,
+// as maps without apiVersion and kind of their own.
+var clusterAPIKinds = []string{"KubeadmControlPlane", "KubeadmControlPlaneTemplate", "KubeadmConfig", "KubeadmConfigTemplate"}
+
+// removedUses finds every use in one document, at any depth, so that every pod
+// template, List item and embedded specification is read, whatever kind holds
+// it. Configuration held as text in a ConfigMap is decoded and read too.
+func removedUses(rows []removedRow, document map[string]any) []removedUse {
+	c := &collector{rows: rows}
+	c.object(document)
+	if kind, _ := document["kind"].(string); kind == "ConfigMap" {
+		data, _ := document["data"].(map[string]any)
+		for _, value := range data {
+			c.configText(value)
+		}
+	}
+	// Map order must not reach the report.
+	slices.SortFunc(c.uses, func(a, b removedUse) int {
+		if n := strings.Compare(a.what, b.what); n != 0 {
+			return n
+		}
+		if n := strings.Compare(a.field, b.field); n != 0 {
+			return n
+		}
+		return int(a.minor) - int(b.minor)
+	})
+	return c.uses
+}
+
+type collector struct {
+	rows []removedRow
+	uses []removedUse
+}
+
+func (c *collector) add(row removedRow, what, field string) {
+	use := removedUse{what: what, field: field, minor: row.minor, source: row.Source, verb: row.Verb, key: scanreport.GapRemovedThing}
+	if use.verb == "" {
+		use.verb = "removed in"
+	}
+	if row.Redirected {
+		use.key, use.crossingOnly = scanreport.GapRedirectedDriver, true
+	}
+	if row.Carrier == "host-socket" {
+		use.key, use.crossingOnly = scanreport.GapRemovedDockerSocket, true
+	}
+	c.uses = append(c.uses, use)
+}
+
+func (c *collector) featureGates(field string) {
+	c.uses = append(c.uses, removedUse{what: "feature gates", field: field, key: scanreport.GapFeatureGates, source: featureGatesSource})
+}
+
+// configText reads one ConfigMap value that holds a component configuration or
+// a kubeconfig. Text that names one and cannot be read is said so.
+func (c *collector) configText(value any) {
+	text, _ := value.(string)
+	if !namedConfig.MatchString(text) {
+		return
+	}
+	documents, err := intake.DecodeDocuments([]byte(text))
+	if err != nil {
+		c.uses = append(c.uses, removedUse{what: "unread configuration", field: "data", key: scanreport.GapConfigUnread})
+		return
+	}
+	for _, document := range documents {
+		if object, ok := document.(map[string]any); ok {
+			c.object(object)
+		}
+	}
+}
+
+// object reads one document, or one configuration embedded in a document.
+func (c *collector) object(document map[string]any) {
+	kind, _ := document["kind"].(string)
+	apiVersion, _ := document["apiVersion"].(string)
+	group, _, _ := strings.Cut(apiVersion, "/")
+	isConfig := componentConfigKinds[kind] != "" && group == componentConfigKinds[kind]
+	for _, row := range c.rows {
+		switch row.Carrier {
+		case "volume":
+			if kind != "PersistentVolume" {
+				continue
+			}
+			spec, _ := document["spec"].(map[string]any)
+			for _, name := range row.Names {
+				if value, ok := spec[name]; ok && value != nil {
+					c.add(row, name, "spec."+name)
+				}
+			}
+		case "provisioner":
+			if name, _ := document["provisioner"].(string); kind == "StorageClass" && slices.Contains(row.Names, name) {
+				c.add(row, "provisioner "+name, "provisioner")
+			}
+		case "host-socket":
+			if kind != "PersistentVolume" {
+				continue
+			}
+			spec, _ := document["spec"].(map[string]any)
+			c.socket(row, spec["hostPath"], "spec.hostPath.path")
+			c.socket(row, spec["local"], "spec.local.path")
+		case "config-field":
+			// A kubeconfig is of kind Config and has no group.
+			if !slices.Contains(row.Kinds, kind) || !(isConfig || kind == "Config") {
+				continue
+			}
+			for _, value := range lookup(document, strings.Split(row.Path, ".")) {
+				text, _ := value.(string)
+				if len(row.Values) == 0 {
+					c.add(row, row.Path, row.Path)
+				} else if slices.Contains(row.Values, text) {
+					c.add(row, row.Path+" "+text, row.Path)
+				}
+			}
+		case "scheduler-plugin":
+			if !isConfig || !slices.Contains(row.Kinds, kind) {
+				continue
+			}
+			walkMaps(document["profiles"], 0, func(object map[string]any) {
+				if name, _ := object["name"].(string); slices.Contains(row.Names, name) {
+					c.add(row, "scheduler plugin "+name, "profiles")
+				}
+			})
+		}
+	}
+	if isConfig {
+		if gates, _ := document["featureGates"].(map[string]any); len(gates) > 0 {
+			c.featureGates("featureGates")
+		}
+		c.kubeadm(kind, document)
+	}
+	if strings.HasSuffix(group, ".cluster.x-k8s.io") && slices.Contains(clusterAPIKinds, kind) {
+		c.clusterAPI(document)
+	}
+	walkMaps(document, 0, func(object map[string]any) {
+		c.volumes(object)
+		c.annotations(kind, object)
+		c.configAPI(object)
+		c.container(object)
+	})
+}
+
+// volumes reads the lists named volumes (and the lists custom resources name
+// after it: extraVolumes, additionalVolumes).
+func (c *collector) volumes(object map[string]any) {
+	for key, child := range object {
+		items, ok := child.([]any)
+		if !ok || !strings.HasSuffix(strings.ToLower(key), "volumes") {
+			continue
+		}
+		for _, item := range items {
+			entry, _ := item.(map[string]any)
+			for _, row := range c.rows {
+				switch row.Carrier {
+				case "volume":
+					for _, name := range row.Names {
+						if value, ok := entry[name]; ok && value != nil {
+							c.add(row, name, "volumes[]."+name)
+						}
+					}
+				case "host-socket":
+					c.socket(row, entry["hostPath"], "volumes[].hostPath.path")
+				}
+			}
+		}
+	}
+}
+
+// socket adds the row when hostPath names one of its sockets or Windows pipes.
+func (c *collector) socket(row removedRow, hostPath any, field string) {
+	object, _ := hostPath.(map[string]any)
+	value, _ := object["path"].(string)
+	if value == "" {
+		return
+	}
+	clean := path.Clean(strings.ReplaceAll(value, `\`, "/"))
+	base := path.Base(clean)
+	if slices.Contains(row.Names, base) && (strings.HasSuffix(base, ".sock") || strings.Contains(clean, "/pipe/")) {
+		c.add(row, "a Docker socket of the node", field)
+	}
+}
+
+func (c *collector) annotations(kind string, object map[string]any) {
+	metadata, _ := object["metadata"].(map[string]any)
+	annotations, _ := metadata["annotations"].(map[string]any)
+	for key := range annotations {
+		for _, row := range c.rows {
+			if row.Carrier != "annotation" || len(row.Kinds) > 0 && !slices.Contains(row.Kinds, kind) {
+				continue
+			}
+			for _, name := range row.Names {
+				// A name ending in "/" is a prefix.
+				if key == name || strings.HasSuffix(name, "/") && strings.HasPrefix(key, name) {
+					c.add(row, "annotation "+name, "metadata.annotations")
+				}
+			}
+		}
+	}
+}
+
+func (c *collector) configAPI(object map[string]any) {
+	apiVersion, _ := object["apiVersion"].(string)
+	kind, _ := object["kind"].(string)
+	for _, row := range c.rows {
+		if row.Carrier == "config-api" && row.APIVersion == apiVersion && slices.Contains(row.Kinds, kind) {
+			c.add(row, apiVersion+" "+kind, "apiVersion")
+		}
+	}
+}
+
+// clusterAPI hands the kubeadm configurations of a Cluster API object to the
+// kubeadm reader.
+func (c *collector) clusterAPI(document map[string]any) {
+	walkMaps(document["spec"], 0, func(object map[string]any) {
+		for key, kind := range map[string]string{"clusterConfiguration": "ClusterConfiguration", "initConfiguration": "InitConfiguration", "joinConfiguration": "JoinConfiguration"} {
+			section, ok := object[key].(map[string]any)
+			if !ok {
+				continue
+			}
+			if gates, _ := section["featureGates"].(map[string]any); len(gates) > 0 {
+				c.featureGates(key + ".featureGates")
+			}
+			c.kubeadm(kind, section)
+		}
+	})
+}
+
+// kubeadm reads the component options a kubeadm configuration passes on.
+func (c *collector) kubeadm(kind string, document map[string]any) {
+	switch kind {
+	case "ClusterConfiguration":
+		for key, component := range map[string]string{"apiServer": "kube-apiserver", "controllerManager": "kube-controller-manager", "scheduler": "kube-scheduler"} {
+			section, _ := document[key].(map[string]any)
+			c.arguments(component, extraArgTokens(section["extraArgs"]), key+".extraArgs")
+		}
+	case "InitConfiguration", "JoinConfiguration":
+		registration, _ := document["nodeRegistration"].(map[string]any)
+		c.arguments("kubelet", extraArgTokens(registration["kubeletExtraArgs"]), "nodeRegistration.kubeletExtraArgs")
+	}
+}
+
+// container reads the options of a map that has command or args.
+func (c *collector) container(object map[string]any) {
+	command, args := argumentTokens(object["command"]), argumentTokens(object["args"])
+	tokens := append(slices.Clone(command), args...)
+	if len(tokens) == 0 {
+		return
+	}
+	c.arguments(componentOf(object, command, args), tokens, "command/args")
+}
+
+// componentOf names the Kubernetes component a container runs, or "". The
+// program of the command line, a shell line that names it, the image name or
+// the container name say so.
+func componentOf(object map[string]any, command, args []string) string {
+	words := command
+	if len(words) == 0 {
+		words = args
+	}
+	program := ""
+	// An option is never the program, though its value may end like one.
+	if len(words) > 0 && !strings.HasPrefix(words[0], "-") {
+		program = path.Base(words[0])
+	}
+	switch program {
+	case "sh", "bash", "dash", "ash", "exec", "env", "tini", "dumb-init":
+		for _, word := range append(slices.Clone(command), args...) {
+			if !strings.HasPrefix(word, "-") && slices.Contains(componentNames, path.Base(word)) {
+				return path.Base(word)
+			}
+		}
+	case "hyperkube":
+		for _, word := range append(slices.Clone(command), args...) {
+			for _, name := range componentNames {
+				if word == name || word == strings.TrimPrefix(name, "kube-") {
+					return name
+				}
+			}
+		}
+	}
+	if slices.Contains(componentNames, program) {
+		return program
+	}
+	image, _ := object["image"].(string)
+	image, _, _ = strings.Cut(image, "@")
+	image = image[strings.LastIndexByte(image, '/')+1:]
+	image, _, _ = strings.Cut(image, ":")
+	container, _ := object["name"].(string)
+	for _, name := range componentNames {
+		arch, suffixed := strings.CutPrefix(image, name+"-")
+		if container == name || image == name || suffixed && slices.Contains(imageArchitectures, arch) {
+			return name
+		}
+	}
+	return ""
+}
+
+// imageArchitectures are the suffixes a component image name may carry.
+var imageArchitectures = []string{"amd64", "arm64", "arm", "ppc64le", "s390x"}
+
+var admissionPluginFlags = []string{"enable-admission-plugins", "disable-admission-plugins", "admission-control"}
+
+// arguments reads long options, "--name=value" or "--name value". An
+// underscore in a name is read as a dash, as Kubernetes components read it.
+// Admission plugin names belong to kube-apiserver alone and are read from any
+// container; every other option only from its component.
+func (c *collector) arguments(component string, tokens []string, field string) {
+	for index, token := range tokens {
+		if !strings.HasPrefix(token, "--") {
+			continue
+		}
+		name, value, attached := strings.Cut(token[2:], "=")
+		name = strings.ReplaceAll(name, "_", "-")
+		if !attached && index+1 < len(tokens) && !strings.HasPrefix(tokens[index+1], "-") {
+			value = tokens[index+1]
+		}
+		// --name="value" inside a shell line keeps its opening quote.
+		value = strings.Trim(value, `"'`)
+		if name == "feature-gates" && component != "" && component != "kubectl" {
+			c.featureGates(field)
+		}
+		admission := slices.Contains(admissionPluginFlags, name)
+		unread := strings.Contains(value, "$")
+		for _, row := range c.rows {
+			ofComponent := slices.Contains(row.Components, component)
+			switch row.Carrier {
+			case "flag":
+				if ofComponent && slices.Contains(row.Names, name) {
+					c.add(row, "--"+name, field)
+				}
+			case "flag-value":
+				if !ofComponent || !slices.Contains(row.Names, name) {
+					continue
+				}
+				switch {
+				case unread:
+					c.add(row, "--"+name+" from a variable", field)
+				case len(row.Except) > 0 && !slices.Contains(row.Except, value):
+					c.add(row, "--"+name+" with another value", field)
+				case slices.Contains(row.Values, value):
+					c.add(row, "--"+name+"="+value, field)
+				}
+			case "admission-plugin":
+				if !admission {
+					continue
+				}
+				// A variable: which plugins it names is unknown.
+				if unread && component == "kube-apiserver" {
+					c.add(row, "--"+name+" from a variable", field)
+				}
+				for _, entry := range strings.Split(value, ",") {
+					if plugin := strings.Trim(entry, ` "'`); slices.Contains(row.Names, plugin) {
+						c.add(row, "admission plugin "+plugin, field)
+					}
+				}
+			}
+		}
+	}
+}
+
+// argumentTokens splits a command or args value into words. A word holding a
+// whole shell command line is split too, so "sh -c '...'" is read.
+func argumentTokens(value any) []string {
+	var tokens []string
+	add := func(text string) {
+		for _, word := range strings.Fields(text) {
+			tokens = append(tokens, strings.Trim(word, `"';`))
+		}
+	}
+	switch typed := value.(type) {
+	case string:
+		add(typed)
+	case []any:
+		for _, item := range typed {
+			if text, ok := item.(string); ok {
+				add(text)
+			}
+		}
+	}
+	return tokens
+}
+
+// extraArgTokens writes kubeadm extraArgs, in the map form or the list form,
+// as --name=value tokens.
+func extraArgTokens(value any) []string {
+	var tokens []string
+	add := func(name string, raw any) {
+		text, ok := raw.(string)
+		if !ok {
+			tokens = append(tokens, "--"+name)
+			return
+		}
+		tokens = append(tokens, "--"+name+"="+strings.ReplaceAll(text, " ", ""))
+	}
+	switch typed := value.(type) {
+	case map[string]any:
+		for name, raw := range typed {
+			add(name, raw)
+		}
+	case []any:
+		for _, item := range typed {
+			entry, _ := item.(map[string]any)
+			if name, _ := entry["name"].(string); name != "" {
+				add(name, entry["value"])
+			}
+		}
+	}
+	return tokens
+}
+
+// walkMaps calls visit on every map of value.
+func walkMaps(value any, depth int, visit func(map[string]any)) {
+	if depth > maxWalkDepth {
+		return
+	}
+	switch typed := value.(type) {
+	case map[string]any:
+		visit(typed)
+		for _, child := range typed {
+			walkMaps(child, depth+1, visit)
+		}
+	case []any:
+		for _, child := range typed {
+			walkMaps(child, depth+1, visit)
+		}
+	}
+}
+
+// lookup returns the values at a dotted path; "*" is every item of a list.
+func lookup(value any, segments []string) []any {
+	if len(segments) == 0 {
+		if value == nil {
+			return nil
+		}
+		return []any{value}
+	}
+	if segments[0] == "*" {
+		var out []any
+		items, _ := value.([]any)
+		for _, item := range items {
+			out = append(out, lookup(item, segments[1:])...)
+		}
+		return out
+	}
+	object, _ := value.(map[string]any)
+	return lookup(object[segments[0]], segments[1:])
+}

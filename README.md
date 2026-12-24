@@ -22,22 +22,20 @@ reviewed). Prufyx evaluates locally and offline, uploads nothing, and a
 deterministic engine computes every verdict: no model runs on your machine. When the
 evidence does not decide the question, the answer is `UNKNOWN`, not a guess.
 
-> **Status: public beta (pre-release), `v0.1.0-beta.2`.** Published builds are
+> **Status: public beta (pre-release), `v0.1.0-beta.3`.** Published builds are
 > on the [releases page](https://github.com/prufyx/prufyx/releases). The binary
 > carries embedded, time-limited knowledge, and `prufyx db update` fetches the
 > official signed feed. A build that cannot read the feed says so and keeps its
 > embedded knowledge. Results are scoped findings, not a guarantee that a whole
 > upgrade is safe.
 
-**Known problem in beta.1 and beta.2.** `prufyx scan` can answer PASS for a Kubernetes upgrade although it did not understand your files: when they hold only custom resources, or a document of another kind that carries Kubernetes objects inside it. If your files hold any object that is not built into Kubernetes, read a PASS as UNKNOWN. A PASS can also be wrong when you declare kubelet versions. Check by hand that no kubelet is newer than your current control plane, and that none is too old for the new one. The next release corrects this.
-
 ## See it in a minute
 
-Install the `v0.1.0-beta.2` release for Linux amd64 (the tag is pinned; the
+Install the `v0.1.0-beta.3` release for Linux amd64 (the tag is pinned; the
 checksum is verified before anything is unpacked), then scan the example:
 
 ```sh
-v=v0.1.0-beta.2; f=prufyx_${v}_linux_amd64.tar.gz; u=https://github.com/prufyx/prufyx/releases/download/$v; curl -fsSLO $u/$f && curl -fsSL $u/SHA256SUMS | grep " $f\$" | sha256sum -c - && tar xzf $f && mkdir -p ~/.local/bin && install prufyx_${v}_linux_amd64/prufyx ~/.local/bin/
+v=v0.1.0-beta.3; f=prufyx_${v}_linux_amd64.tar.gz; u=https://github.com/prufyx/prufyx/releases/download/$v; curl -fsSLO $u/$f && curl -fsSL $u/SHA256SUMS | grep " $f\$" | sha256sum -c - && tar xzf $f && mkdir -p ~/.local/bin && install prufyx_${v}_linux_amd64/prufyx ~/.local/bin/
 export PATH="$HOME/.local/bin:$PATH"
 git clone --depth 1 https://github.com/prufyx/prufyx.git
 cd prufyx/examples/cronjob && chmod 600 prufyx.yaml rendered.yaml
@@ -251,8 +249,8 @@ not support.
 `check` exit `0` is a scoped pass: add `--strict-exit` in CI, so it exits `14`.
 Full meanings: [verdicts](cli/docs/verdicts.md) and [exit codes](cli/docs/exit-codes.md).
 In CI, `scan` gates on its exit code. `--fail-on blocked` makes an `UNKNOWN`
-scan exit `0` (except when manifests use an API version the target does not
-serve); that `0` is not a pass, so use it knowingly.
+scan exit `0` (except when manifests use an API version or another part that the
+target no longer has); that `0` is not a pass, so use it knowingly.
 
 ### More examples
 
@@ -342,11 +340,11 @@ where the cited evidence states that range. Outside it, the result is
 
 ## Beta
 
-This tree is prepared as the beta pre-release `v0.1.0-beta.2`; published builds
+This tree is prepared as the beta pre-release `v0.1.0-beta.3`; published builds
 are on the [releases page](https://github.com/prufyx/prufyx/releases). Read the
 [beta tester guide](cli/docs/beta-tester-guide.md) for install and
 verification, the main commands and how to report a wrong answer, and the
-[release notes](cli/docs/release-notes-v0.1.0-beta.2.md) for what a build
+[release notes](cli/docs/release-notes-v0.1.0-beta.3.md) for what a build
 contains and its known limits. The coverage figures live in the generated block
 below, not in the guide. A beta result is a scoped finding, never a whole-upgrade
 certificate.
@@ -364,12 +362,8 @@ Catalogued is not the same as decided.
 A project is catalogued when it has a reviewed custom-resource target (118 projects: 50 of the CNCF landscape catalog, 68 of the community catalog). It is decided only for the upgrades that a rule or line attestation covers for the whole release-line pair (A or B in the table below). Of the 68 community-catalog projects, 21 hold a published rule or current line attestation for the CRD version family and 47 hold none.
 <!-- crd-catalogue:end -->
 
-In beta.0, a community-catalog project without data in the embedded knowledge
-is not scannable: `scan`, `plan` and `check cncf --custom-resources` refuse it
-with exit `2` instead of answering. The beta.1 changelog lists no change to
-that refusal; scanning these projects remains planned. What beta.1 changed is
-that a scan reports a project whose target holds rules this build cannot
-evaluate with the gap `PROJECT_NOT_IN_KNOWLEDGE` instead of failing. The
+For a community-catalog project without data in the embedded knowledge, `scan`
+and `plan` answer `UNKNOWN` (exit `11`): nothing about it was checked. The
 generated sentence above counts the community projects that hold CRD knowledge.
 
 ## How rules are checked
@@ -388,7 +382,7 @@ without a signature.
 Correction of 2026-12-23: until then this README and our first page said that a
 person read the evidence of every rule marked reviewed. Our records do not show
 that, so the words were changed. One sentence above is written by our own
-generator and still says the old thing; it changes with the next beta.
+generator and still says the old thing; it will be corrected in a later release.
 
 ## How we verify
 
@@ -740,7 +734,10 @@ In plain terms: the rules are exact transitions, mostly for older
 releases. Only a minority of upgrades between two release lines are decided as a
 whole (see the table above).
 Kubernetes API removals exist for upgrades to 1.22, 1.25-1.27, 1.29,
-1.32-1.34 and 1.37, plus the in-tree dockershim removal in 1.24.
+1.32-1.34 and 1.37, plus the in-tree dockershim removal in 1.24. Other removed
+things in the manifests (volume types, component options, admission plugins and
+more) are [named and never passed](cli/docs/scan.md#removed-things-other-than-api-versions),
+not decided by a rule.
 Each served-API removal rule covers every patch release of the previous line
 going to every patch release of the line that stops serving the API, so a
 manifest at the removed version answers `BLOCKED` for any such pair (for

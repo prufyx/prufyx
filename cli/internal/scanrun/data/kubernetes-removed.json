@@ -1,0 +1,96 @@
+{
+  "rows": [
+    {"release": "1.16", "carrier": "volume", "names": ["photonPersistentDisk"], "source": "https://kubernetes.io/docs/reference/storage/volume-types/#removed-volume-types"},
+    {"release": "1.16", "carrier": "provisioner", "names": ["kubernetes.io/photon-pd"], "source": "https://kubernetes.io/docs/reference/storage/volume-types/#removed-volume-types"},
+
+    {"release": "1.22", "carrier": "volume", "names": ["scaleIO"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.22.md"},
+    {"release": "1.22", "carrier": "provisioner", "names": ["kubernetes.io/scaleio"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.22.md"},
+    {"release": "1.22", "carrier": "flag", "components": ["kube-scheduler"], "names": ["hard-pod-affinity-symmetric-weight", "scheduler-name", "algorithm-provider"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.22.md"},
+    {"release": "1.22", "carrier": "flag", "components": ["kube-controller-manager"], "names": ["horizontal-pod-autoscaler-use-rest-clients"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.22.md"},
+    {"release": "1.22", "carrier": "flag", "components": ["kube-apiserver"], "names": ["ssh-user", "ssh-keyfile"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.22.md"},
+    {"release": "1.22", "carrier": "flag", "components": ["kubelet"], "names": ["chaos-chance"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.22.md"},
+
+    {"release": "1.23", "carrier": "flag", "components": ["kube-scheduler"], "names": ["policy-config-file", "policy-configmap", "policy-configmap-namespace", "use-legacy-policy-config"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.23.md"},
+    {"release": "1.23", "carrier": "flag", "components": ["kubelet"], "names": ["experimental-bootstrap-kubeconfig", "seccomp-profile-root"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.23.md"},
+    {"release": "1.23", "carrier": "config-field", "kinds": ["KubeletConfiguration"], "path": "seccompProfileRoot", "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.23.md"},
+    {"release": "1.23", "carrier": "config-api", "apiVersion": "kubescheduler.config.k8s.io/v1beta1", "kinds": ["KubeSchedulerConfiguration"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.23.md"},
+
+    {"release": "1.24", "carrier": "host-socket", "names": ["docker.sock", "dockershim.sock", "docker_engine", "dockershim"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.24.md"},
+    {"release": "1.24", "carrier": "flag", "components": ["kubelet"], "names": ["experimental-dockershim-root-directory", "docker-endpoint", "image-pull-progress-deadline", "network-plugin", "cni-conf-dir", "cni-bin-dir", "cni-cache-dir", "network-plugin-mtu", "experimental-check-node-capabilities-before-mount", "non-masquerade-cidr", "dynamic-config-dir"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.24.md"},
+    {"release": "1.24", "carrier": "flag", "components": ["kube-apiserver"], "names": ["insecure-port", "insecure-bind-address", "port", "address", "experimental-encryption-provider-config", "target-ram-mb", "deserialization-cache-size"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.24.md"},
+    {"release": "1.24", "carrier": "flag", "components": ["kube-controller-manager"], "names": ["port", "address", "deployment-controller-sync-period"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.24.md"},
+    {"release": "1.24", "carrier": "flag", "components": ["kube-scheduler"], "names": ["port", "address"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.24.md"},
+    {"release": "1.24", "carrier": "flag", "components": ["kubelet", "kube-proxy"], "names": ["really-crash-for-testing"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.24.md"},
+    {"release": "1.24", "carrier": "flag-value", "components": ["kube-apiserver"], "names": ["audit-log-version", "audit-webhook-version"], "values": ["audit.k8s.io/v1alpha1", "audit.k8s.io/v1beta1"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.24.md"},
+    {"release": "1.24", "carrier": "annotation", "kinds": ["Service"], "names": ["service.alpha.kubernetes.io/tolerate-unready-endpoints"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.24.md"},
+    {"release": "1.24", "carrier": "config-field", "kinds": ["Config"], "path": "users.*.user.exec.apiVersion", "values": ["client.authentication.k8s.io/v1alpha1"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.24.md"},
+
+    {"release": "1.25", "carrier": "volume", "names": ["flocker", "quobyte", "storageos"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.25.md"},
+    {"release": "1.25", "carrier": "provisioner", "names": ["kubernetes.io/quobyte", "kubernetes.io/storageos"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.25.md"},
+    {"release": "1.25", "carrier": "admission-plugin", "names": ["PodSecurityPolicy"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.25.md"},
+    {"release": "1.25", "carrier": "flag", "components": ["kube-apiserver"], "names": ["service-account-api-audiences"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.25.md"},
+    {"release": "1.25", "carrier": "flag", "components": ["kube-controller-manager"], "names": ["deleting-pods-qps", "deleting-pods-burst", "register-retry-count", "experimental-cluster-signing-duration"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.25.md"},
+    {"release": "1.25", "carrier": "flag", "components": ["kubelet"], "names": ["experimental-kernel-memcg-notification"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.25.md"},
+    {"release": "1.25", "carrier": "annotation", "verb": "not read by the kubelet since", "names": ["seccomp.security.alpha.kubernetes.io/pod", "container.seccomp.security.alpha.kubernetes.io/"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.25.md"},
+
+    {"release": "1.26", "carrier": "volume", "names": ["glusterfs"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.26.md"},
+    {"release": "1.26", "carrier": "provisioner", "names": ["kubernetes.io/glusterfs"], "source": "https://kubernetes.io/docs/reference/storage/volume-types/#removed-volume-types"},
+    {"release": "1.26", "carrier": "volume", "redirected": true, "names": ["cinder"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.26.md"},
+    {"release": "1.26", "carrier": "provisioner", "redirected": true, "names": ["kubernetes.io/cinder"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.26.md"},
+    {"release": "1.26", "carrier": "flag-value", "components": ["kube-apiserver", "kube-controller-manager", "kubelet"], "names": ["cloud-provider"], "values": ["openstack"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.26.md"},
+    {"release": "1.26", "carrier": "flag", "components": ["kube-apiserver", "kube-controller-manager", "kube-scheduler", "kubelet", "kube-proxy"], "names": ["logtostderr", "alsologtostderr", "log-dir", "log-file", "log-file-max-size", "skip-headers", "skip-log-headers", "add-dir-header", "stderrthreshold", "one-output", "log-backtrace-at"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.26.md"},
+    {"release": "1.26", "carrier": "flag-value", "components": ["kube-proxy"], "names": ["proxy-mode"], "values": ["userspace"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.26.md"},
+    {"release": "1.26", "carrier": "config-field", "kinds": ["KubeProxyConfiguration"], "path": "mode", "values": ["userspace"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.26.md"},
+    {"release": "1.26", "carrier": "config-field", "kinds": ["Config"], "path": "users.*.user.auth-provider.name", "values": ["gcp", "azure"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.26.md"},
+
+    {"release": "1.27", "carrier": "volume", "redirected": true, "names": ["awsElasticBlockStore", "azureDisk"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.27.md"},
+    {"release": "1.27", "carrier": "provisioner", "redirected": true, "names": ["kubernetes.io/aws-ebs", "kubernetes.io/azure-disk"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.27.md"},
+    {"release": "1.27", "carrier": "flag-value", "components": ["kube-apiserver", "kube-controller-manager", "kubelet"], "names": ["cloud-provider"], "values": ["aws"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.27.md"},
+    {"release": "1.27", "carrier": "flag", "components": ["kube-controller-manager"], "names": ["enable-taint-manager", "pod-eviction-timeout"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.27.md"},
+    {"release": "1.27", "carrier": "flag", "components": ["kube-apiserver", "kubelet"], "names": ["master-service-namespace"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.27.md"},
+    {"release": "1.27", "carrier": "flag", "components": ["kubelet"], "names": ["container-runtime"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.27.md"},
+    {"release": "1.27", "carrier": "config-api", "apiVersion": "kubeadm.k8s.io/v1beta2", "kinds": ["ClusterConfiguration", "InitConfiguration", "JoinConfiguration", "ClusterStatus"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.27.md"},
+
+    {"release": "1.28", "carrier": "flag", "components": ["kube-scheduler"], "names": ["lock-object-namespace", "lock-object-name"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.28.md"},
+    {"release": "1.28", "carrier": "config-api", "apiVersion": "kubescheduler.config.k8s.io/v1beta2", "kinds": ["KubeSchedulerConfiguration"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.28.md"},
+    {"release": "1.28", "carrier": "volume", "redirected": true, "names": ["gcePersistentDisk"], "source": "https://kubernetes.io/docs/reference/storage/volume-types/#removed-volume-types"},
+    {"release": "1.28", "carrier": "provisioner", "redirected": true, "names": ["kubernetes.io/gce-pd"], "source": "https://kubernetes.io/docs/reference/storage/volume-types/#removed-volume-types"},
+
+    {"release": "1.29", "carrier": "config-api", "apiVersion": "kubescheduler.config.k8s.io/v1beta3", "kinds": ["KubeSchedulerConfiguration"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.29.md"},
+    {"release": "1.29", "carrier": "scheduler-plugin", "kinds": ["KubeSchedulerConfiguration"], "names": ["SelectorSpread"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.29.md"},
+    {"release": "1.29", "carrier": "flag-value", "verb": "off by default since", "components": ["kube-apiserver", "kube-controller-manager", "kubelet"], "names": ["cloud-provider"], "values": ["aws", "azure", "gce", "openstack", "vsphere"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.29.md"},
+
+    {"release": "1.30", "carrier": "admission-plugin", "names": ["SecurityContextDeny"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.30.md"},
+    {"release": "1.30", "carrier": "volume", "redirected": true, "names": ["azureFile", "vsphereVolume"], "source": "https://kubernetes.io/docs/reference/storage/volume-types/#removed-volume-types"},
+    {"release": "1.30", "carrier": "provisioner", "redirected": true, "names": ["kubernetes.io/azure-file", "kubernetes.io/vsphere-volume"], "source": "https://kubernetes.io/docs/reference/storage/volume-types/#removed-volume-types"},
+    {"release": "1.30", "carrier": "flag-value", "components": ["kube-apiserver", "kube-controller-manager", "kubelet"], "names": ["cloud-provider"], "values": ["azure", "vsphere"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.30.md"},
+    {"release": "1.30", "carrier": "config-field", "kinds": ["KubeletConfiguration"], "path": "memorySwap.swapBehavior", "values": ["UnlimitedSwap"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.30.md"},
+    {"release": "1.30", "carrier": "flag", "components": ["kubectl"], "names": ["prune-whitelist"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.30.md"},
+
+    {"release": "1.31", "carrier": "volume", "names": ["cephfs", "rbd"], "source": "https://kubernetes.io/docs/reference/storage/volume-types/#removed-volume-types"},
+    {"release": "1.31", "carrier": "provisioner", "names": ["kubernetes.io/rbd"], "source": "https://kubernetes.io/docs/reference/storage/volume-types/#removed-volume-types"},
+    {"release": "1.31", "carrier": "flag", "components": ["kubelet"], "names": ["keep-terminated-pod-volumes", "iptables-masquerade-bit", "iptables-drop-bit"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.31.md"},
+    {"release": "1.31", "carrier": "flag-value", "components": ["kube-apiserver", "kube-controller-manager", "kubelet"], "names": ["cloud-provider"], "values": ["gce"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.31.md"},
+    {"release": "1.31", "carrier": "flag", "components": ["kube-controller-manager"], "names": ["horizontal-pod-autoscaler-upscale-delay", "horizontal-pod-autoscaler-downscale-delay", "volume-host-cidr-denylist", "volume-host-allow-local-loopback"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.31.md"},
+    {"release": "1.31", "carrier": "flag", "components": ["kube-proxy"], "names": ["proxy-port-range"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.31.md"},
+    {"release": "1.31", "carrier": "admission-plugin", "names": ["PersistentVolumeLabel"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.31.md"},
+
+    {"release": "1.32", "carrier": "scheduler-plugin", "kinds": ["KubeSchedulerConfiguration"], "names": ["AzureDiskLimits", "CinderLimits", "EBSLimits", "GCEPDLimits"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.32.md"},
+    {"release": "1.32", "carrier": "flag-value", "verb": "not accepted since", "components": ["kube-controller-manager"], "names": ["cloud-provider"], "except": ["external", ""], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.32.md"},
+
+    {"release": "1.33", "carrier": "flag", "components": ["kube-apiserver"], "names": ["cloud-provider", "cloud-config"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.33.md"},
+    {"release": "1.33", "carrier": "volume", "verb": "disabled by default since", "names": ["gitRepo"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.33.md"},
+
+    {"release": "1.34", "carrier": "flag", "components": ["kubelet"], "names": ["cloud-config", "register-schedulable"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.34.md"},
+
+    {"release": "1.35", "carrier": "flag", "components": ["kubelet"], "names": ["pod-infra-container-image"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.35.md"},
+
+    {"release": "1.36", "carrier": "volume", "redirected": true, "names": ["portworxVolume"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.36.md"},
+    {"release": "1.36", "carrier": "provisioner", "redirected": true, "names": ["kubernetes.io/portworx-volume"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.36.md"},
+    {"release": "1.36", "carrier": "config-api", "apiVersion": "apiserver.config.k8s.io/v1alpha1", "kinds": ["WebhookAdmission", "WebhookAdmissionConfiguration"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.36.md"},
+
+    {"release": "1.37", "carrier": "flag", "components": ["kubelet"], "names": ["application-metrics-count-limit", "boot-id-file", "container-hints", "containerd", "containerd-namespace", "enable-load-reader", "event-storage-age-limit", "event-storage-event-limit", "global-housekeeping-interval", "log-cadvisor-usage", "machine-id-file", "storage-driver-user", "storage-driver-password", "storage-driver-host", "storage-driver-db", "storage-driver-table", "storage-driver-secure", "storage-driver-buffer-duration"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.37.md"},
+    {"release": "1.37", "carrier": "flag", "components": ["kube-controller-manager"], "names": ["concurrent-service-syncs"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.37.md"},
+    {"release": "1.37", "carrier": "config-api", "apiVersion": "kubeadm.k8s.io/v1beta3", "kinds": ["ClusterConfiguration", "InitConfiguration", "JoinConfiguration", "ResetConfiguration", "UpgradeConfiguration"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.37.md"}
+  ]
+}
