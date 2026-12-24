@@ -205,10 +205,9 @@ through `--fail-on blocked` or `--fail-on none`, with a note on standard error,
 though not while the new side uses an API version the target does not serve without
 a BLOCKED finding for it.
 
-The report names objects, field paths, line numbers, image references and the names of environment variables and ConfigMap entries. Of
-your values it prints image references and, under a changed field, the old and
-new value as described above; ConfigMap entries and Secret data are never
-printed. `--redact` leaves changed values out, replaces names,
+The report names objects, field paths, line numbers, image references and the names of environment variables and ConfigMap entries.
+Without `--redact` the report prints image references and, under a changed field, the old and the new value where it is not withheld as described above, so values from your configuration can appear in it; ConfigMap entries and Secret data are never printed.
+`--redact` leaves changed values out, replaces names,
 namespaces, images, file names and entry names with digests;
 field paths stay, with the names you chose in them (map entries such as data,
 label and annotation keys) replaced too.

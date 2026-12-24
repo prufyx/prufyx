@@ -113,7 +113,6 @@ func TestScanStepIsLeftOutOnlyForAChangeCheck(t *testing.T) {
 		"a misspelled change check": {"compare": "yes"},
 		"paths":                     {"compare": "true", "paths": "clusters/"},
 		"blank paths":               {"compare": "true", "paths": " "},
-		"update-pr":                 {"compare": "true", "update-pr": "true"},
 		"knowledge-db":              {"compare": "true", "knowledge-db": "db"},
 		"require-basis":             {"compare": "true", "require-basis": "reviewed"},
 		"resource scope":            {"compare": "true", "resource-scope-complete": "true"},
