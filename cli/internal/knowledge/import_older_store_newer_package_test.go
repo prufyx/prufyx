@@ -62,31 +62,28 @@ func TestOlderStoreAfterAKilledUpdateOtherPackageOrLaterClock(t *testing.T) {
 				newer := ps.f.write(t, knowledgefixture.ProjectsPackage{Targets: cachedTargets(t, "7", nil)})
 				receipt, err := importWithProfile(ImportRequest{PackagePath: newer, StoreRoot: ps.f.store}, p, p.admit, time.Time{}, nil, nil)
 				t.Logf("ANSWER a %s/%s newer package: %s status=%q err=%v", kind, sh.name, answerClass(err), receipt.Status, err)
-				// (a) A different package is not taken while the cut one is
-				// pending: the same answer as an ordinary store gives.
-				if !errors.Is(err, ErrRecoveryRequired) || receipt.Status != "" {
+				// (a) A different, newer package replaces the mark of the cut
+				// one and imports (it was recovery required for ever).
+				if err != nil || receipt.Status != "IMPORTED" || receipt.TrustReceipt.KnowledgeRevision != "7" {
 					t.Fatalf("newer package: status=%q err=%v", receipt.Status, err)
 				}
-				// (b) Nothing changed, so the next try says the same, the status
-				// asks for recovery, and the cut package still imports.
-				before := treeDigest(t, ps.f.store)
-				assertAfterwards(t, kind+"/"+sh.name+"/newer", ps)
-				after := treeDigest(t, ps.f.store)
-				// Only the clock floor moves (it only ever moves forward).
-				delete(before, "clock-floor.json")
-				delete(after, "clock-floor.json")
-				requireSameTree(t, before, after)
-				done, err := importWithProfile(ps.req, p, p.admit, time.Time{}, nil, nil)
-				if err != nil || done.Status != "IMPORTED" || done.TrustReceipt.KnowledgeRevision != "6" {
-					t.Fatalf("the cut package again: %+v err=%v", done, err)
+				if pendingExists(t, ps.f.store) {
+					t.Fatal("the mark of the cut import remains")
+				}
+				// (b) Status and scan are those of the new package. The
+				// unfinished directory is left as it was and nothing loads it;
+				// the strict walk over every directory still names it.
+				status, err := InspectConstraintsProjects(ps.f.store)
+				if err != nil || status.State != "READY" || status.SelectedRevision != "7" {
+					t.Fatalf("status: %+v err=%v", status, err)
 				}
 				store, err := ensureStoreRoot(ps.f.store)
 				if err != nil {
 					t.Fatal(err)
 				}
 				defer store.Close()
-				if err := verifyStoredTrustStates(store, p); err != nil {
-					t.Fatalf("strict check after the cut package completed: %v", err)
+				if _, err := loadTrustByDigestForProfile(store, "sha256:"+filepath.Base(ps.partial), p); err == nil {
+					t.Fatal("the unfinished directory loads")
 				}
 			})
 			t.Run(kind+"/"+sh.name+"/same package, later clock", func(t *testing.T) {
@@ -115,41 +112,5 @@ func TestOlderStoreAfterAKilledUpdateOtherPackageOrLaterClock(t *testing.T) {
 				}
 			})
 		}
-	}
-}
-
-// assertAfterwards logs what status, scan, the strict check over every trust
-// state directory and the next update say after the import above.
-func assertAfterwards(t *testing.T, label string, ps partialStore) {
-	t.Helper()
-	p := constraintsProjectsProfile()
-	status, err := InspectConstraintsProjects(ps.f.store)
-	t.Logf("ANSWER b %s: status state=%q rev=%q err=%v", label, status.State, status.SelectedRevision, err)
-	if err != nil || status.State != "RECOVERY_REQUIRED" {
-		t.Fatalf("status: %+v err=%v", status, err)
-	}
-	_, openErr := OpenSelectedCNCF(SelectionRequest{StoreRoot: ps.f.store}, []string{"cert-manager"})
-	t.Logf("ANSWER b %s: scan opens: %s err=%v", label, answerClass(openErr), openErr)
-	if !errors.Is(openErr, ErrRecoveryRequired) {
-		t.Fatalf("scan: %v", openErr)
-	}
-	store, err := ensureStoreRoot(ps.f.store)
-	if err != nil {
-		t.Fatal(err)
-	}
-	strict := verifyStoredTrustStates(store, p)
-	store.Close()
-	t.Logf("ANSWER b %s: strict check over every state directory: %s err=%v", label, answerClass(strict), strict)
-	// The strict check does call the store damaged while the directory is
-	// unfinished; it runs only to classify a store as unsupported, after the
-	// recovery check has already answered.
-	if !errors.Is(strict, ErrIntegrity) {
-		t.Fatalf("strict check: %v", strict)
-	}
-	next := ps.f.write(t, knowledgefixture.ProjectsPackage{Targets: cachedTargets(t, "8", nil)})
-	receipt, err := importWithProfile(ImportRequest{PackagePath: next, StoreRoot: ps.f.store}, p, p.admit, time.Time{}, nil, nil)
-	t.Logf("ANSWER b %s: next update: %s status=%q err=%v", label, answerClass(err), receipt.Status, err)
-	if !errors.Is(err, ErrRecoveryRequired) || receipt.Status != "" {
-		t.Fatalf("next update: status=%q err=%v", receipt.Status, err)
 	}
 }
