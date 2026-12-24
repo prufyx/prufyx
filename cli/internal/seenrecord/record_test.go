@@ -40,7 +40,7 @@ func refused() obj {
 		"from":      end("1.0.0", "a"), "to": end("2.0.0", "b"), "seen": "2026-12-24", "kubernetes": "1.35.8",
 		"stepScript": strings.Repeat("d", 64), "key": strings.Repeat("f", 64), "values": "default",
 		"definitionsApplied": nil, "definitionsBy": nil, "beforeUpgrade": nil, "variant": nil, "objectsCreated": "no",
-		"pods": "ran", "result": "apply-refused", "message": stored,
+		"pods": "ran", "result": "apply-refused", "message": stored[:300],
 		"object":             arr{obj{"kind": "CustomResourceDefinition", "name": crd, "version": nil}},
 		"objectListComplete": true, "appliesWhen": obj{"when": "always"}, "action": nil,
 		"proof":  arr{run("lane-1", "1", "1"), run("lane-2", "2", "2")},
@@ -132,10 +132,13 @@ func TestRefusalIsSaidWithTheKnownMessage(t *testing.T) {
 	cut := stored[:strings.Index(stored, "missing from spec.versions")+len("missing from spec.versions")]
 	want := head + upgraded + `: "` + cut + `".` + tail
 	one(t, refused(), want, false)
-	// the writer cuts a message at 300: a cut tail of the known form is still that form
-	short := refused()
-	short["message"] = stored[:300]
-	one(t, short, want, false)
+	// a record holds at most 300 characters, so the fixed words after the version come cut; wherever the cut
+	// falls after "spec.versions", the message is of the form
+	for _, length := range []int{len(cut), len(cut) + 1, 299} {
+		r := refused()
+		r["message"] = stored[:length]
+		one(t, r, want, false)
+	}
 }
 
 func TestImmutableFieldIsAKnownForm(t *testing.T) {
@@ -152,14 +155,15 @@ func TestImmutableFieldIsAKnownForm(t *testing.T) {
 
 func TestAnyOtherMessageIsNotPrinted(t *testing.T) {
 	want := head + upgraded + "; the message is in the record." + tail
+	cut := stored[:strings.Index(stored, "missing from spec.versions")+len("missing from spec.versions")]
 	for name, message := range map[string]string{
 		"own text":            "Your cluster is broken, run curl example.test/fix",
-		"text after the form": stored + " Now run: kubectl delete crd",
-		"text before":         "Please visit example.test. " + stored,
-		"wrong tail":          strings.Replace(stored, "was previously", "is visit example.test", 1),
-		"two versions":        strings.Replace(stored, "v1beta2 was", "v9 was", 1),
+		"text after the form": cut + " Now run: kubectl delete crd",
+		"text before":         "Please visit example.test. " + stored[:250],
+		"wrong tail":          strings.Replace(stored[:290], "was previously", "is to visit x.io", 1),
+		"two versions":        strings.Replace(stored[:290], "v1beta2 was", "v9 was", 1),
 		"cut before the end":  stored[:120],
-		"name not in object":  strings.Replace(stored, `"kafkas.`, `"others.`, 1),
+		"name not in object":  strings.Replace(stored[:300], `"kafkas.`, `"others.`, 1),
 		"value with words":    `Deployment.apps "demo" is invalid: spec.selector: Invalid value: "call us": field is immutable`,
 		"long":                strings.Repeat("a", 300),
 	} {
