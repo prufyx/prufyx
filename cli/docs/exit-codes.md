@@ -90,8 +90,20 @@ table above.
 | `--fail-on` | verdict `BLOCKED` | verdict `UNKNOWN` (not every area checked) |
 | --- | --- | --- |
 | `unknown` (default) | `10` | `11` |
-| `blocked` | `10` | `0`, except `11` when manifests use an API version the target does not serve or something else it removed |
+| `blocked` | `10` | `0`, except `11` when manifests use an API version the target does not serve or something else it removed, or when nothing of the input was read or checked |
 | `none` | `0`, except `10` when manifests use an API version the target does not serve or something else it removed | `0`, except `11` for the same case |
+
+Nothing read is never a green check. When nothing of the input was read or
+checked, `--fail-on blocked` keeps exit `11`; only `none` reports it as exit
+`0`. That is so when the files hold only unrendered templates, only files under
+other names, hidden directories or symlinks, only documents that are not
+Kubernetes objects, or only custom resources that no check covers; and when no
+targeted component is checked at all. The JSON report then has
+`summary.nothingChecked: true`, and `scan` prints on standard error:
+`prufyx: note: nothing of the input was read or checked, so --fail-on blocked keeps exit 11; only --fail-on none reports it as exit 0`.
+An input in which some documents were read and checked and others were not is
+not this case: the others are named under NOT CHECKED. An input with no document
+at all (an empty directory) is refused with exit `2`, as before.
 
 - Exit `0` with `--fail-on blocked` or `none` can be a blocked or undecided
   scan, so it is **not** a pass. Whenever the flag changes a non-zero verdict
