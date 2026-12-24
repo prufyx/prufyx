@@ -58,7 +58,8 @@ func TestScanCommand(t *testing.T) {
 	// Removed at or before the current line: no rule decides it, and the
 	// answer names it instead of "no blockers".
 	code, stdout, _ = runScan(t, append([]string{path, "--from", "kubernetes=1.25.2", "--to", "kubernetes=1.30.4"}, declared...)...)
-	if code != ExitUnknown || !strings.HasPrefix(stdout, "UNKNOWN: manifests use API versions the target does not serve") || strings.Contains(stdout, "NO BLOCKERS FOUND") {
+	// Over several minor versions the first line names the steps first.
+	if code != ExitUnknown || !strings.HasPrefix(stdout, "UNKNOWN: not one step, go through 1.26, 1.27, 1.28, 1.29, 1.30; each step is judged below; manifests use API versions the target does not serve\n") || strings.Contains(stdout, "NO BLOCKERS FOUND") {
 		t.Fatalf("unknown: %d\n%s", code, stdout)
 	}
 	code, _, stderr = runScan(t, path, "--to", "kubernets=1.30.4")
