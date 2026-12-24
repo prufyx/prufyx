@@ -24,13 +24,13 @@ and commit it. These commands make the same two folders as the workflow does:
 `prufyx compare` has two forms, and they differ in what they run:
 
 - `prufyx compare --before DIR --after DIR` RUNS `helm` and `kustomize` (or
-  `kubectl kustomize`) on your machine. This page and the workflow use it. The
-  form with two folders has no `--fail-on`.
+  `kubectl kustomize`) on your machine. This page and the workflow use it.
 - `prufyx compare --old FILE --new FILE`, on renders you made yourself, runs no
-  program. Only the form with two renders takes `--fail-on`, which defaults to
-  `unknown`. See [render-compare.md](render-compare.md).
+  program. See [render-compare.md](render-compare.md).
 
-The flags of the two forms cannot be mixed.
+Both forms take `--fail-on blocked|unknown|none`, with the meaning it has for
+`scan`; it defaults to `unknown`. The workflow below passes `blocked`. The flags
+of the two forms cannot be mixed otherwise.
 
 ```sh
 git fetch --quiet origin
@@ -46,7 +46,7 @@ git worktree remove ../prufyx-after
 Put your branch for `main`, your Kubernetes version for `1.34.0` and your
 repository for `OWNER/REPO`. You get the change check of the workflow, from the
 same flags. The line that names the `helm` version can differ. The command
-ends with status 10 for `BLOCKED` and 11 for `UNKNOWN`, never 0. It takes any
+ends with status 10 for `BLOCKED` and 11 for `UNKNOWN`. It takes any
 two folders, so git is not needed for them.
 
 ## 2. Copy this file
@@ -126,7 +126,7 @@ no image change, the report is:
 ```text
 Prufyx change check: UNKNOWN: no version update the renderer knows is in the diff. Next step: compare what you apply before and after the change with prufyx compare.
 
-Nothing was compared. This is not a pass, although a CI job does not fail for it.
+Nothing was compared. This is not a pass, also where a CI job does not fail for it.
 ```
 
 When a version changes in a place the check does not read, the report is:
@@ -134,11 +134,11 @@ When a version changes in a place the check does not read, the report is:
 ```text
 Prufyx change check: UNKNOWN: the changed version is not a chart or image step the renderer knows. Next step: render both versions with your own tool and settings and give them to prufyx compare.
 
-Nothing was compared. This is not a pass, although a CI job does not fail for it.
+Nothing was compared. This is not a pass, also where a CI job does not fail for it.
 ```
 
-In both cases the change check does not fail the job, also with
-`compare-fail-on: unknown`.
+In both cases the change check does not fail the job by default. With
+`compare-fail-on: unknown` it does.
 
 ## 7. What it reads, and what it does not
 
