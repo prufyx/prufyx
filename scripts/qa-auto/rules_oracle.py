@@ -26,6 +26,9 @@ source below a minimum source version, a probed upgrade from below it must not e
 safe, and every embedded data file must be classified.
 Case key = "floor|...".
 
+Upstream limits (upstream_limits.py, upstream_limits.json): the oracle's own limits, derived from upstream text. A rule
+pair they do not allow must not exit 0, and the program's limit list must not be looser. Case key = "limit|...".
+
 Allow-list STATE/rules-allow.json = {"<rule id>#<variant id>" | "*#<variant id>": {"ref": "tracking reference", "reason": "..."}}
 for documented, scoped PASS cases. An allowed key that still passes is reported and does not alarm; an allowed key whose
 case is now non-PASS (or a "*" key that matched nothing although the variant ran, or a key whose rule id left rules.json
@@ -40,6 +43,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from qalib import BIN, SRC, boxed, TMP, NOW, ENV, case, counts, dump, write_private, rules_control_wrongpass, rules_variant_wrongpass
 import corpus
 import source_floors
+import upstream_limits
 PASS_OK = corpus.PASS_OK
 
 RULES = "cli/internal/cncfcheck/data/rules.json"
@@ -323,6 +327,7 @@ for k in allow:
         else:
             cases.append(case("rules", "allowed-not-run:" + k, ref=allow[k].get("ref")))  # outside QA_PROJECTS scope: INFO
 cases += source_floors.cases(SRC)  # every floor on every run: no project or rule-id filter, no allow-list
+cases += upstream_limits.cases(SRC)  # the oracle's own limits from upstream text: same terms
 for msg in bad:
     cases.append(case("rules", "allow-list", error=True, why=msg))
 for w, claim in unclaimed:
