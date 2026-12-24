@@ -641,6 +641,9 @@ func descriptorsWith(kubernetes []descriptor) []descriptor {
 	thanosBase := extend(cncfBase("thanos"), file("--native-resource"))
 	thanosPairs := []struct{ from, to, id string }{
 		{"0.41.0", "0.42.0", "thanos.receive-store-flags-removed.0-42"},
+		{"0.41.0", "0.42.1", "thanos.receive-store-flags-target-argv.0-41-0-to-0-42-1"},
+		{"0.41.0", "0.42.2", "thanos.receive-store-flags-target-argv.0-41-0-to-0-42-2"},
+		{"0.41.0", "0.42.3", "thanos.receive-store-flags-target-argv.0-41-0-to-0-42-3"},
 		{"0.37.2", "0.42.4", "thanos.receive-store-flags-target-argv.0-37-2-to-0-42-4"},
 		{"0.38.0", "0.42.4", "thanos.receive-store-flags-target-argv.0-38-0-to-0-42-4"},
 		{"0.39.2", "0.42.4", "thanos.receive-store-flags-target-argv.0-39-2-to-0-42-4"},
