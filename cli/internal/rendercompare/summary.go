@@ -81,8 +81,16 @@ func (c *comparison) namedChanges() []Change {
 			out = append(out, Change{What: group.what + " " + named(byKind[kind]), Next: "compare the old and the new text of each, and read the program's release notes"})
 		}
 	}
-	for _, part := range namedParts(c.found.named) {
-		out = append(out, Change{What: part, Next: "they follow the new version; no check judges them"})
+	for _, part := range namedParts(c.found.named, c.found.unsteady) {
+		// Why a name differs is not known: nothing is laid on the new version.
+		next := "the two sides write them differently; no check judges them"
+		switch {
+		case part.unsteady:
+			next = "they differ on their own between two renders of the installed version; no check judges them"
+		case part.checksum && c.again == nil:
+			next += " (a checksum can change on every render: rendering the installed version twice and passing --old-again shows that)"
+		}
+		out = append(out, Change{What: part.text, Next: next})
 	}
 	return out
 }
