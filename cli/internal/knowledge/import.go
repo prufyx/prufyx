@@ -228,6 +228,12 @@ func importWithProfile(req ImportRequest, profile profileSpec, admit AdmitFunc, 
 	//   - an accepted state that does not load, or a first import: the answer
 	//     stays "recovery required".
 	foreign := pending != nil && !samePending(pending, transaction)
+	if foreign && pending.PackageDigest == pkg.digest {
+		// The same package with other pins (expected revision, bundle,
+		// assertions) or another prior: not a different package. The stopped
+		// import must be resumed exactly.
+		return ImportReceipt{}, fmt.Errorf("a different interrupted import must be resumed: %w", ErrRecoveryRequired)
+	}
 	base := prior
 	var floor *trustMaterial
 	if pending != nil && pending.AcceptedTrustStateDigest != "" && (prior == nil || pending.AcceptedTrustStateDigest != prior.stateDigest) {
@@ -349,6 +355,39 @@ func importWithProfile(req ImportRequest, profile profileSpec, admit AdmitFunc, 
 		}
 		if reference != nil {
 			if floorErr := stateNotBelow(reference.state, verified.material.state); floorErr != nil {
+				return finishBeforeWrite(refused, floorErr)
+			}
+		}
+		// Every check that the import makes after its first write is made
+		// here first, without writing: a package that would be refused after
+		// the write must not advance trust or take the other import's mark.
+		if req.ExpectedVerification != nil && !verificationTrustMatches(req.ExpectedVerification, verified.material.state) {
+			return finishBeforeWrite(refused, fmt.Errorf("expected verified trust identity: %w", ErrIntegrity))
+		}
+		checkedBundle := digestBytes(verified.target)
+		if req.ExpectedBundleDigest != "" {
+			if expected, normErr := normalizeDigest(req.ExpectedBundleDigest); normErr != nil || expected != checkedBundle {
+				return finishBeforeWrite(refused, fmt.Errorf("expected bundle digest: %w", ErrIntegrity))
+			}
+		}
+		checkedAdmission, admitErr := admit(append([]byte(nil), verified.target...))
+		if admitErr != nil {
+			return finishBeforeWrite(refused, fmt.Errorf("semantic admission: %w", admitErr))
+		}
+		if admissionErr := validateAdmissionForProfile(checkedAdmission, profile); admissionErr != nil {
+			return finishBeforeWrite(refused, admissionErr)
+		}
+		if req.ExpectedRevision != "" && req.ExpectedRevision != checkedAdmission.Revision {
+			return finishBeforeWrite(refused, fmt.Errorf("expected revision: %w", ErrIntegrity))
+		}
+		if req.ExpectedVerification != nil && !verificationAdmissionMatches(req.ExpectedVerification, profile.targetPath, checkedAdmission) {
+			return finishBeforeWrite(refused, fmt.Errorf("expected verified target identity: %w", ErrIntegrity))
+		}
+		if floorErr := enforceRevisionFloor(verified.material.state.RevisionFloor, verified.material.state.RevisionFloorBundleDigest, checkedAdmission.Revision, checkedBundle); floorErr != nil {
+			return finishBeforeWrite(refused, floorErr)
+		}
+		if profile.split {
+			if _, floorErr := advanceProjectFloors(verified.material.state.ProjectFloors, verified.target); floorErr != nil {
 				return finishBeforeWrite(refused, floorErr)
 			}
 		}
