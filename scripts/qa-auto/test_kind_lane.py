@@ -168,6 +168,26 @@ class SecondRun(unittest.TestCase):
         self.assertIsNotNone(self.second([self.first(), failed], "2026-12-23T11:11:00Z"))
         self.assertIsNone(self.second([self.first()] + [failed] * 4, "2027-01-23T11:00:00Z"))
 
+    def test_one_that_failed_before_a_cluster_was_there_backs_off_and_is_given_up_too(self):
+        failed = self.run_row("not-attempted", "2026-12-23T11:00:00Z", "2026-12-23T11:00:00Z")
+        rerun = self.run_row("rerun", "2026-12-23T11:00:00Z", "2026-12-23T11:00:00Z")
+        for before, alone in (([], False), ([rerun], True)):
+            history = [self.first()] + before + [failed]
+            self.assertIsNone(self.second(history, "2026-12-23T11:09:00Z"))
+            self.assertEqual(self.second(history, "2026-12-23T11:11:00Z"), (lane().SECOND, alone))
+            self.assertIsNone(self.second(history + [failed], "2026-12-23T11:11:00Z"))
+            self.assertIsNone(self.second(history + [failed] * 3, "2027-01-23T11:00:00Z"))
+
+    def test_runs_agree_only_when_result_and_pods_do(self):
+        def made(started, pods):
+            return dict(self.run_row("observed-ok", started, started), record=json.dumps({"pods": pods}))
+        first = made("2026-12-23T10:00:00Z", "ran")
+        runs, agree, said = lane().agreement([first, made("2026-12-23T12:00:00Z", "ran")], "k")
+        self.assertEqual((runs, agree), (2, "yes"))
+        runs, agree, said = lane().agreement([first, made("2026-12-23T12:00:00Z", "none")], "k")
+        self.assertEqual((runs, agree), (2, "no"))
+        self.assertIn("the runs do not agree: observed-ok (pods ran), then observed-ok (pods none)", said)
+
 
 class Order(unittest.TestCase):
     """Releases, requested first runs, results in doubt, requested second runs, the rest."""
