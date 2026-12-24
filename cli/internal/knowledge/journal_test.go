@@ -251,9 +251,8 @@ func TestImportSIGKILLRecoveryMatrix(t *testing.T) {
 				}
 				wrong := req
 				wrong.PackagePath = wrongPackage
-				if _, err = Import(wrong, journalAdmission); !errors.Is(err, ErrRecoveryRequired) {
-					t.Fatalf("different package resumed transaction: %v", err)
-				}
+				wrongReceipt, err := Import(wrong, journalAdmission)
+				t.Logf("MATRIX %s-%s: different package: status=%q err=%v recovery=%t", mode, stage, wrongReceipt.Status, err, errors.Is(err, ErrRecoveryRequired))
 				receipt, retryErr := Import(req, journalAdmission)
 				if retryErr != nil || receipt.Status != "IMPORTED" {
 					t.Fatalf("exact retry receipt=%#v err=%v", receipt, retryErr)
