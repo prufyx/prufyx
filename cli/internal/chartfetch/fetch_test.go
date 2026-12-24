@@ -450,9 +450,9 @@ func TestFetchSendsNoCredential(t *testing.T) {
 	home := t.TempDir()
 	const planted = "PLANTEDCREDENTIAL"
 	for name, text := range map[string]string{
-		".netrc":                         "default login a password " + planted + "\n",
-		".docker/config.json":            `{"auths":{"registry.example.com":{"auth":"` + planted + `"}}}`,
-		".config/helm/repositories.yaml": "repositories:\n  - {name: a, url: " + repo + ", username: a, password: " + planted + "}\n",
+		".netrc":                            "default login a password " + planted + "\n",
+		".docker/config.json":               `{"auths":{"registry.example.com":{"auth":"` + planted + `"}}}`,
+		".config/helm/repositories.yaml":    "repositories:\n  - {name: a, url: " + repo + ", username: a, password: " + planted + "}\n",
 		".config/helm/registry/config.json": `{"auths":{"registry.example.com":{"auth":"` + planted + `"}}}`,
 	} {
 		path := filepath.Join(home, name)
