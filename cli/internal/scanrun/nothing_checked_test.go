@@ -121,7 +121,7 @@ func TestNothingCheckedClientSideConfiguration(t *testing.T) {
 func TestNothingCheckedNeedsPositiveEvidence(t *testing.T) {
 	t.Parallel()
 	listed := newKnowledge(t, knowledgeOptions{lines: allLines, policy: "current"})
-	unlisted := newKnowledge(t, knowledgeOptions{lines: without(allLines, "1.30"), policy: "current"})
+	unlisted := newKnowledge(t, knowledgeOptions{lines: allLines, policy: "current", noServedList: true})
 	configMap := "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: a}\n"
 	for name, c := range map[string]struct {
 		knowledge Knowledge
