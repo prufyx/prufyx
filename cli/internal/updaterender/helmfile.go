@@ -25,8 +25,32 @@ var (
 	// installKeys change how a release is applied, not what is rendered.
 	installKeys  = []string{"wait", "waitForJobs", "atomic", "cleanupOnFail", "createNamespace", "timeout", "force", "recreatePods", "historyMax", "kubeContext"}
 	releaseKeys  = append([]string{"name", "namespace", "chart", "version", "values", "installed", "labels", "needs"}, installKeys...)
-	helmfileKeys = []string{"repositories", "releases", "helmDefaults"}
+	helmfileKeys = []string{"repositories", "releases", "helmDefaults", "environments"}
+
+	// environmentKeys are what an environment may hold. All of it reaches a
+	// release only through a template, and a helmfile with one is not read.
+	environmentKeys = []string{"values", "secrets", "kubeContext", "missingFileHandler"}
 )
+
+// environments accepts the environments of a helmfile that has no template.
+// Nothing they name is opened.
+func (p *planner) environments(node *yaml.Node) error {
+	if node == nil {
+		return nil
+	}
+	if node.Kind != yaml.MappingNode {
+		return unknown(reasonHelmfile)
+	}
+	for i := 1; i < len(node.Content); i += 2 {
+		if one := node.Content[i]; one.Tag != "!!null" {
+			if err := plainFields(one, environmentKeys); err != nil {
+				return err
+			}
+		}
+	}
+	p.notes = append(p.notes, "environments of the helmfile are not read: the file has no template, so no release takes a value from them")
+	return nil
+}
 
 func helmfileName(file string) bool {
 	switch base := path.Base(file); {
@@ -79,6 +103,9 @@ func (p *planner) helmfile(h hit, docs []document, file string) (target, error) 
 			return t, err
 		}
 		if err := plainFields(child(doc.node, "helmDefaults"), installKeys); err != nil {
+			return t, err
+		}
+		if err := p.environments(child(doc.node, "environments")); err != nil {
 			return t, err
 		}
 		entries, err := items(child(doc.node, "repositories"))
