@@ -149,6 +149,14 @@ func profileCases() []profileCase {
 
 func TestRenewableInstallProfiles(t *testing.T) {
 	for _, c := range profileCases() {
+		if c.ok {
+			// An accepted case that is not a valid record would prove nothing.
+			for side, a := range map[string]lineattest.LineAttestation{"old": c.old, "new": c.nw} {
+				if err := a.Validate(); err != nil {
+					t.Errorf("%s: the %s record is invalid: %v", c.name, side, err)
+				}
+			}
+		}
 		if got := renewable(c.old, c.nw); got != c.ok {
 			t.Errorf("%s: renewable = %v, want %v", c.name, got, c.ok)
 		}
