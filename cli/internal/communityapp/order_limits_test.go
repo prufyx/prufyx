@@ -195,10 +195,15 @@ func TestOrderLimitStaticRowsThroughTheProgram(t *testing.T) {
 			t.Errorf("line %s: exit %d\n%s", c.line, exit, out)
 		}
 	}
-	// Control: an allowed step of the same line shows that PASS, so its
-	// absence above is the limit's doing.
+	// The review of the line is withdrawn: an allowed step is UNKNOWN too,
+	// and no limit is named for it.
 	exit, out := orderRun(t, "scan", file, "--from", "mariadb-operator=0.34.0", "--to", "mariadb-operator=0.35.0", "--resource-scope-complete", "--now", orderNow)
-	if exit != ExitUnknown || !strings.Contains(out, "PASS within") || strings.Contains(out, "upgrade order limit: ") {
+	if exit != ExitUnknown || strings.Contains(out, "PASS within") || strings.Contains(out, "upgrade order limit: ") {
 		t.Errorf("allowed line step: exit %d\n%s", exit, out)
+	}
+	// Control: a line that is still reviewed shows its PASS in the same scan.
+	exit, out = orderRun(t, "scan", file, "--from", "dapr=1.14.0", "--to", "dapr=1.15.0", "--resource-scope-complete", "--now", orderNow)
+	if exit != ExitUnknown || !strings.Contains(out, "PASS within") {
+		t.Errorf("control: exit %d\n%s", exit, out)
 	}
 }
