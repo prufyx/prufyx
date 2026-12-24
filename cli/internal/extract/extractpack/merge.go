@@ -435,7 +435,9 @@ func ruleRenewalOnly(a, b []byte) bool { return ruleRenewable(a, b) }
 // renewable reports whether nw may replace old, the attestation of the same
 // key: both are mechanical, derived by the same extractor, nw's derivedAt is
 // later, the scope, completeness and rule ids are identical, and the releases
-// only extend (every release of old is in nw in the same order). The builds
+// only extend (every release of old is in nw in the same order). Install
+// profiles are identical, or extend only for newer releases (see
+// installProfilesExtend). The builds
 // (version or code digest) may differ; at the same build nw must hold at least
 // one release old lacks (a new upstream patch tag), nothing else may change.
 // Sources and validUntil may change. The one exception is a time-only renewal:
@@ -459,7 +461,7 @@ func renewable(old, nw lineattest.LineAttestation) bool {
 	if err1 != nil || err2 != nil || !nd.After(od) {
 		return false
 	}
-	if !reflect.DeepEqual(old.InstallProfiles, nw.InstallProfiles) {
+	if !reflect.DeepEqual(old.InstallProfiles, nw.InstallProfiles) && !installProfilesExtend(old, nw) {
 		return false
 	}
 	if sameBuild && equalReleases(old.Releases, nw.Releases) {
@@ -475,6 +477,41 @@ func renewable(old, nw lineattest.LineAttestation) bool {
 		return false
 	}
 	return !sameBuild || len(nw.Releases.From)+len(nw.Releases.To) > len(old.Releases.From)+len(old.Releases.To)
+}
+
+// installProfilesExtend reports whether the install profiles of nw differ from
+// old's only by the profiles of newer releases: both records are valid and hold
+// profiles, each side of old's releases is the start of the same side of nw's
+// (releases are in ascending version order, so every added release is newer
+// than every release old names), at least one release is added, and the
+// profiles of old's releases are exactly old's profiles. A record never gains
+// or loses its profiles by a renewal.
+func installProfilesExtend(old, nw lineattest.LineAttestation) bool {
+	if len(old.InstallProfiles) == 0 || len(nw.InstallProfiles) == 0 || old.Validate() != nil || nw.Validate() != nil {
+		return false
+	}
+	o, n := old.Releases, nw.Releases
+	if !startsWith(n.From, o.From) || !startsWith(n.To, o.To) || len(n.From)+len(n.To) == len(o.From)+len(o.To) {
+		return false
+	}
+	had := map[lineattest.Release]bool{}
+	for _, side := range [][]lineattest.Release{o.From, o.To} {
+		for _, r := range side {
+			had[r] = true
+		}
+	}
+	var kept []lineattest.InstallProfile
+	for _, p := range nw.InstallProfiles {
+		if had[lineattest.Release{Version: p.Version, Commit: p.Commit}] {
+			kept = append(kept, p)
+		}
+	}
+	return reflect.DeepEqual(old.InstallProfiles, kept)
+}
+
+// startsWith reports whether the first releases of list are exactly head.
+func startsWith(list, head []lineattest.Release) bool {
+	return len(list) >= len(head) && slices.Equal(list[:len(head)], head)
 }
 
 // equalReleases reports whether two release sets are both absent or hold the
