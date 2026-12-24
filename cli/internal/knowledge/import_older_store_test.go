@@ -194,6 +194,83 @@ func (f *projectsFixture) importAtTime(path string, at time.Time) (ImportReceipt
 // stored timestamp, snapshot and targets expired today.
 func buildOlderStoreAt(t *testing.T, kind, skewProject string, at time.Time) *projectsFixture {
 	t.Helper()
+	key := fmt.Sprintf("%s|%s|%d", kind, skewProject, at.Truncate(time.Hour).Unix())
+	olderMu.Lock()
+	tpl := olderTemplates[key]
+	olderMu.Unlock()
+	if tpl == nil {
+		// Built once per kind, skew and hour for the whole run; every case
+		// works on a copy (regular files and directories, same modes).
+		f := buildOlderStoreUncached(t, kind, skewProject, at)
+		selected := requireUnreadableUncached(t, f)
+		tdir, err := os.MkdirTemp(olderTemplateRoot(t), "store-")
+		if err != nil {
+			t.Fatal(err)
+		}
+		store := filepath.Join(tdir, "projects-store")
+		copyTree(t, f.store, store)
+		tpl = &olderStoreTemplate{store: store, root: copyFixtureFile(t, f.root, tdir), repo: f.repo, version: f.version, selected: selected}
+		olderMu.Lock()
+		olderTemplates[key] = tpl
+		olderMu.Unlock()
+	}
+	f := &projectsFixture{repo: tpl.repo, dir: t.TempDir(), version: tpl.version}
+	f.store = filepath.Join(f.dir, "projects-store")
+	copyTree(t, tpl.store, f.store)
+	f.root = copyFixtureFile(t, tpl.root, f.dir)
+	selected := tpl.selected
+	f.unreadable = &selected
+	withBuildVersion(t, "v0.1.0-beta.2")
+	return f
+}
+
+type olderStoreTemplate struct {
+	store, root string
+	repo        *knowledgefixture.ProjectsRepository
+	version     int64
+	selected    selectionPointer
+}
+
+var (
+	olderMu        sync.Mutex
+	olderRoot      string
+	olderTemplates = map[string]*olderStoreTemplate{}
+)
+
+// olderTemplateRoot is the folder of the built stores; TestMain removes it.
+func olderTemplateRoot(t *testing.T) string {
+	t.Helper()
+	olderMu.Lock()
+	defer olderMu.Unlock()
+	if olderRoot == "" {
+		dir, err := os.MkdirTemp("", "prufyx-older-")
+		if err != nil {
+			t.Fatal(err)
+		}
+		olderRoot = dir
+	}
+	return olderRoot
+}
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if olderRoot != "" {
+		_ = os.RemoveAll(olderRoot)
+	}
+	os.Exit(code)
+}
+
+func copyFixtureFile(t *testing.T, src, dir string) string {
+	t.Helper()
+	raw, err := os.ReadFile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return writeConstraintsFixtureFile(t, dir, filepath.Base(src), raw)
+}
+
+func buildOlderStoreUncached(t *testing.T, kind, skewProject string, at time.Time) *projectsFixture {
+	t.Helper()
 	f := newProjectsFixture(t)
 	switch kind {
 	case "capability":
@@ -225,6 +302,15 @@ func buildOlderStoreAt(t *testing.T, kind, skewProject string, at time.Time) *pr
 // requireUnreadable proves the fixture is what it claims: the strict check
 // fails with an integrity error and a read through the open path fails.
 func requireUnreadable(t *testing.T, f *projectsFixture) selectionPointer {
+	t.Helper()
+	if f.unreadable != nil {
+		// Proved once on the built store this copy was made from.
+		return *f.unreadable
+	}
+	return requireUnreadableUncached(t, f)
+}
+
+func requireUnreadableUncached(t *testing.T, f *projectsFixture) selectionPointer {
 	t.Helper()
 	store, err := ensureStoreRoot(f.store)
 	if err != nil {
