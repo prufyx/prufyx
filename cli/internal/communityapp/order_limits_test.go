@@ -102,7 +102,7 @@ func TestOrderLimitBatchHumanOutput(t *testing.T) {
 		{"ceph", "17.2.7", "18.2.0", "18.2.0 was published before 17.2.7", "tentacle.rst#L15"},
 		{"mariadb-operator", "25.8.4", "25.10.4", "no skipping below 26.0.0", "UPGRADE_25.10.0.md#L6"},
 		// No rule matches this pair: the sentence still shows.
-		{"ceph", "15.2.17", "18.2.0", "release", "tentacle.rst#L15"},
+		{"ceph", "15.2.17", "20.2.3", "start at 18.2.0 or later", "tentacle.rst#L1815"},
 	} {
 		plan, root := orderBatch(t, c.project, c.from, c.to)
 		exit, out := orderRun(t, "check", "batch", "--plan", plan, "--root", root, "--now", orderNow)
