@@ -61,7 +61,7 @@ class Read(base.Base):
             self.assertEqual("definitionsBy" in entries["chart.demo.2.0.0-to-2.0.1"], has, said)
 
     def test_values_and_documented_definitions_reach_the_step_and_its_name(self):
-        by_hand = {"when": "before", "source": "https://example.org/upgrade",
+        by_hand = {"when": "before", "source": "https://example.org/upgrade", "listed": True,
                    "files": [{"url": "https://example.org/crd.yaml", "sha256": base.DIGEST}]}
         doc = self.load(document([one(values={"a": {"b": True}}, valuesFrom="README.md of the chart",
                                       definitions="differ", definitionsApply=by_hand)]))
@@ -73,8 +73,14 @@ class Read(base.Base):
 
     def test_values_without_a_citation_and_unknown_definition_steps_are_refused(self):
         files = [{"url": "https://example.org/crd.yaml", "sha256": base.DIGEST}]
-        good = {"when": "before", "source": "https://example.org/upgrade", "files": files}
-        bad = [one(values={"a": 1}), one(valuesFrom="README.md"), one(values={}, valuesFrom="README.md"),
+        good = {"when": "before", "source": "https://example.org/upgrade", "files": files, "listed": True}
+        self.load(document([one(definitions="differ", definitionsApply=good)]))
+        bad = [one(definitions="differ", definitionsApply={k: v for k, v in good.items() if k != "listed"}),
+               one(definitions="differ", definitionsApply=dict(good, listed="yes")),
+               one(definitions="differ", definitionsApply=dict(good, listed=False)),
+               one(definitions="differ", definitionsApply=dict(good, listed=False, says=" ")),
+               one(definitions="differ", definitionsApply=dict(good, says="x")),
+one(values={"a": 1}), one(valuesFrom="README.md"), one(values={}, valuesFrom="README.md"),
                one(values=[1], valuesFrom="README.md"), one(values={"a": 1}, valuesFrom=" "),
                one(definitionsApply=good), one(definitions="same", definitionsApply=good),
                one(definitions="differ", definitionsApply={k: v for k, v in good.items() if k != "files"}),
@@ -206,16 +212,16 @@ class Lane(lanes.Lane):
 
     def test_the_table_names_the_documented_definitions_step(self):
         self.steps(0)
-        by_hand = {"when": "before", "source": "https://example.org/upgrade",
+        by_hand = {"when": "before", "source": "https://example.org/upgrade", "listed": False, "says": "by hand",
                    "files": [{"url": "https://example.org/crd.yaml", "sha256": base.DIGEST}]}
         self.requested(one(definitions="differ", definitionsApply=by_hand))
         self.behave("chart.demo.2.0.0-to-2.0.1", "observed-ok")
         code, out = self.run_queue("--once")
         self.assertEqual(code, 0, out)
         self.assertEqual(self.tsv()[0]["definitions"],
-                         "differ; kubectl apply --server-side -f https://example.org/crd.yaml before helm upgrade, "
-                         "as https://example.org/upgrade has it")
-        self.assertIn("definitions applied before the upgrade as https://example.org/upgrade has it",
+                         "differ; kubectl apply --server-side -f https://example.org/crd.yaml before helm upgrade; "
+                         'https://example.org/upgrade does not list these files, it says: "by hand"')
+        self.assertIn("definitions applied before the upgrade, on updating them see https://example.org/upgrade",
                       "\n".join(self.table("table")))
         # without the step it is another test
         self.requested(one(definitions="differ"))
@@ -287,6 +293,10 @@ class Documented(unittest.TestCase):
         self.assertEqual(json.loads(valued["renovate"]["values"]["renovate"]["config"]), {"token": "..."})
         self.assertEqual(sorted(s["chart"] for s in doc["steps"] if "definitionsApply" in s),
                          ["kube-prometheus-stack", "ps-operator"])
+        said = {s["chart"]: requests().definitions_said(requests().chart_of(s)) for s in doc["steps"]
+                if "definitionsApply" in s}
+        self.assertIn("README.md#upgrading-chart does not list these files", said["kube-prometheus-stack"])
+        self.assertIn("update-crd-helm.html lists these files", said["ps-operator"])
 
 
 class Verify(base.Base):

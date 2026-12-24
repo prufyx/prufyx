@@ -8,8 +8,9 @@ for it. "requests" says how many different upgrade requests asked for the pair; 
 
 A step runs with the chart's default values, unless it sets "values": then "valuesFrom" says where the chart's own
 documentation asks for them. "definitionsApply" (only when the crds/ folders differ) is the documented upgrade step for
-the definitions: the files at "files", pinned by digest, each applied with `kubectl apply --server-side -f` as "source"
-has it. A result names both, so it is never read as a result of the default values.
+the definitions: the files at "files", pinned by digest, each applied with `kubectl apply --server-side -f`. "source"
+is where the project says how they are updated; "listed" says whether that page lists these very files, and when it does
+not, "says" quotes what it does say. A result names all of it, so it is never read as a result of the default values.
 
   kind_requests.py [FILE]   no cluster: fetches both packages of every step, compares each digest with its pin and, for
                             an https repository, with the repository's index, compares the crds/ folders of the two
@@ -69,7 +70,10 @@ def known(one):
             and re.fullmatch(r"https://\S+", f["url"]) and re.fullmatch(r"sha256:[0-9a-f]{64}", f["sha256"])
 
     return one["definitions"] == "differ" and isinstance(by_hand, dict) \
-        and set(by_hand) == {"when", "source", "files"} and by_hand["when"] in ("before", "after") \
+        and type(by_hand.get("listed")) is bool \
+        and set(by_hand) == {"when", "source", "files", "listed"} | (set() if by_hand["listed"] else {"says"}) \
+        and (by_hand["listed"] or isinstance(by_hand["says"], str) and bool(by_hand["says"].strip())) \
+        and by_hand["when"] in ("before", "after") \
         and isinstance(by_hand["source"], str) and bool(re.fullmatch(r"https://\S+", by_hand["source"])) \
         and isinstance(by_hand["files"], list) and bool(by_hand["files"]) and all(map(pinned, by_hand["files"]))
 
@@ -85,8 +89,10 @@ def definitions_said(chart):
     said, by_hand = chart.get("definitions", ""), chart.get("definitionsApply")
     if not by_hand:
         return said
-    return "%s; kubectl apply --server-side -f %s %s helm upgrade, as %s has it" % (
-        said, " -f ".join(f["url"] for f in by_hand["files"]), by_hand["when"], by_hand["source"])
+    page = "%s lists these files" % by_hand["source"] if by_hand["listed"] else \
+        '%s does not list these files, it says: "%s"' % (by_hand["source"], by_hand["says"])
+    return "%s; kubectl apply --server-side -f %s %s helm upgrade; %s" % (
+        said, " -f ".join(f["url"] for f in by_hand["files"]), by_hand["when"], page)
 
 
 def suffix(chart):
@@ -94,7 +100,7 @@ def suffix(chart):
     said = " with values %s" % set_values(chart) if chart.get("values") else ""
     by_hand = chart.get("definitionsApply")
     if by_hand:
-        said += " definitions applied %s the upgrade as %s has it" % (by_hand["when"], by_hand["source"])
+        said += " definitions applied %s the upgrade, on updating them see %s" % (by_hand["when"], by_hand["source"])
     return said
 
 

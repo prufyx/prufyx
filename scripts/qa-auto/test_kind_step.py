@@ -273,7 +273,7 @@ class Generic(Base):
 
     def documented(self, when="before", digest=None, **change):
         url = "https://example.org/crd.yaml"
-        by_hand = {"when": when, "source": "https://example.org/upgrade",
+        by_hand = {"when": when, "source": "https://example.org/upgrade", "listed": False, "says": "by hand",
                    "files": [{"url": url, "sha256": digest or "sha256:" + hashlib.sha256((url + "\n").encode()).hexdigest()}]}
         run = self.one(lambda s: (s["to"].pop("chartSha256"), s.update(definitionsApply=by_hand)))
         (run.dir / "demo-1.1.0.tgz").write_bytes(package("demo/crds/widget.yaml"))

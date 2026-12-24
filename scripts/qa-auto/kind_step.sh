@@ -23,8 +23,9 @@
 #             them applied by hand. This script then applies the new chart's definitions before or after `helm upgrade`
 #             and judges the step itself, as a manifest step, without the harness controls. With
 #             definitionsApply.files [{url (https://), sha256}] it applies those files instead, each with
-#             `kubectl apply --server-side -f` as written in the project's instruction, without --force-conflicts; a
-#             refusal there is "could not run". The files are fetched and checked before any cluster is made.
+#             `kubectl apply --server-side -f`, without --force-conflicts; a refusal there is "could not run". The
+#             files are fetched and checked before any cluster is made. "listed" and "says" may stand beside them: whether
+#             the page at source lists these files and, if not, what it says (kind_requests.py).
 #
 # SHARED mode (--cluster-kubeconfig FILE --namespace NS): the step runs inside a cluster the caller made and will delete.
 # FILE must be a kind cluster of our own (context kind-kind-upgrade-<id>, server on 127.0.0.1, no exec or auth plugin) of
@@ -232,7 +233,8 @@ def pinned_file(f):
     return (isinstance(f, dict) and sorted(f) == ["sha256", "url"] and all(isinstance(v, str) for v in f.values())
             and re.fullmatch(r"https://\S+", f["url"]) and re.fullmatch(r"sha256:[0-9a-f]{64}", f["sha256"]))
 
-if "definitionsApply" in s and not (isinstance(by_hand, dict) and sorted(set(by_hand) - {"files"}) == ["source", "when"]
+about = {"files", "listed", "says"} if isinstance(by_hand, dict) and "files" in by_hand else set()
+if "definitionsApply" in s and not (isinstance(by_hand, dict) and sorted(set(by_hand) - about) == ["source", "when"]
         and by_hand["when"] in ("before", "after") and str(by_hand["source"]).startswith("https://")
         and ("files" not in by_hand or isinstance(by_hand["files"], list) and by_hand["files"]
              and all(map(pinned_file, by_hand["files"])))
@@ -527,7 +529,8 @@ def install(side):
         with open(tmp + "/new-crds.yaml", "w") as f:
             f.write(shown.stdout)
         applied = apply(tmp + "/new-crds.yaml")
-    print("definitions applied by hand %s the upgrade, as %s has it" % (by_hand["when"], by_hand["source"]))
+    said = ", on updating them see %s" if "files" in by_hand else ", as %s has it"
+    print("definitions applied by hand %s the upgrade" % by_hand["when"] + said % by_hand["source"])
     return chart() if by_hand["when"] == "before" and not applied.returncode else applied
 
 # what every kind cluster runs by itself; anything else, also in these namespaces, is the release's
