@@ -295,9 +295,6 @@
       {"component": "kubelet", "message": "\"command failed\" err=\"failed to set feature gates from initial flags-based config: unrecognized feature gate: NAME\"", "accepted": "1.24.17", "refused": "1.25.16", "date": "2026-12-24"},
       {"component": "kube-proxy", "message": "\"command failed\" err=\"failed complete: unrecognized feature gate: NAME\"", "accepted": "1.24.17", "refused": "1.25.0", "date": "2026-12-24"}
     ]},
-    {"release": "1.27", "carrier": "feature-gate", "components": ["kube-controller-manager"], "names": ["IPv6DualStack"], "source": "https://kubernetes.io/docs/reference/command-line-tools-reference/feature-gates-removed/", "seen": [
-      {"component": "kube-controller-manager", "message": "Error: invalid argument \"NAME=VALUE\" for \"--feature-gates\" flag: unrecognized feature gate: NAME", "accepted": "1.26.15", "refused": "1.27.0", "warned": true, "date": "2026-12-24"}
-    ]},
     {"release": "1.26", "carrier": "feature-gate", "components": ["kube-apiserver", "kube-controller-manager", "kube-scheduler", "kubelet", "kube-proxy"], "names": ["CSIMigrationOpenStack", "CSRDuration", "DefaultPodTopologySpread", "DynamicKubeletConfig", "IndexedJob", "NonPreemptingPriority", "PodAffinityNamespaceSelector", "PodOverhead", "PreferNominatedNode", "ServiceLBNodePortControl", "ServiceLoadBalancerClass", "SuspendJob"], "source": "https://kubernetes.io/docs/reference/command-line-tools-reference/feature-gates-removed/", "seen": [
       {"component": "kube-apiserver", "message": "Error: invalid argument \"NAME=VALUE\" for \"--feature-gates\" flag: unrecognized feature gate: NAME", "accepted": "1.25.16", "refused": "1.26.0", "date": "2026-12-24"},
       {"component": "kube-controller-manager", "message": "Error: invalid argument \"NAME=VALUE\" for \"--feature-gates\" flag: unrecognized feature gate: NAME", "accepted": "1.25.16", "refused": "1.26.0", "date": "2026-12-24"},

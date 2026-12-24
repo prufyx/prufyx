@@ -78,19 +78,9 @@ func IsSeenRefusalRule(id string) bool {
 // RemovedGateText words a finding of a removed feature gate: its title, its
 // fix and the line that says what was seen.
 func RemovedGateText(component, gate, release, accepted, refused, date, message, source string) (title, fix, seen string) {
-	return removedGateText(labelRemovedGateSeen, component, gate, release, accepted, refused, date, message, source)
-}
-
-// RemovedWarnedGateText is RemovedGateText for a gate the accepting release
-// started with and warned about.
-func RemovedWarnedGateText(component, gate, release, accepted, refused, date, message, source string) (title, fix, seen string) {
-	return removedGateText(labelRemovedGateWarned, component, gate, release, accepted, refused, date, message, source)
-}
-
-func removedGateText(format, component, gate, release, accepted, refused, date, message, source string) (title, fix, seen string) {
 	return fmt.Sprintf(labelRemovedGateTitle, component, release, gate),
 		fmt.Sprintf(labelRemovedGateFix, gate, component, release, source),
-		fmt.Sprintf(format, date, component, accepted, refused, message)
+		fmt.Sprintf(labelRemovedGateSeen, date, component, accepted, refused, message)
 }
 
 // evidenceFooter is the closing line about the evidence of the findings.
@@ -840,7 +830,6 @@ const (
 	// Arguments: date, component, accepting release, refusing release, the
 	// message word for word.
 	labelRemovedGateSeen        = "seen %s: %s %s took the gate, %s did not start: %s"
-	labelRemovedGateWarned      = "seen %s: %s %s took the gate with a warning, %s did not start: %s"
 	labelKubeletVersions        = "kubelet versions: declared min %s%s via %s; declared by you, not observed"
 	labelProvenance             = "evaluated at %s; input %s; knowledge %s %s %s"
 	labelKnowledgeStore         = "knowledge database %s; layout %s; target %s; trust receipt %s"
