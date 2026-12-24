@@ -44,6 +44,10 @@ const (
 	ReasonRuleNotDecided             = "RULE_NOT_DECIDED"
 	ReasonProjectNotInKnowledge      = "PROJECT_NOT_IN_KNOWLEDGE"
 	ReasonVersionSchemeUnsupported   = "VERSION_SCHEME_UNSUPPORTED"
+	// ReasonRemovedInTarget: the manifests use something other than an API
+	// version that the target release removed. Like an unserved API version it
+	// keeps its exit code under every --fail-on value.
+	ReasonRemovedInTarget = "REMOVED_IN_TARGET"
 )
 
 // GapKey selects one gap message: a reason, or a reason and a variant.
@@ -98,6 +102,16 @@ const (
 	// GapAPIVersionNotServedCrossed: the removal is on a release line the
 	// upgrade enters, and no reviewed rule decided the object.
 	GapAPIVersionNotServedCrossed GapKey = ReasonAPIVersionNotServed + "/crossed-undecided"
+	// The removed things of the manifests, one gap for each.
+	GapRemovedVolume          GapKey = ReasonRemovedInTarget
+	GapRemovedGitRepo         GapKey = ReasonRemovedInTarget + "/gitrepo"
+	GapRemovedAdmissionPlugin GapKey = ReasonRemovedInTarget + "/admission-plugin"
+	GapRemovedPluginsUnread   GapKey = ReasonRemovedInTarget + "/admission-plugins-unread"
+	GapRemovedServerFlag      GapKey = ReasonRemovedInTarget + "/server-flag"
+	GapRemovedDockerSocket    GapKey = ReasonRemovedInTarget + "/docker-socket"
+	// GapRedirectedDriver: the in-tree driver is gone and a CSI driver the
+	// scan cannot see has to serve the object.
+	GapRedirectedDriver GapKey = ReasonRuleNotDecided + "/redirected-driver"
 	// GapVersionPreRelease: an end of the hop is a pre-release, which no
 	// reviewed rule covers; the hop is never passed.
 	GapVersionPreRelease GapKey = ReasonLineNotAttested + "/pre-release"
@@ -301,7 +315,22 @@ var gapMessages = map[GapKey]gapMessage{
 		"check that API version against the release notes by hand", 0},
 	GapAPIVersionNotServed: {"%[1]d manifest(s) use API versions that Kubernetes %[2]s does not serve (removed at or before that release)",
 		"migrate them to a served API version before upgrading, then scan again", 2},
-	GapStepNotDecided: {"step %[2]s -> %[3]s (enters %[1]s) decided nothing: %[4]s",
+	// Arguments: kind, field, file and line, what, release, further objects.
+	GapRemovedVolume: {"%[1]s %[2]s in %[3]s uses %[4]s, removed in Kubernetes %[5]s%[6]s",
+		"move to a CSI driver or another volume type before upgrading", 6},
+	GapRemovedGitRepo: {"%[1]s %[2]s in %[3]s uses %[4]s, disabled by default since Kubernetes %[5]s%[6]s",
+		"clone into an emptyDir from an init container instead, before upgrading", 6},
+	GapRemovedAdmissionPlugin: {"%[1]s %[2]s in %[3]s names %[4]s, removed in Kubernetes %[5]s%[6]s",
+		"take the plugin out of the list before upgrading", 6},
+	GapRemovedPluginsUnread: {"%[1]s %[2]s in %[3]s sets %[4]s from a variable; plugins were removed since Kubernetes %[5]s%[6]s",
+		"check by hand that the value names no removed admission plugin", 6},
+	GapRemovedServerFlag: {"%[1]s %[2]s in %[3]s passes %[4]s, removed from kube-apiserver in Kubernetes %[5]s%[6]s",
+		"take the option out before upgrading", 6},
+	GapRemovedDockerSocket: {"%[1]s %[2]s in %[3]s mounts %[4]s; dockershim was removed in Kubernetes %[5]s%[6]s",
+		"use the CRI instead, or check by hand that the nodes still provide that socket after the upgrade", 6},
+	GapRedirectedDriver: {"%[1]s %[2]s in %[3]s uses %[4]s; its in-tree driver was removed in Kubernetes %[5]s%[6]s",
+		"check by hand that the replacing CSI driver is installed on the target, or move to a CSI volume", 6},
+	GapStepNotDecided: {"step%[2]s -> %[3]s (enters %[1]s) decided nothing: %[4]s",
 		"check the Kubernetes %[1]s release notes for the removed APIs by hand, or scan with knowledge that reviews this line", 4},
 	GapLineNoScanRules: {"Kubernetes %[1]s removed API versions that scan has no removal rules for",
 		"check the Kubernetes %[1]s release notes for removed APIs by hand", 1},
@@ -393,7 +422,7 @@ func GapReasons() []string {
 		ReasonAlphaAPINotCovered, ReasonAPIVersionNotReviewed, ReasonAPIVersionNotServed, ReasonUnsupportedCombination, ReasonComponentNotCovered, ReasonDeclarationMismatch, ReasonDeclarationMissing,
 		ReasonDistributionNotCovered, ReasonDocumentsNotEvaluated, ReasonDocumentsTemplated, ReasonDowngradeNotReviewed,
 		ReasonEvidenceExpired, ReasonIntermediateLineNotCovered, ReasonLinesNotListed, ReasonLineNotAttested, ReasonMajorHopNotCovered, ReasonNoReviewedPathPolicy,
-		ReasonPathNotPlannable, ReasonPathPolicyNotCurrent, ReasonProjectNotInKnowledge, ReasonRuleNotDecided, ReasonVersionConflict, ReasonVersionNotDetected, ReasonVersionSchemeUnsupported,
+		ReasonPathNotPlannable, ReasonPathPolicyNotCurrent, ReasonProjectNotInKnowledge, ReasonRemovedInTarget, ReasonRuleNotDecided, ReasonVersionConflict, ReasonVersionNotDetected, ReasonVersionSchemeUnsupported,
 	}
 }
 
@@ -485,7 +514,10 @@ const (
 	headlineNotServedNone = "UNKNOWN: manifests use API versions the target does not serve; migrate them before upgrading"
 	headlineNotServedOne  = "UNKNOWN: manifests use API versions the target does not serve; migrate them before upgrading (1 other area was not checked)"
 	headlineNotServedMany = "UNKNOWN: manifests use API versions the target does not serve; migrate them before upgrading (%d other areas were not checked)"
-	headlinePass          = "PASS FOR THE DECLARED SCOPE (Kubernetes API versions in the supplied manifests only; not a whole-upgrade pass)"
+	headlineRemovedNone   = "UNKNOWN: manifests use things the target release removed; fix them before upgrading"
+	headlineRemovedOne    = "UNKNOWN: manifests use things the target release removed; fix them before upgrading (1 other area was not checked)"
+	headlineRemovedMany   = "UNKNOWN: manifests use things the target release removed; fix them before upgrading (%d other areas were not checked)"
+	headlinePass          ="PASS FOR THE DECLARED SCOPE (Kubernetes API versions in the supplied manifests only; not a whole-upgrade pass)"
 )
 
 // somethingRan is true when at least one hop was checked against a component
@@ -549,6 +581,22 @@ func headline(report Report) string {
 			return headlineNotServedOne
 		default:
 			return fmt.Sprintf(headlineNotServedMany, others)
+		}
+	}
+	removed := 0
+	for _, gap := range report.Gaps {
+		if gap.Reason == ReasonRemovedInTarget {
+			removed++
+		}
+	}
+	if removed > 0 {
+		switch others := len(report.Gaps) - removed; others {
+		case 0:
+			return headlineRemovedNone
+		case 1:
+			return headlineRemovedOne
+		default:
+			return fmt.Sprintf(headlineRemovedMany, others)
 		}
 	}
 	if !somethingRan(report) {
@@ -707,7 +755,8 @@ const (
 	labelSarifGapRule          = "Area not checked: %s"
 	labelSarifGapHelp          = "Prufyx could not decide this area (%s), so the scan is UNKNOWN for it. It is not a blocker and not a pass. The result message says what to do."
 	labelSarifGapHelpNotServed = "A manifest uses an API version the target does not serve (%s). Migrate it to a served API version before you upgrade. The Prufyx GitHub Action fails the step on this."
-	labelSarifTruncated        = "SARIF output is limited to %d results; %d more are in the JSON report"
+	labelSarifGapHelpRemoved   = "A manifest uses something the target release removed (%s). Fix it before you upgrade. The Prufyx GitHub Action fails the step on this."
+	labelSarifTruncated        ="SARIF output is limited to %d results; %d more are in the JSON report"
 	labelMDProblems            = "PROBLEMS TO FIX (%d)"
 	labelMDScoped              = "SCOPED RESULTS (%d)"
 	labelMDPatchSteps          = "PATCH STEPS (%d)"
