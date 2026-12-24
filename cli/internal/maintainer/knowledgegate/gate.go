@@ -124,6 +124,9 @@ type Options struct {
 	// only by "gate verify --base-is-tip"; without it the gate admits no
 	// approval-bot signature and no bot ledger entry.
 	BotBaseIsTip bool
+	// BotAttest admits a bot approval of a change that turns line attestation
+	// on (attest_paths.go). It is off unless "gate verify --bot-attest on".
+	BotAttest bool
 	// ContentBaseIsTip is the same statement for content-bound approvals
 	// (content_gate.go). It is never signed. The command line sets it from the
 	// one --base-is-tip flag, and nothing else sets it.
