@@ -824,10 +824,24 @@ release of the current version before an upgrade.)
 A CRD that the earlier line defines and the later anchor defines nowhere — not
 under the listed paths, and with a complete scan in which no file defines it
 and every CRD-like file outside the default-excluded directories (and outside the reviewed exclusions that do not lie in one) was read — is recorded under `definitionsRemoved` and is
-**not** a rule: whether the old definition is kept (`kubectl apply`, Helm
-`crds/`) or deleted with every object of it (Helm templates, Argo CD or Flux
-pruning) depends on the install method and is not established. Otherwise the
-definition may have moved, and the pair is withheld. A CRD that the later
+**not**, by itself, a rule: whether the old definition is kept (`kubectl apply`,
+Helm `crds/`) or deleted with every object of it (Helm templates, Argo CD or Flux
+pruning) depends on the install method and is not established, and a single
+definition can also leave the listed paths because a program or another package
+installs it. Otherwise the definition may have moved, and the pair is withheld.
+
+**A whole API group removed** is different evidence: the release ships no
+definition of any kind of the group (Traefik 3.0 and `traefik.containo.us`,
+grafana-operator 5.0 and `integreatly.org`). Each removed definition of such a
+group gets a rule that forbids the versions the earlier line served, only when
+all of these hold: the definition is attributed uniquely to the project; the
+rules of the pair hold for both whole lines; the target has no `remote` source
+and its lines can bound a rule; the full-tree scan is clean at every release of
+the later line; and no release of the later line defines any custom resource of
+the group, under the listed paths or in an install channel. The claim is about
+what the releases ship, not about what an upgraded cluster holds, and the rule
+says so. A removed definition still keeps the pair from being attested, so no
+line review follows from these rules. A CRD that the later
 anchor defines and a later release of its line defines nowhere is recorded the
 same way (with the releases that lack it); the pair's rules then hold for the
 anchor pair only.

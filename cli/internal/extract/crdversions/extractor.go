@@ -1255,6 +1255,23 @@ func (x *Extractor) Extract(ctx context.Context, r extract.PinnedReader, pair ex
 		}
 		out = append(out, c)
 	}
+	// Whole API groups the later line no longer defines (groups.go).
+	for _, d := range x.removedGroupDefinitions(lines.LineWide, defsRemoved, fromTags, toTags) {
+		owner, attribution := x.index.OwnerOf(d.old.Group, d.old.Kind)
+		if attribution != customresources.Owned || owner != x.target.Project {
+			identity := d.old.Group + "/" + d.old.Kind
+			if !seenSuppressed[identity] {
+				suppressed = append(suppressed, identity)
+				seenSuppressed[identity] = true
+			}
+			continue
+		}
+		c, err := x.groupCandidate(pair, fromLine, toLine, fa, ta, fromTags, d)
+		if err != nil {
+			return withhold(err)
+		}
+		out = append(out, c)
+	}
 	if err := uniqueIDs(out); err != nil {
 		return withhold(err)
 	}
