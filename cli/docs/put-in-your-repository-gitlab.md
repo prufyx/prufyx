@@ -6,6 +6,9 @@ what the new version changes in what you deploy.
 **This is not released yet.** It is on the branch `shelf/change-core` of
 `github.com/prufyx/prufyx`. No image is published, so you build one once.
 
+**You set this up by hand, and it has not been run on a GitLab server.** The
+project's tests run the job file as a script.
+
 ## 1. Try it on your own machine first
 
 You need git, Go 1.26, `helm` for charts and `kustomize` or `kubectl` for
@@ -70,7 +73,8 @@ into your repository as `.gitlab/prufyx-check-change.yml`. Do not change it.
 
 ## 4. Include it
 
-Add this to `.gitlab-ci.yml`. Put your image name and your Kubernetes version.
+Add this to `.gitlab-ci.yml`. Put your image name, once. After that the one
+value you change is the Kubernetes version in `to`.
 
 ```yaml
 include:
@@ -79,6 +83,10 @@ include:
       image: registry.example.com/tools/prufyx:local
       to: kubernetes=1.34.0
 ```
+
+You can also delete the `to` line. The check still says what changes, and says
+`Kubernetes version not stated: checks that need it were not done`. The job
+needs no folder list and no other job before it.
 
 The job is in the stage `test`. If your pipeline has no such stage, add the
 input `stage` with one of yours. The job runs in merge request pipelines only.
