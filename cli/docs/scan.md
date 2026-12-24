@@ -663,8 +663,10 @@ operating system and container runtime (cgroup v1, CRI v1alpha2), CI scripts,
 a host path that mounts a whole directory holding the socket (such as
 `/var/run`), anything set only by a Helm value or a tool and not rendered into
 the manifests, static Pods that reference API objects (1.34), the kube-proxy
-iptables wait-interval option (1.34, its name is not in the release note) and
-kubeadm's flex-volume support (1.36).
+iptables wait-interval option (1.34, its name is not in the release note),
+kubeadm's flex-volume support (1.36), and the kubelet's run-once mode: the 1.32
+release note says it was removed, but the `--runonce` option is still accepted
+by later kubelets, so it is not listed.
 
 ## One-way changes
 
@@ -711,10 +713,16 @@ it stands.
 - Node and kubelet version skew, unless you declare the kubelet versions (see
   "Declared kubelet versions"): even then only the versions you declared are
   evaluated, never the nodes.
-- Anything other than API versions in the supplied manifests and the
-  [removed things](#removed-things-other-than-api-versions) listed below: live
-  cluster objects, CRDs, stored versions, admission, and component
-  configuration.
+- Live cluster objects, CRDs, stored versions, admission behaviour, and
+  component configuration beyond what is said below.
+- Besides API versions, `scan` looks in the supplied manifests for
+  [things a release removed](#removed-things-other-than-api-versions): volume
+  types and in-tree provisioners, Docker socket paths, options, admission and
+  scheduler plugins, configuration formats and fields, annotations, credential
+  plugins and feature gates. It does not judge them: the answer for such a use
+  is `UNKNOWN`, never `BLOCKED` (another rule may still block the scan). The
+  list was made from the upstream changelogs by keyword and can miss one, so
+  no gap does not mean nothing was removed.
 - Projects other than Kubernetes (reported as `COMPONENT_NOT_COVERED`); for
   the 23 CNCF projects of the custom-resource table only custom-resource versions are
   checked.
