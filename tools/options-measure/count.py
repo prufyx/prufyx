@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""Count, per step between releases, the options that left the help.
+
+    count.py --runner own_flags.py --observations DIR [--refusals N]
+
+Reads what measure.py wrote and prints short text. Nothing is started. An
+option is "refused" only when the newer release answers it as it answers an
+invented option (same exit code, same message) and answers a known option
+otherwise; "accepted" when it does not; "unknown" when that cannot be told.
+"""
+
+import argparse
+import json
+import os
+import re
+import sys
+
+import measure as m
+
+SAYS_UNKNOWN = re.compile(r"unknown (long |short |shorthand )?flag|flag provided but not defined|unexpected argument")
+
+
+def messages(runner, spelled, text):
+    """The unknown-option lines naming this option, as printed and with the name taken out."""
+    fields = {"dashed": re.escape(spelled), "bare": re.escape(spelled.lstrip("-"))}
+    patterns = [pattern.format(**fields) for pattern in runner.UNKNOWN_FLAG]
+    lines = [line.strip() for line in text.splitlines() if any(re.search(p, line) for p in patterns)]
+    shapes = {line.replace(spelled, "\0").replace(spelled.lstrip("-"), "\0") for line in lines}
+    return lines, shapes
+
+
+def read(runner, found, typed):
+    """(names, verdict function) of one subcommand, or None when the help was not stable."""
+    seen = [{spelled.lstrip("-"): spelled for spelled in runner.parse_flags(runner.untimed(text["output"]))}
+            for text in found["help"]]
+    if not seen or not seen[0] or any(other.keys() != seen[0].keys() for other in seen):
+        return None
+    names = seen[0]
+    dash = "-" if all(not spelled.startswith("--") for spelled in names.values()) else "--"
+    starts = {tuple(start["args"][-1:]): (start["code"], "\n".join(start["lines"])) for start in found["starts"]
+              if start["args"] and start["args"][-1].startswith("-")}
+
+    def answer(name):
+        return starts.get((dash + name,))
+
+    invented = answer(m.INVENTED)
+    known = answer(typed if typed in names else sorted(names)[0])
+    shape = messages(runner, dash + m.INVENTED, invented[1])[1] if invented else set()
+    control = bool(shape) and invented[0] not in (0, None, 125, 126, 127) and known is not None \
+        and not SAYS_UNKNOWN.search(known[1])
+
+    def verdict(name):
+        got = answer(name)
+        if not control or got is None or got[0] in (125, 126, 127):
+            return "unknown", ""
+        lines, shapes = messages(runner, dash + name, got[1])
+        if got[0] == invented[0] and shapes == shape:
+            return "refused", lines[0]
+        if SAYS_UNKNOWN.search(got[1]) or runner.classify_start(dash + name, got[0], got[1])[0] != "NOT-REFUSED":
+            return "unknown", ""
+        return "accepted", ""
+
+    return names, verdict, control
+
+
+def version_key(release):
+    return [int(part) for part in re.findall(r"\d+", release)]
+
+
+def steps(runner, documents):
+    """One row per program, subcommand and pair of neighbouring observed releases."""
+    releases = {}
+    for document in documents:
+        releases.setdefault(document["program"], []).append(document)
+    out = []
+    for program, listed in sorted(releases.items()):
+        listed.sort(key=lambda item: version_key(item["release"]))
+        typed = m.PROGRAMS[program]["typed"]
+        for old, new in zip(listed, listed[1:]):
+            for sub in sorted(set(old["subcommands"]) & set(new["subcommands"])):
+                before = read(runner, old["subcommands"][sub], typed)
+                after = read(runner, new["subcommands"][sub], typed)
+                if not before or not after:
+                    continue
+                gone = sorted(set(before[0]) - set(after[0]))
+                out.append({"program": program, "sub": sub, "old": old["release"], "new": new["release"],
+                            "old_digest": old["image"]["digest"], "new_digest": new["image"]["digest"],
+                            "names_old": len(before[0]), "names_new": len(after[0]),
+                            "added": len(set(after[0]) - set(before[0])), "control": after[2],
+                            "gone": [(name,) + after[1](name) for name in gone]})
+    return out
+
+
+def load(directory):
+    documents = []
+    for entry in sorted(os.listdir(directory)):
+        with open(os.path.join(directory, entry), "rb") as handle:
+            documents.append(json.loads(handle.read(64 * 1024 * 1024).decode("ascii")))
+    return documents
+
+
+def shown(text):
+    """Foreign text on one line, without control characters."""
+    return re.sub(r"[^\x20-\x7e]", " ", text)[:300]
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--runner", required=True)
+    parser.add_argument("--observations", required=True)
+    parser.add_argument("--refusals", type=int, default=30)
+    args = parser.parse_args(argv)
+    documents = load(args.observations)
+    runner = m.load_runner(args.runner)
+    for document in sorted(documents, key=lambda d: (d["program"], version_key(d["release"]))):
+        sizes = []
+        for sub, found in sorted(document["subcommands"].items()):
+            got = read(runner, found, m.PROGRAMS[document["program"]]["typed"])
+            sizes.append("%s=%s" % (sub or "-", "%d,%s" % (len(got[0]), "control" if got[2] else "nocontrol")
+                                    if got else "unstable"))
+        print("release\t%s\t%s\t%s" % (document["program"], document["release"], " ".join(sizes)))
+    rows = steps(runner, documents)
+    for row in rows:
+        states = [state for _, state, _ in row["gone"]]
+        print("step\t%s\t%s\t%s\t%s\tgone=%d refused=%d accepted=%d unknown=%d added=%d" % (
+            row["program"], row["sub"] or "-", row["old"], row["new"], len(states), states.count("refused"),
+            states.count("accepted"), states.count("unknown"), row["added"]))
+    for row in rows:
+        for name, state, _ in row["gone"]:
+            print("gone\t%s\t%s\t%s\t%s\t%s\t%s" % (row["program"], row["sub"] or "-", row["old"], row["new"],
+                                                    shown(name), state))
+    left = args.refusals
+    for row in rows:
+        for name, state, line in row["gone"]:
+            if state == "refused" and left > 0:
+                left -= 1
+                print("refusal\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s" % (
+                    row["program"], row["sub"] or "-", row["old"], row["old_digest"], row["new"], row["new_digest"],
+                    shown(name), shown(line)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
