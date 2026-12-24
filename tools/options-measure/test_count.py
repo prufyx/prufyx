@@ -26,7 +26,7 @@ def observed(release, names, starts):
 
 
 def control(*more):
-    return [("--prufyx-no-such-option", 1, [said("prufyx-no-such-option")]), ("--kept", 1, [])] + list(more)
+    return [("--prufyx-no-such-option", 1, [said("prufyx-no-such-option")]), ("--added", 1, [])] + list(more)
 
 
 @unittest.skipUnless(RUNNER, "PRUFYX_OPTION_RUNNER is not set")
@@ -54,7 +54,7 @@ class Steps(unittest.TestCase):
     def test_without_a_control_nothing_is_decided(self):
         for starts in ([("--old-one", 1, [said("old-one")])],
                        [("--prufyx-no-such-option", 1, [said("prufyx-no-such-option")]),
-                        ("--kept", 1, [said("kept")]), ("--old-one", 1, [said("old-one")])]):
+                        ("--added", 1, [said("added")]), ("--old-one", 1, [said("old-one")])]):
             self.assertEqual(self.step(starts)["gone"][0][1], "unknown")
 
     def test_a_start_not_observed(self):
