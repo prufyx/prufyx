@@ -201,19 +201,20 @@ func commentUnedited(c BotComment) bool { return c.CreatedAt != "" && c.CreatedA
 
 // botReadingsControl requires two claimed readings of the statement by two
 // different readers, neither of them the writer: the names are what the
-// comments say. A reading is a comment of an owner login that starts with the
-// header and then, in any order, has one line each of statement, content,
-// reader, writer and verdict. A verdict other than "pass" on this content
-// refuses, whatever commit it named, edited or not; so does a comment with the
-// header that cannot be read.
-func botReadingsControl(ev *BotCoreEvidence, keys *ApprovalKeys, statementDigest, contentDigest string) error {
+// comments say. A reading is a comment that starts with the header and then, in
+// any order, has one line each of statement, content, reader, writer and
+// verdict. Only a comment of readerLogin (botReaderControl) counts as a pass;
+// a comment of an owner login is read too, so that it can say no. A verdict
+// other than "pass" on this content refuses, whatever commit it named, edited or
+// not; so does a comment with the header that cannot be read.
+func botReadingsControl(ev *BotCoreEvidence, keys *ApprovalKeys, readerLogin, statementDigest, contentDigest string) error {
 	if ev.CommentsTotal != len(ev.Comments) {
 		return errors.New("the list of comments is incomplete")
 	}
 	readers, writers := map[string]bool{}, map[string]bool{}
 	for _, c := range ev.Comments {
 		lines := commentLines(c.Body)
-		if strings.TrimRight(lines[0], " \t") != readingHeader || !keys.isOwner(c.Login) {
+		if strings.TrimRight(lines[0], " \t") != readingHeader || !keys.isOwner(c.Login) && c.Login != readerLogin {
 			continue
 		}
 		fields := map[string]string{}
@@ -248,7 +249,7 @@ func botReadingsControl(ev *BotCoreEvidence, keys *ApprovalKeys, statementDigest
 			return errors.New("a reading names no usable reader or writer")
 		}
 		writers[writer] = true
-		if commentUnedited(c) {
+		if c.Login == readerLogin && commentUnedited(c) {
 			readers[reader] = true
 		}
 	}
@@ -256,7 +257,7 @@ func botReadingsControl(ev *BotCoreEvidence, keys *ApprovalKeys, statementDigest
 		delete(readers, w)
 	}
 	if len(readers) < 2 {
-		return fmt.Errorf("%d unedited readings of this statement by readers other than the writer, two are needed", len(readers))
+		return fmt.Errorf("%d unedited readings of this statement from the KNOWLEDGE_BOT_READER_LOGIN account by readers other than the writer, two are needed", len(readers))
 	}
 	return nil
 }

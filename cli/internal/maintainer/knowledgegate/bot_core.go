@@ -5,6 +5,7 @@ package knowledgegate
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -33,6 +34,55 @@ func botTouchesCore(touched []string) bool {
 		}
 	}
 	return false
+}
+
+// botCoreSwitch is the one value of the run's switch that admits a bot approval
+// of a core gate file.
+const botCoreSwitch = "on"
+
+func botCoreOn(value string) bool { return value == botCoreSwitch }
+
+// botCoreSwitchControl refuses every bot approval of a core gate file unless the
+// run was switched on.
+func botCoreSwitchControl(on bool) error {
+	if !on {
+		return fmt.Errorf("a bot approval of a core gate file is switched off: it needs the repository variable KNOWLEDGE_BOT_CORE set to %q", botCoreSwitch)
+	}
+	return nil
+}
+
+// botCoreOwnChecksControl refuses a change of anything under .github/: the
+// required checks of the unsigned head come from workflows the change itself
+// could rewrite. The object store's list counts too: it sees a change of mode.
+func botCoreOwnChecksControl(changed []string, changes []TreeChange) error {
+	paths := append([]string(nil), changed...)
+	for _, c := range changes {
+		paths = append(paths, c.Path)
+	}
+	for _, p := range paths {
+		if lower := strings.ToLower(p); lower == ".github" || strings.HasPrefix(lower, ".github/") {
+			return fmt.Errorf("a change that touches .github/ is approved by the owner only, it may not carry a bot signature: %s", logSafe(p))
+		}
+	}
+	return nil
+}
+
+// botReaderLoginRE is a GitHub login, of a person or of an App.
+var botReaderLoginRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,38}(\[bot\])?$`)
+
+// botReaderControl requires the account the readings come from to be configured
+// and to be none of reserved: the owners, the bots and the Actions app, which
+// every workflow speaks as. GitHub logins differ in more than case.
+func botReaderControl(configured string, reserved []string) error {
+	if !botReaderLoginRE.MatchString(configured) {
+		return errors.New("the readings have no account of their own: the repository variable KNOWLEDGE_BOT_READER_LOGIN is unset or is no login")
+	}
+	for _, login := range reserved {
+		if strings.EqualFold(configured, login) {
+			return errors.New("the repository variable KNOWLEDGE_BOT_READER_LOGIN names the owner, a bot or the Actions app: the readings need an account of their own")
+		}
+	}
+	return nil
 }
 
 // botCoreTrustControl refuses trust material with any bot signature.
@@ -174,10 +224,20 @@ func botHeadBoundKind(kind string) bool {
 // botCoreAdmission runs every control over a core change. envelope is the
 // approval file as committed. It returns what the report line says on success.
 func botCoreAdmission(opts Options, keys *ApprovalKeys, changed []string, raw []byte) (string, error) {
+	if err := botCoreSwitchControl(opts.BotCore); err != nil {
+		return "", err
+	}
 	if err := botCoreTrustControl(opts.Layout, changed); err != nil {
 		return "", err
 	}
 	if err := botCoreEventControl(opts.EventName); err != nil {
+		return "", err
+	}
+	if err := botCoreOwnChecksControl(changed, opts.TreeChanges); err != nil {
+		return "", err
+	}
+	reserved := append([]string{opts.Owner, opts.BotLogin, announcerLogin}, keys.Owners...)
+	if err := botReaderControl(opts.BotReaderLogin, append(reserved, keys.Bots...)); err != nil {
 		return "", err
 	}
 	if err := botAttestControl(opts.Layout, opts.Head, changed, opts.BotAttest); err != nil {
@@ -234,7 +294,7 @@ func botCoreAdmission(opts Options, keys *ApprovalKeys, changed []string, raw []
 		func() error { return botEvidenceBinding(ev, opts.CandidateID, parent) },
 		func() error { return botRequiredChecksControl(ev) },
 		func() error { return botOnlyGateOpenControl(ev, opts.BaseSHA) },
-		func() error { return botReadingsControl(ev, keys, statementDigest, content) },
+		func() error { return botReadingsControl(ev, keys, opts.BotReaderLogin, statementDigest, content) },
 		func() error { return botAnnouncedControl(ev, by, content, announced, opts.Now) },
 	} {
 		if err := control(); err != nil {

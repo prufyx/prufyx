@@ -1534,8 +1534,12 @@ A core gate file is every gate file except the two data files an approval bot
 could already approve. The gate admits a bot's `gatePaths` approval of a change
 to one only when all of this holds; anything missing or unreadable refuses:
 
+- the run carries `--bot-core on`, which the workflow passes only when the
+  repository variable `KNOWLEDGE_BOT_CORE` is exactly `on` (off by default);
 - the run is a `pull_request_target` run, on the tip of the base branch, and the
   bot signer is not paused;
+- the change touches nothing under `.github/`: such a change is approved by the
+  owner only, since its required checks come from workflows it could rewrite;
 - the approval binds the v2 statement: for every gate file the base and head
   digest, and the unsigned head commit;
 - the head commit has exactly that commit as its one parent and adds only the
@@ -1547,10 +1551,11 @@ to one only when all of this holds; anything missing or unreadable refuses:
 - on the unsigned head, `Build, vet, test`, `Secret scan (gitleaks)` and
   `Merge policy` succeeded in their own Actions jobs and workflows, and the gate
   report's only failure is `gate-paths`;
-- two readings are claimed: two pull request comments of an owner login, naming
-  two different readers, neither the writer, say `pass` for the statement and
-  content digests, and no comment says otherwise about this content, whatever
-  commit it read:
+- two readings are claimed: two pull request comments of the login in the
+  repository variable `KNOWLEDGE_BOT_READER_LOGIN` (not an owner, a bot or the
+  Actions app; unset refuses), naming two different readers, neither the writer,
+  say `pass` for the statement and content digests, and no comment of that login
+  or of an owner says otherwise about this content, whatever commit it read:
 
   ```
   bot-gate-reading v1

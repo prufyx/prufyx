@@ -23,7 +23,8 @@ import (
 // key here is generated for the test only.
 
 const (
-	coreFile       = ".github/workflows/ci.yml"
+	coreFile       = "scripts/release-check.sh"
+	testReader     = "reader-account"
 	testParentSHA  = "1111111111111111111111111111111111111111"
 	testOtherSHA   = "2222222222222222222222222222222222222222"
 	testBaseCommit = "3333333333333333333333333333333333333333"
@@ -52,7 +53,7 @@ func coreComment(login, userType string, app int64, body string, at time.Time) B
 const testRepository = "example/repo"
 
 func reading(statement, content, reader, writer, verdict string) BotComment {
-	return coreComment(obOwner, "User", 0, "bot-gate-reading v1\nstatement: "+statement+"\ncontent: "+content+"\nreader: "+reader+"\nwriter: "+writer+"\nverdict: "+verdict+"\n\nnotes", gateNow.Add(-2*time.Hour))
+	return coreComment(testReader, "User", 0, "bot-gate-reading v1\nstatement: "+statement+"\ncontent: "+content+"\nreader: "+reader+"\nwriter: "+writer+"\nverdict: "+verdict+"\n\nnotes", gateNow.Add(-2*time.Hour))
 }
 
 // reading is a reading of the change as it was built.
@@ -182,7 +183,8 @@ func (c *coreRun) options(t *testing.T) Options {
 		t.Fatal(err)
 	}
 	return Options{Base: c.base, Head: c.head, CandidateID: "pr-42", BotBaseIsTip: true, HeadSHA: testHeadSHA, BaseSHA: testBaseCommit,
-		HeadCommit: c.commit, EventName: "pull_request_target", CoreEvidence: raw, TreeChanges: treeChanges(t, c.base, c.head), Repository: testRepository}
+		HeadCommit: c.commit, EventName: "pull_request_target", CoreEvidence: raw, TreeChanges: treeChanges(t, c.base, c.head), Repository: testRepository,
+		BotCore: true, BotReaderLogin: testReader}
 }
 
 // run returns the gate-paths check of a whole gate run.
@@ -274,7 +276,7 @@ func TestBotCoreAnnouncementInReport(t *testing.T) {
 		"content: " + r.CoreContentDigest + "\n", "commit: " + testHeadSHA + "\n", "@airstand:",
 		"https://github.com/example/repo/commit/" + testHeadSHA + "\n",
 		"https://github.com/example/repo/compare/main..." + testHeadSHA + "\n",
-		"Changed files (2):\n```\n.github/workflows/ci.yml\ncli/internal/newpkg/x.go\n```",
+		"Changed files (2):\n```\ncli/internal/newpkg/x.go\nscripts/release-check.sh\n```",
 	} {
 		if !strings.Contains(r.CoreAnnouncement, want) {
 			t.Errorf("announcement lacks %q:\n%s", want, r.CoreAnnouncement)
@@ -287,7 +289,7 @@ func TestBotCoreUnannouncedIsReported(t *testing.T) {
 	t.Parallel()
 	for name, prepare := range map[string]func(base, head Tree){
 		"an unreadable gate file": func(_, head Tree) {
-			if err := os.Symlink("ci.yml", filepath.Join(head.Root, ".github", "workflows", "link.yml")); err != nil {
+			if err := os.Symlink("release-check.sh", filepath.Join(head.Root, "scripts", "link.sh")); err != nil {
 				t.Fatal(err)
 			}
 		},
@@ -642,7 +644,19 @@ func TestBotCoreReadingsControl(t *testing.T) {
 		{name: "another content", want: two, break_: body(2, func(c *coreRun) BotComment {
 			return reading(c.statement, "sha256:"+strings.Repeat("0", 64), "reader-two", "writer-one", "pass")
 		})},
-		{name: "not an owner login", want: two, break_: func(c *coreRun) { c.evidence.Comments[2].Login = "someone" }},
+		{name: "another login", want: two, break_: func(c *coreRun) { c.evidence.Comments[2].Login = "someone" }},
+		{name: "one reading of the owner login", want: two, break_: func(c *coreRun) { c.evidence.Comments[2].Login = obOwner }},
+		{name: "the reader login in another case", want: two, break_: func(c *coreRun) { c.evidence.Comments[2].Login = strings.ToUpper(testReader) }},
+		{name: "a no of the owner login", want: "says no", break_: add(func(c *coreRun) BotComment {
+			r := c.reading("reader-three", "writer-one", "fail")
+			r.Login = obOwner
+			return r
+		})},
+		{name: "the owner login names a reader as the writer", want: two, break_: add(func(c *coreRun) BotComment {
+			r := c.reading("reader-three", "reader-two", "pass")
+			r.Login = obOwner
+			return r
+		})},
 		{name: "an edited pass", want: two, break_: func(c *coreRun) { c.evidence.Comments[2].UpdatedAt = rfc(gateNow) }},
 		{name: "a no beside two passes", want: "says no", break_: add(func(c *coreRun) BotComment { return c.reading("reader-three", "writer-one", "fail") })},
 		{name: "a no that names another content but this statement", want: "says no", break_: add(func(c *coreRun) BotComment {

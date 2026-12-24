@@ -277,7 +277,7 @@ func cmdVerify(args []string, layout Layout, getenv func(string) string, stdout 
 	var t treeFlags
 	var admission admissionFlags
 	var candidateID, source, author, sender, owner, bot, headSHA, commits, digest, keysDigest, rerun, now, report, summary string
-	var onboardingAdmission, admissionEvent, botPausedKinds, botAttest string
+	var onboardingAdmission, admissionEvent, botPausedKinds, botAttest, botCore, botReader string
 	var baseIsTip bool
 	var baseSHA, contentPause string
 	var contentPauseRead bool
@@ -299,6 +299,8 @@ func cmdVerify(args []string, layout Layout, getenv func(string) string, stdout 
 	f.BoolVar(&botPaused, "bot-signer-paused", false, "refuse every approval and onboarding batch signed with a bot-tier key")
 	f.StringVar(&botPausedKinds, "bot-signer-paused-kinds", "", "comma-separated bot kinds to pause (rule, lineAttestation, member, repinBaseline, pathPolicy, batch, gatePaths, onboarding, automation); empty pauses none, anything unreadable pauses all")
 	f.StringVar(&botAttest, "bot-attest", "", "\"on\" admits a bot approval of a change that turns line attestation on or changes an attesting target; anything else refuses it")
+	f.StringVar(&botCore, "bot-core", "", "\"on\" admits a bot approval of a core gate file; anything else refuses it")
+	f.StringVar(&botReader, "bot-reader-login", "", "the login the two readings of a bot approval of a core gate file come from, not the owner's or a bot's; without it none is admitted")
 	f.BoolVar(&baseIsTip, "base-is-tip", false, "state that the base is the tip of the branch the change merges into; without it no approval-bot signature and no content-bound approval is admitted")
 	f.StringVar(&baseSHA, "base-sha", "", "the base commit the run judged (40 lower-case hex digits); a content-bound approval is admitted only with one, and the report carries it")
 	f.Func("content-pause", "the raw value of the repository variable KNOWLEDGE_CONTENT_APPROVALS_PAUSED, empty value included; empty and false pause nothing, any other value pauses every content-bound approval, and a run that does not give the flag admits none", func(v string) error {
@@ -352,7 +354,7 @@ func cmdVerify(args []string, layout Layout, getenv func(string) string, stdout 
 	if now == "" {
 		return 2, errors.New("--now is required: the gate does not default to the host clock")
 	}
-	opts := Options{Layout: layout, Base: base, Head: head, CandidateID: candidateID, Author: author, Sender: sender, Owner: owner, BotLogin: bot, HeadSHA: headSHA, MaxLoosening: max, TrustRootDigest: digest, ApprovalKeysDigest: keysDigest, RederiveAll: all, Concurrency: concurrency, Shadow: shadow, BotSignerPaused: botPaused, BotSignerPausedKinds: botPausedKinds, BotBaseIsTip: baseIsTip, BotAttest: botAttestOn(botAttest), ContentBaseIsTip: baseIsTip, BaseSHA: baseSHA, ContentPause: contentPause, ContentPauseRead: contentPauseRead}
+	opts := Options{Layout: layout, Base: base, Head: head, CandidateID: candidateID, Author: author, Sender: sender, Owner: owner, BotLogin: bot, HeadSHA: headSHA, MaxLoosening: max, TrustRootDigest: digest, ApprovalKeysDigest: keysDigest, RederiveAll: all, Concurrency: concurrency, Shadow: shadow, BotSignerPaused: botPaused, BotSignerPausedKinds: botPausedKinds, BotBaseIsTip: baseIsTip, BotAttest: botAttestOn(botAttest), BotCore: botCoreOn(botCore), BotReaderLogin: botReader,ContentBaseIsTip: baseIsTip, BaseSHA: baseSHA, ContentPause: contentPause, ContentPauseRead: contentPauseRead}
 	opts.AdmissionRESTBudget = restBudget
 	opts.AdmissionEvent = admissionEvent
 	if opts.OnboardingAdmissionInProcess, err = parseOnboardingAdmissionFlag(onboardingAdmission, admission.gitDir); err != nil {
