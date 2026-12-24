@@ -144,8 +144,11 @@ def select(text, selector):
     if "@" in selector:
         kind, selector = selector.split("@", 1)
         kind, _, name = kind.partition("/")
-        docs = [d for d in docs if isinstance(d, dict) and d.get("kind") == kind
-                and (not name or (d.get("metadata") or {}).get("name") == name)]
+        if kind.isdigit():
+            docs = docs[int(kind):int(kind) + 1]
+        else:
+            docs = [d for d in docs if isinstance(d, dict) and d.get("kind") == kind
+                    and (not name or (d.get("metadata") or {}).get("name") == name)]
     if len(docs) != 1:
         raise ValueError("expected one matching document, got %d" % len(docs))
     node = docs[0]
@@ -166,7 +169,15 @@ def select(text, selector):
     if isinstance(node, str):
         node = yaml.safe_load(node)
     if isinstance(node, list):
-        node = parameters(node)
+        if all(isinstance(x, dict) and set(x) >= {"name", "value"} for x in node):
+            node = parameters(node)
+        elif all(isinstance(x, dict) for x in node):  # helmfile: a list of value maps
+            out = {}
+            for item in node:
+                out = merge(out, stringify(item))
+            return out
+        else:
+            raise ValueError("list form not read: " + selector)
     return as_map(node, selector)
 
 

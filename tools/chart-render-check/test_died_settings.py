@@ -40,6 +40,10 @@ class Sources(unittest.TestCase):
         text = "kind: ConfigMap\ndata:\n  values.yaml: |\n    a: 1\n"
         self.assertEqual(ds.select(text, "ConfigMap@data.values.yaml"), {"a": 1})
 
+    def test_list_of_maps_and_document_number(self):
+        text = "a: 1\n---\nr:\n- values:\n  - x: {y: 1}\n  - x: {z: 2}\n"
+        self.assertEqual(ds.select(text, "1@r.0.values"), {"x": {"y": 1, "z": 2}})
+
     def test_parameters(self):
         text = "kind: Application\nspec:\n  p:\n  - name: a.b\n    value: 'true'\n  - name: c\n    value: x\n"
         self.assertEqual(ds.select(text, "Application@spec.p"), {"a": {"b": True}, "c": "x"})
