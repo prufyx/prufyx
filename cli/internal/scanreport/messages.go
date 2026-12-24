@@ -234,9 +234,9 @@ var gapMessages = map[GapKey]gapMessage{
 	GapPathNotPlannable: {"no upgrade path can be planned for %[1]s from %[2]s to %[3]s",
 		"check the versions, or scan each upgrade step separately", 3},
 	GapComponentNotCovered: {"%[1]s is not evaluated by scan yet",
-		"run prufyx check cncf --project %[1]s, or verify its upgrade notes by hand", 1},
+		"verify its upgrade notes by hand; prufyx catalog cncf --project %[1]s lists the checks that exist for it", 1},
 	GapIntermediateNotVisited: {"rule %[1]s needs a stop on line %[2]s that the planned route does not make",
-		"plan the upgrade through %[2]s.x first, or run prufyx check cncf --project %[3]s", 3},
+		"plan the upgrade through %[2]s.x first, or check by hand what that rule describes for %[3]s", 3},
 	// The second argument is the span of the upgrade, worded by the caller
 	// (" from X to Y"), or empty.
 	GapNoScanKnowledge: {"scan has no knowledge about %[1]s yet, so nothing about this upgrade%[2]s was checked",
@@ -318,9 +318,9 @@ var gapMessages = map[GapKey]gapMessage{
 	GapAlphaAPINotCovered: {"%[1]d manifest(s) use alpha API versions of Kubernetes API groups, which removed-API reviews do not cover",
 		"check alpha APIs against the release notes of every line by hand", 1},
 	GapRuleNotDecided: {"rule %[1]s could not be decided (%[2]s)",
-		"run the hop with prufyx check cncf to see the rule's next action, or check by hand", 2},
+		"check by hand what that rule describes", 2},
 	GapRuleNeedsOtherEvidence: {"rule %[1]s applies to this hop but needs evidence that scan does not collect",
-		"run prufyx check cncf --project %[2]s for that rule, or check by hand", 2},
+		"check by hand what that rule describes for %[2]s", 2},
 	GapUnsupportedCombination: {"rule %[1]s finds the planned combination outside a documented support range (%[2]s)",
 		"see UNSUPPORTED COMBINATIONS for the rule's next action; the answer cannot pass while it stands", 2},
 	GapLineTrustPolicy: {"the review of %[1]s %[2]s rests on basis %[3]s, left out by --require-basis",

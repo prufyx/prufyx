@@ -20,9 +20,9 @@
 
 | Area | What | Next step |
 | --- | --- | --- |
-| etcd | etcd is not evaluated by scan yet | run prufyx check cncf --project etcd, or verify its upgrade notes by hand |
+| etcd | etcd is not evaluated by scan yet | verify its upgrade notes by hand; prufyx catalog cncf --project etcd lists the checks that exist for it |
 | kubernetes | the kubernetes manifests are not declared to be the complete set you apply | if they are, add resourceScopeComplete: true to prufyx.yaml or pass --resource-scope-complete |
-| kubernetes 1.25 -> 1.26 | rule kubernetes.x could not be decided (STALE) | run the hop with prufyx check cncf to see the rule's next action, or check by hand |
+| kubernetes 1.25 -> 1.26 | rule kubernetes.x could not be decided (STALE) | check by hand what that rule describes |
 
 ## ONE-WAY CHANGES (2)
 
