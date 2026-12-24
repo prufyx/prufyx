@@ -3,6 +3,7 @@
 package knowledgegate
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -44,6 +45,7 @@ done
 if [ -n "${post}" ]; then printf '%s' "${post#body=}" > "${STUB_DIR}/posted"; exit 0; fi
 case "${path}" in
   */check-runs*) f=checks ;;
+  */actions/jobs/*) f="job-${path##*/}" ;;
   */actions/runs/*) f="run-${path##*/}" ;;
   */comments*) f=comments ;;
   */issues/*) f=issue ;;
@@ -122,28 +124,38 @@ func newCollectLab(t *testing.T) collectLab {
 
 	var runs []map[string]any
 	for i, c := range botRequiredChecks {
-		id := 100 + i
-		runs = append(runs, map[string]any{"name": c.name, "head_sha": l.parent, "app": map[string]any{"id": githubActionsAppID}, "status": "completed", "conclusion": c.conclusion,
-			"details_url": "https://github.com/example/repo/actions/runs/" + itoa(id) + "/job/1"})
-		stubJSON(t, l.stub, "run-"+itoa(id), map[string]any{"head_sha": l.parent, "path": c.workflow, "event": c.event})
+		check, run := 100+i, 200+i
+		runs = append(runs, map[string]any{"id": check, "name": c.name, "head_sha": l.parent, "app": map[string]any{"id": githubActionsAppID}, "status": "completed", "conclusion": c.conclusion})
+		stubJSON(t, l.stub, "job-"+itoa(check), map[string]any{"id": check, "name": c.name, "head_sha": l.parent, "run_id": run, "status": "completed", "conclusion": c.conclusion})
+		stubJSON(t, l.stub, "run-"+itoa(run), map[string]any{"head_sha": l.parent, "path": c.workflow, "event": c.event})
 	}
-	runs = append(runs, map[string]any{"name": "Another check", "head_sha": l.parent, "app": map[string]any{"id": 1}, "status": "queued", "conclusion": nil, "details_url": nil})
+	runs = append(runs, map[string]any{"id": 900, "name": "Another check", "head_sha": l.parent, "app": map[string]any{"id": 1}, "status": "queued", "conclusion": nil})
 	stubJSON(t, l.stub, "checks", map[string]any{"total_count": len(runs), "check_runs": runs})
 	// The gate run is the last required one.
-	stubJSON(t, l.stub, "report-"+itoa(100+len(botRequiredChecks)-1), map[string]any{"schema": ReportSchema, "result": "fail", "baseSha": l.base, "headSha": l.parent,
+	stubJSON(t, l.stub, "report-"+itoa(200+len(botRequiredChecks)-1), map[string]any{"schema": ReportSchema, "result": "fail", "baseSha": l.base, "headSha": l.parent,
 		"checks": []map[string]any{{"name": checkGatePaths, "ok": false}}, "changes": []any{}})
 	comment := func(login, userType, body string, app any) map[string]any {
 		return map[string]any{"user": map[string]any{"login": login, "type": userType}, "performed_via_github_app": app, "body": body,
 			"created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"}
 	}
+	digests := "statement: sha256:" + strings.Repeat("d", 64) + "\ncontent: sha256:" + strings.Repeat("c", 64)
 	stubJSON(t, l.stub, "comments", []map[string]any{
-		comment(announcerLogin, "Bot", "bot-gate-announcement v1\ncontent: sha256:"+strings.Repeat("c", 64)+"\n\n@airstand", map[string]any{"id": githubActionsAppID}),
-		comment("airstand", "User", "bot-gate-reading v1\r\nstatement: sha256:"+strings.Repeat("d", 64)+"\r\nreader: one\r\nwriter: w\r\nverdict: pass", nil),
-		comment("airstand", "User", "bot-gate-reading v1\nstatement: sha256:"+strings.Repeat("d", 64)+"\nreader: two\nwriter: w\nverdict: pass", nil),
+		comment(announcerLogin, "Bot", collectorAnnouncement(t), map[string]any{"id": githubActionsAppID}),
+		comment("airstand", "User", "bot-gate-reading v1\r\n"+strings.ReplaceAll(digests, "\n", "\r\n")+"\r\nreader: one\r\nwriter: w\r\nverdict: pass", nil),
+		comment("airstand", "User", "bot-gate-reading v1\n"+digests+"\nreader: two\nwriter: w\nverdict: pass", nil),
 	})
 	stubJSON(t, l.stub, "issue", map[string]any{"comments": 3})
 	// The comment list is one JSON array, as one page of the API.
 	return l
+}
+
+func collectorAnnouncement(t *testing.T) string {
+	t.Helper()
+	body, err := botAnnouncementBody([]string{"airstand"}, testRepository, "sha256:"+strings.Repeat("c", 64), testParentSHA, []string{coreFile})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return body
 }
 
 func itoa(i int) string {
@@ -177,13 +189,17 @@ func TestCoreEvidenceCollector(t *testing.T) {
 	keys := &ApprovalKeys{Owners: []string{"airstand"}}
 	now := time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)
 	content := "sha256:" + strings.Repeat("c", 64)
+	announced := func(commit string) (string, error) {
+		return botAnnouncementBody(keys.Owners, testRepository, content, commit, []string{coreFile})
+	}
 	for name, control := range map[string]func() error{
-		"binding":  func() error { return botEvidenceBinding(ev, "pr-42", l.parent) },
-		"checks":   func() error { return botRequiredChecksControl(ev) },
-		"only":     func() error { return botOnlyGateOpenControl(ev, l.base) },
-		"readings": func() error { return botReadingsControl(ev, keys, "sha256:"+strings.Repeat("d", 64)) },
-		"waiting":  func() error { return botWaitingControl(ev, content, now) },
-		"told":     func() error { return botOwnerToldControl(ev, keys, content, now) },
+		"binding": func() error { return botEvidenceBinding(ev, "pr-42", l.parent) },
+		"checks":  func() error { return botRequiredChecksControl(ev) },
+		"only":    func() error { return botOnlyGateOpenControl(ev, l.base) },
+		"readings": func() error {
+			return botReadingsControl(ev, keys, "sha256:"+strings.Repeat("d", 64), content)
+		},
+		"announced": func() error { return botAnnouncedControl(ev, content, announced, now) },
 	} {
 		if err := control(); err != nil {
 			t.Errorf("%s: %v", name, err)
@@ -193,7 +209,7 @@ func TestCoreEvidenceCollector(t *testing.T) {
 
 func TestCoreEvidenceCollectorLeavesNothingOnAnyGap(t *testing.T) {
 	t.Parallel()
-	for _, fail := range []string{"check-runs", "actions/runs/100", "actions/runs/103", "run download", "comments", "issues/42 --jq"} {
+	for _, fail := range []string{"check-runs", "actions/jobs/100", "actions/runs/200", "actions/runs/203", "run download", "comments", "issues/42 --jq"} {
 		t.Run(fail, func(t *testing.T) {
 			t.Parallel()
 			l := newCollectLab(t)
@@ -218,11 +234,47 @@ func TestCoreEvidenceCollectorLeavesNothingOnAnyGap(t *testing.T) {
 	})
 	t.Run("a run of another commit", func(t *testing.T) {
 		l := newCollectLab(t)
-		stubJSON(t, l.stub, "run-100", map[string]any{"head_sha": l.base, "path": ".github/workflows/ci.yml", "event": "pull_request"})
+		stubJSON(t, l.stub, "run-200", map[string]any{"head_sha": l.base, "path": ".github/workflows/ci.yml", "event": "pull_request"})
 		if raw := l.collect(t, l.head); raw != nil {
 			t.Fatalf("evidence written: %s", raw)
 		}
 	})
+	job := func(l collectLab, id int, name, head string) {
+		stubJSON(t, l.stub, "job-"+itoa(id), map[string]any{"id": id, "name": name, "head_sha": head, "run_id": 200, "status": "completed", "conclusion": "success"})
+	}
+	for name, plant := range map[string]func(l collectLab){
+		// A check written through the API has an id no job has.
+		"a written check with no job": func(l collectLab) {
+			if err := os.Remove(filepath.Join(l.stub, "job-100.json")); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"a job of another name": func(l collectLab) { job(l, 100, "Another job", l.parent) },
+		"a job of another commit": func(l collectLab) { job(l, 100, botRequiredChecks[0].name, l.base) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			l := newCollectLab(t)
+			plant(l)
+			if raw := l.collect(t, l.head); raw != nil {
+				t.Fatalf("evidence written: %s", raw)
+			}
+		})
+	}
+}
+
+// The conclusion is the job's own: a check that says success over a job that
+// failed is reported as failed, and refused.
+func TestCoreEvidenceTakesTheJobsConclusion(t *testing.T) {
+	t.Parallel()
+	l := newCollectLab(t)
+	stubJSON(t, l.stub, "job-100", map[string]any{"id": 100, "name": botRequiredChecks[0].name, "head_sha": l.parent, "run_id": 200, "status": "completed", "conclusion": "failure"})
+	ev, err := decodeBotCoreEvidence(l.collect(t, l.head))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := botRequiredChecksControl(ev); err == nil || !strings.Contains(err.Error(), "is not a completed success") {
+		t.Fatalf("the job's failure was not seen: %v", err)
+	}
 }
 
 // The names, files and events the gate requires of the four checks are those of
@@ -259,48 +311,38 @@ func TestBotRequiredChecksNameRealJobs(t *testing.T) {
 
 func TestCoreAnnouncement(t *testing.T) {
 	t.Parallel()
-	content := "sha256:" + strings.Repeat("c", 64)
+	want := collectorAnnouncement(t)
+	// The gate job hands the text over encoded, with the newline jq adds.
+	encoded := base64.StdEncoding.EncodeToString([]byte(want + "\n"))
 	post := func(t *testing.T, existing []map[string]any) (string, bool) {
 		stub := t.TempDir()
 		stubJSON(t, stub, "comments", existing)
-		runScript(t, markedScript(t, "core-announce"), stub, "PR_NUMBER=42", "CONTENT="+content, "OWNER_LOGIN="+DefaultOwnerLogin)
+		runScript(t, markedScript(t, "core-announce"), stub, "PR_NUMBER=42", "ANNOUNCEMENT="+encoded)
 		raw, err := os.ReadFile(filepath.Join(stub, "posted"))
 		return string(raw), err == nil
 	}
 	body, posted := post(t, []map[string]any{})
-	if !posted {
-		t.Fatal("nothing posted")
+	if !posted || body != want {
+		t.Fatalf("posted %v: %q", posted, body)
 	}
-	// What is posted is what the gate's controls read.
 	at := "2026-01-01T00:00:00Z"
-	ev := &BotCoreEvidence{CommentsTotal: 1, Comments: []BotComment{{Login: announcerLogin, UserType: "Bot", AppID: githubActionsAppID, Body: body, CreatedAt: at, UpdatedAt: at}}}
-	now := time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)
-	if err := botWaitingControl(ev, content, now); err != nil {
-		t.Fatal(err)
-	}
-	if err := botOwnerToldControl(ev, &ApprovalKeys{Owners: []string{DefaultOwnerLogin}}, content, now); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(body, "KNOWLEDGE_BOT_SIGNER_PAUSED") {
-		t.Fatal("no stop word")
-	}
 	comment := func(login, updated, text string) map[string]any {
 		return map[string]any{"id": 1, "user": map[string]any{"login": login}, "body": text, "created_at": at, "updated_at": updated}
 	}
 	if _, posted := post(t, []map[string]any{comment(announcerLogin, at, body)}); posted {
 		t.Fatal("posted the same content twice")
 	}
+	if _, posted := post(t, []map[string]any{comment(announcerLogin, at, strings.ReplaceAll(body, testParentSHA, testOtherSHA))}); posted {
+		t.Fatal("posted the same content again for another commit")
+	}
 	for name, c := range map[string]map[string]any{
 		"another author":  comment("airstand", at, body),
 		"edited":          comment(announcerLogin, "2026-01-01T01:00:00Z", body),
 		"another content": comment(announcerLogin, at, strings.ReplaceAll(body, "cccc", "eeee")),
+		"hidden mention":  comment(announcerLogin, at, strings.Replace(body, "\n\n", "\n\n<!--\n", 1)+"\n-->"),
 	} {
 		if _, posted := post(t, []map[string]any{c}); !posted {
 			t.Errorf("%s: kept back", name)
 		}
-	}
-	// The workflow names the owner the gate expects.
-	if !strings.Contains(workflowText(t), "OWNER_LOGIN: "+DefaultOwnerLogin+"\n") {
-		t.Fatal("the announced login is not the owner")
 	}
 }

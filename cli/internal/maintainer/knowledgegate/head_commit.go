@@ -61,10 +61,58 @@ func ReadHeadCommit(ctx context.Context, gitDir, sha string) (*HeadCommit, error
 	return c, nil
 }
 
-// parseDiffTree reads "git diff-tree -r -z --no-renames" output: pairs of
-// ":oldmode newmode oldid newid status" and the path, each NUL-terminated.
+// TreeChange is one path that differs between two commits, with its git mode
+// and object on both sides.
+type TreeChange struct {
+	Path     string `json:"path"`
+	BaseMode string `json:"baseMode"`
+	BaseID   string `json:"baseId"`
+	HeadMode string `json:"headMode"`
+	HeadID   string `json:"headId"`
+}
+
+// ReadTreeChanges reads from the object store gitDir every path that differs
+// between the commits base and head.
+func ReadTreeChanges(ctx context.Context, gitDir, base, head string) ([]TreeChange, error) {
+	if gitDir == "" || !shaRE.MatchString(base) || !shaRE.MatchString(head) {
+		return nil, errors.New("no object store or no full commit ids")
+	}
+	out, err := gitOutput(ctx, ExportOptions{Git: "git", GitDir: gitDir}, "diff-tree", "-r", "-z", "--no-renames", "--no-commit-id", base, head)
+	if err != nil {
+		return nil, fmt.Errorf("read the change: %w", err)
+	}
+	raw, err := parseRawDiff(out)
+	if err != nil {
+		return nil, err
+	}
+	changes := make([]TreeChange, 0, len(raw))
+	for _, c := range raw {
+		changes = append(changes, c.TreeChange)
+	}
+	return changes, nil
+}
+
 func parseDiffTree(out []byte) ([]HeadCommitChange, error) {
-	bad := errors.New("unreadable diff of the head commit")
+	raw, err := parseRawDiff(out)
+	if err != nil || len(raw) == 0 {
+		return nil, err
+	}
+	changes := make([]HeadCommitChange, 0, len(raw))
+	for _, c := range raw {
+		changes = append(changes, HeadCommitChange{Status: c.status, Mode: c.HeadMode, Path: c.Path})
+	}
+	return changes, nil
+}
+
+type rawChange struct {
+	TreeChange
+	status string
+}
+
+// parseRawDiff reads "git diff-tree -r -z --no-renames" output: pairs of
+// ":oldmode newmode oldid newid status" and the path, each NUL-terminated.
+func parseRawDiff(out []byte) ([]rawChange, error) {
+	bad := errors.New("unreadable diff")
 	if len(out) == 0 {
 		return nil, nil
 	}
@@ -75,14 +123,14 @@ func parseDiffTree(out []byte) ([]HeadCommitChange, error) {
 	if len(fields)%2 != 0 || len(fields)/2 > maxHeadCommitChanges {
 		return nil, bad
 	}
-	changes := make([]HeadCommitChange, 0, len(fields)/2)
+	changes := make([]rawChange, 0, len(fields)/2)
 	for i := 0; i < len(fields); i += 2 {
 		meta, ok := strings.CutPrefix(fields[i], ":")
 		parts := strings.Fields(meta)
 		if !ok || len(parts) != 5 || fields[i+1] == "" {
 			return nil, bad
 		}
-		changes = append(changes, HeadCommitChange{Status: parts[4], Mode: parts[1], Path: fields[i+1]})
+		changes = append(changes, rawChange{TreeChange{Path: fields[i+1], BaseMode: parts[0], HeadMode: parts[1], BaseID: parts[2], HeadID: parts[3]}, parts[4]})
 	}
 	return changes, nil
 }

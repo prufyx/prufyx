@@ -255,15 +255,14 @@ func (r *Report) gatePathCheck(opts Options, loadKeys func() (*ApprovalKeys, err
 		r.add(checkGatePaths, true, "0 gate files changed")
 		return
 	}
+	unannounced := ""
 	if botTouchesCore(touched) {
-		if files, err := gatePathFiles(opts.Layout, opts.Base, opts.Head, r.ChangedPaths); err == nil {
-			if d, err := gatePathsContentDigest(files); err == nil {
-				r.CoreContentDigest = d
-			}
+		if err := r.coreAnnouncement(opts, loadKeys); err != nil {
+			unannounced = "; no announcement for a bot approval can be made: " + logSafe(err.Error())
 		}
 	}
 	fail := func(why string) {
-		r.add(checkGatePaths, false, "%d gate files changed%s; they need an owner approval of subject gatePaths bound to this change: %s", len(touched), listDetail(touched), why)
+		r.add(checkGatePaths, false, "%d gate files changed%s; they need an owner approval of subject gatePaths bound to this change: %s%s", len(touched), listDetail(touched), why, unannounced)
 	}
 	if !gateCandidateRE.MatchString(opts.CandidateID) {
 		fail("the change has no reference (pr-<number>)")
