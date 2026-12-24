@@ -177,8 +177,8 @@ func olderStoreIntact(store *storeFS, selected selectionPointer, profile profile
 // the older-store check only. It lets ONE trust state directory be unfinished
 // (files missing, as a stop between two writes of persistTrustMaterial leaves
 // it) when an import is pending and the directory is not the current state,
-// not the selected one and not one the pending record names as accepted or
-// published. Every other directory must load as before. Without a valid
+// not the selected one and not one the pending record names as the prior
+// state (complete before the import began), accepted or published. Every other directory must load as before. Without a valid
 // pending record, with a second unfinished directory, or with anything in
 // the directory that is changed, extra or a link, it is refused.
 func verifyStoredTrustStatesAllowingOneUnfinished(store *storeFS, profile profileSpec, selected selectionPointer) error {
@@ -199,7 +199,7 @@ func verifyStoredTrustStatesAllowingOneUnfinished(store *storeFS, profile profil
 		}
 		pending, pendingErr := loadImportPending(store)
 		current, currentErr := loadDigestPointer(store, "trust/current.json")
-		if unfinished > 0 || pendingErr != nil || pending == nil || currentErr != nil || digest == current || digest == selected.TrustStateDigest || digest == pending.AcceptedTrustStateDigest || digest == pending.PublishedTrustStateDigest {
+		if unfinished > 0 || pendingErr != nil || pending == nil || currentErr != nil || digest == current || digest == selected.TrustStateDigest || digest == pending.PriorTrustStateDigest || digest == pending.AcceptedTrustStateDigest || digest == pending.PublishedTrustStateDigest {
 			return fmt.Errorf("stored trust state: %w", ErrIntegrity)
 		}
 		if unfinishedStateIsRight(store, name, profile) != nil {
