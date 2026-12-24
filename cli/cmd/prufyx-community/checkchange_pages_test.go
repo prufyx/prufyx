@@ -104,23 +104,23 @@ func scanRuns(t *testing.T, action actionFile, given map[string]string) bool {
 // reads. Anything else runs it, and it refuses empty paths itself.
 func TestScanStepIsLeftOutOnlyForAChangeCheck(t *testing.T) {
 	action := readAction(t)
-	if scanRuns(t, action, map[string]string{"check-change": "true"}) {
+	if scanRuns(t, action, map[string]string{"compare": "true"}) {
 		t.Error("the scan runs before a change check without paths")
 	}
 	for name, given := range map[string]map[string]string{
 		"nothing":                   {},
-		"no change check":           {"check-change": "false"},
-		"a misspelled change check": {"check-change": "yes"},
-		"paths":                     {"check-change": "true", "paths": "clusters/"},
-		"blank paths":               {"check-change": "true", "paths": " "},
-		"update-pr":                 {"check-change": "true", "update-pr": "true"},
-		"knowledge-db":              {"check-change": "true", "knowledge-db": "db"},
-		"require-basis":             {"check-change": "true", "require-basis": "reviewed"},
-		"resource scope":            {"check-change": "true", "resource-scope-complete": "true"},
-		"target api apply":          {"check-change": "true", "target-api-apply-required": "true"},
-		"fail-on":                   {"check-change": "true", "fail-on": "unknown"},
-		"fail-on none":              {"check-change": "true", "fail-on": "none"},
-		"report format":             {"check-change": "true", "format": "sarif"},
+		"no change check":           {"compare": "false"},
+		"a misspelled change check": {"compare": "yes"},
+		"paths":                     {"compare": "true", "paths": "clusters/"},
+		"blank paths":               {"compare": "true", "paths": " "},
+		"update-pr":                 {"compare": "true", "update-pr": "true"},
+		"knowledge-db":              {"compare": "true", "knowledge-db": "db"},
+		"require-basis":             {"compare": "true", "require-basis": "reviewed"},
+		"resource scope":            {"compare": "true", "resource-scope-complete": "true"},
+		"target api apply":          {"compare": "true", "target-api-apply-required": "true"},
+		"fail-on":                   {"compare": "true", "fail-on": "unknown"},
+		"fail-on none":              {"compare": "true", "fail-on": "none"},
+		"report format":             {"compare": "true", "format": "sarif"},
 	} {
 		if !scanRuns(t, action, given) {
 			t.Errorf("%s: the scan is left out", name)
@@ -136,14 +136,23 @@ func TestGitHubPageWorkflow(t *testing.T) {
 	}
 	pageBlock(t, "put-in-your-repository-github.md", &workflow)
 	var given map[string]string
-	for _, step := range workflow.Jobs["check-change"].Steps {
+	for _, step := range workflow.Jobs["compare"].Steps {
 		if strings.HasPrefix(step.Uses, "prufyx/prufyx@") {
 			given = step.With
 		}
 	}
 	action := readAction(t)
-	if given["check-change"] != "true" || given["version"] != "source" || given["to"] == "" {
+	// The file is copied as it is: the one value to change is the Kubernetes
+	// version in `to`.
+	if len(given) != 3 || given["compare"] != "true" || given["version"] != "source" || given["to"] != "kubernetes=1.34.0" {
 		t.Fatalf("with: %v", given)
+	}
+	for _, placeholder := range []string{"OWNER", "REPO", "GROUP", "PROJECT", "example.com"} {
+		for _, block := range pageFences(t, "put-in-your-repository-github.md", "yaml") {
+			if strings.Contains(block, placeholder) {
+				t.Errorf("the workflow holds %s, which has to be edited", placeholder)
+			}
+		}
 	}
 	if _, has := given["paths"]; has || scanRuns(t, action, given) {
 		t.Errorf("the workflow of the page runs the scan: %v", given)
@@ -250,7 +259,7 @@ func TestGitLabPageInclude(t *testing.T) {
 		}
 	}
 	pageBlock(t, "put-in-your-repository-gitlab.md", &pipeline)
-	if len(pipeline.Include) != 1 || pipeline.Include[0].Local != ".gitlab/prufyx-check-change.yml" || pipeline.Include[0].Inputs["image"] == "" {
+	if len(pipeline.Include) != 1 || pipeline.Include[0].Local != ".gitlab/prufyx-compare.yml" || pipeline.Include[0].Inputs["image"] == "" {
 		t.Fatalf("include: %+v", pipeline.Include)
 	}
 	inputs := pipeline.Include[0].Inputs

@@ -38,7 +38,7 @@ func localCommand(t *testing.T, c change, page, placeholder string) (string, str
 	t.Helper()
 	var commands string
 	for _, block := range pageFences(t, page, "sh") {
-		if strings.Contains(block, "prufyx check-change") {
+		if strings.Contains(block, "prufyx compare --before") {
 			commands = block
 		}
 	}

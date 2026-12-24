@@ -9,13 +9,13 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/rendercompare"
 )
 
-// The comparison is written for compare, and some of its next steps name flags
-// that check-change does not have: the two sides are made here. Those words are
-// taken out. A flag of the user's program, which a finding can name, is none of
-// them and stays.
+// The comparison is written for compare over two renders, and some of its next
+// steps name flags that the form over two folders does not have: the two sides
+// are made here. Those words are taken out. A flag of the user's program, which a
+// finding can name, is none of them and stays.
 
 const (
-	foreignFlag = `--(?:old|new|old-again|new-again|renders-include-crds|plain-files|rendered-for|project-image|require-basis|fail-on|option-records)\b`
+	foreignFlag = `--(?:old|new|old-again|new-again|renders-include-crds|plain-files|rendered-for|project-image|require-basis|fail-on|option-records|kubernetes-not-stated)\b`
 	ownStep     = "check this by hand, or render both versions yourself and give them to prufyx compare"
 )
 
