@@ -33,6 +33,7 @@ if [ -f "$chart" ]; then sum="$(sha256sum "$chart" | cut -c1-64)"; else sum=nofi
 values=
 while [ "$#" -gt 0 ]; do
   if [ "$1" = -f ]; then values="$values$(tr '\n' ' ' <"$2")"; fi
+  if [ "$1" = --version ] && [ "$sum" = nofile ]; then sum="remote-$2"; fi
   shift
 done
 printf '%s %s %s\n' "$release" "$sum" "$values" >>"$dir/helm.renders"
@@ -200,7 +201,7 @@ func (c change) localOnly(t *testing.T) {
 	argv := c.read("helm.argv")
 	for _, never := range []string{"--repo", "oci://", "https://", "--post-renderer", "--enable-dns", "dependency\n", "--dependency-update"} {
 		if strings.Contains(argv, never) {
-			t.Errorf("helm was given %q:\n%s", never, argv)
+			t.Errorf("helm was given %q", never)
 		}
 	}
 }
