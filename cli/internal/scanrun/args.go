@@ -83,9 +83,13 @@ const (
 // report that carries an API_VERSION_NOT_SERVED gap (manifests use an API
 // version the target no longer serves) or a REMOVED_IN_TARGET gap (they use
 // something else it removed) always keeps its verdict code: those are the
-// gaps the GitHub Action also fails on, whatever fail-on says.
+// gaps the GitHub Action also fails on, whatever fail-on says. A finding of a
+// removed option keeps it too: the same manifests had such a gap.
 func (r Request) ExitCode(report scanreport.Report, verdict int) int {
-	if verdict == scanreport.ExitPass || ReportHasNotServedGap(report) {
+	removedOption := slices.ContainsFunc(report.Findings, func(f scanreport.Finding) bool {
+		return strings.HasPrefix(f.RuleID, scanreport.RemovedFlagRulePrefix)
+	})
+	if verdict == scanreport.ExitPass || removedOption || ReportHasNotServedGap(report) {
 		return verdict
 	}
 	switch {
