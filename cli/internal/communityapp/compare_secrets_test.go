@@ -208,6 +208,11 @@ data:
 	thanos := func(version string) string {
 		return thanosDeployment(version, "--tsdb.path=/"+marker+"\", \"--log.request.decision="+marker+"\", \"--objstore.config=password: "+marker)
 	}
+	// A line inside a quoted value of a Secret that reads like the comment Helm
+	// writes is not taken as the template of a later object.
+	quoted := "apiVersion: v1\nkind: Secret\nmetadata: {name: creds}\nstringData:\n  note: \"a\n# Source: " + marker + "\nb\"\n---\n"
+	noMarker(t, "quoted source line", stepArgs(t, quoted+thanosDeployment("0.41.0", "--tsdb.path=/a"),
+		quoted+thanosDeployment("0.42.4", "--tsdb.path=/a", thanosRemovedFlag)))
 	for name, sides := range map[string][2]string{
 		"prometheus to 3.0": {prom("2.55.1"), prom("3.0.1")},
 		"prometheus to 3.1": {prom("2.55.1"), prom("3.1.0")},

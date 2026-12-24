@@ -160,7 +160,7 @@ func (c *comparison) differences() differences {
 			customImages(next.Value, "", 0, newImages)
 			for path, image := range newImages {
 				if oldImages[path] == image && movingTag(image) {
-					out.moving = append(out.moving, c.shownImage(image))
+					out.moving = append(out.moving, c.shownCustomImage(next, path, image))
 				}
 			}
 		}
