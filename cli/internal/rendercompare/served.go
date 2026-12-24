@@ -41,6 +41,11 @@ func scanRequest(in Input) scanrun.Request {
 // new render blocks, and an object the scan counts as not served is named.
 func apiVersions(c *comparison) (Check, error) {
 	check := Check{ID: "api-versions", Name: "API versions the target serves", Done: true}
+	if c.in.Target == "" {
+		c.needsVersion(&check)
+		c.unreadReasons(&check, c.next)
+		return check, nil
+	}
 	options := c.in.Scan
 	options.Stdin, options.RenderedInput = stdin(c.next.raw), true
 	result, err := scanrun.Run(scanRequest(c.in), options)
