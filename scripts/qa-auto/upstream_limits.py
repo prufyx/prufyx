@@ -21,7 +21,7 @@ Cases of suite "rules", keys "limit|...":
           no such copy. A stricter program list is reported by differences() and is not a failure.
 There is no allow-list. Not checked: a range rule between its lowest and highest corner pairs, chart version hops.
 """
-import json, os, re, sys
+import functools, json, os, re, sys
 
 import qalib
 import source_floors as sf
@@ -36,9 +36,22 @@ COMMON = {"id", "kind", "source", "quote"}
 KINDS = {MIN_SOURCE: {"target", "minimum"}, LINE_STEP: {"lines"},
          RELEASE_STEP: {"releases", "directWithinLineFrom"}, RELEASE_DATE: {"releases"}}
 UNLISTED = "unlisted"
-need, version, dotted = sf.need, sf.version, sf.dotted
+need, dotted = sf.need, sf.dotted
+# The list comparison reads the same few strings millions of times.
+version = functools.lru_cache(maxsize=None)(sf.version)
 
 
+@functools.lru_cache(maxsize=None)
+def versions_of(texts):
+    return tuple(version(v) for v in texts)
+
+
+@functools.lru_cache(maxsize=None)
+def days_of(items):
+    return {version(v): day for v, day in items}
+
+
+@functools.lru_cache(maxsize=None)
 def line_of(text):
     need(isinstance(text, str) and sf.LINE.fullmatch(text), "not a line: %r" % (text,))
     return tuple(int(x) for x in text.split("."))
@@ -93,21 +106,21 @@ def violation(limit, source, target):
         low = version(limit["minimum"])
         return "needs %s or later" % limit["minimum"] if target >= version(limit["target"]) and source < low else None
     if kind == LINE_STEP:
-        lines = [line_of(v) for v in limit["lines"]]
         if source[:2] == target[:2]:
             return None
+        lines = [line_of(v) for v in limit["lines"]]
         if source[:2] not in lines or target[:2] not in lines:
             return "a release line that is not listed"
         return "skips a release line" if lines.index(target[:2]) - lines.index(source[:2]) > 1 else None
     if kind == RELEASE_STEP:
-        listed = [version(v) for v in limit["releases"]]
+        listed = versions_of(tuple(limit["releases"]))
         if source not in listed or target not in listed:
             return UNLISTED
         between = [r for r in listed if source < r < target]
         if target >= version(limit["directWithinLineFrom"]):
             between = [r for r in between if r[:2] != target[:2]]
         return "skips %s" % ", ".join(map(dotted, between)) if between else None
-    days = {version(v): day for v, day in limit["releases"].items()}
+    days = days_of(tuple(limit["releases"].items()))
     if source not in days or target not in days:
         return UNLISTED
     return "the source was released after the target" if days[source] > days[target] else None
@@ -143,12 +156,12 @@ def program_withholds(floors, component, source, target):
                 return True
         elif kind == sf.NO_SKIP:
             below = version(f["blockedBelow"])
-            listed = [version(v) for v in f["releases"]]
+            listed = versions_of(tuple(f["releases"]))
             if source < below and (any(v < below and v not in listed for v in (source, target))
                                    or any(source < r < target for r in listed)):
                 return True
         elif kind == sf.RELEASE_ORDER:
-            days = {version(v): day for v, day in f["releases"].items()}
+            days = days_of(tuple(f["releases"].items()))
             if source not in days or target not in days or days[source] > days[target]:
                 return True
         else:
