@@ -92,6 +92,23 @@ class Steps(unittest.TestCase):
     def test_a_start_not_observed(self):
         self.assertEqual(self.state(control()), "unknown")
 
+    def test_a_name_still_listed_but_refused_is_a_hint(self):
+        def release(number, dead):
+            starts = INVENTED + [("--added", 1, [])] + both("old-one", 1, [said("old-one")] if dead else [])
+            return observed("v1.%d.0" % number, ["added", "old-one"], starts)
+
+        found = c.hints(self.runner, [[release(1, True), release(0, False)]])
+        self.assertEqual(found, {("loki", "", "v1.0.0", "v1.1.0"): {"old-one": ("refused", said("old-one"))}})
+        # A name the newer release was not started with is not counted at all.
+        alone = observed("v1.1.0", ["added", "old-one"], control())
+        self.assertEqual(c.hints(self.runner, [[release(0, False), alone]]),
+                         {("loki", "", "v1.0.0", "v1.1.0"): {}})
+
+    def test_why_a_name_is_unknown(self):
+        self.assertEqual(self.step(control(REFUSED), entrypoint="/wrapper")["why"], {"entrypoint": 1})
+        self.assertEqual(self.step(control(REFUSED), OLD_STARTS[:-1])["why"], {"older-release-not-shown-to-take-it": 1})
+        self.assertEqual(self.step(control(REFUSED[:1]))["why"], {"newer-release-answer": 1})
+
     def test_help_that_differs_is_left_out(self):
         bad = observed("v1.1.0", ["kept"], control())
         bad["subcommands"][""]["help"] = [bad["subcommands"][""]["help"][0], {"code": 0, "output": "other"}]

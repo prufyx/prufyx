@@ -168,6 +168,15 @@ class Observations(unittest.TestCase):
         self.assertIn(["-debug=prufyx-bad-value"], asked)
         self.assertIn(["-prufyx-no-such-option=prufyx-bad-value"], asked)
 
+    def test_every_name_in_parts(self):
+        names = {"1.0.0": {"a", "b", "c"}, "1.1.0": {"a", "c", "d"}}
+        self.assertEqual(m.every_names(names, "1.1.0", "1/2"), (set(), {"a", "c"}))
+        self.assertEqual(m.every_names(names, "1.1.0", "2/2"), ({"b"}, {"d"}))
+        self.assertEqual(m.every_names(names, "1.0.0", "1/1"), (set(), {"a", "b", "c"}))
+        for bad in ("0/2", "3/2", "1", "a/b"):
+            with self.assertRaises(m.Refuse):
+                m.every_names(names, "1.0.0", bad)
+
     def test_which_names_each_release_is_started_with(self):
         names = {"1.0.0": {"a", "b"}, "1.1.0": {"a", "c"}, "1.2.0": {"a"}}
         self.assertEqual(m.gone_names(names, "1.0.0"), (set(), {"b"}))

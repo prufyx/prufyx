@@ -85,5 +85,13 @@ class Probe(unittest.TestCase):
             self.assertEqual(len(directories), 2)
 
 
+class EveryName(unittest.TestCase):
+    def test_no_docker_io_program(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            run = r.Run(types.SimpleNamespace(out=temporary, every_name=True))
+            run.job = lambda *args: self.fail("a job was started")
+            run.program("loki", [["loki", "1", "d1"]])
+
+
 if __name__ == "__main__":
     unittest.main()
