@@ -12,6 +12,7 @@ from the public repository at that commit.
 import argparse
 import concurrent.futures
 import copy
+import io
 import json
 import os
 import re
@@ -148,13 +149,20 @@ def select(text, selector):
     if len(docs) != 1:
         raise ValueError("expected one matching document, got %d" % len(docs))
     node = docs[0]
-    for part in selector.split("."):
+    parts = selector.split(".")
+    while parts:
+        part = parts.pop(0)
         if isinstance(node, list) and part.isdigit() and int(part) < len(node):
             node = node[int(part)]
-        elif isinstance(node, dict) and part in node:
-            node = node[part]
-        else:
+            continue
+        if not isinstance(node, dict):
             raise ValueError("path not found: " + selector)
+        # a key may itself contain dots, such as values.yaml in a ConfigMap
+        while part not in node and parts:
+            part += "." + parts.pop(0)
+        if part not in node:
+            raise ValueError("path not found: " + selector)
+        node = node[part]
     if isinstance(node, str):
         node = yaml.safe_load(node)
     if isinstance(node, list):
@@ -343,7 +351,7 @@ def measure(helm, old_chart, new_chart, values, old_defaults, new_defaults, tmp,
                                 in_old and old_default == value)
         if row["class"] == "DIED":
             # An empty value in the chart's defaults can hide the probe, so say what was tried.
-            row["old_changes"] = changed_paths(sides["old"][2], old_run.stdout)
+            row["old_changes"] = changed_paths(sides["old"][3], rc.mask(old_run.stdout, sides["old"][1]))
             row["in_old_defaults"], row["in_new_defaults"] = in_old, in_new
         return row
 
@@ -384,6 +392,24 @@ def time_pause():
     time.sleep(2)
 
 
+def render_parent(helm, git, ref, parts, work, env, release, namespace):
+    """Renders the user's own chart (chart dir + value files) that writes the Application."""
+    chart, files = parts[0], parts[1:]
+    os.makedirs(os.path.join(work, "tmp"), exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=os.path.join(work, "tmp")) as tmp:
+        data = git("archive", "--format=tar", ref, chart, *files).stdout
+        with tarfile.open(fileobj=io.BytesIO(data)) as tar:
+            tar.extractall(tmp, filter="data")
+        cmd = [helm, "template", release, os.path.join(tmp, chart), "--namespace", namespace]
+        for f in files:
+            cmd += ["--values", os.path.join(tmp, f)]
+        r = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=180)
+        if r.returncode:
+            raise LookupError("the chart that writes the values does not render: "
+                              + " ".join(r.stderr.split())[:160])
+        return r.stdout
+
+
 def run_case(spec, helm, work, env):
     cid, repo, commit, release, namespace, old, new, sources = spec.split("|")
     if not re.fullmatch(r"[A-Za-z0-9._-]+", cid):
@@ -394,7 +420,10 @@ def run_case(spec, helm, work, env):
     values = {}
     for source in out["sources"]:
         path, _, selector = source.partition("::")
-        text = git("show", "%s:%s" % (ref, path)).stdout.decode("utf-8", "replace")
+        if path.startswith("render="):
+            text = render_parent(helm, git, ref, path[len("render="):].split("+"), work, env, release, namespace)
+        else:
+            text = git("show", "%s:%s" % (ref, path)).stdout.decode("utf-8", "replace")
         values = merge(values, select(text, selector or None))
     out["values_counted"] = len(list(leaves(values)))
     charts = {}

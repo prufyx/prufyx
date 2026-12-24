@@ -36,6 +36,10 @@ class Sources(unittest.TestCase):
                 "      values: |\n        a: 1\n")
         self.assertEqual(ds.select(text, "Application@spec.sources.0.helm.values"), {"a": 1})
 
+    def test_dotted_key(self):
+        text = "kind: ConfigMap\ndata:\n  values.yaml: |\n    a: 1\n"
+        self.assertEqual(ds.select(text, "ConfigMap@data.values.yaml"), {"a": 1})
+
     def test_parameters(self):
         text = "kind: Application\nspec:\n  p:\n  - name: a.b\n    value: 'true'\n  - name: c\n    value: x\n"
         self.assertEqual(ds.select(text, "Application@spec.p"), {"a": {"b": True}, "c": "x"})
