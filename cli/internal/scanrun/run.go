@@ -48,6 +48,10 @@ type Options struct {
 	SkipUnknown bool
 	// Stdin is read for the path "-".
 	Stdin io.Reader
+	// RenderedInput says that the inputs are the output of a renderer (see
+	// intake.DecodeRendered). Only the comparison of two renders sets it: a
+	// scan of a user's files never does.
+	RenderedInput bool
 	// Knowledge, when nil, is the embedded knowledge.
 	Knowledge Knowledge
 	// Clock gives the current time when the request has no --now.
@@ -351,7 +355,7 @@ func Run(request Request, options Options) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	workspace, err := intake.Open(paths, intake.Options{Permissions: request.Permissions, Stdin: options.Stdin, Limits: inputLimits(request)})
+	workspace, err := intake.Open(paths, intake.Options{Permissions: request.Permissions, Stdin: options.Stdin, Limits: renderedLimits(inputLimits(request), options), Rendered: options.RenderedInput})
 	if err != nil {
 		return Result{}, inputError(err, request)
 	}
@@ -532,6 +536,9 @@ func Run(request Request, options Options) (Result, error) {
 			continue
 		}
 		if slug != kubernetesSlug {
+			if err := promConfigScan(knowledge, now, &report, manifests, slug, component.Component, component.Current, component.Target, request.TrustPolicy, request.ProjectImages, request.Redact); err != nil {
+				return Result{}, err
+			}
 			changeListPath, changeListed := changeListJump(knowledge, now, &report, slug, component.Component, component.Current, component.Target, request.TrustPolicy)
 			if changeListed {
 				report.Paths = append(report.Paths, changeListPath)
@@ -540,6 +547,9 @@ func Run(request Request, options Options) (Result, error) {
 			report.Inventory = append(report.Inventory, *component)
 			if path, ok := notCoveredPath(slug, component.Component, component.Current, component.Target); ok && !changeListed {
 				report.Paths = append(report.Paths, path)
+			}
+			if err := containerArgs(knowledge, now, &report, manifests, *component, changeListed, request.TrustPolicy, request.ProjectImages, request.Redact); err != nil {
+				return Result{}, err
 			}
 			continue
 		}
@@ -1107,6 +1117,19 @@ func inputLimits(request Request) intake.Limits {
 		return intake.SmallLimits()
 	}
 	return intake.Limits{}
+}
+
+// renderedStreamBytes bounds the one stream the comparison of two renders gives
+// to the scan.
+const renderedStreamBytes int64 = 16 << 20
+
+// renderedLimits raises the bound of one stream for rendered input only: a scan
+// of a user's files keeps its bounds.
+func renderedLimits(limits intake.Limits, options Options) intake.Limits {
+	if options.RenderedInput {
+		limits.FileBytes = renderedStreamBytes
+	}
+	return limits
 }
 
 // splitVersionScheme removes from effective every component whose declared

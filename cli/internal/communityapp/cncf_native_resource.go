@@ -36,6 +36,11 @@ func prometheusNativeRuleID(from, to string, alertmanager bool) string {
 	}
 	var origin string
 	switch from {
+	case cncfprepare.PrometheusFrom:
+		if alertmanager {
+			return "prometheus.alertmanager-api-v1-removed.2-55-1-to-3-14-0"
+		}
+		return "prometheus.scrape-classic-histograms-key-renamed.2-55-1-to-3-14-0"
 	case "3.9.1":
 		origin = "3-9-1"
 	case "3.10.0":

@@ -80,6 +80,9 @@ type decodeOptions struct {
 	// lines, when not nil, receives the apiVersion lines of every returned
 	// document, in the same order.
 	lines *[]documentLines
+	// rendered says that the bytes are the output of a renderer; see
+	// rendered.go. It needs lines.
+	rendered bool
 }
 
 // documentLines is where the apiVersion key of a document, and of each item
@@ -87,6 +90,9 @@ type decodeOptions struct {
 type documentLines struct {
 	root  int
 	items []int
+	// keepText is set in the rendered mode when every marker of the document
+	// stands where rendered text can hold it.
+	keepText bool
 }
 
 // apiVersionLine returns the line of the apiVersion key of a mapping node.
@@ -200,6 +206,8 @@ func decodeDocuments(raw []byte, opts decodeOptions) ([]any, error) {
 	if opts.maxDocuments != 0 {
 		maxDocuments = max(opts.maxDocuments, 0)
 	}
+	// The scalar bytes left for documents whose aliases are written out.
+	expanded := maxExpandedBytes
 	for {
 		var node yaml.Node
 		err := decoder.Decode(&node)
@@ -222,13 +230,20 @@ func decodeDocuments(raw []byte, opts decodeOptions) ([]any, error) {
 			// An empty document between separators carries no configuration.
 			continue
 		}
+		if opts.rendered {
+			if node.Content[0], err = expandAliases(node.Content[0], *budget, opts.depthLimit(), &expanded); err != nil {
+				return nil, err
+			}
+		}
 		value, err := opts.yamlValue(node.Content[0], 0, budget, crdContext(node.Content[0]))
 		if err != nil {
 			return nil, err
 		}
 		documents = append(documents, value)
 		if opts.lines != nil {
-			*opts.lines = append(*opts.lines, linesOf(node.Content[0]))
+			found := linesOf(node.Content[0])
+			found.keepText = opts.rendered && !unrendered(node.Content[0])
+			*opts.lines = append(*opts.lines, found)
 		}
 		if len(documents) > maxDocuments {
 			return nil, limitReached{"documents"}
@@ -373,6 +388,10 @@ func (opts decodeOptions) yamlValue(node *yaml.Node, depth int, budget *int, ctx
 			case key.Anchor != "" || key.Alias != nil || key.Kind == yaml.AliasNode:
 				return nil, refusal{key.Line, whatAnchor}
 			case key.Kind == yaml.ScalarNode && key.Value == "<<":
+				if opts.rendered {
+					// Never blamed on template text.
+					return nil, structural(key.Line, whatMerge)
+				}
 				return nil, refusal{key.Line, whatMerge}
 			case key.Kind != yaml.ScalarNode || key.ShortTag() != "!!str" || key.Value == "":
 				return nil, refusal{key.Line, whatKey}

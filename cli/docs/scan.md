@@ -122,6 +122,7 @@ prufyx scan [PATH ...] [-] --to COMPONENT=VERSION [--from COMPONENT=VERSION ...]
 | `--kubelet-version-min X.Y.Z` | Declares the lowest kubelet version of any node as the nodes run now. A version on a newer minor than the `--from` Kubernetes version never passes. It feeds the Kubernetes version-skew rules. The version is declared by you and not observed: see "Declared kubelet versions". Each flag at most once. |
 | `--kubelet-version-max X.Y.Z` | Declares the highest kubelet version, for a mixed fleet. Needs `--kubelet-version-min` and is not below it; without it the highest kubelet is taken to be the lowest. |
 | `--chart P=NAME[@SOURCE]` | Declares that the `--from`/`--to` versions of project `P` are versions of the Helm chart `NAME`, not of the application. The chart is resolved through the reviewed [chart-source table](chart-identity.md): exactly one current row must tie `P` to `NAME` (name the repository as `@SOURCE` when there are several). See "Helm chart values". |
+| `--project-image C=REPOSITORY` | Ties an image repository (no tag, no digest) to component `C`, for a mirror or a renamed build that `scan` cannot recognise by itself. Repeatable; one repository belongs to one component. It is your declaration, not an observation. |
 | `--helm-values FILE` | A values file supplied for the declared chart. Repeatable, in Helm's order: a later file wins. Needs exactly one chart declaration. |
 | `--helm-set KEY=VALUE` | A `--set` assignment applied after the files. Repeatable. `KEY` is a dotted path (`\.`, `\=`, `\,` and `\\` escape); list indexes, several assignments in one flag, a `VALUE` with an unescaped comma or a leading `{` are refused. `VALUE` `null` removes the key. |
 | `--helm-values-complete` | Declares that the files and assignments are every values source of the release. Without it, no required values key is confirmed. |
@@ -732,7 +733,16 @@ it stands.
   no gap does not mean nothing was removed.
 - Projects other than Kubernetes (reported as `COMPONENT_NOT_COVERED`); for
   the 23 CNCF projects of the custom-resource table only custom-resource versions are
-  checked.
+  checked. Prometheus stays `COMPONENT_NOT_COVERED`, but its reviewed
+  configuration-key rules are decided from the `prometheus.yml` of a ConfigMap
+  that the one upstream Prometheus container (image tag equal to the current
+  version) mounts and names with `--config.file`; anything that cannot be
+  followed, or candidates that answer differently, stays `UNKNOWN` with the
+  reason. Anything that may run another Prometheus and is not followed, and any
+  kustomize, Helm release or Argo document, stops a pass. A note names the
+  workloads the answer is about and the containers no known project accounts
+  for. A server with a renamed image and no Prometheus argument, name or label
+  is not recognised.
 - For a declared chart hop, anything but the chart's values rules and the
   Kubernetes version it needs.
 
@@ -824,6 +834,32 @@ and a file that other users can read is accepted with one note:
 owned by another user and a file with several hard links. Standard input has no
 mode, so the policy does not apply to it. `prufyx.yaml` is read under the same
 policy.
+
+## Removed flags in container args (Cortex, Thanos)
+
+For Cortex and Thanos `scan` reads the rules about removed command-line flags
+from your manifests, with the same readers as `prufyx check cncf`. Pass the
+manifests rendered for the target version and declare `--from` and `--to`. A
+container is recognised as the project by its image repository or its name, or
+because you tie its image with `--project-image thanos=REPOSITORY`; the image
+must carry the target version. Every answer is about the recognised workloads,
+which it names, and it counts and names the containers of no known project.
+
+A rule passes only when every recognised workload was read and none holds the
+flag, and it blocks when any one holds it. It stays undecided, with the reason,
+when nothing is recognised; when the project also runs in an init container or
+a workload kind that is not read; when the manifests hold a custom resource that
+may create workloads (every one except `cert-manager.io` certificates and
+issuers and the Prometheus operator's monitors, probes, rules and servers);
+when a document could not be read; when the removed flag is written anywhere
+else in the manifests; or when any container has a command or args that cannot
+be followed: a shell or a script, `-c`, a program from a mounted file, an
+argument file, or a variable that may become a whole flag. The rules about flags
+you run now stay undecided: `scan` takes no render of the current installation.
+Nothing else about these upgrades is checked, so the answer is never `PASS`.
+
+As with `prufyx check cncf`, arguments built into an image or generated at run
+time are not read.
 
 ## Helm chart values
 

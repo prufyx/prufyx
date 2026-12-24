@@ -111,6 +111,9 @@ type Workspace struct {
 	// Digest is sha256 over the sorted file digests.
 	Digest  string
 	Notices []string
+	// keepText holds, while one top-level value is added, the answer of the
+	// rendered mode for it.
+	keepText bool
 }
 
 // ErrDecode reports bytes that are not valid or not within bounds.
@@ -142,6 +145,18 @@ func Decode(display string, raw []byte) (Workspace, error) {
 	workspace, err := decodeFile(display, raw, decodeOptions{})
 	if err != nil {
 		return Workspace{}, ErrDecode
+	}
+	return workspace, nil
+}
+
+// DecodeRendered is Decode for the output of a renderer: braces and `${` inside
+// a string do not by themselves make a document unrendered (see rendered.go),
+// and aliases are written out within bounds (see aliases.go).
+// Scanning a user's files does not use it.
+func DecodeRendered(display string, raw []byte) (Workspace, error) {
+	workspace, err := decodeFile(display, raw, decodeOptions{rendered: true})
+	if err != nil {
+		return Workspace{}, RenderedRefusal(err)
 	}
 	return workspace, nil
 }
@@ -182,8 +197,10 @@ func decodeFile(display string, raw []byte, bounds decodeOptions) (Workspace, er
 		var itemLines []int
 		if index < len(lines) {
 			source.Line, itemLines = lines[index].root, lines[index].items
+			workspace.keepText = lines[index].keepText
 		}
 		workspace.add(source, value, nil, "", "", itemLines)
+		workspace.keepText = false
 	}
 	return workspace, nil
 }
@@ -210,7 +227,7 @@ func (w *Workspace) add(source Source, value any, listMetadata any, listAPI, ite
 		api, kind, apiOK, kindOK = listAPI, itemKind, true, true
 		object["apiVersion"], object["kind"] = api, kind
 	}
-	templated := objectHasTemplateSyntax(object, api, kind)
+	templated := !w.keepText && objectHasTemplateSyntax(object, api, kind)
 	if kind == "Secret" {
 		stripSecret(object)
 	}
