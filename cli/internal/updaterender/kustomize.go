@@ -109,12 +109,16 @@ func (k *build) folder(dir string, depth int) error {
 	if strings.Contains(string(raw), "${") {
 		return unknown(reasonSubstitute)
 	}
-	docs, err := documents(raw)
+	docs, err := k.p.documents(raw)
 	if err != nil {
 		return err
 	}
 	if len(docs) != 1 {
 		return unknown(reasonKustomize)
+	}
+	// A kustomization stays without anchors and aliases.
+	if docs[0].node != docs[0].written {
+		return unknown(reasonYAML)
 	}
 	if err := k.fields(dir, docs[0].value, depth); err != nil {
 		return err
@@ -329,7 +333,7 @@ func (p *planner) kustomize(h hit, b bump, raw []byte, entry string, other map[s
 	}
 	lines[b.line-1] = strings.Replace(lines[b.line-1], oldText, newText, 1)
 	changed := []byte(strings.Join(lines, "\n"))
-	docs, err := documents(changed)
+	docs, err := p.documents(changed)
 	if err != nil {
 		return Plan{}, err
 	}
