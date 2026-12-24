@@ -29,6 +29,10 @@ type ProjectsPackage struct {
 	Replace map[string][]byte
 	Omit    []string
 	Extra   map[string][]byte
+	// SignedAt, when set, replaces the repository's creation time as the
+	// base of the three expiries (72h, 48h and 24h after it). It lets a test
+	// hold an older package whose metadata has expired next to a newer one.
+	SignedAt time.Time
 }
 
 // NewProjectsRepository creates a version 1 root with fresh test keys.
@@ -51,7 +55,11 @@ func NewProjectsRepository(now time.Time) (*ProjectsRepository, error) {
 // Package signs targets, snapshot and timestamp at p.Version and returns the
 // canonical package bytes.
 func (r *ProjectsRepository) Package(p ProjectsPackage) ([]byte, error) {
-	targets := metadata.Targets(r.now.Add(72 * time.Hour))
+	base := r.now
+	if !p.SignedAt.IsZero() {
+		base = p.SignedAt
+	}
+	targets := metadata.Targets(base.Add(72 * time.Hour))
 	targets.Signed.Version = p.Version
 	for name, raw := range p.Targets {
 		info, err := metadata.TargetFile().FromBytes(name, raw, "sha256")
@@ -67,7 +75,7 @@ func (r *ProjectsRepository) Package(p ProjectsPackage) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	snapshot := metadata.Snapshot(r.now.Add(48 * time.Hour))
+	snapshot := metadata.Snapshot(base.Add(48 * time.Hour))
 	snapshot.Signed.Version = p.Version
 	snapshot.Signed.Meta["targets.json"] = metaIdentity(p.Version, targetsRaw)
 	if _, err := snapshot.Sign(r.keys[metadata.SNAPSHOT].signer); err != nil {
@@ -77,7 +85,7 @@ func (r *ProjectsRepository) Package(p ProjectsPackage) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	timestamp := metadata.Timestamp(r.now.Add(24 * time.Hour))
+	timestamp := metadata.Timestamp(base.Add(24 * time.Hour))
 	timestamp.Signed.Version = p.Version
 	timestamp.Signed.Meta["snapshot.json"] = metaIdentity(p.Version, snapshotRaw)
 	if _, err := timestamp.Sign(r.keys[metadata.TIMESTAMP].signer); err != nil {
