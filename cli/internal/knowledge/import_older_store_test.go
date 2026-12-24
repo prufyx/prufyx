@@ -28,7 +28,7 @@ import (
 // import refuses such an index; the resulting files are those an older
 // program writes. skewProject, when set, stores another digest in that
 // project's rollback floor at the same revision.
-func installForeignCapability(t *testing.T, f *projectsFixture, revision, skewProject string) {
+func installForeignCapability(t *testing.T, f *projectsFixture, revision, skewProject string, at time.Time) {
 	t.Helper()
 	readable := projectsTargets(t, revision, nil)
 	index := readable[ConstraintsProjectsIndexTargetPath]
@@ -42,7 +42,7 @@ func installForeignCapability(t *testing.T, f *projectsFixture, revision, skewPr
 		signed[name] = raw
 	}
 	signed[ConstraintsProjectsIndexTargetPath] = foreign
-	path := f.write(t, knowledgefixture.ProjectsPackage{Targets: signed})
+	path := f.write(t, knowledgefixture.ProjectsPackage{Targets: signed, SignedAt: at})
 
 	profile := constraintsProjectsProfile()
 	store, err := ensureStoreRoot(f.store)
@@ -63,6 +63,9 @@ func installForeignCapability(t *testing.T, f *projectsFixture, revision, skewPr
 		t.Fatal(err)
 	}
 	now := time.Now().UTC().Truncate(time.Second)
+	if !at.IsZero() {
+		now = at.UTC()
+	}
 	verified, err := verifyPackageForProfile(pkg, profile, prior, nil, "", &now, nil)
 	if err != nil || !errors.Is(verified.refreshErr, ErrUnsupportedKnowledge) {
 		t.Fatalf("the foreign package must verify and be unsupported: %v %v", err, verified.refreshErr)
@@ -143,21 +146,42 @@ var olderStoreKinds = []string{"capability", "min-client"}
 
 func buildOlderStore(t *testing.T, kind, skewProject string) *projectsFixture {
 	t.Helper()
+	return buildOlderStoreAt(t, kind, skewProject, time.Time{})
+}
+
+// importAtTime imports with a fixed clock, as a user did at that time.
+func (f *projectsFixture) importAtTime(path string, at time.Time) (ImportReceipt, error) {
+	if at.IsZero() {
+		return f.importPackage(path)
+	}
+	req := ImportRequest{PackagePath: path, StoreRoot: f.store}
+	if _, err := loadSelectionAt(f.store); err != nil {
+		req.BootstrapRootPath, req.BootstrapRootDigest = f.root, f.repo.RootDigest
+	}
+	p := constraintsProjectsProfile()
+	return importWithProfile(req, p, p.admit, at.UTC(), &at, nil)
+}
+
+// buildOlderStoreAt builds the store as of time at (zero is now): its
+// metadata is signed at that time, so a time of five days ago leaves the
+// stored timestamp, snapshot and targets expired today.
+func buildOlderStoreAt(t *testing.T, kind, skewProject string, at time.Time) *projectsFixture {
+	t.Helper()
 	f := newProjectsFixture(t)
 	switch kind {
 	case "capability":
-		if _, err := f.importPackage(f.write(t, knowledgefixture.ProjectsPackage{Targets: projectsTargets(t, "4", nil)})); err != nil {
+		if _, err := f.importAtTime(f.write(t, knowledgefixture.ProjectsPackage{Targets: projectsTargets(t, "4", nil), SignedAt: at}), at); err != nil {
 			t.Fatal(err)
 		}
-		installForeignCapability(t, f, "5", skewProject)
+		installForeignCapability(t, f, "5", skewProject, at)
 	case "min-client":
 		withBuildVersion(t, "dev")
-		if _, err := f.importPackage(f.write(t, knowledgefixture.ProjectsPackage{Targets: projectsTargets(t, "4", nil)})); err != nil {
+		if _, err := f.importAtTime(f.write(t, knowledgefixture.ProjectsPackage{Targets: projectsTargets(t, "4", nil), SignedAt: at}), at); err != nil {
 			t.Fatal(err)
 		}
 		base := projectsTargets(t, "5", nil)
 		base[ConstraintsProjectsIndexTargetPath] = indexWithExtra(t, base[ConstraintsProjectsIndexTargetPath], `"minClientVersion":"v0.2.0"`)
-		if _, err := f.importPackage(f.write(t, knowledgefixture.ProjectsPackage{Targets: base})); err != nil {
+		if _, err := f.importAtTime(f.write(t, knowledgefixture.ProjectsPackage{Targets: base, SignedAt: at}), at); err != nil {
 			t.Fatal(err)
 		}
 		withBuildVersion(t, "v0.1.0-beta.0")
@@ -418,7 +442,7 @@ func TestOlderStoreKeepsRollbackFloors(t *testing.T) {
 					if !errors.Is(err, ErrFeedBehind) && !errors.Is(err, ErrRollback) {
 						t.Fatalf("older metadata: %v", err)
 					}
-				} else if tc.name != "same revision other digest" && !errors.Is(err, ErrRollback) {
+				} else if !errors.Is(err, ErrRollback) {
 					t.Fatalf("not a rollback refusal: %v", err)
 				}
 				assertSelectionKept(t, f.store, kept, receipt)
@@ -435,10 +459,11 @@ func TestOlderStoreKeepsRollbackFloors(t *testing.T) {
 						}
 					}
 				}
-				// The floors are the ones of the kept state: a later readable
-				// package at or above them still imports.
-				if _, err := f.importPackage(f.write(t, knowledgefixture.ProjectsPackage{Targets: projectsTargets(t, "7", nil)})); err != nil && tc.skew == "" {
-					t.Fatalf("later readable package refused: %v", err)
+				// The floors are the ones of the kept state: a second, good
+				// update above them still imports.
+				good, err := f.importPackage(f.write(t, knowledgefixture.ProjectsPackage{Targets: projectsTargets(t, "7", nil)}))
+				if err != nil || good.Status != "IMPORTED" || good.TrustReceipt.KnowledgeRevision != "7" {
+					t.Fatalf("second good update refused: %+v err=%v", good, err)
 				}
 			})
 		}
