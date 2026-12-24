@@ -18,6 +18,8 @@ func TestOwnWords(t *testing.T) {
 		"make --old again with --old-again x\nif BLOCKED: put back":   ownStep + "\nif BLOCKED: put back",
 		"remove --web.enable-admin-api from the args":                 "remove --web.enable-admin-api from the args",
 		"add --cluster-matches-old":                                   "add --cluster-matches-old",
+		// A flag both forms have stays.
+		"--fail-on cannot lower this": "--fail-on cannot lower this",
 		"a\nnext: add it to the --option-records directory":           "a\nnext: " + ownStep,
 	} {
 		if got := ownWords(in); got != want {
@@ -29,7 +31,7 @@ func TestOwnWords(t *testing.T) {
 // Every flag only the form over two renders has is rewritten, also one a
 // comparison of today does not name.
 func TestOwnWordsKnowsEveryRendersFlag(t *testing.T) {
-	for _, flag := range []string{"--old", "--new", "--old-again", "--new-again", "--plain-files", "--rendered-for", "--renders-include-crds", "--fail-on", "--option-records", "--kubernetes-not-stated"} {
+	for _, flag := range []string{"--old", "--new", "--old-again", "--new-again", "--plain-files", "--rendered-for", "--renders-include-crds", "--option-records", "--kubernetes-not-stated"} {
 		if got := ownWords("add " + flag); got != ownStep {
 			t.Errorf("%s stays: %q", flag, got)
 		}
