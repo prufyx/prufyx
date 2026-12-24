@@ -4,6 +4,7 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -115,6 +116,43 @@ func TestGitHubPageWorkflow(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("scan: exit %d\n%s", code, log)
 	}
+	t.Run("with helm", func(t *testing.T) {
+		c := pageExample(t)
+		repo, base, head := c.commitFolders(t)
+		check := c.github(t, repo, base, head, variables("Check the change")...)
+		if check.code != 0 || !strings.Contains(check.report, "2.2.0") || !strings.Contains(check.report, "Checks done:") {
+			t.Fatalf("change check: exit %d\n%s", check.code, check.log)
+		}
+		temp := filepath.Join(c.dir, "github")
+		log, code := c.skin(t, script, repo, append(variables("Scan"), "RUNNER_TEMP="+temp,
+			"GITHUB_OUTPUT="+filepath.Join(temp, "scan-out"), "GITHUB_STEP_SUMMARY="+filepath.Join(temp, "scan-summary")))
+		if code != 0 {
+			t.Fatalf("scan: exit %d\n%s", code, log)
+		}
+		t.Log(check.report)
+	})
+}
+
+// pageExample is a made-up repository with a chart of its own and a folder of
+// plain manifests, before and after an image tag change, rendered by the helm of
+// this machine where one is installed.
+func pageExample(t *testing.T) change {
+	t.Helper()
+	installed, err := exec.LookPath("helm")
+	if err != nil {
+		t.Skip("helm is not installed")
+	}
+	c := twoFolders(t, "ownchart", imageEdit)
+	for _, dir := range []string{c.before, c.after} {
+		writeFile(t, filepath.Join(dir, "clusters", "web.yaml"), deployment, 0o600)
+	}
+	if err := os.Remove(filepath.Join(c.dir, "path", "helm")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(installed, filepath.Join(c.dir, "path", "helm")); err != nil {
+		t.Fatal(err)
+	}
+	return c
 }
 
 // The include of the GitLab page gives the component only inputs it declares,
@@ -143,4 +181,12 @@ func TestGitLabPageInclude(t *testing.T) {
 	if run.code != 0 || !strings.HasPrefix(run.report, "Prufyx change check: UNKNOWN.") || !strings.Contains(run.report, "Checks done:") {
 		t.Fatalf("exit %d\n%s", run.code, run.log)
 	}
+	t.Run("with helm", func(t *testing.T) {
+		c := pageExample(t)
+		repo, base, head := c.commitFolders(t)
+		run := c.gitlab(t, repo, base, head, inputs)
+		if run.code != 0 || !strings.Contains(run.report, "2.2.0") || !strings.Contains(run.report, "Checks done:") {
+			t.Fatalf("exit %d\n%s", run.code, run.log)
+		}
+	})
 }
