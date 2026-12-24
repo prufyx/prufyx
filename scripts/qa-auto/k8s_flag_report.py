@@ -3,6 +3,20 @@
 SHORT = {"kube-apiserver": "apiserver", "kube-controller-manager": "kcm", "kube-scheduler": "scheduler",
          "kubelet": "kubelet", "kube-proxy": "proxy"}
 
+HEADER = [
+    "# Removed component flags and feature gates: start test", "",
+    "A measurement, not proof. Made with `scripts/qa-auto/k8s_flag_start.py`.", "",
+    "Each component was started alone: no network, read-only root, all capabilities dropped, "
+    "no-new-privileges, user 65534, memory and pid limits, no mounts, time limit. Only the flag parser "
+    "is judged. accepted = no refusal and the start reached a later step that fails without a cluster "
+    "(apiserver: no network address; kcm, scheduler: no kubeconfig; proxy: no in-cluster config; kubelet: "
+    "/var/lib/kubelet read-only, at 1.26 no runtime endpoint). Every component and version also had to "
+    "refuse an invented flag and an invented gate and to pass parsing without them.", "",
+    "The apiserver binary carries a file capability, so it cannot execute with all capabilities dropped; "
+    "it ran from a byte copy in an empty image. Registry images: old = last patch of the previous minor, "
+    "new = 1.N.0. kubelet: kindest/node, one patch per minor.", "",
+]
+
 
 class Forms:
     """Numbers the distinct messages, with the tested name replaced by NAME."""
@@ -45,7 +59,7 @@ def render(report):
     gates = final_gates(report["results"])
     seen = [item for item in gates.values() if item["outcome"] == "seen removed"]
     earlier = sorted({i["name"] for i in seen if i["minor"] < i.get("table_minor", i["minor"])})
-    lines = ["## Counts", "",
+    lines = HEADER + ["## Counts", "",
              "- flag (component, name) pairs: %d; %s" % (len(flags), count(flags)),
              "- gate (component, name) pairs: %d; %s" % (len(gates), count(gates.values())),
              "- gate names: %d; gone at least one minor before the table says: %d" % (
