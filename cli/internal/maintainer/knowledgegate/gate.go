@@ -249,15 +249,15 @@ type Report struct {
 	ChainsChanged []string    `json:"chainsChanged"`
 	// CoreContentDigest names what a change of core gate files does and
 	// CoreAnnouncement is the comment the hosted job posts about it.
-	CoreContentDigest string    `json:"coreContentDigest,omitempty"`
-	CoreAnnouncement  string    `json:"coreAnnouncement,omitempty"`
+	CoreContentDigest string `json:"coreContentDigest,omitempty"`
+	CoreAnnouncement  string `json:"coreAnnouncement,omitempty"`
 	// AnnouncerAppID is the own App this run takes the announcement from, empty
 	// when it takes GitHub's Actions app. The job that writes the verdict as the
 	// own App compares it with the id it uses.
-	AnnouncerAppID    string    `json:"announcerAppId,omitempty"`
-	AutoMerge        AutoMerge `json:"autoMerge"`
-	Author            string    `json:"author,omitempty"`
-	Sender            string    `json:"sender,omitempty"`
+	AnnouncerAppID string    `json:"announcerAppId,omitempty"`
+	AutoMerge      AutoMerge `json:"autoMerge"`
+	Author         string    `json:"author,omitempty"`
+	Sender         string    `json:"sender,omitempty"`
 	// HeadSHA is the head commit this result is for. A merge must be made
 	// with exactly this commit.
 	HeadSHA string `json:"headSha,omitempty"`

@@ -148,10 +148,10 @@ func TestOwnCheckAppIDFromTheReport(t *testing.T) {
 	t.Parallel()
 	script := markedScript(t, "gate-app-id")
 	for report, want := range map[string]string{
-		`{"announcerAppId":"4242"}`:            "app_id=4242\n",
-		`{}`:                                   "",
-		`{"announcerAppId":""}`:                "",
-		`{"announcerAppId":"own-check"}`:       "",
+		`{"announcerAppId":"4242"}`:           "app_id=4242\n",
+		`{}`:                                  "",
+		`{"announcerAppId":""}`:               "",
+		`{"announcerAppId":"own-check"}`:      "",
 		`{"announcerAppId":"4242\napp_id=1"}`: "",
 	} {
 		dir := t.TempDir()
