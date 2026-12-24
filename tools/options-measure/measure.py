@@ -386,6 +386,16 @@ def gone_names(names, release):
             {name for name in mine if any(name not in found for found in newer)})
 
 
+def every_names(names, release, part):
+    """Like gone_names, for part "K/N" of all names: every name of the release, gone or not."""
+    found = re.fullmatch(r"([1-9]\d{0,2})/([1-9]\d{0,2})", part)
+    if not found or int(found.group(1)) > int(found.group(2)):
+        raise Refuse("not a part: %r" % part[:20])
+    wanted = set(sorted(set().union(*names.values()))[int(found.group(1)) - 1::int(found.group(2))])
+    older = gone_names(names, release)[0]
+    return older & wanted, names[release] & wanted
+
+
 def starts_of(spec, names, candidates, leaving=()):
     """The arguments to try on one subcommand, fixed before any answer is known.
 
@@ -484,7 +494,7 @@ def resolved_digest(runner, repository, reference, cache):
     return digest
 
 
-def measure(runner, rows, out, report, pulled, observed_only=None, record=None, cache=None):
+def measure(runner, rows, out, report, pulled, observed_only=None, record=None, cache=None, part=None):
     """Observations of the listed releases; what gets none is in the report.
 
     Every listed release has its help read, since names come from all of them;
@@ -517,7 +527,7 @@ def measure(runner, rows, out, report, pulled, observed_only=None, record=None, 
         candidates, leaving = {}, {}
         for sub in spec["subs"]:
             listed = {other: set(found[3][sub]["names"]) for (program, other), found in ready.items() if program == name}
-            candidates[sub], leaving[sub] = gone_names(listed, release)
+            candidates[sub], leaving[sub] = every_names(listed, release, part) if part else gone_names(listed, release)
         try:
             observed = observe(runner, run, spec, helps, candidates, leaving)
             write(out, document(name, release, digest, start, observed))
@@ -541,6 +551,8 @@ def main(argv=None):
     parser.add_argument("--pulled", help="file that gets one line per pulled image")
     parser.add_argument("--start-seconds", type=int, help="shorter time limit of one start, for programs that stay up")
     parser.add_argument("--resolved", help="file that keeps the platform manifest of each digest read")
+    parser.add_argument("--every-name", metavar="K/N",
+                        help="start part K of N of all names, also those that stay listed")
     args = parser.parse_args(argv)
     pulled, report = [], []
 
@@ -563,7 +575,8 @@ def main(argv=None):
             os.environ["DOCKER_CONFIG"] = client
             try:
                 measure(runner, rows, args.out, report, pulled,
-                        set(args.observe.split(",")) if args.observe else None, args.pulled, args.resolved)
+                        set(args.observe.split(",")) if args.observe else None, args.pulled, args.resolved,
+                        args.every_name)
             except runner.Stop as error:
                 raise Refuse(str(error))
             finally:
