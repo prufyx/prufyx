@@ -7,7 +7,7 @@
     "pack": {
       "revision": "cncf-2026-09-13.8",
       "schema": "prufyx.io/cncf-source-rule-pack/v1alpha11",
-      "digest": "sha256:e413b66a1a2c8a38cd9df760b231a1e1c995d2990ab5439c64cadc892572a3af"
+      "digest": "sha256:2fe277ed4cd5c187debe940560cf66be2690f220505ebd01eb21139ff8786cbe"
     },
     "lines": {
       "capturedOn": "2026-12-23",
@@ -36,7 +36,7 @@
       "vcPairs": 0.0979,
       "vcMean": 0.0944,
       "sPairs": 0.0263,
-      "rulesInWindow": 149
+      "rulesInWindow": 154
     },
     "priorityProjects": {
       "projects": 30,
@@ -52,7 +52,7 @@
       "vcPairs": 0.3,
       "vcMean": 0.3,
       "sPairs": 0.12,
-      "rulesInWindow": 104
+      "rulesInWindow": 109
     },
     "communityCatalog": {
       "projects": 18,
@@ -13253,8 +13253,8 @@
         "vc": 0,
         "vcA": 0,
         "covered": true,
-        "validRules": 10,
-        "rulesInWindow": 9,
+        "validRules": 15,
+        "rulesInWindow": 14,
         "expiring14d": 0
       },
       {
@@ -14357,7 +14357,7 @@
   },
   "inventoryCounts": {
     "cncfRuleProjects": 53,
-    "cncfSourceRules": 260,
+    "cncfSourceRules": 265,
     "cncfSourceRulesWithdrawn": 15,
     "communityProjectRuleProjects": 10,
     "communityProjectSourceRules": 51,
