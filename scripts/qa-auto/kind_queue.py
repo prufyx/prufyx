@@ -69,8 +69,8 @@ ROW_VALUES = {"project": r"[a-z0-9][a-z0-9._-]*", "repository": r"[\w.-]+/[\w.-]
               "to": r"v?\d+\.\d+[\w.+-]*", "kubernetesLine": r"(\d+\.\d+)?"}
 SLUG = {"cloudnativepg": "cloudnative-pg"}  # a table's name to the name the step ids use
 # policy engines, meshes, network and admission projects, and shared definitions: a cluster of their own
-ALONE = ("cilium,gatekeeper,gateway-api,istio,kmesh,koordinator,kubemod,kubewarden,kuma,kyverno,linkerd,opa,openkruise,"
-         "openyurt,volcano,"
+ALONE = ("antrea,cilium,gatekeeper,gateway-api,istio,kmesh,koordinator,kubearmor,kubemod,kubewarden,kuma,kyverno,linkerd,"
+         "opa,openkruise,openyurt,volcano,"
          # its namespace is one the step script refuses in a shared cluster (kube-*)
          "kube-prometheus-stack")
 SHARED_OPTIONS = (b"--cluster-kubeconfig)", b"--namespace)")
