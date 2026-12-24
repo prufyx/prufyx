@@ -127,6 +127,12 @@ type Options struct {
 	// BotAttest admits a bot approval of a change that turns line attestation
 	// on (attest_paths.go). It is off unless "gate verify --bot-attest on".
 	BotAttest bool
+	// BotCore admits a bot approval of a core gate file (bot_core.go). It is off
+	// unless "gate verify --bot-core on". BotReaderLogin is the repository
+	// variable KNOWLEDGE_BOT_READER_LOGIN: the account the two readings of such
+	// an approval come from. Without one no such approval is admitted.
+	BotCore        bool
+	BotReaderLogin string
 	// ContentBaseIsTip is the same statement for content-bound approvals
 	// (content_gate.go). It is never signed. The command line sets it from the
 	// one --base-is-tip flag, and nothing else sets it.
