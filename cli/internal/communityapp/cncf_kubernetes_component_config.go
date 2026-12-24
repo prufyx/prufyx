@@ -11,6 +11,7 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/cncfcheck"
 	"github.com/prufyx/prufyx/cli/internal/cncfprepare"
 	"github.com/prufyx/prufyx/cli/internal/constraintengine"
+	"github.com/prufyx/prufyx/cli/internal/scanreport"
 )
 
 // cncfKubernetesComponentConfig reads one caller-written selection document
@@ -69,16 +70,36 @@ func (r runtime) cncfKubernetesComponentConfig(path, pin, from, to, distribution
 	if err != nil {
 		return r.fail("CNCF report integrity failure", ExitIntegrity)
 	}
+	// A kubelet newer than the control plane that runs now is never a pass,
+	// whatever the rules of the crossed line decided.
+	exit := cncfcheck.ClaimExit(report)
+	declared, ahead := selection.KubeletAheadOf(from)
+	if ahead && exit == ExitOK {
+		exit = ExitUnknown
+	}
+	aheadNote := ""
+	if ahead {
+		gap := scanreport.NewGap("kubernetes", nil, scanreport.GapDeclarationKubeletAhead, declared, from)
+		aheadNote = gap.Detail + "\nnext action: " + gap.Action + "\n"
+	}
 	if format == "json" {
+		// The report schema has no place for the sentence, so it goes to
+		// standard error beside the report.
 		if _, err := fmt.Fprintln(r.stdout, string(encoded)); err != nil {
 			return ExitIntegrity
 		}
-		return cncfcheck.ClaimExit(report)
+		if _, err := io.WriteString(r.stderr, aheadNote); err != nil {
+			return ExitIntegrity
+		}
+		return exit
 	}
 	if done, err := writeTrustPolicyOutcome(r.stdout, report.Check.Claims, report.TrustPolicy); err != nil {
 		return ExitIntegrity
 	} else if done {
-		return cncfcheck.ClaimExit(report)
+		if _, err := io.WriteString(r.stdout, aheadNote); err != nil {
+			return ExitIntegrity
+		}
+		return exit
 	}
 	if _, err := fmt.Fprintf(r.stdout, "Kubernetes component configuration review\ntransition: %s -> %s\nselected sources: %d\npreparation: %s (%s)\nprepared input digest: %s\naggregate: UNKNOWN\nevaluated at: %s\nknowledge: embedded revision %s\nknowledge pack digest: %s\nnetwork used: false\npaths, argument values and raw documents retained: false\nscope: removed component settings named by reviewed rules only (removed-flag, plugin and feature-gate checks are not enabled for kubernetes components in this release); component startup, runtime behavior, and whole-upgrade compatibility remain unverified\n", from, to, len(selection.Sources), prepared.State, prepared.Reason, prepared.InputDigest, report.Check.EvaluatedAt, report.KnowledgeRevision, report.KnowledgePackDigest); err != nil {
 		return ExitIntegrity
@@ -86,7 +107,10 @@ func (r runtime) cncfKubernetesComponentConfig(path, pin, from, to, distribution
 	if err := writeKubernetesComponentResult(r.stdout, report.Check.Claims, report.NextAction); err != nil {
 		return ExitIntegrity
 	}
-	return cncfcheck.ClaimExit(report)
+	if _, err := io.WriteString(r.stdout, aheadNote); err != nil {
+		return ExitIntegrity
+	}
+	return exit
 }
 
 // writeKubernetesComponentResult prints the "no reviewed rule" line when no

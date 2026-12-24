@@ -48,7 +48,8 @@ func TestKubeletSkewFact(t *testing.T) {
 	}{
 		{"three minors behind the target is allowed", "1.33.2", "1.35.2", "1.36.0", "false"},
 		{"four minors behind the target is not", "1.32.3", "1.35.2", "1.36.0", "true"},
-		{"same minor as the target", "1.36.0", "1.35.2", "1.36.0", "false"},
+		{"same minor as the target is newer than current", "1.36.0", "1.35.2", "1.36.0", "unsupported"},
+		{"same minor as the current control plane", "1.35.9", "1.35.2", "1.36.0", "false"},
 		{"patch level does not matter", "1.33.0", "1.35.0", "1.36.4", "false"},
 		{"kubelet newer than the target", "1.37.0", "1.35.2", "1.36.0", "true"},
 		{"edge of the window at 1.33", "1.30.2", "1.32.4", "1.33.0", "false"},
@@ -88,9 +89,11 @@ func TestKubeletSkewFactWithMaximum(t *testing.T) {
 	}{
 		{"mixed fleet with a kubelet newer than the target", "1.34.0", "1.37.0", "1.36.0", "true"},
 		{"the same fleet without a maximum", "1.34.0", "", "1.36.0", "false"},
-		{"mixed fleet inside the window", "1.33.0", "1.36.0", "1.36.0", "false"},
-		{"maximum at the target version is not newer", "1.34.0", "1.36.0", "1.36.0", "false"},
-		{"maximum patch above the target patch is not newer", "1.34.0", "1.36.1", "1.36.0", "false"},
+		{"mixed fleet inside the window", "1.33.0", "1.35.0", "1.36.0", "false"},
+		{"maximum patch above the current patch is not newer", "1.34.0", "1.35.9", "1.36.0", "false"},
+		// Inside the target's window, newer than the current 1.35.
+		{"maximum at the target version is newer than current", "1.34.0", "1.36.0", "1.36.0", "unsupported"},
+		{"maximum patch above the target patch is newer than current", "1.34.0", "1.36.1", "1.36.0", "unsupported"},
 		{"maximum next minor is newer", "1.34.0", "1.37.0", "1.36.9", "true"},
 		{"minimum too old still fires with a valid maximum", "1.32.0", "1.35.0", "1.36.0", "true"},
 		{"maximum equal to minimum", "1.35.0", "1.35.0", "1.36.0", "false"},

@@ -70,8 +70,9 @@ type KubernetesRemovedVersion = k8sremovals.RemovedVersion
 func KubernetesRemovedVersions() []KubernetesRemovedVersion { return k8sremovals.RemovedVersions() }
 
 // KubeletDeclaration is the caller's declared kubelet versions for a scan.
-// Minimum is the lowest kubelet version of any node after the control plane
-// upgrade, Maximum the optional highest (else the minimum), both x.y.z.
+// Minimum is the lowest kubelet version of any node as the nodes run now,
+// Maximum the optional highest (else the minimum), both x.y.z. A version newer
+// than the current control plane never passes (scan reports it).
 // Source says where the declaration came from ("flag" or "file"); it is
 // provenance only and never enters a canonical input or digest.
 type KubeletDeclaration struct {

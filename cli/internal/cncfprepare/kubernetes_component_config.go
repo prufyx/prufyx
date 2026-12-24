@@ -117,8 +117,8 @@ type KubernetesComponentSelection struct {
 	KubeletNoConfigFile bool
 	KubeletNoConfigDir  bool
 	// MinimumKubeletVersion is the caller's declaration of the lowest kubelet
-	// version (x.y.z) of any node the cluster will run after the control plane
-	// upgrade. It is the one input of the version-skew fact.
+	// version (x.y.z) of any node as the nodes run now, and stay while the
+	// control plane is upgraded. It is the one input of the version-skew fact.
 	MinimumKubeletVersion string
 	// MaximumKubeletVersion is the optional declaration of the highest kubelet
 	// version (x.y.z) of any node, for a mixed fleet. It needs
@@ -318,6 +318,7 @@ func PrepareKubernetesComponentConfig(selection KubernetesComponentSelection, co
 	model := buildK8sComponentModel(selection, contents)
 	model.minKubelet, model.minKubeletOK = kubernetesVersionParts(selection.MinimumKubeletVersion)
 	model.target, model.targetOK = kubernetesVersionParts(to)
+	model.current, model.currentOK = kubernetesVersionParts(from)
 	model.maxKubelet, model.maxKubeletOK = model.minKubelet, model.minKubeletOK
 	if selection.MaximumKubeletVersion != "" {
 		model.maxKubelet, model.maxKubeletOK = kubernetesVersionParts(selection.MaximumKubeletVersion)
@@ -434,6 +435,10 @@ type k8sComponentModel struct {
 	minKubelet, maxKubelet, target [3]uint64
 	minKubeletOK, maxKubeletOK     bool
 	targetOK                       bool
+	// current is the control plane version that runs now (the transition's
+	// from).
+	current   [3]uint64
+	currentOK bool
 
 	kubeletNoConfigFile, kubeletNoConfigDir bool
 }

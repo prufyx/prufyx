@@ -63,6 +63,9 @@ type kubernetesRun struct {
 	// hop, so a hop that has one is never a pass of a jump.
 	hopNeutral   map[int][]neutralRule
 	wholeNeutral []neutralRule
+	// kubeletAhead is true when a declared kubelet is newer than the control
+	// plane that runs now; no rule over the declaration can then pass.
+	kubeletAhead bool
 }
 
 func (r *kubernetesRun) evaluate(from, to string) error {
@@ -81,6 +84,7 @@ func (r *kubernetesRun) evaluate(from, to string) error {
 	r.hopDigests = map[int]string{}
 	r.hopNeutral, r.wholeNeutral = map[int][]neutralRule{}, nil
 	r.rootGaps = r.componentGaps()
+	r.kubeletAheadGap(from)
 	// Map order must not reach the report: the jump takes the first gap's
 	// action and the open reasons in this order. Declarations come first in
 	// their declared order, then the rest by key.
@@ -230,6 +234,24 @@ func (r *kubernetesRun) componentGaps() map[scanreport.GapKey]scanreport.Gap {
 		add(scanreport.GapAlphaAPINotCovered, alpha)
 	}
 	return gaps
+}
+
+// kubeletAheadGap records that the highest declared kubelet is newer than
+// from, the control plane that runs now. The published skew rules compare the
+// kubelet with the target of a step only, so this holds for every path,
+// distribution and step, with or without a rule, and nothing passes over it.
+func (r *kubernetesRun) kubeletAheadGap(from string) {
+	declared := r.declarations.kubelet.Maximum
+	if declared == "" {
+		declared = r.declarations.kubelet.Minimum
+	}
+	highest, highestOK := versionParts(declared)
+	current, currentOK := versionParts(from)
+	// Without a readable current version no path is planned (a gap of its own).
+	r.kubeletAhead = highestOK && currentOK && cncfprepare.KubeletNewerThanCurrent(highest, current)
+	if r.kubeletAhead {
+		r.rootGaps[scanreport.GapDeclarationKubeletAhead] = scanreport.NewGap(kubernetesSlug, nil, scanreport.GapDeclarationKubeletAhead, declared, from)
+	}
 }
 
 // declarationGaps lists the declaration gaps: every precondition of a pass
@@ -692,6 +714,11 @@ func (r *kubernetesRun) judge(rule cncfcheck.ScanRule, eval evaluation, ref scan
 		r.finding(rule, claim, eval, ref, viaCrossing)
 		return judgement{decided: true, blocked: true, facts: claimFacts(claim)}
 	case "PASS":
+		if r.kubeletAhead && declarationOnly(rule) {
+			// The rule saw the target only: its pass is not a pass of the
+			// declaration.
+			return judgement{reasons: []string{scanreport.ReasonDeclarationMismatch}}
+		}
 		key := rule.Scope.ID + "\x00" + ref.From + "\x00" + ref.To + "\x00" + strconv.FormatBool(ref.WholeUpgrade)
 		if !r.passes[key] {
 			r.passes[key] = true

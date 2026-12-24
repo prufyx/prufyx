@@ -74,6 +74,7 @@ const (
 	GapDeclarationKubelet      GapKey = ReasonDeclarationMissing + "/kubelet-version"
 	GapDeclarationKubeletMajor GapKey = ReasonDeclarationMismatch + "/kubelet-version"
 	GapDeclarationKubeletBuild GapKey = ReasonDeclarationMismatch + "/kubelet-distribution"
+	GapDeclarationKubeletAhead GapKey = ReasonDeclarationMismatch + "/kubelet-newer-than-current"
 	GapDistributionNotCovered  GapKey = ReasonDistributionNotCovered
 	GapDocumentsTemplated      GapKey = ReasonDocumentsTemplated
 	GapDocumentsLists          GapKey = ReasonDocumentsNotEvaluated + "/lists"
@@ -261,6 +262,8 @@ var gapMessages = map[GapKey]gapMessage{
 		"declare kubelet versions on the target's major version, or check the kubelet skew by hand", 3},
 	GapDeclarationKubeletBuild: {"kubelet %[1]s not compared on %[2]s (only official_upstream); %[3]s cannot decide",
 		"check the kubelet skew of your distribution by hand", 3},
+	GapDeclarationKubeletAhead: {"declared kubelet %[1]s is newer than the current Kubernetes %[2]s; a kubelet must never be newer",
+		"declare what runs now; if a node really runs %[1]s, it is already outside the supported skew: check it by hand before the upgrade", 2},
 	GapDistributionNotCovered: {"the %[1]s distribution is %[2]s; only official_upstream is evaluated",
 		"check your distribution's release notes by hand", 2},
 	GapDocumentsTemplated: {"%[1]d document(s) contain unrendered templates",
@@ -869,7 +872,8 @@ with where it is and how to fix it, and every area that was not checked.
                             evaluated as upstream, its announced support dates are shown as advice)
   --resource-scope-complete[=true|false]   the inputs are every manifest you apply
   --target-api-apply-required[=true|false] the inputs are applied to the target API
-  --kubelet-version-min X.Y.Z  the lowest kubelet version of any node (declared, not observed)
+  --kubelet-version-min X.Y.Z  the lowest kubelet version of any node as it runs now (declared, not observed);
+                               a kubelet on a newer minor than the --from Kubernetes version never passes
   --kubelet-version-max X.Y.Z  the highest kubelet version, for a mixed fleet (needs the minimum)
   --chart P=NAME[@SOURCE]   P's --from/--to versions are versions of Helm chart NAME, resolved
                             through the reviewed chart-source table; checks only the chart's
