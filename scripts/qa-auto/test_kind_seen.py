@@ -34,7 +34,8 @@ def verdict_of(lines):
 
 
 def a_step(**change):
-    return dict({"id": "chart.demo", "project": "demo", "repo": "github.com/example/demo",
+    return dict({"id": "chart.demo", "project": "demo", "repo": "github.com/example/demo", "answer": "unknown",
+                 "from": {"line": "1.0", "releases": ["1.0.0"]}, "to": {"line": "2.0", "releases": ["2.0.0"]},
                  "chart": {"repository": "https://charts.example.test", "name": "demo", "from": "1.0.0",
                            "to": "2.0.0"}}, **change)
 
