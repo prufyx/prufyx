@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -424,8 +425,31 @@ func scan(t testing.TB, knowledge Knowledge, args ...string) (Result, error) {
 	return Run(request, options)
 }
 
-// mustScan runs a scan that must be accepted.
+// mustScan runs a scan that must be accepted and sets aside the NOT_ONE_STEP
+// gap of a span over several minor versions, after checking it: such a scan
+// never exits 0. What is left is how the steps are judged, which is what the
+// tests that use the long synthetic path assert. A PASS from mustScan over
+// several minors therefore means "nothing but the span is open". Tests of the
+// span itself use mustScanAsIs.
 func mustScan(t testing.TB, knowledge Knowledge, args ...string) Result {
+	t.Helper()
+	result := mustScanAsIs(t, knowledge, args...)
+	span := slices.IndexFunc(result.Report.Gaps, func(gap scanreport.Gap) bool { return gap.Reason == scanreport.ReasonSpanNotOneStep })
+	if span < 0 {
+		return result
+	}
+	if result.Exit == scanreport.ExitPass || result.Exit == scanreport.ExitUnknown && !strings.HasPrefix(result.Report.Headline, "UNKNOWN: not one step, go through ") {
+		t.Fatalf("span: exit %d, headline %q", result.Exit, result.Report.Headline)
+	}
+	result.Report.Gaps = slices.Delete(slices.Clone(result.Report.Gaps), span, span+1)
+	scanreport.Finalize(&result.Report)
+	result.Exit = scanreport.Exit(result.Report)
+	checkInvariants(t, result.Report)
+	return result
+}
+
+// mustScanAsIs is mustScan with the report as the scan made it.
+func mustScanAsIs(t testing.TB, knowledge Knowledge, args ...string) Result {
 	t.Helper()
 	result, err := scan(t, knowledge, args...)
 	if err != nil {

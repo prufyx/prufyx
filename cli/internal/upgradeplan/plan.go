@@ -363,7 +363,9 @@ func newStage(path scanreport.Path, hop scanreport.Hop, hasK8s, multipleComponen
 		}
 	}
 	for i, g := range report.Gaps {
-		if g.Component != path.Component {
+		// A stage is one step: the gap of the span as a whole belongs to the
+		// plan, where it is kept as a gap of the plan.
+		if g.Component != path.Component || g.Reason == scanreport.ReasonSpanNotOneStep {
 			continue
 		}
 		if g.Hop == nil || g.Hop.Index == hop.Index && !g.Hop.WholeUpgrade {
