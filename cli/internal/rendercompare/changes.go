@@ -207,6 +207,9 @@ func versionedImage(value string) (repository string, ok bool) {
 	return strings.TrimSuffix(name, tag), true
 }
 
+// flagName is the form of a flag that is printed by its name.
+var flagName = regexp.MustCompile(`^--?[a-z][a-z0-9]*([.-][a-z0-9]+)*$`)
+
 // imageName reports a name of an argument or a variable under which an image may
 // be printed: one that does not speak of anything secret.
 func imageName(name string) bool {
@@ -236,27 +239,49 @@ func imageSettings(path []string, object map[string]any) map[string]imageSetting
 			fields, _ := entry.(map[string]any)
 			name, _ := fields["name"].(string)
 			container := list + "\x00" + name
+			// The command and the arguments are one line.
+			var line []any
+			var lists [][]any
+			var at []int
 			for _, member := range []string{"command", "args"} {
 				words, _ := fields[member].([]any)
 				for index, word := range words {
-					text, _ := word.(string)
-					if !strings.HasPrefix(text, "-") {
-						continue
-					}
-					flag, value, joined := strings.Cut(text, "=")
-					at := index
-					if !joined && index+1 < len(words) {
-						value, _ = words[index+1].(string)
-						at = index + 1
-					}
-					add(container, "argument", strings.TrimLeft(flag, "-"), value, func() {
-						if joined {
-							words[at] = flag + "="
-						} else {
-							words[at] = ""
-						}
-					})
+					line, lists, at = append(line, word), append(lists, words), append(at, index)
 				}
+			}
+			previous := ""
+			for index, word := range line {
+				text, _ := word.(string)
+				before := previous
+				previous = text
+				if !strings.HasPrefix(text, "-") {
+					continue
+				}
+				// A word after a flag written without "=" can be its value, so it
+				// is not printed as a name; and nothing at all is read from it when
+				// that flag speaks of something secret.
+				maybeValue := strings.HasPrefix(before, "-") && !strings.Contains(before, "=")
+				if maybeValue && !imageName(strings.TrimLeft(before, "-")) {
+					continue
+				}
+				flag, value, joined := strings.Cut(text, "=")
+				holds := index
+				if !joined && index+1 < len(line) {
+					value, _ = line[index+1].(string)
+					holds = index + 1
+				}
+				words, place := lists[holds], at[holds]
+				what := "argument"
+				if maybeValue || !flagName.MatchString(flag) {
+					what = "unnamed argument"
+				}
+				add(container, what, strings.TrimLeft(flag, "-"), value, func() {
+					if joined {
+						words[place] = flag + "="
+					} else {
+						words[place] = ""
+					}
+				})
 			}
 			variables, _ := fields["env"].([]any)
 			for _, variable := range variables {
@@ -287,13 +312,16 @@ func (c *comparison) settingImages(found *differences, object Object, path []str
 		}
 		parts := strings.Split(key, "\x00")
 		container, what, name := parts[1], parts[2], parts[3]
-		if what == "argument" {
-			name = "--" + clean(name)
-		} else {
-			name = c.private(name)
+		switch what {
+		case "argument":
+			what += " --" + clean(name)
+		case "variable":
+			what += " " + c.private(name)
+		default:
+			what = "an argument"
 		}
 		found.elsewhere = append(found.elsewhere, otherImage{
-			where:  fmt.Sprintf("%s %s of %s, container %s", what, name, object, c.private(container)),
+			where:  fmt.Sprintf("%s of %s, container %s", what, object, c.private(container)),
 			before: c.shownImage(old.image), after: c.shownImage(next.image),
 		})
 		old.blank()
