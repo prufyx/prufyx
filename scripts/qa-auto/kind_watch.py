@@ -2,11 +2,13 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """The release watcher of the kind lane: a new chart release of a watched chart becomes chart-version steps.
 
-Watched: the chart repository and chart name pairs that the hand-written files name (kind_requests.json and
-kind_queue_inputs.json), the most requested first, 100 at most. Nothing a program found is watched.
+Watched: the chart repository and chart name pairs that the hand-written files name (kind_requests.json,
+kind_queue_inputs.json and the entries of kind_watch.json that name a project), the most requested first, 100 at most.
+Nothing a program found is watched. A chart that someone else than the project publishes has "publisher" in its entry
+of kind_watch.json, and what is shown about it says so.
 
 Each repository is read once an hour, one at a time, spread over the hour. An https repository: one conditional GET of
-its index.yaml (ETag, Last-Modified). An OCI repository: the registry's anonymous token and tag list, and the manifest
+its index.yaml (ETag, Last-Modified), redirected only to a host that kind_watch.json names as "indexHosts". An OCI repository: the registry's anonymous token and tag list, and the manifest
 of a version that gets a step. https only; an index or a tag list that redirects to another host is not followed. A
 repository that refuses, limits or cannot be read is asked again after 2, 4, 8 ... 24 hours.
 
@@ -18,7 +20,8 @@ step of it runs any more.
 
 The first reading of a chart only remembers its versions. A later stable version that is new gives the steps from the
 release before it, and from up to three earlier ones (the from-versions of our request entries, else the three releases
-before that), to it, with the chart's default values. Pre-releases give none. A step carries the digests seen at
+before that; so a chart without a request entry starts from the four releases before the new one), to it, with the
+chart's default values. Pre-releases give none. A step carries the digests seen at
 discovery. When the crds/ folders of the two packages differ the step says so and gets no definitions step: none is
 invented.
 
@@ -84,6 +87,9 @@ AGENT = "kind-lane-release-watch"
 STABLE = re.compile(r"v?([0-9]{1,9})\.([0-9]{1,9})\.([0-9]{1,9})(\+[0-9A-Za-z][0-9A-Za-z.-]{0,63})?")
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 HOST = re.compile(r"[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+(:[0-9]{1,5})?")
+OWN = {k: kind_requests.STEP[k] for k in ("project", "repo")}
+OWN["line"] = r"\d+\.\d+"
+PUBLISHER = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._&()/-]{0,79}")
 CHART_LAYER = "application/vnd.cncf.helm.chart.content.v1.tar+gzip"
 AGAIN = "published again with other content"
 TABLES = (
@@ -120,8 +126,23 @@ def key_of_address(repository, chart):
     return "%s %s" % (repository.rstrip("/"), chart)
 
 
-def package_hosts(path):
-    """{address: the other hosts its packages may come from}, of the reviewed file, read strictly."""
+def hosts_list(value):
+    return isinstance(value, list) and all(isinstance(h, str) and HOST.fullmatch(h) for h in value)
+
+
+def known_entry(one):
+    """An entry of the reviewed file has a known form. "project", "repo" and "line" come together: they make the chart
+    watched without any request. "indexHosts": where the repository's index may redirect to."""
+    own = set(one) & set(OWN)
+    return set(one) - {"indexHosts", "publisher", *OWN} == {"repository", "chart", "packageHosts"} \
+        and hosts_list(one["packageHosts"]) and hosts_list(one.get("indexHosts", [])) \
+        and ("publisher" not in one or isinstance(one["publisher"], str) and bool(PUBLISHER.fullmatch(one["publisher"]))) \
+        and (not own or own == set(OWN) and all(
+            isinstance(one[k], str) and re.fullmatch(f, one[k]) for k, f in OWN.items()))
+
+
+def entries(path):
+    """{address: entry}, of the reviewed file, read strictly."""
     try:
         doc = json.loads(Path(path).read_text())
         if set(doc) - {"note"} != {"schema", "charts"} or doc["schema"] != HOSTS_SCHEMA:
@@ -129,18 +150,27 @@ def package_hosts(path):
         found = {}
         for one in doc["charts"]:
             key = key_of_address(one["repository"], one["chart"])
-            if set(one) != {"repository", "chart", "packageHosts"} or key in found \
-                    or not all(isinstance(h, str) and HOST.fullmatch(h) for h in one["packageHosts"]):
+            if key in found or not known_entry(one):
                 raise kq.Refused("%s: an entry has an unknown form" % path)
-            found[key] = list(one["packageHosts"])
+            found[key] = one
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
         raise kq.Refused("%s cannot be read (%s)" % (path, type(e).__name__))
     return found
 
 
+def publishers(path):
+    """{address: who publishes it}, for the charts that someone else than the project publishes."""
+    return {key: one["publisher"] for key, one in entries(path).items() if "publisher" in one}
+
+
+def published_by(publisher):
+    return "chart published by %s, not by the project" % publisher if publisher else ""
+
+
 def addresses(requests_file, inputs_file, steps, hosts_file=None):
     """The watched charts, the most requested first. requests_file and inputs_file: the hand-written files, or None.
-    steps: the queue's, which name the project of an entry of the inputs file."""
+    steps: the queue's, which name the project of an entry of the inputs file. hosts_file: the watcher's reviewed
+    file; its entries that name a project are watched too."""
     found = {}
 
     def chart(repository, name, project, repo, line, order):
@@ -151,7 +181,7 @@ def addresses(requests_file, inputs_file, steps, hosts_file=None):
             return None
         one = found.setdefault(key_of_address(repository, name), {
             "repository": repository, "chart": name, "project": project, "repo": repo, "line": line, "requests": 0,
-            "froms": {}, "order": order, "hosts": []})
+            "froms": {}, "order": order, "hosts": [], "indexHosts": [], "publisher": ""})
         if order > one["order"]:
             one.update(line=line, order=order)
         return one
@@ -169,10 +199,13 @@ def addresses(requests_file, inputs_file, steps, hosts_file=None):
             if isinstance(end, dict) and step:
                 chart(end.get("chartRepository"), end.get("chartName"), step["project"], step["repo"],
                       entry.get("line"), (0, release_key(end.get("chartVersion")) or (0, 0, 0, "")))
-    if found and hosts_file and Path(hosts_file).is_file():
-        for key, hosts in package_hosts(hosts_file).items():
+    if hosts_file and Path(hosts_file).is_file():
+        for key, entry in entries(hosts_file).items():
+            if "project" in entry:  # the lowest order: a hand-written file's line stands
+                chart(entry["repository"], entry["chart"], entry["project"], entry["repo"], entry["line"], (-1,))
             if key in found:
-                found[key]["hosts"] = hosts
+                found[key].update(hosts=list(entry["packageHosts"]), indexHosts=list(entry.get("indexHosts", ())),
+                                  publisher=entry.get("publisher", ""))
     ordered = sorted(found.items(), key=lambda item: (-item[1]["requests"], item[0]))[:MAX_ADDRESSES]
     return [dict(one, froms=[v for v, _ in sorted(one["froms"].items(), key=lambda f: (-f[1], f[0]))])
             for _, one in ordered]
@@ -473,7 +506,7 @@ def read_chart(one, etag, modified, fetch):
         return listed, "", "", registry
     url = one["repository"].rstrip("/") + "/index.yaml"
     headers = {k: v for k, v in (("If-None-Match", etag), ("If-Modified-Since", modified)) if v}
-    status, said, body = fetch(url, headers, INDEX_MAX, ())
+    status, said, body = fetch(url, headers, INDEX_MAX, tuple(one.get("indexHosts", ())))
     if status == 304 and headers:
         return None, etag, modified, None
     if status != 200:
@@ -563,6 +596,7 @@ class Watcher:
 
     def __init__(self, path, fetch=get, clock=time.time):
         self.fetch, self.clock = fetch, clock
+        self.publishers = {}  # address to publisher, of the charts looked at
         self.packages = Path(path).parent / PACKAGES
         self.db = sqlite3.connect(str(path), timeout=60)
         with self.db:
@@ -571,6 +605,10 @@ class Watcher:
 
     def one(self, sql, *args):
         return self.db.execute(sql, args).fetchone()
+
+    def say(self, key, line):
+        """A line about one chart."""
+        kq.say("; ".join(filter(None, (line, published_by(self.publishers.get(key))))))
 
     def schedule(self, watched):
         """New charts get their first reading spread over an hour."""
@@ -593,6 +631,7 @@ class Watcher:
 
     def look(self, one):
         key, now = key_of_address(one["repository"], one["chart"]), self.clock()
+        self.publishers[key] = one.get("publisher", "")
         failures, etag, modified, seeded = self.one(
             "SELECT failures, etag, modified, seeded FROM watch_charts WHERE address = ?", key)
         try:
@@ -622,7 +661,7 @@ class Watcher:
                     host = urllib.parse.urlsplit(one["repository"]).netloc
                     self.db.execute("UPDATE watch_charts SET next = max(next, ?) WHERE instr(address, ?) > 0",
                                     (now + wait, "//%s/" % host))
-            kq.say("release watch: %s: %s; again in %d h" % (key, why, wait // HOUR))
+            self.say(key, "release watch: %s: %s; again in %d h" % (key, why, wait // HOUR))
             return
         with self.db:
             for v in new:
@@ -642,7 +681,7 @@ class Watcher:
             self.db.execute("UPDATE watch_charts SET next = ?, failures = 0, etag = ?, modified = ?, seeded = 1, "
                             "error = '' WHERE address = ?", (now + HOUR, etag, modified, key))
         if seeded and new:
-            kq.say("release watch: %s: %d new stable version(s), %d step(s) waiting%s" % (
+            self.say(key, "release watch: %s: %d new stable version(s), %d step(s) waiting%s" % (
                 key, len(new), len(waiting),
                 "; only the %d newest get steps" % NEW_PER_READING if len(new) > NEW_PER_READING else ""))
 
@@ -664,13 +703,15 @@ class Watcher:
                     continue
                 host = elsewhere.get(to) or elsewhere.get(start)
                 if host:
-                    kq.say("release watch: %s %s to %s: the index points to a host that is not reviewed (%s): no run"
-                           % (one["chart"], start, to, host))
+                    self.say(key_of_address(one["repository"], one["chart"]),
+                             "release watch: %s %s to %s: the index points to a host that is not reviewed (%s): no run"
+                             % (one["chart"], start, to, host))
                     continue
                 ends = {"from": listed[start], "to": listed[to]}
                 if not all(digest and url for digest, url in ends.values()):
-                    kq.say("release watch: %s %s to %s: the index gives no digest or address: no step" % (
-                        one["chart"], start, to))
+                    self.say(key_of_address(one["repository"], one["chart"]),
+                             "release watch: %s %s to %s: the index gives no digest or address: no step" % (
+                                 one["chart"], start, to))
                     continue
                 data = {k: one[k] for k in ("chart", "repository", "project", "repo", "line")}
                 data.update({"from": start, "to": to})
@@ -703,7 +744,8 @@ class Watcher:
                 "INSERT OR IGNORE INTO watch_reported VALUES (?, ?, ?)", (key, version, digest)).rowcount:
             return
         self.db.execute("UPDATE watch_versions SET other = ? WHERE address = ? AND version = ?", (digest, key, version))
-        kq.say("release watch: %s %s: %s (first %s, now %s); no step of it runs" % (key, version, AGAIN, row[0], digest))
+        self.say(key, "release watch: %s %s: %s (first %s, now %s); no step of it runs" % (
+            key, version, AGAIN, row[0], digest))
         self.hold(*self.of_version(key, version), "%s %s" % (version, AGAIN))
 
     def moved(self, key, elsewhere):
@@ -711,7 +753,7 @@ class Watcher:
         for version, host in sorted(elsewhere.items(), key=lambda item: release_key(item[0])):
             steps, waiting = self.of_version(key, version)
             if steps or waiting:
-                kq.say("release watch: %s %s: the index points to a host that is not reviewed (%s): no run" % (
+                self.say(key, "release watch: %s %s: the index points to a host that is not reviewed (%s): no run" % (
                     key, version, host))
                 self.hold(steps, waiting, "%s is on a host that is not reviewed" % version)
 
@@ -766,6 +808,7 @@ class Watcher:
             if key not in known or self.one(count + " AND address = ?", now - HOUR, key)[0] >= PER_CHART_HOUR \
                     or self.one(count + " AND address = ?", now - DAY, key)[0] >= PER_CHART_DAY:
                 continue
+            self.publishers[key] = known[key].get("publisher", "")
             drop = "DELETE FROM watch_waiting WHERE rowid = ?"
             try:
                 one = json.loads(data)
@@ -781,7 +824,7 @@ class Watcher:
             except (ValueError, KeyError, TypeError, EOFError, tarfile.TarError, zlib.error) as e:  # the same next time
                 with self.db:
                     self.db.execute(drop, (row,))
-                kq.say("release watch: %s: no step: %s" % (key, str(e)[:200]))
+                self.say(key, "release watch: %s: no step: %s" % (key, str(e)[:200]))
                 return
             except Exception as e:  # anything else is tried again later, and never holds up the other rows
                 wait = HOUR * (tries + 1)
@@ -793,13 +836,14 @@ class Watcher:
                     else:
                         self.db.execute("UPDATE watch_waiting SET tries = ?, after = ? WHERE rowid = ?",
                                         (tries + 1, now + wait, row))
-                kq.say("release watch: %s: no step now: %s: %.200s" % (key, type(e).__name__, e))
+                self.say(key, "release watch: %s: no step now: %s: %.200s" % (key, type(e).__name__, e))
                 return
             with self.db:
                 self.db.execute("INSERT OR IGNORE INTO watch_steps VALUES (?, ?, ?, ?, ?, '')",
                                 (step_id(one), key, seen, now, json.dumps(one, sort_keys=True)))
                 self.db.execute(drop, (row,))
-            kq.say("release watch: step %s, definitions %s" % (step_id(one), one.get("definitions", "as before")))
+            self.say(key, "release watch: step %s, definitions %s" % (
+                step_id(one), one.get("definitions", "as before")))
             return
 
 
@@ -882,13 +926,16 @@ def write_helm_shim(directory, packages):
     shim.chmod(0o700)
 
 
-def said(path):
+def said(path, publishers):
     """Lines for a reader: what of the watched charts needs a look."""
+    def named(address, line):
+        return "; ".join(filter(None, (line, published_by(publishers.get(address)))))
+
     charts = rows_of(path, "SELECT address, error FROM watch_charts ORDER BY address")
     lines = ["release watch: %d chart(s), %d not read" % (len(charts), sum(bool(e) for _, e in charts))] if charts \
         else []
-    lines += ["release watch: %s: %s" % row for row in charts if row[1]]
-    lines += ["release watch: %s %s: %s (first %s, now %s)" % (a, v, AGAIN, d, o) for a, v, d, o in rows_of(
+    lines += [named(a, "release watch: %s: %s" % (a, e)) for a, e in charts if e]
+    lines += [named(a, "release watch: %s %s: %s (first %s, now %s)" % (a, v, AGAIN, d, o)) for a, v, d, o in rows_of(
         path, "SELECT r.address, r.version, v.digest, r.digest FROM watch_reported r JOIN watch_versions v "
               "USING (address, version) ORDER BY r.address, r.version, r.rowid")]
     return lines
@@ -925,14 +972,16 @@ def look():
             host = None if registry else package_address(one, url)[1]
             if host is None and not registry:
                 package(dict(one, toUrl=package_address(one, url)[0], toSha256=digest), "to", one, get)
-            kq.say("%s %s %s: %d stable, newest %s %s, etag %s, last-modified %s%s" % (
+            kq.say("%s %s %s: %d stable, newest %s %s, etag %s, last-modified %s%s%s" % (
                 "HOST" if host else "ok", one["repository"], one["chart"], len(listed), newest, digest or "no digest",
                 "yes" if etag else "no", "yes" if modified else "no",
-                ", package on a host that is not reviewed: %s" % host if host else ""))
+                ", package on a host that is not reviewed: %s" % host if host else "",
+                "; " + published_by(one["publisher"]) if one["publisher"] else ""))
             bad += bool(host)
         except (Broken, ValueError) as e:
             bad += 1
-            kq.say("BAD %s %s: %s" % (one["repository"], one["chart"], e))
+            kq.say("; ".join(filter(None, ("BAD %s %s: %s" % (one["repository"], one["chart"], e),
+                                            published_by(one["publisher"])))))
     kq.say("%d watched, %d not read or not reviewed" % (len(watched), bad))
     return bad
 

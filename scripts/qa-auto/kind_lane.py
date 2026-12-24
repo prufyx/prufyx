@@ -872,21 +872,22 @@ ASKED = ("chart", "repository", "from", "to", "requests", "result", "pods", "clu
          "definitions", "from_digest", "to_digest", "reason", "why", "first_seen")
 
 
-def asked_table(state, path):
+def asked_table(state, path, hosts=HERE / kind_watch.HOSTS_FILE):
     """One tab-separated line for every requested pair, also those not run or left out, and for every pair of a new
     release. A row of the history counts
     only when it names exactly this chart, repository and both chart versions, the same values and definitions step,
-    and its from and to digests are the pinned ones."""
+    and its from and to digests are the pinned ones. The reason of a chart of a third publisher names that publisher."""
     database = Path(state).resolve() / "state.db"
     if not database.exists():
         raise kq.Refused("no state in %s" % state)
     doc = kind_requests.read(path)
+    publishers = kind_watch.publishers(hosts)
     history = State(database).history()
     pairs = [(one, False) for one in doc["steps"]] + [(one, True) for one in doc["leftOut"]]
     for ident, seen, one, held in kind_watch.released(database):
         pairs.append((dict(one, requests=0, id=ident, seen=kind_watch.iso(seen), held=held), False))
     kq.say("# results with the values the values column names (default: the chart's own); %s" % kq.NOTE)
-    for line in kind_watch.said(database):
+    for line in kind_watch.said(database, publishers):
         kq.say("# " + line)
     kq.say("\t".join(ASKED))
     for one, left in sorted(pairs, key=lambda pair: ("id" not in pair[0], -pair[0]["requests"])):
@@ -917,10 +918,14 @@ def asked_table(state, path):
                            reason="; ".join(filter(None, (got["reason"], row["reason"], note))))
             if one.get("held"):
                 got["reason"] = "no longer run: %s; %s" % (one["held"], got["reason"])
+        publisher = publishers.get(kind_watch.key_of_address(one["repository"], one["chart"]))
+        if publisher:
+            got["reason"] = "; ".join(filter(None, (kind_watch.published_by(publisher), got.get("reason"))))
         kq.say("\t".join(" ".join(str(got.get(k) or "").split()) for k in ASKED))
 
 
-def table(state):
+def table(state, hosts=HERE / kind_watch.HOSTS_FILE):
+    publishers = kind_watch.publishers(hosts)
     path = Path(state).resolve() / "state.db"
     if not path.exists():
         raise kq.Refused("no state in %s" % state)
@@ -941,6 +946,9 @@ def table(state):
             chart = chart_of(r)  # a chart version is never shown as a version of the project
             what = "chart %s %s%s" % (chart["name"], chart["repository"],
                                       kind_requests.suffix(chart)) if chart else r["project"]
+            publisher = chart and publishers.get(kind_watch.key_of_address(chart["repository"], chart["name"]))
+            if publisher:
+                what = "%s, %s" % (what, kind_watch.published_by(publisher))
             if record_of(r, "variant"):
                 what = "%s (%s)" % (what, record_of(r, "variant"))
             if record_of(r, "pods") == "none":
