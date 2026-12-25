@@ -130,6 +130,90 @@ func TestOCICharts(t *testing.T) {
 	}
 }
 
+// A ref written inside braces on one line is read as its block form is.
+func TestOCIFlowRef(t *testing.T) {
+	const chart = "oci://ghcr.io/example-org/charts/drm"
+	const want = "template drm " + chart + " --version 0.3.7 --namespace default --is-upgrade --include-crds --kube-version 1.34.0"
+	const block, inlineBlock = "  ref:\n    tag: 0.3.6\n", "      ref:\n        tag: 0.3.6\n"
+	source := func(ref string) []edit {
+		return files("source.yaml", strings.Replace(ociSource, block, "  ref: "+ref+"\n", 1), "release.yaml", ociRef)
+	}
+	inline := func(ref string) []edit {
+		return files("release.yaml", strings.Replace(ociInline, inlineBlock, "      ref: "+ref+"\n", 1))
+	}
+	move := func(file, ref string) edit {
+		return edit{ociDir + file, ref, strings.Replace(ref, "0.3.6", "0.3.7", 1)}
+	}
+	for _, ref := range []string{"{tag: 0.3.6}", "{ tag: 0.3.6 }", `{tag: "0.3.6"}`, "{tag: '0.3.6'} # pinned"} {
+		for file, base := range map[string][]edit{"source.yaml": source(ref), "release.yaml": inline(ref)} {
+			t.Run(file+" "+ref, func(t *testing.T) {
+				diff, root := pull(t, "flux", base, move(file, ref))
+				plan, err := Make(diff, options(t, root))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := noValues(plan.New); got != want {
+					t.Errorf("new: %s", got)
+				}
+				if got := noValues(plan.Old); got != strings.Replace(want, "0.3.7", "0.3.6", 1) {
+					t.Errorf("old: %s", got)
+				}
+				if plan.Was != "0.3.6" || plan.Now != "0.3.7" {
+					t.Errorf("step: %s -> %s", plan.Was, plan.Now)
+				}
+			})
+		}
+	}
+
+	// Any other shape stays unread, and a flow ref anywhere else is no step.
+	other := "apiVersion: example.org/v1\nkind: Thing\nspec:\n  ref: {tag: 0.3.6}\n"
+	chartValues := files("Chart.yaml", "apiVersion: v2\nname: drm\nversion: 1.0.0\n", "templates/a.yaml", "a: 1\n",
+		"values.yaml", "image:\n  repository: ghcr.io/example-org/drm\n  ref: {tag: 0.3.6}\n")
+	bad := func(name, ref, moved, reason string) {
+		t.Run(name, func(t *testing.T) {
+			diff, root := pull(t, "flux", source(ref), edit{ociDir + "source.yaml", ref, moved})
+			plan, err := Make(diff, options(t, root))
+			var refused *Unknown
+			if !errors.As(err, &refused) || refused.Reason != reason || len(plan.Old) != 0 {
+				t.Errorf("planned: %v %v", plan.Old, err)
+			}
+		})
+	}
+	bad("digest beside", "{tag: 0.3.6, digest: sha256:abc}", "{tag: 0.3.7, digest: sha256:abc}", ReasonNoVersion)
+	bad("semver beside", `{tag: 0.3.6, semver: ">=0.1"}`, `{tag: 0.3.7, semver: ">=0.1"}`, ReasonNoVersion)
+	bad("digest only", "{digest: sha256:abc}", "{digest: sha256:abd}", ReasonNoVersion)
+	bad("semver only", `{semver: "0.3.6"}`, `{semver: "0.3.7"}`, ReasonNoVersion)
+	bad("key added", "{tag: 0.3.6}", "{tag: 0.3.7, semver: x}", ReasonNoVersion)
+	bad("tag twice", "{tag: 0.3.6, tag: 0.3.6}", "{tag: 0.3.7, tag: 0.3.7}", reasonYAML)
+	bad("trailing comma", "{tag: 0.3.6,}", "{tag: 0.3.7,}", ReasonNoVersion)
+	bad("no space", "{tag:0.3.6}", "{tag:0.3.7}", ReasonNoVersion)
+	bad("nested", "{tag: {a: 0.3.6}}", "{tag: {a: 0.3.7}}", ReasonNoVersion)
+	bad("unmatched quotes", `{tag: "0.3.6'}`, `{tag: "0.3.7'}`, ReasonNoVersion)
+	bad("spacing only", "{tag: 0.3.6}", "{ tag: 0.3.6 }", ReasonNoVersion)
+	bad("not a version", "{tag: latest}", "{tag: stable}", reasonVersion)
+	for name, one := range map[string]struct {
+		base []edit
+		file string
+	}{
+		"another kind":         {files("source.yaml", other), "source.yaml"},
+		"values of own chart":  {chartValues, "values.yaml"},
+		"not the source's ref": {files("source.yaml", strings.Replace(ociSource, block, block+"  verify:\n    ref: {tag: 0.0.1}\n", 1), "release.yaml", ociRef), "source.yaml"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			from := "{tag: 0.3.6}"
+			if name == "not the source's ref" {
+				from = "{tag: 0.0.1}"
+			}
+			diff, root := pull(t, "flux", one.base, edit{ociDir + one.file, from, strings.Replace(strings.Replace(from, "0.3.6", "0.3.7", 1), "0.0.1", "0.0.2", 1)})
+			plan, err := Make(diff, options(t, root))
+			var refused *Unknown
+			if !errors.As(err, &refused) || refused.Reason != reasonNotAStep || len(plan.Old) != 0 {
+				t.Errorf("planned: %v %v", plan.Old, err)
+			}
+		})
+	}
+}
+
 // Only public registries, no credentials, one release for one source.
 func TestOCIRefused(t *testing.T) {
 	source := func(old, new string) []edit {

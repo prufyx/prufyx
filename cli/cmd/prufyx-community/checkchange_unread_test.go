@@ -139,8 +139,9 @@ func TestArgoChangedFileOfAnUnreadSourceFails(t *testing.T) {
 	}
 }
 
-// The page says that ref.tag of an OCIRepository is compared. It is when the tag
-// stands on its own line; written inside braces it is not read.
+// The page says that ref.tag of an OCIRepository is compared, on its own line
+// and as the one entry of a mapping written inside braces. Another shape inside
+// braces is not read, and the named file fails the job.
 func TestFluxOCIRefTagLineForms(t *testing.T) {
 	source := func(ref, tag string) string {
 		return "apiVersion: source.toolkit.fluxcd.io/v1\nkind: OCIRepository\nmetadata: {name: web, namespace: apps}\nspec:\n  interval: 10m\n  url: oci://registry.example.com/charts/web\n  ref:" +
@@ -159,10 +160,20 @@ func TestFluxOCIRefTagLineForms(t *testing.T) {
 		}
 	})
 	t.Run("inside braces", func(t *testing.T) {
-		c := moved(t, " {tag: TAG}\n")
-		report := c.unknown(t, "apps/web/source.yaml", declared()...)
-		if _, _, code := c.check(t, append(declared(), "--fail-on", "blocked")...); code != 11 || c.helmRan() {
-			t.Errorf("exit %d\n%s", code, report)
+		if report := moved(t, " {tag: TAG}\n").compares(t); !strings.Contains(report, "4.0.0 -> 4.1.0") {
+			t.Errorf("the step is not named\n%s", report)
 		}
 	})
+	for name, ref := range map[string]string{
+		"a digest beside the tag": " {tag: TAG, digest: \"sha256:abc\"}\n",
+		"an anchor on the tag":    " {tag: &t TAG}\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := moved(t, ref)
+			report := c.unknown(t, "apps/web/source.yaml", declared()...)
+			if _, _, code := c.check(t, append(declared(), "--fail-on", "blocked")...); code != 11 || c.helmRan() {
+				t.Errorf("exit %d\n%s", code, report)
+			}
+		})
+	}
 }
