@@ -136,8 +136,9 @@ them keeps exit `11` all the same, see below). An input with no document at all
   target removed, see [scan.md](scan.md#removed-things-other-than-api-versions))
   keeps its exit code in the same way.
 - `--fail-on blocked` also keeps exit `11` when a template document or file was
-  not read in full (`summary.unrenderedDocuments`), a document that is partly
-  read (removed-API check only) included.
+  not read (`summary.unrenderedDocuments`). A partly read one (literal
+  `apiVersion` and `kind`, removed-API check only) is not counted and does not
+  change the exit code; the verdict stays `UNKNOWN`.
 - Usage (`2`) and integrity (`3`) errors are never changed.
 
 ## `--strict-exit`

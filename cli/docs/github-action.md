@@ -121,9 +121,12 @@ confirm the gap the action reads a JSON report (the report itself when
 confirming scan does not exit `11`, the step fails rather than passing. The gap
 `REMOVED_IN_TARGET` (something else the target removed, see
 [scan.md](scan.md#removed-things-other-than-api-versions)) fails the step in the
-same way. So does a template document or file that was not read in full
+same way. So does a template document or file that was not read
 (`summary.unrenderedDocuments` in the JSON report; an older installed release
-does not write it): render the manifests and scan the output.
+does not write it): render the manifests and scan the output. A partly read
+document (literal `apiVersion` and `kind`, removed-API check only) does not fail
+the step: the verdict stays `unknown`, and a green step with `fail-on: blocked`
+does not mean the document was checked.
 The default `fail-on` already stops the job until a person has reviewed
 the gaps (see [answers and exit codes](scan.md#answers-and-exit-codes)).
 Invalid input (exit `2`) and a knowledge integrity failure (exit `3`) always

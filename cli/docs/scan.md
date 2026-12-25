@@ -625,9 +625,12 @@ Every gap has a reason, a detail and an action.
 A document with template syntax (`{{` or `${` in a string) is not read in full.
 Every such document is named in the report with its file and line, and with its
 `apiVersion` and `kind` when both are literal. The answer is never a pass: it
-is `UNKNOWN` unless something blocks, and `--fail-on blocked` keeps exit `11`.
-The other checks read documents of every kind at any depth, so no such document
-counts as checked. Render the manifests and scan the output.
+is `UNKNOWN` unless something blocks. Under `--fail-on blocked`, a partly read
+document does not change the exit code (it stays `0` unless something else
+fails the run), and a document or file that is not read makes it `11`. So exit
+`0` under `--fail-on blocked` does not mean that a partly read document was
+checked: the other checks read documents of every kind at any depth, and none of
+them read it. Render the manifests and scan the output.
 
 - **`partly read: removed-API check only`**: `apiVersion` and `kind` are
   literal (for a `List`, those of every item), and the Kubernetes upgrade was
