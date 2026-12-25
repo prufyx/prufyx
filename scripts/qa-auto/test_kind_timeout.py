@@ -35,7 +35,15 @@ SEEN = (
     "FAILED: cannot patch \"x\" with kind Service: Service \"x\" is invalid",
     "no object tested; controller ready; no served version removed; sample object refused after the upgrade: no",
     "hash mismatch: the to chart is sha256:0",
+    # something was seen beside the wait that ran out
+    "no object tested; controller not ready; served versions removed: a.example.org v1; upgrade refused: " + HELM,
+    "objects kept 0 of 1, lost Widget/w; controller not ready; no served version removed; upgrade refused: " + HELM,
+    "objects kept 1 of 1; controller not ready; no served version removed; sample object refused after the upgrade: "
+    "context deadline exceeded",
+    "objects kept 0 of 1; controller not ready; no served version removed; not read: Widget/w; upgrade refused: " + HELM,
 )
+NOT_SURE = "not ready after the wait, crash loop not excluded"
+NOT_READY_ONLY = "no object tested; controller not ready; no served version removed"
 
 
 class Words(unittest.TestCase):
@@ -62,8 +70,15 @@ def row(result, reason="", finished="2026-12-24T09:59:00Z", waited=None, key="k"
 
 
 class Due(unittest.TestCase):
-    def due(self, history):
-        return kind_lane.due("observe", "k", history, kind_lane.seconds("2026-12-24T10:00:00Z"), False)
+    def due(self, history, at="2026-12-24T10:00:00Z"):
+        return kind_lane.due("observe", "k", history, kind_lane.seconds(at), False)
+
+    def test_after_the_long_wait_ran_out_no_retry_comes_later_either(self):
+        for reason in (INSTALL, "timeout: " + NOT_READY_ONLY):
+            self.assertIsNone(self.due([row("could-not-run", reason, waited=kind_lane.HELM_TIMEOUT)],
+                                       at="2026-12-25T10:00:00Z"), reason)
+        other = row("could-not-run", "hash mismatch: x", waited=kind_lane.HELM_TIMEOUT)
+        self.assertIsNotNone(self.due([other], at="2026-12-25T10:00:00Z"), "another reason is still tried again")
 
     def test_a_step_that_timed_out_with_the_short_wait_runs_alone_at_once(self):
         again = (kind_lane.TIMED_OUT_RANK, True)
@@ -123,6 +138,41 @@ class Lane(base.Base):
         self.assertEqual(code, 0, out)
         self.assertEqual({result for _, result in self.rows()}, {"could-not-run"}, out)
         self.assertIn("timeout", self.record()["reason"])
+
+    def read_back(self, reason, record):
+        self.state.mkdir(exist_ok=True)
+        db = kind_lane.State(self.state / "state.db")
+        db.add({"step": "demo.0", "key": "k", "result": "observed-failed", "reason": reason,
+                "record": json.dumps(record)})
+        return db.history()["demo.0"][-1]
+
+    def test_only_an_old_row_that_kept_its_words_is_read_differently(self):
+        withheld = "controller not ready; reason withheld: local values, see the step's log"
+        for reason, record in ((withheld, {}), (NOT_READY_ONLY, {"timeoutSeconds": kind_lane.HELM_TIMEOUT})):
+            read = self.read_back(reason, record)
+            self.assertEqual((read["result"], read["reason"]), ("observed-failed", reason))
+
+    def test_an_old_row_that_was_only_not_ready_says_a_crash_loop_is_not_excluded(self):
+        read = self.read_back(NOT_READY_ONLY, {})
+        self.assertEqual(read["result"], "could-not-run")
+        self.assertIn(NOT_SURE, read["reason"])
+
+    def test_a_run_that_was_only_not_ready_says_a_crash_loop_is_not_excluded(self):
+        self.observing("observed-failed (%s)" % NOT_READY_ONLY, 6)
+        code, out = self.run_queue("--once")
+        self.assertEqual(code, 0, out)
+        self.assertEqual({result for _, result in self.rows()}, {"could-not-run"}, out)
+        self.assertIn(NOT_SURE, self.record()["reason"])
+
+    def test_the_words_stay_when_the_rest_of_a_reason_is_withheld(self):
+        said = kq.fixed_words("timeout: %s: %s" % (NOT_SURE, NOT_READY_ONLY))
+        self.assertIn(NOT_SURE, said)
+
+    def test_a_wait_that_ran_out_in_so_many_words_does_not_speak_of_a_crash_loop(self):
+        self.observing("observed-failed (%s)" % TIMED_OUT[0], 6)
+        code, out = self.run_queue("--once")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn(NOT_SURE, self.record()["reason"])
 
     def test_an_old_observed_failed_timeout_is_read_as_could_not_run_and_runs_again(self):
         self.observing("observed-ok (controller ready)", 5)
