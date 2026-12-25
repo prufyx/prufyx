@@ -12,9 +12,9 @@ import (
 // in a field the API defines. These tests plant a made-up word in every other
 // place and look for it in every output.
 
-// planted writes one side: PLANT is the word, NUMBER a number and ENCODED the
-// word in base64.
-func planted(text string, side int) string {
+// closedSide writes one side: PLANT is the word, NUMBER a number and ENCODED
+// the word in base64.
+func closedSide(text string, side int) string {
 	return strings.NewReplacer(
 		"PLANT", []string{"zqxwold", "zqxwnew"}[side],
 		"NUMBER", []string{"73519201", "73519202"}[side],
@@ -22,10 +22,10 @@ func planted(text string, side int) string {
 	).Replace(text)
 }
 
-// plantedMarks are the pieces no output may hold.
-var plantedMarks = []string{"zqxw", "735192", "enfxd"}
+// closedMarks are the pieces no output may hold.
+var closedMarks = []string{"zqxw", "735192", "enfxd"}
 
-func plantedCases() map[string]string {
+func closedCases() map[string]string {
 	container := func(more string) string { return valuesHead + more }
 	env := func(name, value string) string {
 		return container("        env: [{name: " + name + ", value: \"" + value + "\"}]\n")
@@ -139,9 +139,9 @@ func plantedCases() map[string]string {
 	}
 }
 
-func holdsPlanted(t *testing.T, name, format, out string) {
+func holdsClosed(t *testing.T, name, format, out string) {
 	t.Helper()
-	for _, mark := range plantedMarks {
+	for _, mark := range closedMarks {
 		if strings.Contains(strings.ToLower(out), mark) {
 			t.Errorf("%s, %s: %q in\n%s", name, format, mark, out)
 			return
@@ -153,8 +153,8 @@ func holdsPlanted(t *testing.T, name, format, out string) {
 // or removed, with and without --redact.
 func TestCompareClosedListPlanted(t *testing.T) {
 	switchCompare(t)
-	for name, text := range plantedCases() {
-		old, next := planted(text, 0), planted(text, 1)
+	for name, text := range closedCases() {
+		old, next := closedSide(text, 0), closedSide(text, 1)
 		// A side of its own for an object that only one side writes.
 		base := valuesHead
 		if strings.HasPrefix(text, "---") {
@@ -163,7 +163,7 @@ func TestCompareClosedListPlanted(t *testing.T) {
 		for side, pair := range map[string][2]string{"changed": {old, next}, "added": {base, next}, "removed": {old, base}} {
 			for _, extra := range [][]string{{"--fail-on", "blocked"}, {"--redact"}} {
 				for format, out := range valuesForms(t, pair[0], pair[1], extra...) {
-					holdsPlanted(t, name+", "+side+" "+strings.Join(extra, " "), format, out)
+					holdsClosed(t, name+", "+side+" "+strings.Join(extra, " "), format, out)
 				}
 			}
 		}
@@ -174,14 +174,14 @@ func TestCompareClosedListPlanted(t *testing.T) {
 // either.
 func TestCompareClosedListPlantedPlainAndRefused(t *testing.T) {
 	switchCompare(t)
-	for name, text := range plantedCases() {
+	for name, text := range closedCases() {
 		if strings.HasPrefix(text, "---") {
 			text = valuesHead + text
 		}
 		for _, format := range []string{"human", "json", "markdown"} {
-			_, stdout, stderr := compareRun(t, "--old", renderFile(t, "old.yaml", planted(text, 0)), "--new", renderFile(t, "new.yaml", planted(text, 1)),
+			_, stdout, stderr := compareRun(t, "--old", renderFile(t, "old.yaml", closedSide(text, 0)), "--new", renderFile(t, "new.yaml", closedSide(text, 1)),
 				"--plain-files", "--to", "kubernetes=1.34.0", "--cluster-matches-old", "--format", format)
-			holdsPlanted(t, name+", plain", format, stdout+stderr)
+			holdsClosed(t, name+", plain", format, stdout+stderr)
 		}
 	}
 	for name, text := range map[string]string{
@@ -192,9 +192,9 @@ func TestCompareClosedListPlantedPlainAndRefused(t *testing.T) {
 		"loose entry":  valuesHead + "  note: {login:PLANT}\n",
 		"wrong anchor": valuesHead + "  note: *PLANT\n",
 	} {
-		_, stdout, stderr := compareRun(t, "--old", renderFile(t, "old.yaml", planted(text, 0)), "--new", renderFile(t, "new.yaml", planted(text, 1)),
+		_, stdout, stderr := compareRun(t, "--old", renderFile(t, "old.yaml", closedSide(text, 0)), "--new", renderFile(t, "new.yaml", closedSide(text, 1)),
 			"--plain-files", "--to", "kubernetes=1.34.0")
-		holdsPlanted(t, name, "refused", stdout+stderr)
+		holdsClosed(t, name, "refused", stdout+stderr)
 	}
 }
 
