@@ -149,7 +149,7 @@ func TestReadmeVisiblePartLabelsAndQuestion(t *testing.T) {
 		"Some decided upgrades are covered by a release-line record and not by a rule; for these `scan` can give at most a PASS within one family of changes, never BLOCKED.",
 		"`UNKNOWN`",
 		"| What | Count |",
-		"| Active rules for CNCF projects (the CNCF source-rule pack) | ",
+		"| Active rules in the main rule list | ",
 		"| Active rules for other projects (a separate registry; CNCF status not asserted) | ",
 		"| Projects with a published CRD rule or line attestation | ",
 		"| Upgrades counted: the last five minor upgrades of each tracked project | ",

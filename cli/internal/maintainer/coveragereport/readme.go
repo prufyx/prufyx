@@ -188,7 +188,7 @@ func RenderREADMEBlock(r Report, inventoryJSON []byte, now time.Time) (string, e
 // the release-packet reader finds the same rows each time. No label holds a
 // figure: a figure in a label would make every change look like a dropped row.
 const (
-	readmeRulesMainLabel  = "Active rules for CNCF projects (the CNCF source-rule pack)"
+	readmeRulesMainLabel  = "Active rules in the main rule list"
 	readmeRulesOtherLabel = "Active rules for other projects (a separate registry; CNCF status not asserted)"
 	readmeCountedLabel    = "Upgrades counted: the last five minor upgrades of each tracked project"
 	readmeDecidedLabel    = "Decided: a rule or a release-line record, checked in our own process (mostly by automated programs), covers every version of both release lines"

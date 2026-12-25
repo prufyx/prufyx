@@ -11,7 +11,7 @@ const (
 	oldPackLabel  = "CNCF source rules, active"
 	oldOtherLabel = "Rules for further, non-CNCF projects"
 	oldWithLabel  = "Projects with a rule or attestation that decides at least one of their last five minor upgrades (A, B or S below), among the projects of the release-line snapshot that the table does not mark as community"
-	newPackLabel  = "Active rules for CNCF projects (the CNCF source-rule pack)"
+	newPackLabel  = "Active rules in the main rule list"
 	newOtherLabel = "Active rules for other projects (a separate registry; CNCF status not asserted)"
 	newWithLabel  = "Projects with a rule or attestation that decides at least one of their last five minor upgrades (decided or exact pair only), among the projects of the release-line snapshot that the table does not mark as community"
 )

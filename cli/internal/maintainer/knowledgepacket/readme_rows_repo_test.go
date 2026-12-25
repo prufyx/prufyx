@@ -23,7 +23,7 @@ func TestReadmeRowsOfTheRepositoryREADME(t *testing.T) {
 	for _, label := range []string{
 		"Projects with a published CRD rule or line attestation",
 		"Upgrades counted: the last five minor upgrades of each tracked project",
-		"Active rules for CNCF projects (the CNCF source-rule pack)",
+		"Active rules in the main rule list",
 		"Active rules for other projects (a separate registry; CNCF status not asserted)",
 		"No answer yet",
 	} {
