@@ -68,7 +68,7 @@ func (c *comparison) options(report *Report) error {
 		for _, list := range []string{"initContainers", "containers", "ephemeralContainers"} {
 			for _, value := range containersOf(next, list) {
 				name, _ := value["name"].(string)
-				one := oneContainer{object: c.objectOf(next), name: c.private(name), line: scanrun.ContainerOptions(value), newPlace: placeOf(next)}
+				one := oneContainer{object: c.objectOf(next), name: c.shownKey(name), line: scanrun.ContainerOptions(value), newPlace: placeOf(next)}
 				if hasOld {
 					for _, was := range containersOf(old, list) {
 						if was["name"] == value["name"] {

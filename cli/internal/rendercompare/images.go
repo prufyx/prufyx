@@ -118,7 +118,7 @@ func images(c *comparison) (Check, error) {
 			if c.in.Redact {
 				before, after = scanreport.RedactValue(before), scanreport.RedactValue(after)
 			}
-			check.Images = append(check.Images, Image{Object: object, Container: c.private(found.name), Before: before, After: after})
+			check.Images = append(check.Images, Image{Object: object, Container: c.shownKey(found.name), Before: before, After: after})
 		}
 	}
 	if len(check.Images) == 0 {
