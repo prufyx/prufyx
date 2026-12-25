@@ -491,8 +491,14 @@ func TestScanSlugs(t *testing.T) {
 		t.Fatalf("suggestions are not deterministic: %v", err2)
 	}
 	result := mustScan(t, knowledge, args(paths, "--from", "etcd=3.5.17", "--to", "etcd=3.6.0")...)
+	// The upgrade order limit of etcd is named beside the missing coverage.
+	limit, broken := constraintengine.UpgradeOrderLimit("pkg:github/etcd-io/etcd", "3.5.17", "3.6.0")
+	if !broken {
+		t.Fatal("etcd 3.5.17 to 3.6.0 breaks no limit")
+	}
 	wantGaps := []scanreport.Gap{
 		scanreport.NewGap("etcd", nil, scanreport.GapComponentNotCovered, "etcd"),
+		scanreport.NewGap("etcd", nil, scanreport.GapUpgradeOrderLimit, limit),
 		scanreport.NewGap("etcd", &scanreport.HopRef{Index: 1, From: "3.5.17", To: "3.6.0"}, scanreport.GapChangeListJumpNoRecord, "3.6", "etcd"),
 	}
 	if result.Exit != scanreport.ExitUnknown || result.Report.Verdict != scanreport.VerdictUnknown || !reflect.DeepEqual(result.Report.Gaps, wantGaps) {
