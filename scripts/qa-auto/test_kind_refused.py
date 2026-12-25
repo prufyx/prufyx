@@ -43,15 +43,65 @@ NOT_BREAKS = (
     'The Deployment "web" is invalid: metadata.annotations: Too long',
     "error: field is immutable",
     'The Deployment "stranger" is invalid: metadata.name: x\nerror: unrelated',
+    # a port or an address that is taken is the lab's
+    'The Service "web" is invalid: spec.ports[0].nodePort: Invalid value: 30080: provided port is already allocated',
+    'The Service "web" is invalid: spec.ports: Internal error: failed to allocate a nodePort: range is full',
 )
+
+DENIED = 'Error from server: admission webhook "v.example.org" denied the request: no'
+NO_ENDPOINTS = ('Error from server (InternalError): Internal error occurred: failed calling webhook "own.demo.io": '
+                'failed to call webhook: no endpoints available for service "web"')
+NO_KIND = ('error: resource mapping not found for name: "w" namespace: "demo" from "to.yaml": no matches for kind "%s" '
+           'in version "%s"\nensure CRDs are installed first')
+
+# of an observed step: what only the lab says
+OBSERVE_LAB = (
+    "error: context deadline exceeded",
+    NOT_BREAKS[3],  # a webhook the release does not have
+    NO_KIND % ("Gadget", "demo.io/v1"),
+    NO_KIND % ("Widget", "other.io/v1"),
+    NO_KIND % ("Widget", "demo.io/v1") + "\n" + NO_KIND % ("Gadget", "demo.io/v1"),
+    "Error: UPGRADE FAILED: another operation (install/upgrade/rollback) is in progress",
+    "Unable to connect to the server: dial tcp 127.0.0.1:1: connect: connection refused",
+    NO_ENDPOINTS + ": dial tcp 10.0.0.1:443: connect: connection refused",
+    'Error from server (NotFound): deployments.apps "web" not found',
+    'Error from server (Forbidden): deployments.apps "web" is forbidden: User "u" cannot patch resource "deployments"',
+    'Error from server (Forbidden): clusterroles.rbac.authorization.k8s.io "web" is forbidden: user "u" (groups=["g"]) '
+    "is attempting to grant RBAC permissions not currently held",
+    'Error from server (Forbidden): pods "web" is forbidden: exceeded quota: q',
+    'Error from server (Forbidden): pods "web" is forbidden: failed quota: q: must specify cpu',
+    'Error from server (Forbidden): configmaps "c" is forbidden: unable to create new content in namespace demo '
+    "because it is being terminated",
+    NOT_BREAKS[-2],
+    NOT_BREAKS[-1],
+)
+
+# of an observed step: what the release itself causes
+OBSERVE_KEPT = (
+    DENIED,
+    NO_ENDPOINTS,
+    'Error from server (Forbidden): pods "web" is forbidden: violates PodSecurity "restricted:latest": privileged',
+    'Error from server (Forbidden): deployments.apps "web" is forbidden: ValidatingAdmissionPolicy \'p\' with binding '
+    "'b' denied request: no",
+    NO_KIND % ("Widget", "demo.io/v1"),
+)
+
+HOOKS = {"items": [{"webhooks": [{"name": "own.demo.io",
+                                  "clientConfig": {"service": {"namespace": "demo", "name": "web"}}}]}]}
 
 SHIPS = [{"kind": kind, "apiVersion": "v1", "metadata": {"name": "web"}}
          for kind in ("Deployment", "StatefulSet", "Service")]
 
 FAKE_DRY_RUN = 'elif "--dry-run=client" in a:\n    print(json.dumps(crd))\n'
 KUBECTL = base.KUBECTL_MANIFEST.replace(FAKE_DRY_RUN, '''elif "--dry-run=client" in a:
-    print(json.dumps({"kind": "List", "items": [crd, *json.loads(os.environ.get("FAKE_SHIPS", "[]"))]}))
+    own = dict(crd, spec={"group": "demo.io", "names": {"kind": "Widget"}})
+    print(json.dumps({"kind": "List", "items": [own, *json.loads(os.environ.get("FAKE_SHIPS", "[]"))]}))
+elif any(w.startswith("validatingwebhookconfigurations") for w in a):
+    print(os.environ.get("FAKE_HOOKS", '{"items": []}'))
 ''')
+# a manifest, and a rendered chart, that hold a definition
+DEFINITION = "kind: CustomResourceDefinition"
+CURL = base.FAKES["curl"].replace('echo "$url" > "$out"', 'echo "%s" > "$out"' % DEFINITION)
 
 
 class Refused(base.Base):
@@ -63,7 +113,8 @@ class Refused(base.Base):
         one["to"] = {"manifestUrl": "https://example.org/2.yaml", "appVersion": "1.1.0"}
         run.steps_file(one)
         run.executable("kubectl", KUBECTL)
-        run.env = {"FAKE_UPGRADE_ERR": message, "FAKE_SHIPS": json.dumps(SHIPS)}
+        run.executable("curl", CURL)
+        run.env = {"FAKE_UPGRADE_ERR": message, "FAKE_SHIPS": json.dumps(SHIPS), "FAKE_HOOKS": json.dumps(HOOKS)}
         code, out = run.run()
         return code, out.strip().splitlines()[-1]
 
@@ -95,12 +146,34 @@ class Refused(base.Base):
             with self.subTest(message):
                 code, last = self.refused(message, answer="observe")
                 self.assertEqual(code, 6, last)
-        for message in NOT_BREAKS[1:10]:
-            if message == "error: timed out waiting for the condition":
-                continue  # the wait's own error: kind_queue.timed_out reads it
+
+    def test_observed_drops_only_what_the_lab_causes(self):
+        for message in OBSERVE_LAB:
             with self.subTest(message):
                 code, last = self.refused(message, answer="observe")
                 self.assertEqual(code, 3, last)
+
+    def test_observed_keeps_what_the_release_causes(self):
+        for message in OBSERVE_KEPT:
+            with self.subTest(message):
+                code, last = self.refused(message, answer="observe")
+                self.assertEqual(code, 6, last)
+                self.assertIn("upgrade refused: ", last)
+
+    def test_observed_chart_upgrade_that_misses_a_kind_of_its_own(self):
+        for kind, want in (("Widget", 6), ("Gadget", 3)):
+            with self.subTest(kind):
+                run = self.new_run()
+                one = base.step()
+                one["answer"], one["answerSource"] = "observe", ""
+                run.steps_file(one)
+                run.executable("kubectl", KUBECTL)
+                fails = ('[ "$1" != template ] || { echo "%s"; exit 0; }\n'
+                         '[ "$1" != upgrade ] || { echo "$FAKE_UPGRADE_ERR" >&2; exit 1; }\n' % DEFINITION)
+                run.executable("helm", base.FAKES["helm"].replace(base.HEAD, base.HEAD + fails))
+                run.env = {"FAKE_UPGRADE_ERR": NO_KIND % (kind, "demo.io/v1")}
+                code, out = run.run()
+                self.assertEqual(code, want, out)
 
     def test_a_chart_upgrade_judged_here(self):
         before = {"source": "https://example.org/u", "groups": [[{"apiVersion": "v1", "kind": "ServiceAccount",

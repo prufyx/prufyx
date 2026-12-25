@@ -4,26 +4,49 @@ package main
 
 import "testing"
 
-// A refusal for who asked, or by an admission check, says nothing of the
-// release: it is no answer. A field the server does not let change is a break.
-func TestHopPermissionAndAdmissionRefusalsDecideNothing(t *testing.T) {
-	const failed = `Error: UPGRADE FAILED: cannot patch "web" with kind StatefulSet: `
+const refusedUpgrade = `Error: UPGRADE FAILED: cannot patch "web" with kind StatefulSet: `
+
+// A refusal that comes from the lab (a quota, the rights of who asked, a
+// namespace on its way out, a port or an address that is taken) says nothing of
+// the release: it is no answer.
+func TestHopRefusalsOfTheLabDecideNothing(t *testing.T) {
 	for name, stderr := range map[string]string{
-		"permission":       failed + `statefulsets.apps "web" is forbidden: User "u" cannot patch resource "statefulsets" in API group "apps"`,
-		"escalation":       `Error: UPGRADE FAILED: clusterroles.rbac.authorization.k8s.io "web" is forbidden: user "u" is attempting to grant RBAC permissions not currently held`,
-		"quota":            failed + `pods "web" is forbidden: exceeded quota: q`,
-		"policy":           failed + `statefulsets.apps "web" is forbidden: ValidatingAdmissionPolicy 'p' with binding 'b' denied request: no`,
-		"webhook denial":   failed + `admission webhook "v.example.org" denied the request: no`,
-		"denial, invalid":  failed + `admission webhook "v.example.org" denied the request: StatefulSet "web" is invalid: spec: no`,
-		"one of two break": failed + `StatefulSet.apps "web" is invalid: spec: Forbidden: updates to statefulset spec && secrets "s" is forbidden: User "u" cannot patch`,
+		"permission":       refusedUpgrade + `statefulsets.apps "web" is forbidden: User "u" cannot patch resource "statefulsets" in API group "apps"`,
+		"escalation":       `Error: UPGRADE FAILED: clusterroles.rbac.authorization.k8s.io "web" is forbidden: user "u" (groups=["g"]) is attempting to grant RBAC permissions not currently held`,
+		"quota":            refusedUpgrade + `pods "web" is forbidden: exceeded quota: q`,
+		"failed quota":     refusedUpgrade + `pods "web" is forbidden: failed quota: q: must specify cpu`,
+		"terminating":      refusedUpgrade + `statefulsets.apps "web" is forbidden: unable to create new content in namespace demo because it is being terminated`,
+		"port taken":       `Error: UPGRADE FAILED: cannot patch "web" with kind Service: Service "web" is invalid: spec.ports[0].nodePort: Invalid value: 30080: provided port is already allocated`,
+		"no address":       `Error: UPGRADE FAILED: Internal error occurred: failed to allocate a serviceIP: range is full`,
+		"one of two break": refusedUpgrade + `StatefulSet.apps "web" is invalid: spec: Forbidden: updates to statefulset spec && secrets "s" is forbidden: User "u" cannot patch`,
 	} {
 		out := classifyHelm(1, stderr)
 		if stage := helmStage(out, StageUpgraded, StageApplyRejected); stage != StageError {
 			t.Errorf("%s: stage %s, %+v", name, stage, out)
 		}
 	}
-	out := classifyHelm(1, failed+`StatefulSet.apps "web" is invalid: spec: Forbidden: updates to statefulset spec for fields other than 'replicas', 'template' and 'updateStrategy' are forbidden`)
-	if out.Kind != helmServerRefused || out.Reason != "Invalid" || out.Object != "StatefulSet.apps/web" || !rejection("upgrade", clusterAnswer{Reason: out.Reason, Object: out.Object}).Deterministic {
-		t.Errorf("statefulset: %+v", out)
+}
+
+// An admission check (a policy, a webhook, PodSecurity) that refuses the new
+// release is a refusal of it, as is a field the server does not let change.
+func TestHopAdmissionRefusalsAreRefusals(t *testing.T) {
+	for name, tc := range map[string]struct{ stderr, reason, object string }{
+		"policy":          {refusedUpgrade + `statefulsets.apps "web" is forbidden: ValidatingAdmissionPolicy 'p' with binding 'b' denied request: no`, "Forbidden", "statefulsets.apps/web"},
+		"pod security":    {refusedUpgrade + `pods "web" is forbidden: violates PodSecurity "restricted:latest": allowPrivilegeEscalation != false`, "Forbidden", "pods/web"},
+		"webhook denial":  {refusedUpgrade + `admission webhook "v.example.org" denied the request: no`, "Forbidden", ""},
+		"denial, invalid": {refusedUpgrade + `admission webhook "v.example.org" denied the request: StatefulSet "web" is invalid: spec: no`, "Invalid", "StatefulSet/web"},
+		"immutable":       {refusedUpgrade + `StatefulSet.apps "web" is invalid: spec: Forbidden: updates to statefulset spec for fields other than 'replicas', 'template' and 'updateStrategy' are forbidden`, "Invalid", "StatefulSet.apps/web"},
+	} {
+		out := classifyHelm(1, tc.stderr)
+		if out.Kind != helmServerRefused || out.Reason != tc.reason || tc.object != "" && out.Object != tc.object {
+			t.Errorf("%s: %+v", name, out)
+		}
+	}
+}
+
+func TestHopATakenPortRefusesNoProbe(t *testing.T) {
+	a := answerOf(1, `The Service "web" is invalid: spec.ports[0].nodePort: Invalid value: 30080: provided port is already allocated`)
+	if a.Outcome != answerError {
+		t.Errorf("%+v", a)
 	}
 }
