@@ -251,7 +251,19 @@ func TestUnsupportedUpdateWordsAreTrueInEveryState(t *testing.T) {
 				}
 				// The database is as it was.
 				if before != nil && !sameSnapshot(before, storeSnapshot(t, env.store)) {
-					t.Fatalf("the store changed")
+					after := storeSnapshot(t, env.store)
+					var diff []string
+					for k, v := range after {
+						if before[k] != v {
+							diff = append(diff, k)
+						}
+					}
+					for k := range before {
+						if _, ok := after[k]; !ok {
+							diff = append(diff, k)
+						}
+					}
+					t.Fatalf("the store changed: %v", diff)
 				}
 				// What the words say about scan is what scan does.
 				scanCode, stdout, scanErr := scanOfDefaultStore(t)
@@ -262,7 +274,7 @@ func TestUnsupportedUpdateWordsAreTrueInEveryState(t *testing.T) {
 					}
 				case state == "no store":
 					if !strings.Contains(scanErr, "embedded, no local knowledge database installed") {
-						t.Fatalf("scan: %d %q", scanCode, scanErr)
+						t.Fatalf("scan: %d %q %q (store: %v)", scanCode, stdout, scanErr, storeSnapshot(t, env.store))
 					}
 				case state == "waiting for a newer package":
 					if scanCode == ExitIntegrity || !strings.Contains(scanErr, "knowledge source: embedded") {
@@ -313,7 +325,7 @@ func TestUnsupportedVerifyAndImportClaimNothingAboutTheDatabase(t *testing.T) {
 			}
 			// "Changed nothing" is true: no store was made.
 			if _, err := os.Lstat(store); !os.IsNotExist(err) {
-				t.Fatalf("import left a store: %v", err)
+				t.Fatalf("import left a store: %v %v", err, storeSnapshot(t, store))
 			}
 			if strings.Contains(text, wordsSame) || strings.Contains(text, "refused (exit 3)") {
 				t.Fatalf("import claims something about the database it did not read: %q", text)
