@@ -111,7 +111,8 @@ func TestBreakingUpgradeCases(t *testing.T) {
 		{"etcd-debug-flag", "etcd", "3.4.33", "3.5.0", scanreport.ExitUnknown},
 		{"etcd-skip-minor", "etcd", "3.4.33", "3.6.0", scanreport.ExitUnknown},
 		{"external-dns-removed-flag", "external-dns", "0.20.0", "0.21.0", scanreport.ExitUnknown},
-		{"loki-shared-store", "loki", "2.9.8", "3.0.0", scanreport.ExitUnknown},
+		// The loki project check reads the mounted config the workload names.
+		{"loki-shared-store", "loki", "2.9.8", "3.0.0", scanreport.ExitBlocked},
 		{"cilium-skip-minor", "cilium", "1.15.10", "1.17.0", scanreport.ExitUnknown},
 		{"longhorn-skip-minor", "longhorn", "1.6.2", "1.8.0", scanreport.ExitUnknown},
 	}
