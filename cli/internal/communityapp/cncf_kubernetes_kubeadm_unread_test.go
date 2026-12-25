@@ -44,6 +44,9 @@ func TestKubernetesComponentConfigCheckNamesUnreadKubeadmSettings(t *testing.T) 
 		"config map": "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: kubeadm-config}\ndata:\n  ClusterConfiguration: |\n    apiVersion: kubeadm.k8s.io/v1beta3\n    kind: ClusterConfiguration\n    etcd:\n      local:\n        extraArgs: {peer-key-file: SENTINELVALUE}\n",
 		// The first document cannot be routed; the second is still named.
 		"after a refused document": "apiVersion: kubeadm.k8s.io/v9\nkind: InitConfiguration\n---\n" + plain + "etcd:\n  local:\n    extraArgs: {peer-key-file: SENTINELVALUE}\n",
+		"cluster api":                     "apiVersion: controlplane.cluster.x-k8s.io/v1beta1\nkind: KubeadmControlPlane\nmetadata: {name: cp}\nspec:\n  kubeadmConfigSpec:\n    clusterConfiguration:\n      etcd:\n        local:\n          extraArgs: {peer-key-file: SENTINELVALUE}\n",
+		"list":                            "apiVersion: v1\nkind: List\nitems:\n- apiVersion: kubeadm.k8s.io/v1beta3\n  kind: ClusterConfiguration\n  etcd:\n    local:\n      extraArgs: {peer-key-file: SENTINELVALUE}\n",
+		"config map with a variable":      "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: kubeadm-config}\ndata:\n  ClusterConfiguration: |\n    apiVersion: kubeadm.k8s.io/v1beta3\n    kind: ClusterConfiguration\n    clusterName: ${NAME}\n    etcd:\n      local:\n        extraArgs: {peer-key-file: SENTINELVALUE}\n",
 	} {
 		for _, format := range []string{"human", "json"} {
 			code, stdout, stderr := kubeadmCheck(t, kubeadm, "--format", format)
@@ -58,6 +61,12 @@ func TestKubernetesComponentConfigCheckNamesUnreadKubeadmSettings(t *testing.T) 
 			if all := stdout + stderr; strings.Contains(all, "SENTINELVALUE") || strings.Contains(all, "peer-key-file") {
 				t.Errorf("%s %s: a setting crossed the output: %s", name, format, all)
 			}
+		}
+	}
+	// An empty list or text holds no setting.
+	for _, empty := range []string{"etcd: []\n", "etcd:\n  local: []\n", "etcd: \"\"\n", "apiServer: \"\"\n"} {
+		if _, stdout, _ := kubeadmCheck(t, plain+empty); strings.Contains(stdout, "kubeadm setting that no rule reads") {
+			t.Errorf("%q: a field that is not there is named: %s", empty, stdout)
 		}
 	}
 	unread := []cncfprepare.KubeadmUnreadSetting{{Field: "etcd.local.extraArgs", Component: "etcd"}}
