@@ -117,9 +117,9 @@ type Summary struct {
 	// syntax that no check read. Any of them keeps the verdict from PASS and
 	// keeps exit 11 under --fail-on blocked.
 	UnrenderedDocuments int `json:"unrenderedDocuments,omitempty"`
-	Notices                  int `json:"notices"`
-	Leads                     int `json:"leads"`
-	Unsupported               int `json:"unsupported"`
+	Notices             int `json:"notices"`
+	Leads               int `json:"leads"`
+	Unsupported         int `json:"unsupported"`
 }
 
 // Component is one component named by a version declaration.
