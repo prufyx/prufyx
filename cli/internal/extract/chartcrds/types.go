@@ -129,6 +129,13 @@ type RequiredDiff struct {
 	AppFrom      string `json:"appFrom"`
 	BeforeSHA256 string `json:"beforeSha256"`
 	AfterSHA256  string `json:"afterSha256"`
+	// Needed is every definition the required manifest carries. The difference
+	// below is against a baseline that a cluster may not match, so this list,
+	// not the difference, is what has to be in place.
+	Needed []string `json:"needed"`
+	// BaselineFromChart is true when the difference starts from the required
+	// definitions the old chart ships, not from the stated manifest.
+	BaselineFromChart bool `json:"baselineFromChart,omitempty"`
 	SetDiff
 }
 
