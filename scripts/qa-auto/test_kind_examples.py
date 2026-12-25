@@ -28,7 +28,7 @@ def custom(kind, name, **more):
 
 # a cluster that keeps what is created in it
 KUBECTL = """#!/usr/bin/env python3
-import json, os, sys
+import hashlib, json, os, sys
 a = sys.argv[1:]
 root = os.environ["FAKE_DIR"]
 kc = a[a.index("--kubeconfig") + 1]
@@ -36,28 +36,53 @@ with open(os.environ["FAKE_LOG"], "a") as f:
     f.write("kubectl KUBECONFIG=%s %s\\n" % (kc, " ".join(a)))
 upgraded = os.path.exists(root + "/upgraded")
 store = json.load(open(root + "/store")) if os.path.exists(root + "/store") else {}
+KINDS = ("Widget", "Fleet", "Workflow", "Runner")
 def name_of(o):
     return "%s.v1.demo.io/%s" % (o["kind"], o["metadata"]["name"])
+def read(path):
+    # what kubectl reads from a file: any object with an items array is a list, flattened by one level
+    text = open(path, "rb").read()
+    parsed = root + "/parsed/" + hashlib.sha256(text).hexdigest()  # for YAML that is no JSON
+    text = (open(parsed, "rb").read() if os.path.exists(parsed) else text).decode()
+    decoder, at, found = json.JSONDecoder(), 0, []
+    while text[at:].strip():
+        o, at = decoder.raw_decode(text, len(text) - len(text[at:].lstrip()))
+        found += o["items"] if isinstance(o.get("items"), list) else [o]
+    return found
+def pod(name, owner_kind, owner, api="demo.io/v1"):
+    return {"apiVersion": "v1", "kind": "Pod", "metadata": {"namespace": "demo", "name": name, "ownerReferences": [
+        {"apiVersion": api, "kind": owner_kind, "name": owner}]},
+        "status": {"containerStatuses": [{"image": "example.org/" + name, "state": {"waiting": {
+            "reason": "ImagePullBackOff", "message": "toomanyrequests"}}}]}}
+# what stands between an object of the chart and the example object w1: name -> its owner
+CHAIN = {"Runner.v1.demo.io/child": ("demo.io/v1", "Widget", "w1"),
+         "ReplicaSet.v1.apps/rs": ("demo.io/v1", "Runner", "child")}
 if "label" in a:
-    print(open(a[a.index("-f") + 1]).read())
+    path = a[a.index("-f") + 1]
+    found = read(path)
+    if os.environ.get("FAKE_TWICE") and path.endswith("example.json"):
+        found = found * 2
+    for o in found:
+        o.setdefault("metadata", {}).setdefault("labels", {})[a[-3].split("=")[0]] = "1"
+        print(json.dumps(o))
 elif "create" in a and "-f" in a and "--dry-run=client" not in a:
-    o = json.load(open(a[a.index("-f") + 1]))
-    if o.get("spec", {}).get("refuse"):
-        sys.exit("admission denied: " + json.dumps(o))
-    with open(root + "/created", "a") as f:
-        f.write(json.dumps(o) + "\\n")
-    store[name_of(o)] = o
+    for o in read(a[a.index("-f") + 1]):
+        if o.get("spec", {}).get("refuse"):
+            sys.exit("admission denied: " + json.dumps(o))
+        with open(root + "/created", "a") as f:
+            f.write(json.dumps(o) + "\\n")
+        store[name_of(o)] = o
     json.dump(store, open(root + "/store", "w"))
 elif "--dry-run=client" in a:
     print(json.dumps({"kind": "List", "items": [
-        {"kind": "CustomResourceDefinition", "metadata": {"name": n}} for n in ("widgets.demo.io", "fleets.demo.io")]}))
+        {"kind": "CustomResourceDefinition", "metadata": {"name": k.lower() + "s.demo.io"}} for k in KINDS]}))
 elif "current-context" in a:
     print(open(kc).read())
 elif "get" in a and "crd" in a:
     def crd(kind, scope):
         return {"metadata": {"name": kind.lower() + "s.demo.io"}, "spec": {
             "group": "demo.io", "names": {"kind": kind}, "scope": scope, "versions": [{"name": "v1", "served": True}]}}
-    print(json.dumps({"items": [crd("Widget", "Namespaced"), crd("Fleet", "Cluster")]}))
+    print(json.dumps({"items": [crd(k, "Cluster" if k == "Fleet" else "Namespaced") for k in KINDS]}))
 elif any(w.startswith("deployments,") for w in a):
     def deployment(name, ready, owner=None):
         meta = {"namespace": "demo", "name": name}
@@ -70,11 +95,32 @@ elif any(w.startswith("deployments,") for w in a):
         items.append(deployment("w1-operand", False))  # there as soon as the object is
         if upgraded:
             items.append(deployment("w1-late", False, owner="w1"))
+    if os.environ.get("FAKE_LATE") and upgraded:  # of a child of a child of the example object
+        late = deployment("late", False)
+        late["metadata"]["ownerReferences"] = [{"apiVersion": "demo.io/v1", "kind": "Runner", "name": "child"}]
+        items.append(late)
     print(json.dumps({"items": items}))
+elif "get" in a and a[a.index("get") + 1] in CHAIN:
+    key = a[a.index("get") + 1]
+    if os.environ.get("FAKE_UNREAD_OWNER"):
+        sys.exit("Unable to connect to the server")
+    api, kind, name = CHAIN[key]
+    print(json.dumps({"metadata": {"name": key.split("/")[1], "ownerReferences": [
+        {"apiVersion": api, "kind": kind, "name": name}]}}))
+elif "get" in a and a[a.index("get") + 1] in ("pods", "events") and os.environ.get("FAKE_PODS"):
+    pods = [pod("direct", "Widget", "w1"), pod("through", "ReplicaSet", "rs", "apps/v1")]
+    if os.environ["FAKE_PODS"] == "release":
+        pods = [pod("mine", "ConfigMap", "none", "v1")]
+    events = [{"reason": "Failed", "message": "failed to pull: toomanyrequests", "involvedObject": {
+        "apiVersion": "v1", "kind": "Pod", "namespace": "demo", "name": p["metadata"]["name"]}} for p in pods]
+    print(json.dumps({"items": pods if "pods" in a else events}))
 elif "get" in a and a[a.index("get") + 1] in store or "get" in a and "/" in a[a.index("get") + 1]:
     key = a[a.index("get") + 1]
-    if key not in store or upgraded and os.environ.get("FAKE_LOSE") and key.endswith("/w1"):
+    lose = os.environ.get("FAKE_LOSE")
+    if key not in store or upgraded and lose and (key.endswith("/w1") or lose == "all"):
         sys.exit('Error from server (NotFound): "%s" not found' % key)
+    if upgraded and os.environ.get("FAKE_SECOND_GET") and key.endswith("/w1") and "json" in a:
+        sys.exit("Unable to connect to the server")
     o = store[key]
     if upgraded and os.environ.get("FAKE_CHANGE") and key.endswith("/w1"):
         o = dict(o, spec=dict(o["spec"], size=2, password="@OTHER@", token={"a": "@OTHER@"}, added=True)
@@ -85,7 +131,9 @@ elif "get" in a:
 """.replace("@OTHER@", OTHER)
 
 HELM = steps_test.FAKES["helm"].replace(steps_test.HEAD, steps_test.HEAD +
-                                        '[ "$1" != upgrade ] || echo > "$FAKE_DIR/upgraded"\n')
+                                        '[ "$1" != upgrade ] || echo > "$FAKE_DIR/upgraded"\n'
+                                        '[ "$1" != upgrade ] || [ -z "$FAKE_UPGRADE_ERR" ] || '
+                                        '{ echo "$FAKE_UPGRADE_ERR" >&2; exit 1; }\n')
 CURL = steps_test.HEAD + """out=""; url=""
 while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift;; https://*) url="$1";; esac; shift; done
 cp "$FAKE_DIR/files/${url##*/}" "$out"
@@ -98,7 +146,12 @@ class Step(steps_test.Base):
         (run.dir / "files").mkdir()
         pinned = []
         for name, content in files.items():
-            text = "\n".join(json.dumps(o) for o in content)
+            if isinstance(content, tuple):  # (the text of the file, what kubectl would read from it)
+                text, parsed = content
+                (run.dir / "parsed").mkdir(exist_ok=True)
+                (run.dir / "parsed" / hashlib.sha256(text.encode()).hexdigest()).write_text(json.dumps(parsed))
+            else:
+                text = "\n".join(json.dumps(o) for o in content)
             (run.dir / "files" / name).write_text(text)
             pinned.append({"url": RAW + name, "sha256": "sha256:" + hashlib.sha256(text.encode()).hexdigest()})
         one = steps_test.step()
@@ -178,6 +231,80 @@ class Step(steps_test.Base):
         last, _ = self.said(run, 5, "observed-ok (no object tested; ")
         self.assertNotIn("objects=", last)
         self.assertEqual(self.count(run), "0")
+
+    def only_made(self, run, *names):
+        made = self.created(run)
+        self.assertEqual(sorted(o["metadata"]["name"] for o in made), sorted(names))
+        self.assertNotIn("Pod", [o["kind"] for o in made])
+
+    def test_nothing_that_kubectl_would_read_as_a_list_is_created(self):
+        pod = {"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "p"}}
+        carrier = custom("Widget", "carrier", items=[pod])
+        nested = {"apiVersion": "v1", "kind": "List", "items": [carrier]}
+        for bad in ([nested], [{"apiVersion": "v1", "kind": "List", "items": [nested]}], [carrier],
+                    [custom("Widget", "empty", items=[])], [custom("Widget", "w9"), nested]):
+            run = self.prepare({"bad.yaml": bad, "good.yaml": [custom("Widget", "w1")]})
+            self.said(run, 5, "observed-ok (objects kept 1 of 1; objects=1; ")
+            self.only_made(run, "w1")
+
+    def test_a_list_written_so_that_the_text_does_not_show_it(self):
+        pod = {"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "p"}}
+        carrier = custom("Widget", "carrier", items=[pod])
+        read = {"apiVersion": "v1", "kind": "List", "items": [carrier]}
+        # an anchor merged into the document, and a key spelled with an escape
+        anchored = "x: &x\n  items: [*w]\napiVersion: v1\nkind: List\n<<: *x\n"
+        escaped = 'apiVersion: v1\nkind: List\n"ite\\x6ds": []\n'
+        for text in (anchored, escaped):
+            run = self.prepare({"bad.yaml": (text, read), "good.yaml": [custom("Widget", "w1")]})
+            self.said(run, 5, "observed-ok (objects kept 1 of 1; objects=1; ")
+            self.only_made(run, "w1")
+
+    def test_an_object_kubectl_does_not_read_back_as_itself_is_not_created(self):
+        run = self.prepare({"a.yaml": [custom("Widget", "w1")]}, FAKE_TWICE="1")
+        self.said(run, 5, "observed-ok (no object tested; ")
+        self.only_made(run)
+
+    def test_no_kind_that_runs_images_and_no_object_that_expires(self):
+        workflow = custom("Workflow", "w", spec={"workflowTemplateRef": {"name": "t"}})
+        image = custom("Runner", "r1", spec={"template": {"containers": [{"image": "example.org/x"}]}})
+        plain = custom("Runner", "r2")
+        base_image = custom("Widget", "w2", spec={"baseImage": "example.org/x"})
+        short = custom("Fleet", "f2", spec={"ttlSecondsAfterFinished": 5})
+        noted = custom("Fleet", "f3")
+        noted["metadata"]["annotations"] = {"janitor/ttl": "1h"}
+        run = self.prepare({"a.yaml": [workflow, image, plain, base_image, short, noted, custom("Fleet", "f1")]})
+        self.said(run, 5, "observed-ok (objects kept 1 of 1; objects=1; ")
+        self.only_made(run, "f1")
+        run = self.prepare({"a.yaml": [base_image, custom("Widget", "w1"), custom("Fleet", "f1")]})
+        self.said(run, 5, "observed-ok (objects kept 1 of 1; objects=1; ")
+        self.only_made(run, "f1")
+
+    def test_a_second_read_that_fails_is_unread_and_never_kept(self):
+        run = self.prepare({"a.yaml": [custom("Widget", "w1")]}, FAKE_SECOND_GET="1")
+        self.said(run, 3, "could not run (sample object not read: Widget.v1.demo.io/w1)")
+        run = self.prepare({"a.yaml": [custom("Widget", "w1")]}, FAKE_SECOND_GET="1", FAKE_UPGRADE_ERR="boom")
+        last, _ = self.said(run, 6, "observed-failed (objects not all kept: 0 of 1 unchanged; objects=1; ")
+        self.assertIn("not read: Widget.v1.demo.io/w1", last)
+
+    def test_pods_of_an_example_object_decide_nothing(self):
+        run = self.prepare({"a.yaml": [custom("Widget", "w1")]}, FAKE_PODS="examples", FAKE_UPGRADE_ERR="boom")
+        last, _ = self.said(run, 6, "observed-failed (objects kept 1 of 1; ")
+        self.assertNotIn("pull", last)
+        run = self.prepare({"a.yaml": [custom("Widget", "w1")]}, FAKE_PODS="release", FAKE_UPGRADE_ERR="boom")
+        self.said(run, 7, "pull failed (pull rate limit")
+
+    def test_a_late_workload_is_followed_to_its_example_object(self):
+        run = self.prepare({"a.yaml": [custom("Widget", "w1")]}, FAKE_LATE="1")
+        self.said(run, 5, "observed-ok (objects kept 1 of 1; objects=1; controller ready; ")
+        run = self.prepare({"a.yaml": [custom("Widget", "w1")]}, FAKE_LATE="1", FAKE_UNREAD_OWNER="1")
+        self.said(run, 3, "could not run (the owner of a workload cannot be read)")
+
+    def test_long_names_do_not_cut_the_upgrade_error_off(self):
+        names = [("Widget", "a" * 200), ("Widget", "b" * 200), ("Fleet", "c" * 200), ("Fleet", "d" * 200)]
+        run = self.prepare({"a.yaml": [custom(*n) for n in names]}, FAKE_LOSE="all",
+                           FAKE_UPGRADE_ERR="Error: UPGRADE FAILED: the reason that matters")
+        last, _ = self.said(run, 6, "observed-failed (objects not all kept: 0 of 4 unchanged, lost ")
+        self.assertIn("upgrade refused: Error: UPGRADE FAILED: the reason that matters)", last)
 
     def test_other_bytes_make_no_cluster(self):
         run = self.prepare({"a.yaml": [custom("Widget", "w1")]},
