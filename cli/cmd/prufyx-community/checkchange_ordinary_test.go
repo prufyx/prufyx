@@ -65,8 +65,9 @@ func ordinaryCases() []ordinary {
 		{name: "a script a generator names", args: to, code: 11, files: map[string][2]string{"k/kustomization.yaml": same("configMapGenerator: [{name: a, files: [../hack/x.sh]}]\n"), "hack/x.sh": {"one\n", "two\n"}}},
 		{name: "a manifest in JSON", args: to, code: 11, files: map[string][2]string{"a/x.json": {"{\"apiVersion\": \"v1\", \"kind\": \"A\"}\n", "{\"apiVersion\": \"v1\", \"kind\": \"B\"}\n"}}},
 
-		{name: "api version the target serves", args: to, files: map[string][2]string{"m/hpa.yaml": {hpaV1, strings.Replace(hpaV1, "autoscaling/v1", "autoscaling/v2", 1)}}},
-		{name: "api version without a target", code: 11, files: map[string][2]string{"m/hpa.yaml": {hpaV1, strings.Replace(hpaV1, "autoscaling/v1", "autoscaling/v2", 1)}}},
+		{name: "api version the target serves", args: to, files: map[string][2]string{"m/hpa.yaml": {strings.Replace(hpaV1, "autoscaling/v1", "autoscaling/v2beta2", 1), strings.Replace(hpaV1, "autoscaling/v1", "autoscaling/v2", 1)}}},
+		{name: "api version of another meaning", args: to, code: 11, files: map[string][2]string{"m/hpa.yaml": {hpaV1, strings.Replace(hpaV1, "autoscaling/v1", "autoscaling/v2", 1)}}},
+		{name: "api version without a target", code: 11, files: map[string][2]string{"m/hpa.yaml": {strings.Replace(hpaV1, "autoscaling/v1", "autoscaling/v2beta2", 1), strings.Replace(hpaV1, "autoscaling/v1", "autoscaling/v2", 1)}}},
 		{name: "api version the target does not know", args: to, code: 11, files: map[string][2]string{"m/hpa.yaml": {hpaV1, strings.Replace(hpaV1, "autoscaling/v1", "autoscaling/v9", 1)}}},
 		{name: "added object", args: to, want: "were not checked: m/cm.yaml", files: map[string][2]string{"m/cm.yaml": {"", configMap}}},
 		{name: "added object without a target", code: 11, files: map[string][2]string{"m/cm.yaml": {"", configMap}}},

@@ -75,42 +75,76 @@ The second line is there when a YAML deployment file changed. The verdict in the
 JSON report stays `UNKNOWN`. It is said only when every changed file is one of
 the following.
 
-- Documentation that nothing names. Outside a chart or kustomization folder
+- Documentation that no file names. Outside a chart or kustomization folder
   that is Markdown, text, images, `LICENSE` and the like. Inside one it is
   Markdown, `README`, `CHANGELOG` and `LICENSE`, outside `templates/`. A file
-  that a kustomize generator, a resource list, a values file or a template's
-  `.Files` can name is not documentation; a `.Files` use without a fixed name
-  can name any file of the chart.
-- A source file that no deployment tool reads, such as application source, a
-  `Dockerfile` or a script that installs nothing.
+  whose name any other file of the folders holds, except documentation and the
+  templates of a chart, is not documentation, and so is one that a template's
+  `.Files` can read; a `.Files` use without a fixed name can read any file of the
+  chart. A web address does not name a file.
+- In a chart, `README.md.gotmpl` and the `.snap` files of `tests/__snapshot__`,
+  outside `templates/`, unless `.Files` can read them.
+- A file that is no YAML and is on the list below.
 - A YAML file that was read and in which no value that differs can name a
   version.
 - With `--to`: a YAML manifest outside a chart in which the `apiVersion` of an
-  object changed and nothing else of it, or an object was added that holds no
-  image, chart or version-like field. The target must serve every object of the
-  file, so a custom resource does not count. Only the served API is checked, not
-  the fields.
+  object moved between two versions of the same meaning and nothing else of the
+  object changed, or a `v1` `ConfigMap`, `ServiceAccount`, `Secret` or
+  `Namespace` was added that holds no image, chart or version-like field. The
+  target must serve every object of the file, so a custom resource does not
+  count. The moves are `CronJob` `batch/v1beta1` to `v1`,
+  `HorizontalPodAutoscaler` `autoscaling/v2beta2` to `v2`, the RBAC kinds,
+  `PriorityClass`, `RuntimeClass` and `StorageClass` from `v1beta1` to `v1`.
+  Every other move fails, also one of a `PodDisruptionBudget` or from
+  `autoscaling/v1`.
 - The `version` of a chart's `Chart.yaml`, beside a change of that chart's
-  `values.yaml`, when no template makes an image of it. `appVersion` does not
-  count.
+  `values.yaml`, when nothing the chart deploys takes it up (see below).
+  `appVersion` does not count.
 
-A file that is no YAML is never read. The first lines of the report say how
-many such files changed and name them (`2 files not read: ...`), documentation
-left aside. Some of them fail: a file in a chart or kustomization folder;
-Terraform, OpenTofu, HCL, Jsonnet, CUE, KCL, Helm and helmfile templates and
-chart archives; Pulumi and cdk8s programs; a JSON manifest or values file; a
-script that runs `helm upgrade`, `install` or `template`, or `kubectl apply`
-with a version; and a file that a deployment file names. The others do not fail
-the check, and that says nothing about them: a new base image in a `Dockerfile`
-is not checked.
+With `--to`, the changed manifests of a change with no upgrade step are also
+held against the API versions the target serves. One that uses another, or that
+cannot be held against them, fails the check; no `--fail-on` value lowers an API
+version that is not served.
 
-A value can name a version when a word of its field name, or of a field above
-it, is `version`, `tag`, `image`, `revision`, `chart`, `release` or `channel`
-(as in `imageTag`, `image.tag` or `targetRevision`, but not `stage` or
-`imagePullPolicy`), when its field is `ref`, `repository`, `url` or the like, or
-when it reads like one (a dotted number, a digest, an address, a name with a
-tag). Every other changed `apiVersion` or `kind`, a removed object, a template, a
-text of several lines and an alias count as cannot be told.
+A chart takes up its own version when a template, or another file of the chart,
+uses `.Chart` for anything but `.Chart.Name`, the `helm.sh/chart` label (also
+through a `*.chart` helper that is used for that label only) and the
+`app.kubernetes.io/version` label. It also counts as taken up when a template
+includes a template that is not in the chart, or the chart holds an archived
+chart. This holds for the chart's own version beside a dependency step too.
+
+A file that is no YAML is not read for versions. The first lines of the report
+say how many such files changed and name them (`2 files not read: ...`),
+documentation left aside. Each of them fails unless it is one of these, outside
+a chart, a kustomization folder and a Pulumi or cdk8s project:
+
+- application source of a common language, a shell script, or a build file
+  (`go.mod`, `go.sum`, `package.json`, `Cargo.toml`, `requirements.txt`,
+  `pom.xml`, `Makefile` and the like);
+- a `Dockerfile`;
+- an image;
+- an editor or lint setting such as `renovate.json` or `.editorconfig`.
+
+It still fails when a deployment file names it. A source file also fails when a
+script or a CI file names it, a build file when a script names it. A shell
+script, a file that starts with `#!`, a `Dockerfile`, a `Makefile` or a
+`package.json` fails when a line that is no comment names `helm`, `helmfile`,
+`kustomize`, `istioctl`, `cilium`, `kubeadm`, `flux`, `argocd`, `pulumi`,
+`cdk8s`, `terraform` or `tofu`, or changes something with `kubectl`. Other source
+fails when it runs `helm upgrade`, `install` or `template`, or `kubectl apply`,
+or imports Pulumi or cdk8s. Everything else fails, for example a manifest
+template, `.env`, `VERSION` or `.tool-versions`. That a file passes says nothing
+about it: a new base image in a `Dockerfile` is not checked.
+
+A value can name a version when its field name, or that of a field above it,
+holds `version`, `tag`, `image`, `revision`, `chart`, `release`, `channel`,
+`sha`, `ref`, `hash`, `semver` or `digest` (as in `imageTag`, `image.tag` or
+`targetRevision`; `stage`, `staging`, `percentage`, `percent`,
+`imagePullPolicy`, `imagePullSecrets` and `revisionHistoryLimit` do not count),
+when its field is `repository`, `url` or the like, or when it reads like one (a
+dotted number, a digest, an address, a name with a tag). Every other changed
+`apiVersion` or `kind`, a removed object, a template, a text of several lines and
+an alias count as cannot be told.
 
 **One step was compared and other files changed.** The step speaks only for the
 file that holds its version line (and for `Chart.lock` when nothing but that
