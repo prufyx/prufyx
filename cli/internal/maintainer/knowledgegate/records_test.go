@@ -835,7 +835,8 @@ func TestSupersededRecordApprovalCannotReturn(t *testing.T) {
 // fillWeekToCap moves the leases of the entries (in rule id order, skipping the
 // pinned ones) to end until the ISO week of end holds exactly the stagger cap
 // of them, so one more lease in that week exceeds the cap. A lease only moves
-// earlier, so no entry is loosened.
+// earlier, so no entry is loosened. An entry reviewed after end is skipped: a
+// lease that ends before its review does not load.
 func fillWeekToCap(t *testing.T, entries []map[string]any, end time.Time) {
 	t.Helper()
 	week := evidencereattest.ISOWeek(end)
@@ -853,10 +854,14 @@ func fillWeekToCap(t *testing.T, entries []map[string]any, end time.Time) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		reviewed, err := time.Parse(time.RFC3339, ev["reviewedAt"].(string))
+		if err != nil {
+			t.Fatal(err)
+		}
 		switch {
 		case evidencereattest.ISOWeek(until) == week:
 			inWeek++
-		case until.After(end):
+		case until.After(end) && reviewed.Before(end):
 			movable = append(movable, e)
 		}
 	}
