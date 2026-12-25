@@ -98,12 +98,14 @@ inputs:
       scan passed. With blocked alone, an UNKNOWN scan leaves the step green
       with a warning (green is not a pass), except that a manifest using an API
       version the target does not serve (gap API_VERSION_NOT_SERVED) still
-      fails the step, and so does a template document not read in full (with
+      fails the step, and so does a template document that is not read (with
       an older installed release, it does not), or a scan that read or
       checked nothing of the input (with an older installed release, only the
-      case where no document was read fails). With none, only invalid input,
-      knowledge integrity failures and unexpected exit codes fail the step
-      (all of those then pass too). Invalid input and knowledge integrity failures always
+      case where no document was read fails). A partly read document (literal
+      apiVersion and kind, removed-API check only) does not by itself; it is
+      not counted as checked. With none, only invalid input, knowledge
+      integrity failures and unexpected exit codes fail the step (all of those
+      then pass too). Invalid input and knowledge integrity failures always
       fail the step.
     required: false
     default: blocked,unknown
