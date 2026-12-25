@@ -190,10 +190,15 @@ func (c *comparison) comparedSomething() bool {
 
 // renders are the streams given, the old ones first.
 func (c *comparison) renders() []render {
-	if c.again == nil {
-		return []render{c.old, c.next}
+	out := []render{c.old}
+	if c.again != nil {
+		out = append(out, *c.again)
 	}
-	return []render{c.old, *c.again, c.next}
+	out = append(out, c.next)
+	if c.nextAgain != nil {
+		out = append(out, *c.nextAgain)
+	}
+	return out
 }
 
 // unreadReasons records that a render was not read in full.
