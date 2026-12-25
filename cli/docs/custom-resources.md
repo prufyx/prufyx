@@ -202,8 +202,7 @@ below holds for a pinned time after 2026-12-24 and before 2027-01-25, see
 [quickstart.md](quickstart.md)):
 
 ```
-BLOCKED  1 must fix · 0 undecided     strimzi 0.51.0 -> 1.0.0, 10 reviewed rules
-checked: 9 rules passed; this is not a pass
+BLOCKED  1 must fix · 9 undecided     strimzi 0.51.0 -> 1.0.0, 10 reviewed rules
 
 MUST FIX (1)
   Strimzi 1.0.0 no longer serves version v1beta2 of Kafka (CustomResourceDefinition kafkas.kafka.strimzi.io), which 0.51.0 served
@@ -212,11 +211,15 @@ MUST FIX (1)
     source: strimzi/strimzi-kafka-operator/install/cluster-operator/040-Crd-kafka.yaml @ 54081abf97d0, lines 4969-12707, sha256:4966bceb2f85
     fix: verify completed storage migration before removing old status.storedVersions; migrate Kafka manifests/clients to kafka.strimzi.io/v1; for managed objects, follow supported controller migration or investigate before upgrade to 1.0.0
 
+UNDECIDED (9 rules)
+  9 rules with the same action (-v lists them)
+    to decide: upgrade not confirmed: status.storedVersions is not checked; 1.0.0 removes v1beta2, so convert stored objects first; source: https://github.com/strimzi/strimzi-kafka-operator/blob/4836c7dd74ce/CHANGELOG.md#L7
+
 custom-resource set: complete
 scope: only custom-resource versions named by published rules for this exact pair; check does not read line reviews, so this mode never passes (exit 11 at best); prufyx scan reports what a line review decides
 not checked: other custom-resource versions, other changes, stored objects and conversion
 Whole upgrade: not proven. This report evaluated only 10 reviewed rules.
-2 cited upstream sources (show with -v). 9 passed rules (--show-passes). Knowledge: embedded cncf-2026-09-13.8. No network used.
+2 cited upstream sources (show with -v). Knowledge: embedded cncf-2026-09-13.8. No network used.
 ```
 
 Flags:
