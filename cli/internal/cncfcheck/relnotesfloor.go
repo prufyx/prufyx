@@ -50,17 +50,12 @@ func releaseNotesShip(oldestClient, floor string) (bool, error) {
 	return buildidentity.AtLeast(oldestClient, floor), nil
 }
 
-// ExcludeReleaseNotes is the one function that decides whether a published
-// package carries the releaseNotes section. section is the exact bytes of a
-// pack's section (nil or empty when it has none). While the oldest supported
-// client is below the floor, or not known (empty), the whole section is left
-// out and its records are counted; otherwise it is returned unchanged. The
-// result is nil, never an empty array, when nothing is left. It runs before
-// anything is signed.
-func ExcludeReleaseNotes(section json.RawMessage, oldestClient string) (kept json.RawMessage, excluded int, err error) {
-	return excludeReleaseNotes(section, oldestClient, ReleaseNotesFloor)
-}
-
+// excludeReleaseNotes states the rule dropReleaseNotes applies to a build, on
+// the exact bytes of a pack's section (nil or empty when it has none): while
+// the oldest supported client is below the floor, or not known (empty), the
+// whole section is left out and its records are counted; otherwise it is
+// returned unchanged. The result is nil, never an empty array, when nothing is
+// left. Tests hold the two to the same answer.
 func excludeReleaseNotes(section json.RawMessage, oldestClient, floor string) (json.RawMessage, int, error) {
 	ships, err := releaseNotesShip(oldestClient, floor)
 	if err != nil {

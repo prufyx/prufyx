@@ -82,7 +82,7 @@ type PublishExclusions struct {
 	// knowledge.
 	CommunityProjects []string
 	// ReleaseNotes is the number of release notes address records left out
-	// (ExcludeReleaseNotes), not counting those of a community project that
+	// (dropReleaseNotes), not counting those of a community project that
 	// is left out whole.
 	ReleaseNotes int
 }

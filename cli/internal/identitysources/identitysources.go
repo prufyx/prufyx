@@ -79,7 +79,11 @@ func Complete(taken *communityidentity.Taken, overlay []byte, imageProjects []st
 		}
 		for _, row := range doc.Rows {
 			rest, found := strings.CutPrefix(row.RepositoryURL, "https://github.com/")
-			if !found || row.Slug == "" || rest == "" {
+			// A trailing slash and a ".git" suffix name the same repository: the
+			// component is held without them, so a list row cannot slip past a
+			// clash by the spelling of the address.
+			rest = strings.TrimSuffix(strings.TrimSuffix(rest, "/"), ".git")
+			if !found || row.Slug == "" || rest == "" || strings.HasSuffix(rest, "/") {
 				return ErrSources
 			}
 			taken.AddSlug(SourceOverlay, row.Slug)

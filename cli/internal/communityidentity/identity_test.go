@@ -83,7 +83,7 @@ func TestValidFileLoadsAndRoundTrips(t *testing.T) {
 	} else if reparsed, err := Parse(again); err != nil || reparsed.Len() != 1 {
 		t.Fatalf("round trip: %v", err)
 	}
-	if got := (Identity{License: NoAssertion}).LicenseLabel(); got != "not identified" {
+	if got := (Identity{License: NoAssertion}).licenseLabel(); got != "not identified" {
 		t.Fatalf("label %q", got)
 	}
 }
@@ -225,6 +225,19 @@ func TestRowsThatDifferOnlyByCaseAreRefused(t *testing.T) {
 func TestShippedListStaysEmptyUntilTheCatalogueSplitReadsIt(t *testing.T) {
 	if n := Shipped().Len(); n != 0 {
 		t.Fatalf("the shipped list holds %d rows: the catalogue split of the coverage report (CatalogSet) and the batch kind must read the list first", n)
+	}
+}
+
+// The numeric repository identifier of a row is checked only to be positive
+// and unique in the list; nothing compares it with the real repository on the
+// host. The embedded file therefore stays empty until that check exists.
+func TestShippedFileStaysEmptyUntilTheIdentifierIsCheckedAgainstTheHost(t *testing.T) {
+	list, err := Parse(shippedRaw)
+	if err != nil {
+		t.Fatalf("the embedded identities.json does not parse: %v", err)
+	}
+	if n := list.Len(); n != 0 {
+		t.Fatalf("identities.json holds %d rows: a row needs a check of its repository identifier against the host first, and none exists", n)
 	}
 }
 

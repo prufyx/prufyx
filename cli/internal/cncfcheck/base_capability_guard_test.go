@@ -288,7 +288,7 @@ func TestMarkedPackageKindsAreAClosedList(t *testing.T) {
 		// The release notes address section. Held back from old clients: a
 		// package that carries it names ReleaseNotesFloor (relnotesfloor.go) as
 		// its minimum client version, and the publisher leaves the section out
-		// below that (ExcludeReleaseNotes). The records take no part in any rule
+		// below that (dropReleaseNotes). The records take no part in any rule
 		// or verdict. TestPinnedBuildShipsNotesOnlyFromTheFloor and
 		// TestPackageForTheOldestClientWithNotesRecordsHoldsNoSectionAndNoLevel
 		// hold a package for the client of v0.1.0-beta.3 with records present to

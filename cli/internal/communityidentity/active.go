@@ -36,9 +36,6 @@ func IsListed(slug string) bool {
 	return ok
 }
 
-// Lookup returns the listed project of a slug.
-func Lookup(slug string) (Identity, bool) { return Active().Lookup(slug) }
-
 // SlugOf resolves what a user typed to the internal slug: only an
 // owner/repository name of a listed project resolves, in any letter case. The
 // slug itself and a project without a row do not.

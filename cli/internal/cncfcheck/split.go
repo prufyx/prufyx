@@ -782,8 +782,20 @@ var ErrRecordWithoutOwner = errors.New("a record names no single catalog project
 // is then a v2 index. A source pack holding distribution records is refused
 // rather than published without them.
 func buildExternalTargets(base bundle, revision, purpose string, revisionFor func(string, func(string) ([]byte, error)) (string, error)) (ExternalTarget, []ExternalTarget, error) {
-	index, targets, _, err := buildExternalTargetsPinned(base, revision, purpose, revisionFor, nil)
+	index, targets, _, err := buildExternalTargetsWithExclusions(base, revision, purpose, revisionFor)
 	return index, targets, err
+}
+
+// buildExternalTargetsWithExclusions is buildExternalTargets that names what a
+// build with no policy left out: no client is known, so the release notes
+// records are, and they are counted as the publication path counts them.
+func buildExternalTargetsWithExclusions(base bundle, revision, purpose string, revisionFor func(string, func(string) ([]byte, error)) (string, error)) (ExternalTarget, []ExternalTarget, PublishExclusions, error) {
+	var notes int
+	index, targets, _, err := buildExternalTargetsCounted(base, revision, purpose, revisionFor, nil, &notes)
+	if err != nil {
+		return ExternalTarget{}, nil, PublishExclusions{}, err
+	}
+	return index, targets, PublishExclusions{ReleaseNotes: notes}, nil
 }
 
 // BuildExternalTargetsFromPackPinned is BuildExternalTargetsFromPack for a
@@ -824,6 +836,14 @@ func buildExternalTargetsPinned(base bundle, revision, purpose string, revisionF
 }
 
 func buildExternalTargetsPolicy(base bundle, revision, purpose string, revisionFor func(string, func(string) ([]byte, error)) (string, error), listed *listedPolicy) (ExternalTarget, []ExternalTarget, int, error) {
+	return buildExternalTargetsCounted(base, revision, purpose, revisionFor, listed, nil)
+}
+
+// buildExternalTargetsCounted is buildExternalTargetsPolicy that also reports,
+// in *notesLeftOut when it is not nil, the release notes records left out. With
+// a policy the same number is in listed.notesLeftOut; a build with no policy has
+// no other place for it.
+func buildExternalTargetsCounted(base bundle, revision, purpose string, revisionFor func(string, func(string) ([]byte, error)) (string, error), listed *listedPolicy, notesLeftOut *int) (ExternalTarget, []ExternalTarget, int, error) {
 	if len(base.pack.Distributions) > 0 {
 		return ExternalTarget{}, nil, 0, errors.Join(ErrIntegrity, ErrDistributionsNotPublishable)
 	}
@@ -841,11 +861,10 @@ func buildExternalTargetsPolicy(base bundle, revision, purpose string, revisionF
 		}
 		base.pack.LineAttestations, excluded = kept, n
 		// The release notes section follows the same rule with its own floor.
-		// It is applied below, after the community rule, so that a project the
-		// community rule leaves out is left out once and counted once.
-		if _, _, err := excludeReleaseNotes(base.pack.ReleaseNotes, listed.oldestClient, listed.notesFloorValue()); err != nil {
-			return ExternalTarget{}, nil, 0, err
-		}
+		// It is applied below by dropReleaseNotes, after the community rule, so
+		// that a project the community rule leaves out is left out once and
+		// counted once. That function refuses a bad client version and an
+		// unreadable section itself, before anything is signed.
 	}
 	// byProject holds every embedded rule: a project whose rules are all
 	// crossing rules keeps its target, and encodeExternalEnvelopeWithRecords
@@ -885,6 +904,9 @@ func buildExternalTargetsPolicy(base bundle, revision, purpose string, revisionF
 	}
 	if listed != nil {
 		listed.notesLeftOut = notesLeft
+	}
+	if notesLeftOut != nil {
+		*notesLeftOut = notesLeft
 	}
 	projects := make([]string, 0, len(byProject))
 	for project := range byProject {

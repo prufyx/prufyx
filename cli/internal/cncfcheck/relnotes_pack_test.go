@@ -217,6 +217,9 @@ func entriesOf(t *testing.T, index ExternalTarget, b bundle) []ExternalIndexEntr
 // left out and counted; at the floor and above it is kept as it is.
 func TestExcludeReleaseNotes(t *testing.T) {
 	sec := aerakiNotes(t)
+	ExcludeReleaseNotes := func(section json.RawMessage, oldest string) (json.RawMessage, int, error) {
+		return excludeReleaseNotes(section, oldest, ReleaseNotesFloor)
+	}
 	for _, pin := range []string{"", "v0.1.0-beta.0", "v0.1.0-beta.3"} {
 		kept, n, err := ExcludeReleaseNotes(sec, pin)
 		if err != nil || n != 1 || kept != nil {
@@ -384,8 +387,31 @@ func TestReleaseNotesFloorValueAndTags(t *testing.T) {
 	if len(lines) != 2 || !strings.HasPrefix(lines[1], "version=") {
 		t.Fatalf("pin file %q", raw)
 	}
-	if pin := strings.TrimPrefix(lines[1], "version="); !buildidentity.ValidVersion(pin) || buildidentity.AtLeast(pin, ReleaseNotesFloor) {
-		t.Fatalf("the oldest supported client %s is not below the floor %s", pin, ReleaseNotesFloor)
+	pin := strings.TrimPrefix(lines[1], "version=")
+	if !buildidentity.ValidVersion(pin) {
+		t.Fatalf("the oldest supported client %q is not a version", pin)
+	}
+	// What is true on both sides of the day the oldest client reaches the
+	// floor: below it nothing of the section ships, at or above it the section
+	// ships and the index names the floor (or higher).
+	pack := recordsPack(t, recordSections{ReleaseNotes: aerakiNotes(t)})
+	index, targets, _, err := BuildExternalTargetsFromPackPinned(pack, "5", pin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	carries := false
+	for _, target := range targets {
+		if bytes.Contains(target.Bytes, []byte(relnotes.PackMember)) {
+			carries = true
+		}
+	}
+	min, _ := ExternalIndexMinClient(index.Bytes)
+	if buildidentity.AtLeast(pin, ReleaseNotesFloor) {
+		if !carries || !buildidentity.ValidVersion(min) || !buildidentity.AtLeast(min, ReleaseNotesFloor) {
+			t.Fatalf("the oldest client %s is at the floor %s but the package carries %v and names %q", pin, ReleaseNotesFloor, carries, min)
+		}
+	} else if carries {
+		t.Fatalf("the oldest client %s is below the floor %s and the package carries the section", pin, ReleaseNotesFloor)
 	}
 }
 
@@ -573,6 +599,41 @@ func TestReleaseNotesRefusedBesideOtherRecordsOfTheComponent(t *testing.T) {
 	}
 }
 
+// A build with no policy names no client, so it leaves the notes out, and it
+// counts them as the publication path does. A policy for a client below the
+// floor leaves the section out, counts it, and an unreadable section or client
+// is refused, so the section never reaches such a client.
+func TestBuildLeavesTheNotesOutAndCountsThemBelowTheFloor(t *testing.T) {
+	same := func(string, func(string) ([]byte, error)) (string, error) { return "5", nil }
+	base := recordsBase(t, recordSections{ReleaseNotes: aerakiNotes(t)})
+	for name, build := range map[string]func() ([]ExternalTarget, PublishExclusions, error){
+		"no policy": func() ([]ExternalTarget, PublishExclusions, error) {
+			_, targets, excl, err := buildExternalTargetsWithExclusions(base, "5", "operator_provided", same)
+			return targets, excl, err
+		},
+		"a client below the floor": func() ([]ExternalTarget, PublishExclusions, error) {
+			p := &listedPolicy{oldestClient: PublicationClientFloor, forClient: true}
+			_, targets, excl, err := buildForClient(base, "5", nil, p)
+			return targets, excl, err
+		},
+	} {
+		targets, excl, err := build()
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if excl.ReleaseNotes != 1 {
+			t.Errorf("%s: %d notes records counted, want 1", name, excl.ReleaseNotes)
+		}
+		if carriesNotes(targets) {
+			t.Errorf("%s: a target carries the notes section", name)
+		}
+	}
+	bad := &listedPolicy{oldestClient: "latest", forClient: true}
+	if _, _, _, err := buildForClient(base, "5", nil, bad); !errors.Is(err, ErrIntegrity) {
+		t.Fatalf("a client that is not a version: %v", err)
+	}
+}
+
 // Every new entry point is handed nothing: no panic, and nothing is shipped,
 // found or admitted from an empty argument.
 func TestReleaseNotesZeroArguments(t *testing.T) {
@@ -582,7 +643,7 @@ func TestReleaseNotesZeroArguments(t *testing.T) {
 			t.Error("an unknown oldest client ships the section")
 		}
 	}
-	if kept, n, _ := ExcludeReleaseNotes(nil, ""); len(kept) != 0 || n != 0 {
+	if kept, n, _ := excludeReleaseNotes(nil, "", ReleaseNotesFloor); len(kept) != 0 || n != 0 {
 		t.Errorf("an empty section: %s %d", kept, n)
 	}
 	// The build step with no records and an unknown client leaves nothing out;

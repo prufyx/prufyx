@@ -38,9 +38,14 @@
 //     read them.
 //
 // Names compare in ASCII only (asciiLower): a name with a byte outside ASCII
-// matches nothing, and the numeric repository identifier is held by this list
-// alone, so a project renamed on GitHub can stand in another source under its
-// old address and here under the new one without a clash.
+// matches nothing.
+//
+// The numeric repository identifier is checked only to be a positive whole
+// number that no other row of this list repeats. Nothing compares it with the
+// real repository on the host, and no other source holds it, so a project
+// renamed on GitHub can stand in another source under its old address and
+// here under the new one without a clash. A row needs a check of the
+// identifier against the host first; until then the shipped list stays empty.
 package communityidentity
 
 import (
@@ -225,9 +230,9 @@ func (i Identity) Component() string {
 	return "pkg:github/" + asciiLower(display)
 }
 
-// LicenseLabel is the licence as shown to a user: NOASSERTION is "not
+// licenseLabel is the licence as shown to a user: NOASSERTION is "not
 // identified".
-func (i Identity) LicenseLabel() string {
+func (i Identity) licenseLabel() string {
 	if i.License == NoAssertion {
 		return "not identified"
 	}
@@ -503,8 +508,8 @@ func (t Taken) SlugSource(slug string) (string, bool) {
 	return source, ok
 }
 
-// ComponentSource names the source that holds component.
-func (t Taken) ComponentSource(component string) (string, bool) {
+// componentSource names the source that holds component.
+func (t Taken) componentSource(component string) (string, bool) {
 	source, ok := t.components[asciiLower(component)]
 	return source, ok
 }

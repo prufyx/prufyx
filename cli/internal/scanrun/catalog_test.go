@@ -265,6 +265,29 @@ type schemaNode struct {
 	Const                any                    `json:"const"`
 	Defs                 map[string]*schemaNode `json:"$defs"`
 	MaxLength            int                    `json:"maxLength"`
+	Pattern              string                 `json:"pattern"`
+}
+
+// The address of a release in the notes section is a page of github.com and
+// nothing else: the schema says so, and the pattern holds the shapes the scan
+// writes and refuses every other scheme or host.
+func TestScanSchemaNotesAddressPattern(t *testing.T) {
+	t.Parallel()
+	node := readSchema(t).Defs["notesRelease"].Properties["address"]
+	if node == nil || node.Pattern == "" {
+		t.Fatal("the schema has no pattern for the address of a release")
+	}
+	pattern := regexp.MustCompile(node.Pattern)
+	for _, good := range []string{"https://github.com/aeraki-mesh/aeraki/releases/tag/v1.2.0"} {
+		if !pattern.MatchString(good) {
+			t.Errorf("%s does not match the address pattern", good)
+		}
+	}
+	for _, bad := range []string{"", "http://github.com/a/b/releases/tag/v1", "https://github.com.evil.example/a/b", "https://example.com/a/b/releases/tag/v1", "ftp://github.com/a/b", "javascript:alert(1)", " https://github.com/a/b", "https://github.com/"} {
+		if pattern.MatchString(bad) {
+			t.Errorf("%q matches the address pattern", bad)
+		}
+	}
 }
 
 func readSchema(t *testing.T) *schemaNode {

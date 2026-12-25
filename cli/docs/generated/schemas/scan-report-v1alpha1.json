@@ -1777,7 +1777,8 @@
           "type": "string"
         },
         "address": {
-          "type": "string"
+          "type": "string",
+          "pattern": "^https://github\\.com/.+$"
         },
         "commit": {
           "type": "string"

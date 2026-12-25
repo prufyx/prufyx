@@ -218,6 +218,26 @@ func rowFromComponent(t *testing.T, component string) communityidentity.Identity
 	return row
 }
 
+// An overlay address with a trailing slash or a ".git" suffix names the same
+// repository: a list row of that repository clashes with it all the same.
+func TestOverlayComponentIsHeldWithoutGitSuffixAndSlash(t *testing.T) {
+	for _, address := range []string{
+		"https://github.com/acme/widget",
+		"https://github.com/acme/widget/",
+		"https://github.com/acme/widget.git",
+		"https://github.com/acme/widget.git/",
+	} {
+		overlay := []byte(`{"rows":[{"slug":"acme-widget-overlay","repositoryURL":"` + address + `"}]}`)
+		var taken communityidentity.Taken
+		if err := Complete(&taken, overlay, nil); err != nil {
+			t.Fatalf("%s: %v", address, err)
+		}
+		row := rowOf(t, "acme", "widget")
+		row.Slug = "acme-widget"
+		wantClash(t, row, taken, SourceOverlay)
+	}
+}
+
 // A zero set handed to Complete keeps what was added; nil is refused.
 func TestCompleteFillsAZeroSetAndRefusesNil(t *testing.T) {
 	var zero communityidentity.Taken
