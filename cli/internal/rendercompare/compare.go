@@ -184,8 +184,9 @@ type comparison struct {
 // declaration makes a run count.
 func (c *comparison) comparedSomething() bool {
 	found := c.found
-	same := len(found.images) == 0 && len(found.elsewhere) == 0 && len(found.others) == 0 &&
-		!slices.ContainsFunc(found.named[:], func(objects []int) bool { return len(objects) > 0 }) &&
+	// Version and chart labels move with every release: by themselves they are
+	// no difference.
+	same := len(found.images) == 0 && len(found.others) == 0 && len(found.named[checksumAnnotation]) == 0 &&
 		found.secrets == 0 && !found.unpaired && !found.unreadContainers && c.old.unread == "" && c.next.unread == ""
 	for id := range found.changed {
 		if c.compared[id] || c.appDone > 0 && c.answered[id] {

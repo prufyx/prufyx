@@ -162,12 +162,6 @@ func (c *comparison) changes(checks []Check) []Change {
 			})
 		}
 	}
-	for _, image := range c.found.elsewhere {
-		out = append(out, Change{
-			What: fmt.Sprintf("image in %s: %s -> %s", image.where, image.before, image.after),
-			Next: "read the program's release notes between these two images",
-		})
-	}
 	if len(out) > maxNamed {
 		out = append(out[:maxNamed], Change{What: fmt.Sprintf("%d more image changes", len(out)-maxNamed), Next: "compare the two sides by hand"})
 	}

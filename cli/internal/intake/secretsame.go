@@ -2,7 +2,11 @@
 
 package intake
 
-import "gopkg.in/yaml.v3"
+import (
+	"strings"
+
+	"gopkg.in/yaml.v3"
+)
 
 // The documents of this package never hold the payload of a Secret. A caller
 // that says what two streams differ in still has to know whether a Secret is the
@@ -10,47 +14,125 @@ import "gopkg.in/yaml.v3"
 // kept or returned.
 
 // SameSecretPayload reports that the core v1 Secret of that namespace and name
-// writes the same payload in both streams. It answers true only when each stream
-// holds it once, as a document of its own, with a payload written without
-// anchors or aliases; in every other case the payloads may differ.
-func SameSecretPayload(old, next []byte, namespace, name string) bool {
+// writes the same payload in old and next. again is a second render of the
+// installed version, or nil: an entry that old and again write differently is
+// made anew on each render, is not compared, and anew says that there was one.
+// same is true only when old and next each hold the Secret once, alone or as a
+// member of a list, and what is compared is written without anchors or aliases;
+// in every other case the payloads may differ.
+func SameSecretPayload(old, again, next []byte, namespace, name string) (same, anew bool) {
 	before, read := secretPayload(old, namespace, name)
 	if !read {
-		return false
+		return false, false
 	}
 	after, read := secretPayload(next, namespace, name)
 	if !read {
-		return false
+		return false, false
 	}
-	for index, node := range before {
-		other := after[index]
-		if (node == nil) != (other == nil) || node != nil && (!sameTree(node, other) || !writtenOut(node)) {
-			return false
+	second, read := secretPayload(again, namespace, name)
+	if !read {
+		second = before
+	}
+	same = true
+	for index := range 2 {
+		one, two, three := entriesOf(before[index]), entriesOf(second[index]), entriesOf(after[index])
+		if one == nil || two == nil || three == nil {
+			// No map of entries: the whole of it is compared.
+			same = same && sameNode(before[index], after[index])
+			continue
+		}
+		keys := map[string]bool{}
+		for _, entries := range []map[string]*yaml.Node{one, two, three} {
+			for key := range entries {
+				keys[key] = true
+			}
+		}
+		for key := range keys {
+			switch {
+			case (one[key] == nil) != (two[key] == nil) || one[key] != nil && !sameTree(one[key], two[key]):
+				anew = true
+			case !sameNode(one[key], three[key]):
+				same = false
+			}
 		}
 	}
-	return true
+	// The copy of the whole object that kubectl keeps.
+	if !sameNode(before[2], after[2]) {
+		if sameNode(before[2], second[2]) {
+			same = false
+		} else {
+			anew = true
+		}
+	}
+	return same, anew
 }
 
-// secretPayload finds the data, stringData and last-applied copy of one Secret.
+// sameNode reports two absent nodes, or two that are the same and written out.
+func sameNode(a, b *yaml.Node) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return sameTree(a, b) && writtenOut(a) && writtenOut(b)
+}
+
+// entriesOf is the entries of a map, none for an absent node, and nil for
+// anything else: another node, or a map with a key that is no plain text or is
+// written twice.
+func entriesOf(node *yaml.Node) map[string]*yaml.Node {
+	out := map[string]*yaml.Node{}
+	if node == nil {
+		return out
+	}
+	if node.Kind != yaml.MappingNode || node.Anchor != "" {
+		return nil
+	}
+	for index := 0; index+1 < len(node.Content); index += 2 {
+		key := node.Content[index]
+		if key.Kind != yaml.ScalarNode || key.Value == "<<" || out[key.Value] != nil {
+			return nil
+		}
+		out[key.Value] = node.Content[index+1]
+	}
+	return out
+}
+
+// secretPayload finds the data, stringData and last-applied copy of one Secret,
+// written alone or as a member of a list.
 func secretPayload(raw []byte, namespace, name string) (out [3]*yaml.Node, ok bool) {
 	documents, read := nodesOf(raw)
 	if !read {
 		return out, false
 	}
 	found := 0
+	take := func(object *yaml.Node, api, kind string) {
+		if own := scalar(member(object, "apiVersion")); own != "" {
+			api = own
+		}
+		if own := scalar(member(object, "kind")); own != "" {
+			kind = own
+		}
+		metadata := member(object, "metadata")
+		if api != "v1" || kind != "Secret" || scalar(member(metadata, "name")) != name || scalar(member(metadata, "namespace")) != namespace {
+			return
+		}
+		found++
+		out = [3]*yaml.Node{member(object, "data"), member(object, "stringData"),
+			member(member(metadata, "annotations"), "kubectl.kubernetes.io/last-applied-configuration")}
+	}
 	for _, document := range documents {
 		if len(document.Content) != 1 {
 			continue
 		}
 		root := document.Content[0]
-		metadata := member(root, "metadata")
-		if scalar(member(root, "apiVersion")) != "v1" || scalar(member(root, "kind")) != "Secret" ||
-			scalar(member(metadata, "name")) != name || scalar(member(metadata, "namespace")) != namespace {
+		api, kind := scalar(member(root, "apiVersion")), scalar(member(root, "kind"))
+		items := member(root, "items")
+		if strings.HasSuffix(kind, "List") && items != nil && items.Kind == yaml.SequenceNode {
+			for _, item := range items.Content {
+				take(item, api, strings.TrimSuffix(kind, "List"))
+			}
 			continue
 		}
-		found++
-		out = [3]*yaml.Node{member(root, "data"), member(root, "stringData"),
-			member(member(metadata, "annotations"), "kubectl.kubernetes.io/last-applied-configuration")}
+		take(root, "", "")
 	}
 	return out, found == 1
 }
