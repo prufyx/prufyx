@@ -127,7 +127,7 @@ VALUES = ("release", "namespace", "values", "seed", "conditions", "nodePackages"
 # A step script that does for a step without example objects just what an earlier one did: the digest of the new one to
 # that of the earlier one, which stays in such a step's key, so that its result stands and it is not due again. A later
 # change of the script is not in this table and makes every step due, as any change does.
-SAME_WITHOUT_EXAMPLES = {"921082f58ed16f1dcab8ac19871db6b8ee5cc99ea7f991d2dc5948ad3c1de63c":
+SAME_WITHOUT_EXAMPLES = {"f63dedb4b109fdecc191aca4689edcc8ea03a428dd46002c0689d742896c64b7":
                          "1ca489c6dd4e7de62713823717f180ca2734d88453407c07fd902cb961d4e750"}
 UNFETCHABLE = "unfetchable"
 FRESH, FRESH_FAILED = 24 * 3600, 3600  # seconds a source digest is believed, and a failed fetch
@@ -152,7 +152,8 @@ def reason_type(reason):
     return next((kind for words, kind in REASONS if words in low), "other")
 
 
-def key_of(step, entry, digests, lane):
+def key_of(step, entry, digests, lane, allowed=""):
+    """allowed: the digest of the list of kinds an example object may be of; part of the key of a step with them only."""
     releases, covered = kq.versions(step, entry)
     entry = entry or {}
     if "examples" not in entry:
@@ -164,6 +165,8 @@ def key_of(step, entry, digests, lane):
              "values": {k: entry[k] for k in VALUES if k in entry}, "lane": lane}
     if "localValues" in step:  # only then, so that the key of every other step stays what it was
         parts["localValues"] = step["localValues"]
+    if "examples" in entry:
+        parts["allowedKinds"] = allowed
     return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()
 
 
@@ -720,6 +723,8 @@ class Plan:
         except OSError:
             raise kq.Refused("the step script cannot be read")
         self.lane = hashlib.sha256(self.script).hexdigest()
+        kinds = script.with_name("kind_example_kinds.json")
+        self.allowed = hashlib.sha256(kinds.read_bytes()).hexdigest() if kinds.exists() else ""
 
 
 class Lane:
@@ -857,7 +862,7 @@ class Lane:
         if step["id"] in self.repeating:
             self.state.set_meta("repeatStarts", json.dumps(self.repeat_starts() + [time.time()]))
         digests = self.digests(entry) or ("", "")
-        return {"key": key_of(step, entry, digests, self.plan.lane), "from_digest": digests[0],
+        return {"key": key_of(step, entry, digests, self.plan.lane, self.plan.allowed), "from_digest": digests[0],
                 "to_digest": digests[1], "kubernetes": (entry or {}).get("line", ""), "answer": step["answer"],
                 "lane": self.plan.lane, "repeat": step["id"] in self.repeating,  # these two: no column
                 "second": step["id"] in self.second}
@@ -906,7 +911,7 @@ class Lane:
             releases = kq.versions(step, entry)[0]
             new = bool(past) and (past[-1]["from_version"], past[-1]["to_version"]) != (releases["from"],
                                                                                          releases["to"])
-            key = key_of(step, entry, digests, self.plan.lane)
+            key = key_of(step, entry, digests, self.plan.lane, self.plan.allowed)
             found = due(step["answer"], key, past, now, new)
             # A step in doubt is due whatever the above says, unless this program has just tried it and added a row
             doubt = bool(past) and doubtful(past)
@@ -1067,7 +1072,7 @@ class Lane:
                             self.state.set_source(address(entry[side]), seen[side])
                         pins.append(pin or seen.get(side))
                     if None not in pins:
-                        stamp.update(key=key_of(step, entry, pins or ("", ""), plan.lane), lane=plan.lane)
+                        stamp.update(key=key_of(step, entry, pins or ("", ""), plan.lane, plan.allowed), lane=plan.lane)
                 self.state.add(row_of(step, record, stamp))
                 added += 1
             except (ValueError, KeyError, TypeError) as e:

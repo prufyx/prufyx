@@ -32,8 +32,9 @@
 #             What crds/ holds is read from the chart packages, never from `helm show crds` (Helm 3 joins the files).
 #             examples [{url, sha256}] (chart, "observe" only): YAML files of the project's own repository at the commit
 #             of the old version (kind_examples.py). Fetched and checked before any cluster is made. After the install,
-#             only objects of a kind the installed release defines are created (each in the step's namespace; one the
-#             old release refuses is left out), read back after the upgrade, and OUT/objects holds their number. No value
+#             only objects of a kind the installed release defines and kind_example_kinds.json beside this script lists
+#             are created (each in the step's namespace; one that points outside by a field, or that the old release
+#             refuses, is left out), read back after the upgrade, and OUT/objects holds their number. No value
 #             of an object is ever printed or logged: of a change only its name and place. Never created: what kubectl
 #             could read as a list (an items key), a kind that runs images of its own, an object with a time to live.
 #             Pods, events and workloads that an example object owns, directly or not, say nothing of the release.
@@ -447,10 +448,10 @@ PY
 # judge_hop: old release, sample objects, new release in place (a manifest, or in a shared cluster also a chart); every
 # kubectl and helm call names this run's kubeconfig. The last line is the verdict.
 judge_hop() {
-  python3 -I - "$tmp" "$kubeconfig" "$log" "$method" "$given_ns" <<'PY'
+  python3 -I - "$tmp" "$kubeconfig" "$log" "$method" "$given_ns" "$here/kind_example_kinds.json" <<'PY'
 import collections, glob, json, os, re, subprocess, sys, tarfile, time
 
-tmp, kubeconfig, log_path, method, shared = sys.argv[1:6]
+tmp, kubeconfig, log_path, method, shared, allowed_path = sys.argv[1:7]
 step = json.load(open(tmp + "/step.json"))
 seed = step.get("seed", [])
 budget = step["timeoutSeconds"]
@@ -822,10 +823,55 @@ def has_key(value, pattern):
         return any(pattern.search(k) or has_key(v, pattern) for k, v in value.items())
     return isinstance(value, list) and any(has_key(v, pattern) for v in value)
 
+# What decides: the list beside this script of the kinds a person has read and found to be settings only. A kind that
+# is not on it is left out, and so is everything when the list is not in its form.
+def allowed_kinds():
+    def words(value, empty=False):
+        return isinstance(value, list) and value and all(isinstance(v, str) and (v or empty) for v in value)
+    try:
+        with open(allowed_path) as f:
+            doc = json.load(f)
+        if set(doc) != {"schema", "kinds"} or doc["schema"] != "prufyx.io/kind-example-kinds/v1" or not doc["kinds"]:
+            raise ValueError
+        found = {}
+        for one in doc["kinds"]:
+            if not {"group", "kind", "why"} <= set(one) <= {"group", "kind", "why", "refuse", "spec", "equal"} \
+                    or not all(isinstance(one[k], str) and one[k] for k in ("group", "kind", "why")) \
+                    or not all(words(one[k]) for k in ("refuse", "spec") if k in one) \
+                    or not all(words(v, True) for v in one.get("equal", {}).values()) \
+                    or (one["group"], one["kind"]) in found:
+                raise ValueError
+            found[one["group"], one["kind"]] = one
+        return found
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        end("could not run", "the list of allowed kinds cannot be read")
+
+def says_address(value):
+    if isinstance(value, dict):
+        return any(map(says_address, list(value) + list(value.values())))
+    return any(map(says_address, value)) if isinstance(value, list) else "://" in str(value)
+
+def points_outside(o, rule):
+    """By a field: an address anywhere, a field the list refuses for the kind, or a value the list does not take."""
+    body = {k: v for k, v in o.items() if k not in ("apiVersion", "kind", "metadata", "status")}
+    if says_address(body) or "refuse" in rule and has_key(body, re.compile("^(?:%s)$" % "|".join(
+            map(re.escape, rule["refuse"])))):
+        return True
+    if "spec" in rule and not (isinstance(o.get("spec"), dict) and set(o["spec"]) <= set(rule["spec"])):
+        return True
+    for path, values in rule.get("equal", {}).items():
+        value = o
+        for part in path.split("."):
+            value = value.get(part, "") if isinstance(value, dict) else None
+        if value not in values:
+            return True
+    return False
+
 def candidates(kinds):
-    """At most two objects of a kind and forty in all, one of every kind before a second. Left out: a kind of which any
-    object runs images, and an object that expires."""
-    found, names, read = [], collections.Counter(), []
+    """At most two objects of a kind and forty in all, one of every kind before a second. Only of a listed kind and
+    only one that points nowhere outside; also left out: a kind of which any object runs images, and an object that
+    expires."""
+    allowed, found, names, read = allowed_kinds(), [], collections.Counter(), []
     for n in range(len(step["examples"])):
         path = tmp + "/example-%d.yaml" % n
         if says_items(path):
@@ -842,6 +888,9 @@ def candidates(kinds):
         meta, what = o.get("metadata"), (str(o.get("apiVersion")), str(o.get("kind")))
         if what not in kinds or not isinstance(meta, dict) or not NAME.fullmatch(str(meta.get("name"))) \
                 or len(json.dumps(o)) > 32768 or (what, meta["name"]) in [f[1] for f in found] or names[what] >= 2:
+            continue
+        rule = allowed.get((what[0].rpartition("/")[0], what[1]))
+        if rule is None or points_outside(o, rule):
             continue
         if "items" in o or what[1] in images | RUNS_IMAGES \
                 or has_key({k: v for k, v in o.items() if k != "status"}, TTL_KEY):
@@ -880,6 +929,10 @@ def reads_as_itself(o, path):
     except (ValueError, KeyError, TypeError, AttributeError):
         return False
 
+def going(o):
+    """Its deletion has been asked for."""
+    return "deletionTimestamp" in o.get("metadata", {})
+
 def create_examples():
     """[(object, as the old release holds it)]. One the old release refuses, or does not keep, is left out."""
     kinds, before, made, retries = custom_kinds(), workloads(), [], 6
@@ -900,7 +953,7 @@ def create_examples():
         example_ids.update((o["apiVersion"].rpartition("/")[0], o["kind"], o["metadata"]["name"],
                             o["metadata"].get("namespace")) for o in made)
         example_workloads.update(workloads() - before)
-    held = [(o, now) for o, now in ((o, read_back(o)[0]) for o in made) if now is not None]
+    held = [(o, now) for o, now in ((o, read_back(o)[0]) for o in made) if now is not None and not going(now)]
     with open(os.path.join(os.path.dirname(log_path), "objects"), "w") as f:
         f.write("%d\n" % len(held))
     return held
@@ -967,6 +1020,9 @@ def observed(error, shipped, before, made):
         if resource(o) in lost + unread:
             continue
         now, why = read_back(o)
+        # one that is being deleted, or is another object under the same name, was not kept
+        if not why and (going(now) or now.get("metadata", {}).get("uid") != was.get("metadata", {}).get("uid")):
+            why = "lost"
         if why:  # what was not read back again was not seen unchanged
             (lost if why == "lost" else unread).append(resource(o))
             continue
@@ -995,9 +1051,14 @@ def observed(error, shipped, before, made):
     else:
         state = "the old release's controller still ready" if pods else "no pod scheduled"
     # "objects kept" starts the reason only when every object was read back and none was changed: readers go by it
-    counted = "objects kept %d of %d" % (kept, len(wanted)) if kept == len(wanted) else \
-        "objects not all kept: %d of %d unchanged%s" % (
-            kept, len(wanted), ", lost " + (few(lost, 5) if made else ", ".join(lost)) if lost else "")
+    # without an example object the words are the ones a step has always had
+    if not made:
+        counted = "objects kept %d of %d%s" % (kept, len(wanted), ", lost " + ", ".join(lost) if lost else "")
+    elif kept == len(wanted):
+        counted = "objects kept %d of %d" % (kept, len(wanted))
+    else:
+        counted = "objects not all kept: %d of %d unchanged%s" % (
+            kept, len(wanted), ", lost " + few(lost, 5) if lost else "")
     facts = [counted if wanted else "no object tested",
              *(["objects=%d" % len(made)] if made else []),
              *(["changed: " + few(changed)] if changed else []),
