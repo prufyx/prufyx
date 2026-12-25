@@ -119,6 +119,9 @@ It can be a blocked or undecided scan; the report headline shows which.
     manifests over an older install can fail on a Job that cannot be changed.
   - Strimzi into 1.0: `status.storedVersions` is not checked, and 1.0.0 removes
     a version that earlier releases stored.
+  - KEDA into 2.18: the `type` setting of the cpu and memory scaler triggers is
+    refused from 2.18.0 (use `metricType`), and no check reads the triggers. It
+    is said for every such step, also where no trigger uses the setting.
 
   This is a short list of what was seen, not a check of every project.
 - **Does not mean:** the upgrade is fine, and does not mean it is broken. It

@@ -94,7 +94,7 @@ type group struct {
 func Render(out io.Writer, in Input) error {
 	w := &writer{out: out, locations: in.Locations}
 	var mustFix, undecided, passed []item
-	counts := struct{ blocked, undecided, passed, verdicts, notCovered int }{}
+	counts := struct{ blocked, undecided, withheld, passed, verdicts, notCovered int }{}
 	var notices []constraintengine.Claim
 	seen := map[constraintengine.SourceEvidence]bool{}
 	var sources []constraintengine.SourceEvidence
@@ -134,6 +134,9 @@ func Render(out io.Writer, in Input) error {
 			}
 		default:
 			counts.undecided++
+			if constraintengine.OrderLimitWithheld(claim) {
+				counts.withheld++
+			}
 			if !collapsed {
 				undecided = append(undecided, in.newItem(claim))
 			}
@@ -221,6 +224,11 @@ func Render(out io.Writer, in Input) error {
 			w.printf("  %s\n", line)
 		}
 		meaning := ExitMeaning(in.Exit)
+		// A withheld PASS is decided by its rule: it is not one that could not
+		// be decided. Only where nothing else is open.
+		if in.Exit != exitOK && in.Exit != exitBlocked && counts.undecided > 0 && counts.withheld == counts.undecided {
+			meaning = fmt.Sprintf("exit %d: UNKNOWN; a pass is withheld for the reason shown, which is not a pass", in.Exit)
+		}
 		if in.ExitReason != "" {
 			meaning = fmt.Sprintf("exit %d: %s", in.Exit, in.ExitReason)
 		}
