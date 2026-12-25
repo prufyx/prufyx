@@ -32,6 +32,18 @@ func madeUp(t *testing.T, page string, exit int, out string) (cli, program strin
 	return cli, program, collect(t, docs)
 }
 
+// madeUpErr is madeUp with a program that prints out on standard output and
+// then errOut on standard error.
+func madeUpErr(t *testing.T, page string, exit int, out, errOut string) (cli, program string, items []printed) {
+	t.Helper()
+	cli, program, items = madeUp(t, page, exit, out)
+	script := fmt.Sprintf("#!/bin/sh\necho '%s'\necho '%s' >&2\nexit %d\n", out, errOut, exit)
+	if err := os.WriteFile(program, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return cli, program, items
+}
+
 // checkAll is checkRuns with the calendar rule off.
 func checkAll(cli, program string, items []printed, list map[string]entry) []string {
 	failures, _ := checkRuns(cli, program, items, list, false)
@@ -112,6 +124,77 @@ func TestWholePrintedOutputIsCompared(t *testing.T) {
 		}
 		if c.red && len(got) == 1 && !strings.Contains(got[0], "printed output differs") {
 			t.Errorf("%s: unexpected message %q", name, got[0])
+		}
+	}
+}
+
+// Indentation and blank lines between printed lines are compared too. The
+// common left margin of the printed block is taken away first, so a block
+// that sits inside a list or an indented fence still holds.
+func TestIndentationAndBlankLinesAreCompared(t *testing.T) {
+	const out = "head\n  entry one\n  entry two\n\ntail"
+	for _, c := range []struct {
+		name, page, program string
+		red                 bool
+	}{
+		{"same", "head\n  entry one\n  entry two\n\ntail", out, false},
+		{"whole block indented", "    head\n      entry one\n      entry two\n\n    tail", out, false},
+		{"entry moved to column 0", "head\nentry one\n  entry two\n\ntail", out, true},
+		{"entry indented more", "head\n    entry one\n  entry two\n\ntail", out, true},
+		{"all entries moved to column 0", "head\nentry one\nentry two\n\ntail", out, true},
+		{"lost blank line", "head\n  entry one\n  entry two\ntail", out, true},
+		{"blank line the program does not print", "head\n\n  entry one\n  entry two\n\ntail", out, true},
+		{"blank line moved", "head\n  entry one\n\n  entry two\ntail", out, true},
+		{"blank lines around the page are no lines", "\n\nhead\n  entry one\n  entry two\n\ntail\n\n", out, false},
+		{"blank next to dots", "head\n...\n\ntail", out, false},
+		{"dots and indentation", "head\n...\n  entry two\n...\ntail", out, false},
+		{"dots and lost indentation", "head\n...\nentry two\n...\ntail", out, true},
+		{"trailing spaces are not seen", "head  \n  entry one\n  entry two \n\ntail", out, false},
+	} {
+		page := "```sh\nprufyx check x --from 1.0.0 --to 2.0.0\n```\n\n```\n" + c.page + "\n```\n"
+		cli, prog, items := madeUp(t, page, 10, c.program)
+		got := checkAll(cli, prog, items, listOf(t, "run\t10\t\tp.md\t"+items[0].command))
+		if c.red && len(got) != 1 || !c.red && len(got) != 0 {
+			t.Errorf("%s: red=%v, got %q", c.name, c.red, got)
+		}
+	}
+}
+
+// The message says what to do when the page stops short, and says how the
+// output is read when a line of standard error is involved.
+func TestMessagesNameTheFix(t *testing.T) {
+	const fix = "add a line of three dots where lines are left out"
+	const order = "the output is read as stdout first, then stderr"
+	for _, c := range []struct {
+		name, page, out, errOut string
+		want, notWant           string
+	}{
+		{"ends early", "one\ntwo", "one\ntwo\nthree", "", fix, order},
+		{"begins late", "two\nthree", "one\ntwo\nthree", "", fix, order},
+		{"ends early, the rest is stderr", "one", "one", "err", fix, ""},
+		{"ends early, stderr named", "one", "one", "err", order, ""},
+		{"wrong stderr line", "one\nERR", "one", "err", order, fix},
+		{"wrong stdout line, stderr present", "ONE", "one", "err", "", order},
+		{"wrong line", "one\nTWO\nthree", "one\ntwo\nthree", "", "not what the program prints", fix},
+	} {
+		page := "```sh\nprufyx check x --from 1.0.0 --to 2.0.0\n```\n\n```\n" + c.page + "\n```\n"
+		var cli, prog string
+		var items []printed
+		if c.errOut == "" {
+			cli, prog, items = madeUp(t, page, 10, c.out)
+		} else {
+			cli, prog, items = madeUpErr(t, page, 10, c.out, c.errOut)
+		}
+		got := checkAll(cli, prog, items, listOf(t, "run\t10\t\tp.md\t"+items[0].command))
+		if len(got) != 1 {
+			t.Errorf("%s: want one failure, got %q", c.name, got)
+			continue
+		}
+		if c.want != "" && !strings.Contains(got[0], c.want) {
+			t.Errorf("%s: message lacks %q: %s", c.name, c.want, got[0])
+		}
+		if c.notWant != "" && strings.Contains(got[0], c.notWant) {
+			t.Errorf("%s: message has %q: %s", c.name, c.notWant, got[0])
 		}
 	}
 }
