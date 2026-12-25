@@ -8,8 +8,14 @@ kind_examples.json names, for a chart version, YAML files of the project's own r
 the commit of that version's tag. kind_step.sh fetches them, checks each digest and applies only the objects of kinds
 that the installed old release itself defines. The lane puts the files on the observe-only chart step that starts at that
 version, and on no other step.
+
+  kind_examples.py --contents                        writes kind_example_contents.json from kind_examples.json
+
+kind_example_contents.json says for every example file, by digest, which kinds it holds: the lane runs a step again for
+a newly allowed kind only when one of its files holds it.
 """
 import collections
+import concurrent.futures
 import hashlib
 import json
 import os
@@ -24,6 +30,8 @@ import kind_queue as kq  # noqa: E402  (the program beside this one, also under 
 
 FILE = HERE / "kind_examples.json"
 SCHEMA = "prufyx.io/kind-examples/v1"
+CONTENTS = HERE / "kind_example_contents.json"
+CONTENTS_SCHEMA = "prufyx.io/kind-example-contents/v1"
 MAX_FILES, MAX_BYTES, PER_KIND = 32, 64 << 10, 2
 PATH = r"(?!.*\.\.)[A-Za-z0-9_][A-Za-z0-9_./-]*\.ya?ml"
 FORM = {"chart": r"[a-z0-9][a-z0-9.-]*", "repository": r"(https|oci)://[A-Za-z0-9./_-]+",
@@ -61,6 +69,42 @@ def read(path):
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
         raise kq.Refused("%s cannot be read (%s)" % (path, type(e).__name__))
     return doc
+
+
+def read_contents(path):
+    """{digest of an example file: {"group/Kind"}}, read strictly."""
+    try:
+        doc = json.loads(Path(path).read_text())
+        if set(doc) != {"schema", "files"} or doc["schema"] != CONTENTS_SCHEMA \
+                or not all(re.fullmatch(r"[0-9a-f]{64}", digest) and isinstance(kinds, list)
+                           and all(isinstance(k, str) and re.fullmatch(r"[A-Za-z0-9.-]+/[A-Za-z0-9]+", k)
+                                   for k in kinds) for digest, kinds in doc["files"].items()):
+            raise kq.Refused("%s: unknown form" % path)
+        return {digest: set(kinds) for digest, kinds in doc["files"].items()}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        raise kq.Refused("%s cannot be read (%s)" % (path, type(e).__name__))
+
+
+def write_contents(doc, out):
+    """Fetches one copy of each example file and writes which kinds it holds; a file not fetched as pinned refuses."""
+    addresses = {}
+    for one in doc["sets"]:
+        base = "https://raw.githubusercontent.com/%s/%s/" % (one["repo"][len("github.com/"):], one["commit"])
+        for path, digest in one["files"]:
+            addresses.setdefault(digest, base + path)
+
+    def kinds(digest):
+        data = run(["curl", "-fsS", "--proto", "=https", "--max-time", "60", "--max-filesize", str(MAX_BYTES),
+                    "--retry", "3", addresses[digest]])
+        if data is None or hashlib.sha256(data).hexdigest() != digest:
+            raise kq.Refused("%s is not fetched as pinned" % addresses[digest])
+        return sorted({"%s/%s" % one for one in kinds_of(data.decode(errors="replace"))})
+
+    order = sorted(addresses)
+    with concurrent.futures.ThreadPoolExecutor(8) as pool:
+        found = list(pool.map(kinds, order))
+    out.write_text('{"schema": "%s", "files": {\n%s\n}}\n' % (CONTENTS_SCHEMA, ",\n".join(
+        "%s:%s" % (json.dumps(d), json.dumps(k, separators=(",", ":"))) for d, k in zip(order, found))))
 
 
 def add_to(doc, steps, entries):
@@ -256,16 +300,22 @@ def make(requests, charts, work, out):
 def main(argv):
     import argparse
     p = argparse.ArgumentParser(prog="kind_examples.py")
-    p.add_argument("--work", required=True, help="where the clones go")
-    p.add_argument("--out", default=str(FILE))
+    p.add_argument("--work", help="where the clones go")
+    p.add_argument("--out")
     p.add_argument("--requests", default=str(HERE / "kind_requests.json"))
-    p.add_argument("charts", nargs="+")
+    p.add_argument("--contents", action="store_true", help="write which kinds each example file holds")
+    p.add_argument("charts", nargs="*")
     args = p.parse_args(argv)
+    if args.contents == bool(args.charts) or args.charts and not args.work:
+        p.error("give --contents, or --work and charts")
     os.environ["GIT_TERMINAL_PROMPT"] = "0"
-    work = Path(args.work).resolve()
-    work.mkdir(parents=True, exist_ok=True)
     try:
-        make(json.loads(Path(args.requests).read_text()), args.charts, work, Path(args.out).resolve())
+        if args.contents:
+            write_contents(read(FILE), Path(args.out or CONTENTS).resolve())
+            return 0
+        work = Path(args.work).resolve()
+        work.mkdir(parents=True, exist_ok=True)
+        make(json.loads(Path(args.requests).read_text()), args.charts, work, Path(args.out or FILE).resolve())
     except kq.Refused as e:
         kq.say("refused: %s" % e)
         return 2
