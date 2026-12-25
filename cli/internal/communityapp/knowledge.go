@@ -368,12 +368,25 @@ func expiredPackageNextAction(advanced bool, what, nothing, run string) string {
 	return "the signed metadata of the " + what + " has expired; " + nothing + "; " + run
 }
 
+// recoveryNextAction is the advice after an import that was interrupted and
+// must be resumed. The same package finishes it, unless that package has
+// expired: an expired package can never pass, so only a newer one can.
+func recoveryNextAction(expired bool) string {
+	return "retry the exact original signed package with the same expected revision, bundle digest, and original bootstrap arguments, if any"
+}
+
+// retainedPackageAdvice follows the recovery advice of `db update`, which keeps
+// the package it downloaded. An expired package is no use for the retry.
+func retainedPackageAdvice(expired bool) string {
+	return "; use db import with the retained local package, not another download"
+}
+
 func rejectedKnowledgeImport(receipt knowledge.ImportReceipt, err error, profile string) rejectedImportOutput {
 	reason := "KNOWLEDGE_PACKAGE_REJECTED_AFTER_TRUST_VERIFICATION"
 	nextAction := "inspect prufyx db status, correct the package, and retry without bootstrap flags when trust state was established"
 	if errors.Is(err, knowledge.ErrRecoveryRequired) {
 		reason = "KNOWLEDGE_IMPORT_RECOVERY_REQUIRED"
-		nextAction = "retry the exact original signed package with the same expected revision, bundle digest, and original bootstrap arguments, if any"
+		nextAction = recoveryNextAction(errors.Is(err, knowledge.ErrExpired))
 	} else if errors.Is(err, knowledge.ErrExpired) {
 		reason = "KNOWLEDGE_TRUST_METADATA_EXPIRED"
 		nextAction = expiredPackageNextAction(receipt.TrustStateAdvanced, "package", "nothing was accepted", "import a current signed package")

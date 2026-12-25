@@ -329,7 +329,7 @@ func (r runtime) databaseUpdateWithFetches(ctx context.Context, args []string, f
 		if receipt.APIVersion != "" {
 			rejection := rejectedKnowledgeImport(receipt, err, *profile)
 			output.Rejection = &rejection
-			output.NextAction = rejection.NextAction + "; use db import with the retained local package, not another download"
+			output.NextAction = rejection.NextAction + retainedPackageAdvice(errors.Is(err, knowledge.ErrExpired) && errors.Is(err, knowledge.ErrRecoveryRequired))
 		}
 		code := ExitIntegrity
 		if errors.Is(err, knowledge.ErrInvalid) {
