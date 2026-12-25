@@ -97,7 +97,11 @@ SECOND_AFTER = 3600  # seconds between the first result of a requested step and 
 # what a second run's record and the requests table say of it
 SAME_MACHINE = "the same machine as the first run"
 SEEN_ONCE = "both runs on one machine: seen once by us until a clean machine agrees"
-REPEAT_AFTER = 6 * 3600  # seconds since a step's last run before it is repeated
+# The wait each step gets (helm --timeout, and the readiness waits): 1800 is the most kind_step.sh and kindval take.
+# Every result says it. It is no part of a step's key: a change runs nothing again, but for the steps whose wait ran out.
+HELM_TIMEOUT = 1800
+TIMED_OUT_RANK = 0.65  # a step whose shorter wait ran out: behind what is in doubt, before the second runs
+REPEAT_AFTER = 6 * 3600 # seconds since a step's last run before it is repeated
 REPEATS_AT_ONCE, REPEATS_PER_HOUR = 1, 6  # what pulls without an account bear
 PULL_PAUSE = 6 * 3600  # no second run and no repeat starts this long after a rate limit: the pulls go to new work
 # the words of a rate limit; an image that does not come is another failure and holds nothing
@@ -130,6 +134,8 @@ def seconds(text):
 
 def reason_type(reason):
     low = str(reason).lower()
+    if kq.timed_out(reason):
+        return "time-limit"
     return next((kind for words, kind in REASONS if words in low), "other")
 
 
@@ -284,6 +290,19 @@ IN_DOUBT = "in doubt"
 DOUBT_REASON = "in doubt: the run read crds/ through `helm show crds`, which joins the files; it runs again"
 
 
+def short_wait(row):
+    """Did this run's wait run out, and was it shorter than the wait of today?"""
+    waited = record_of(row, "timeoutSeconds")
+    return row["result"] in ("could-not-run", "rerun") and kq.timed_out(row["reason"]) \
+        and not (type(waited) is int and waited >= HELM_TIMEOUT)
+
+
+def longer(entry):
+    """The entry with the lane's wait. One without a wait the step script takes is left as it is, to be refused."""
+    waits = (entry or {}).get("timeoutSeconds")
+    return dict(entry, timeoutSeconds=HELM_TIMEOUT) if type(waits) is int and 60 <= waits < HELM_TIMEOUT else entry
+
+
 def due(answer, key, history, now, new):
     """(rank, alone) when a step is to run, else None. history: its runs, the oldest first. A step with a result comes
     again as a repeat (rank REPEAT): run only when nothing else is due."""
@@ -296,6 +315,8 @@ def due(answer, key, history, now, new):
         last = mine[-1]
         rested = now - seconds(last["finished"]) >= REPEAT_AFTER
         ended = [r["result"] for r in mine if r["result"] in FINAL]
+        if not ended and short_wait(last):  # once, alone: it has most likely had its try beside others
+            return TIMED_OUT_RANK, True
         if last["result"] == "rerun":
             alone = True
             if ended and not str(last["reason"]).startswith("disagree"):  # a repeat that has to run alone
@@ -432,6 +453,9 @@ class State:
         cursor = self.db.execute("SELECT %s FROM runs ORDER BY id" % ", ".join(COLUMNS))
         for values in cursor:
             row = dict(zip(COLUMNS, values))
+            # an earlier program took a wait that ran out for something seen: the row stays, it is not read so
+            if row["result"] == "observed-failed" and kq.timed_out(row["reason"]):
+                row.update(result="could-not-run", reason_type="time-limit")
             rows[row["step"]].append(row)
         return rows
 
@@ -883,7 +907,7 @@ class Lane:
         alone &= {item[2]["id"] for item in ranked}
         self.state.set_meta("summary", json.dumps({"due": len(ranked), "waitingForDigest": waiting, "at": kq.now(),
                                                    "running": sorted(running), "revision": self.revision}))
-        return [(step, entry) for _, _, step, entry in ranked], alone
+        return [(step, longer(entry)) for _, _, step, entry in ranked], alone
 
     def feed(self, queue):
         if time.monotonic() - self.read_at >= self.args.refresh:
