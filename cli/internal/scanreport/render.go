@@ -322,15 +322,16 @@ func familyLines(path Path) []string {
 	for _, hop := range path.Hops {
 		for _, f := range hop.Families {
 			from, to := hop.From.String(), hop.To.String()
+			scope, unchecked := splitPathMark(f.Scope)
 			switch f.Status {
 			case FamilyPass:
-				out = append(out, Sanitize(fmt.Sprintf(labelFamilyPass, path.Component, from, to, f.Family, f.Line, f.Basis, path.Component, to)))
+				out = append(out, Sanitize(fmt.Sprintf(labelFamilyPass, path.Component, from, to, f.Family, f.Line, f.Basis, path.Component, to)+unchecked))
 			case FamilyBlocked:
-				out = append(out, Sanitize(fmt.Sprintf(labelFamilyBlocked, path.Component, from, to, f.Family, f.Line, f.Basis)))
+				out = append(out, Sanitize(fmt.Sprintf(labelFamilyBlocked, path.Component, from, to, f.Family, f.Line, f.Basis)+unchecked))
 			default:
 				continue
 			}
-			out = append(out, Sanitize(fmt.Sprintf(labelFamilyScope, f.Scope, path.Component)))
+			out = append(out, Sanitize(fmt.Sprintf(labelFamilyScope, scope, path.Component)))
 		}
 	}
 	return out

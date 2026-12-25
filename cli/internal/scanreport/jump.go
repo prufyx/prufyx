@@ -33,6 +33,29 @@ const JumpScope = "composed from the hops of the stepwise path through the named
 	"a direct skip of a release line, stored versions and conversion, hooks and data migrations, other patch releases of an intermediate line, " +
 	"and a retagged or withdrawn release (not detectable offline) are not evaluated"
 
+// PathNotChecked is what a family or stepwise result says when it rests on
+// custom-resource versions alone and no reviewed path policy covers the step.
+// It opens the result's scope, and its line in the rendered report repeats it.
+// It never changes a status, the verdict or the exit code.
+const PathNotChecked = "custom-resource versions only; upgrade path not checked"
+
+// pathScopePrefix marks the scope of such a result.
+const pathScopePrefix = PathNotChecked + "; "
+
+// MarkPathNotChecked returns the scope with the mark, once.
+func MarkPathNotChecked(scope string) string {
+	return pathScopePrefix + strings.TrimPrefix(scope, pathScopePrefix)
+}
+
+// splitPathMark returns the scope without the mark and what the result's line
+// ends with: the mark's words, or nothing.
+func splitPathMark(scope string) (rest, suffix string) {
+	if rest, found := strings.CutPrefix(scope, pathScopePrefix); found {
+		return rest, "; " + PathNotChecked
+	}
+	return scope, ""
+}
+
 // ChangeListPartialScope describes source-bound suffix entries after an
 // unresolved prefix; named identities never establish upgrade ordering.
 const ChangeListPartialScope = "partial listed-entry explanation: unresolved prefix includes unknown release lines and an unreviewed major transition; named suffix identities only bound cited minor entries, not a complete release-line snapshot or required upgrade ordering; compatibility and runtime behavior are not evaluated"
@@ -223,13 +246,15 @@ func JumpLines(component, from, to string, j Jump) []string {
 	if partial {
 		out[0] = fmt.Sprintf("%s %s -> %s: %s in a partial listed-entry explanation; unresolved prefix remains UNKNOWN; never a pass", component, from, to, j.Status)
 	}
+	scope, unchecked := splitPathMark(j.Scope)
+	out[0] += unchecked
 	// The first line of an UNKNOWN jump holds the sentence, unless the line
 	// above replaced it.
 	if j.StepNotAllowed != "" && (partial || j.Status != JumpUnknown) {
 		out = append(out, "  "+j.StepNotAllowed)
 	}
 	for _, hop := range j.Hops {
-		text := fmt.Sprintf(labelJumpHop, hop.Index, hop.From, hop.To, hop.Status)
+		text := fmt.Sprintf(labelJumpHop,hop.Index, hop.From, hop.To, hop.Status)
 		switch {
 		case len(hop.RuleIDs) > 0:
 			text += " " + strings.Join(hop.RuleIDs, ", ")
@@ -260,7 +285,7 @@ func JumpLines(component, from, to string, j Jump) []string {
 	for _, m := range j.Missing {
 		out = append(out, fmt.Sprintf(labelJumpMissing, m.Hop, m.Evidence, m.Action))
 	}
-	out = append(out, fmt.Sprintf(labelJumpScope, j.Scope))
+	out = append(out, fmt.Sprintf(labelJumpScope, scope))
 	for i := range out {
 		out[i] = Sanitize(out[i])
 	}

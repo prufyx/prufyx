@@ -554,6 +554,11 @@ the step could not be confirmed and to read the upgrade notes. Into Crossplane
 `scan` also names the upgrade order limit of a project it has no
 custom-resource table for, such as etcd and Harbor.
 
+When no reviewed path policy covers the steps (or the jump crosses a major
+line), the jump line ends with `custom-resource versions only; upgrade path not
+checked`, and in JSON the same words open `jump.scope`. The family result lines
+of such a path say the same.
+
 ### Kubernetes routes
 
 A Kubernetes route of several hops carries the same jump, composed by the same

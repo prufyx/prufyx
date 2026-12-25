@@ -325,9 +325,15 @@ line even when it did not apply, so a JSON consumer reads `families[]`, not the
 presence of `attestation`.
 
 ```
-  <project> <from> -> <to>: PASS within crd.custom_resource_versions only (line <line> attested complete, mechanical evidence): no manifest uses a version that <project> <to> stops serving
+  <project> <from> -> <to>: PASS within crd.custom_resource_versions only (line <line> attested complete, mechanical evidence): no manifest uses a version that <project> <to> stops serving; custom-resource versions only; upgrade path not checked
     scope: the custom-resource versions (group/version/Kind) that the project's own CustomResourceDefinitions serve; not schemas, conversion, stored versions, other projects' CustomResourceDefinitions or anything else about the project; nothing else about <project> is checked
 ```
+
+When no reviewed path policy covers the step, the result line ends with
+`custom-resource versions only; upgrade path not checked`, and in JSON the same
+words open the result's `scope`. The line of a multi-hop answer says the same,
+also when a policy of minor steps is used for a change of major line. The words
+change no status, verdict or exit code.
 
 A family result never makes the hop `COVERED`, the project covered, or the
 scan pass: the answer stays `UNKNOWN` (exit 11), or `BLOCKED` (exit 10) when a
