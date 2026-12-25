@@ -789,6 +789,7 @@ func (c *comparison) addContainers(check *Check, next map[containerID]podContain
 		switch {
 		case base != nil && base.answered:
 			answered[application]++
+			c.answered[id.object] = true
 		case chosen.answered:
 			chosen.check.notDone("make sure the image is "+chosen.component+": what was asked about it holds only then",
 				"%s: the rules of %s were asked only on the strength of your --project-image declaration, so it is not counted as checked", chosen.who, chosen.component)

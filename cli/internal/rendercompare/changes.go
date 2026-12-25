@@ -290,6 +290,8 @@ type differences struct {
 	fields []Change
 	// seen says that nothing of the two sides was left out of the comparison.
 	seen bool
+	// changed are the objects written on both sides that differ.
+	changed map[identity]bool
 }
 
 // differ says that the two sides are not the same in something that was read.
@@ -474,7 +476,7 @@ func blankCustom(node any, path string, depth int, listed map[string]bool) {
 }
 
 func (c *comparison) differences() differences {
-	out := differences{images: map[imagePair]int{}}
+	out := differences{images: map[imagePair]int{}, changed: map[identity]bool{}}
 	all := func(intake.Document) bool { return true }
 	before, unpairedOld := c.old.byIdentity(all)
 	after, unpairedNew := c.next.byIdentity(all)
@@ -506,6 +508,10 @@ func (c *comparison) differences() differences {
 			out.secrets++
 		}
 		was, is := c.stable(key, old, next)
+		// Before images are taken out of the two copies below.
+		if !reflect.DeepEqual(was, is) {
+			out.changed[key] = true
+		}
 		if isWorkload(old) && isWorkload(next) {
 			oldImages, oldRead := containers(podPath(old), was)
 			newImages, newRead := containers(podPath(next), is)
