@@ -215,12 +215,14 @@ other side, by its fields, its definition or a program rule: for a change of
 custom resources only, also beside objects that stay the same, or with no object
 that both sides write. An object that does not change, or that differs only in
 labels and annotations, a Secret (no check reads its data), the list of images
-and what one side alone holds do not count. Two sides that were read in full and
-in which nothing differs were compared; version and chart labels are no
-difference by themselves, and neither is an entry of a Secret that two renders of
-the installed version write differently. The JSON report then holds
-`"nothingCompared": true`, under `comparison` in the folder form; otherwise the
-field is absent.
+and what one side alone holds do not count. One compared change is enough; an
+object beside it that was not compared is named and does not stop the job. Two
+sides that were read in full and in which nothing differs were compared; version
+and chart labels are no difference by themselves, and neither is an entry of a
+Secret, or a checksum annotation, that the old, the second old and the new render
+all hold and the two renders of the installed version write differently. The JSON
+report then holds `"nothingCompared": true`, under `comparison` in the folder
+form; otherwise the field is absent.
 
 The report names objects, field paths, line numbers, the image references of containers and the names of environment variables and ConfigMap entries.
 Of your values the report prints only those of the list above.
