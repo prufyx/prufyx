@@ -3,8 +3,10 @@
 The reading of help texts and messages is own_flags.py: set PRUFYX_OPTION_RUNNER.
 """
 
+import json
 import os
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -165,6 +167,26 @@ class Steps(unittest.TestCase):
         bad = observed("v1.1.0", ["kept"], control())
         bad["subcommands"][""]["help"] = [bad["subcommands"][""]["help"][0], {"code": 0, "output": "other"}]
         self.assertEqual(c.steps(self.runner, [observed("v1.0.0", ["kept"], control()), bad]), [])
+
+
+class Platforms(unittest.TestCase):
+    """One count is of one platform: an amd64 and an arm64 release are no pair."""
+
+    def directory(self, temporary, name, release, platform):
+        path = os.path.join(temporary, name)
+        os.mkdir(path)
+        with open(os.path.join(path, "o.json"), "w", encoding="ascii") as handle:
+            json.dump({"program": "loki", "release": release, "image": {"platform": platform}}, handle)
+        return path
+
+    def test_two_platforms_are_refused(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            amd = self.directory(temporary, "a", "v1.0.0", "linux/amd64")
+            for name, release in (("b", "v1.0.1"), ("c", "v1.0.0")):
+                arm = self.directory(temporary, name, release, "linux/arm64")
+                with self.assertRaises(m.Refuse):
+                    c.load([amd, arm])
+            self.assertEqual(len(c.load([amd])), 1)
 
 
 class Table(unittest.TestCase):
