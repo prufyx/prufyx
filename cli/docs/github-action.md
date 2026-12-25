@@ -3,7 +3,8 @@
 The repository root holds a composite GitHub Action (`action.yml`) that runs
 [`prufyx scan`](scan.md) in a workflow. Like the command, it works offline once
 the binary is installed: it reads the manifests you name and sends nothing
-anywhere.
+anywhere. The [`compare`](compare-repository.md#github) input is different:
+`helm` downloads the charts your files name.
 
 > **No release has been published yet.** The action can install a release
 > binary, but until a release exists that path stops with a clear message.
