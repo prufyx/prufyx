@@ -436,6 +436,8 @@ class Side:
         self.version_why = ""
         self.digest = ""
         self.digest_kind = ""
+        self.digest2 = ""           # a second digest of another kind, only when
+        self.digest2_kind = ""      # the source gave it without a request
         self.chartRepository = ""
         self.chartName = ""
         self.chartVersion = ""
@@ -466,11 +468,13 @@ class Side:
 
     def to_dict(self):
         assert self.digest_kind in DIGEST_KINDS, self.digest_kind
+        assert self.digest2_kind in DIGEST_KINDS, self.digest2_kind
         return {
             "state": self.state, "reason": self.reason, "kind": self.kind,
             "address": self.address, "version_wanted": self.version,
             "version_used": self.version_used, "version_why": self.version_why,
             "digest": self.digest, "digest_kind": self.digest_kind,
+            "digest2": self.digest2, "digest2_kind": self.digest2_kind,
             "chartRepository": self.chartRepository, "chartName": self.chartName,
             "chartVersion": self.chartVersion, "appVersion": self.appVersion,
             "manifestUrl": self.manifestUrl, "images": self.images,
@@ -479,30 +483,38 @@ class Side:
 
 
 def compare_digests(a, b):
-    """Two result sides of the same package: one with a bytes digest, one with
-    an index digest. Equal values give "agree", different ones "differ". Any
-    other pair, a missing digest or unknown input gives "" (not compared)."""
-    try:
-        by = {}
-        for s in (a, b):
-            by[s["digest_kind"]] = s["digest"]
-        if (a["digest_kind"], b["digest_kind"]) not in (("bytes", "index"), ("index", "bytes")):
-            return ""
+    """Two result sides of the same package, each with up to two digests (digest,
+    digest2). Only digests of the SAME kind are compared: equal values give
+    "agree", a different value of any common kind "differ". Digests of different
+    kinds are never compared; no common kind, a missing digest, a kind named
+    twice with two values or unknown input gives "" (not compared)."""
+    def norm_d(d):
+        d = d.strip().lower()
+        return d if d.startswith("sha256:") else "sha256:" + d
 
-        def norm_d(d):
-            d = d.strip().lower()
-            return d if d.startswith("sha256:") else "sha256:" + d
-        if not by["bytes"] or not by["index"]:
+    def by_kind(s):
+        out = {}
+        for dg, kd in ((s["digest"], s["digest_kind"]), (s.get("digest2", ""), s.get("digest2_kind", ""))):
+            if not dg or kd not in DIGEST_KINDS or not kd:
+                continue
+            if out.get(kd, norm_d(dg)) != norm_d(dg):
+                raise ValueError("kind %s with two values" % kd)
+            out[kd] = norm_d(dg)
+        return out
+    try:
+        ka, kb = by_kind(a), by_kind(b)
+        common = [k for k in ka if k in kb]
+        if not common:
             return ""
-        return "agree" if norm_d(by["bytes"]) == norm_d(by["index"]) else "differ"
-    except (TypeError, KeyError, AttributeError):
+        return "agree" if all(ka[k] == kb[k] for k in common) else "differ"
+    except (TypeError, KeyError, AttributeError, ValueError):
         return ""
 
 
 def annotate_compare(old, new):
-    """Sides of one step that are the same package at the same version, one
-    with a bytes digest and one with an index digest: both dicts get
-    digest_compare (agree|differ). Anything else: no field."""
+    """Sides of one step that are the same package at the same version and
+    carry a digest of the same kind: both dicts get digest_compare
+    (agree|differ). Anything else: no field."""
     vo, vn = norm(old.get("version_used", "")), norm(new.get("version_used", ""))
     if not vo or vo != vn:
         return
