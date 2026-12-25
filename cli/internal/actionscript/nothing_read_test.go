@@ -190,7 +190,7 @@ func TestNothingReadIsNeverGreen(t *testing.T) {
 			if got := report.Summary.NothingChecked; got != (tc.blocked == 11) {
 				t.Errorf("%s: summary.nothingChecked %v", tc.name, got)
 			}
-			if got := strings.Contains(note, "nothing of the input was read or checked"); got != (tc.blocked == 11) {
+			if got := strings.Contains(note, "nothing of the input was checked"); got != (tc.blocked == 11) {
 				t.Errorf("%s: note under --fail-on blocked %v: %s", tc.name, got, note)
 			}
 		}
@@ -219,7 +219,7 @@ func TestNothingReadIsNeverGreen(t *testing.T) {
 				if (code == 0) != green {
 					t.Errorf("%s (%s, fail-on %s): step exit %d, want green %v\n%s", tc.name, tools, failOn, code, green, log)
 				}
-				if failOn == "blocked" && tc.blocked == 11 && !bytes.Contains(log, []byte("nothing of the input was read or checked")) {
+				if failOn == "blocked" && tc.blocked == 11 && !bytes.Contains(log, []byte("nothing of the input was checked")) {
 					t.Errorf("%s (%s): the log does not say why\n%s", tc.name, tools, log)
 				}
 			}

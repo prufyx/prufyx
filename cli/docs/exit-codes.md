@@ -95,10 +95,10 @@ table above.
 
 Nothing read is never a green check. When nothing of the input was read or
 checked, `--fail-on blocked` keeps exit `11`; only `none` reports it as exit
-`0`. An object of the input counts as checked only on positive evidence: the
-served-API list of the target line names its `apiVersion` and `kind`, a
-reviewed removal matches it, or, for a custom resource, the report lists it as
-evaluated. When there is no usable served list for the target line, the report
+`0`. A Kubernetes API object of the input counts as checked only on positive
+evidence: the served-API list of the target line names its `apiVersion` and
+`kind`, a reviewed removal matches it, or, for a custom resource, the report
+lists it as evaluated. When there is no usable served list for the target line, the report
 says the manifests cannot be checked against it, and objects no removal matches
 do not count, even though the removal table was compared.
 
@@ -117,7 +117,7 @@ all. A check that runs over no object of the input (a custom-resource target
 with none of its objects) and a chart rule that decides nothing about the
 values do not count. The JSON report then has
 `summary.nothingChecked: true`, and `scan` prints on standard error:
-`prufyx: note: nothing of the input was read or checked, so --fail-on blocked keeps exit 11; only --fail-on none reports it as exit 0`.
+`prufyx: note: nothing of the input was checked, so --fail-on blocked keeps exit 11; only --fail-on none reports it as exit 0. Custom resources and chart values usually count only when declared complete (--resource-scope-complete, --helm-values-complete, or prufyx.yaml); declare only what is true`.
 An input in which some documents were read and checked and others were not is
 not this case: the others are named under NOT CHECKED. An input with no document
 at all (an empty directory) is refused with exit `2`, as before.
