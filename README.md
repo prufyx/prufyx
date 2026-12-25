@@ -424,12 +424,12 @@ Generated on 2026-12-24 by `scripts/readme-coverage.sh` (do not edit this block 
 | CNCF source rules, active | 265 across 53 projects (15 withdrawn, not used) |
 | Rules for further, non-CNCF projects | 51 across 10 projects |
 | Projects with at least one executable check (a rule, a named check or a profile; says nothing about which upgrades it decides) | 67 |
-| Projects with a rule or attestation that decides at least one of their last five minor upgrades (A, B or S below) | 54 of 258 |
+| Projects with a rule or attestation that decides at least one of their last five minor upgrades (A, B or S below), among the projects of the release-line snapshot that the table does not mark as community | 54 of 258 |
 | Projects catalogued with retained public sources | 58 (12 of them source-only, no check) |
 | Projects with reviewed CRD targets (a reviewed `crd.custom_resource_versions` target) | 118 |
 | Projects with a published CRD rule or line attestation | 48 |
 
-Version-coverage by form, over the last five minor upgrades of each of the 258 CNCF-catalog projects of the snapshot (1216 upgrades between consecutive release lines). Each upgrade is counted once, under its strongest form, in this order: A/B decided, then k8s served-API, then S, then L, then G. Only A/B is called decided: a valid rule or attestation covers every version of both release lines. k8s served-API is an answer from the Kubernetes served-API family alone. S is a rule for one exact version pair only. L is listed, not judged: the change is listed, the answer is ATTENTION, never PASS. G is a gap, with its reason. There is no total over the forms.
+Version-coverage by form, over the last five minor upgrades of each of the 258 projects of the release-line snapshot that the table does not mark as community (1216 upgrades between consecutive release lines). Each upgrade is counted once, under its strongest form, in this order: A/B decided, then k8s served-API, then S, then L, then G. Only A/B is called decided: a valid rule or attestation covers every version of both release lines. k8s served-API is an answer from the Kubernetes served-API family alone. S is a rule for one exact version pair only. L is listed, not judged: the change is listed, the answer is ATTENTION, never PASS. G is a gap, with its reason. There is no total over the forms.
 
 Decided (A or B): 114 of 1216 upgrades. Of all upgrades, 1061 belong to 221 projects whose release list is known but that have no A/B decided upgrade. 5 of the 1216 upgrades are Kubernetes served-API checks, counted separately.
 
