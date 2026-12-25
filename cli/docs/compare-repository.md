@@ -174,6 +174,13 @@ With a target version, each changed manifest that was not compared is also held
 against the API versions the target serves. One that it does not serve is named,
 and no `--fail-on` value lowers that.
 
+**An Argo CD application with more sources.** The chart source that holds the
+version is compared. Every other source, except one that only lends its files to
+`valueFiles` (a `ref` without `path` or `chart`), is named with its file and
+place as not read, under `Not read, another source of the application`. The
+application is then not fully compared, and the exit status is 11 under
+`blocked` and `unknown`.
+
 ## Without a target version
 
 With no target version anywhere the change is still compared, and the report

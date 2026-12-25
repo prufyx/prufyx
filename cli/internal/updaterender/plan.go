@@ -78,6 +78,9 @@ type Plan struct {
 	// other changed file. Dependency is set when the line is that of a chart
 	// dependency.
 	File, Was, Now, Dependency string
+	// Unread are the other sources of an application, each with its file and
+	// place. The plan renders none of them.
+	Unread []string
 }
 
 // Unknown is a pull request that gets no plan. Reason is one line of fixed text.
@@ -209,6 +212,8 @@ type planner struct {
 	// step is the changed line; dependency the name of the chart dependency.
 	step       bump
 	dependency string
+	// unread are the sources of an application that are not rendered.
+	unread []string
 	// What is used of the bounds of the plan, see budget.go.
 	spent int
 	over  bool
@@ -919,8 +924,39 @@ func ParseRepositoryURL(address string) (*url.URL, bool) {
 	return web, web.Path != ""
 }
 
-// argo reads the changed chart source of an Application.
-func (p *planner) argo(h hit) (target, error) {
+// others names every source but chosen that deploys something, as "FILE
+// PREFIX.sources[n] (what)". A source that only lends its files to valueFiles
+// deploys nothing. The text of a source is repeated only when it is a plain path
+// or chart name.
+func (p *planner) others(sources, chosen *yaml.Node, file, prefix string) {
+	if sources == nil {
+		return
+	}
+	for i, source := range sources.Content {
+		has := func(key string) bool { return child(source, key) != nil }
+		if source == chosen || has("ref") && !has("path") && !has("chart") && !has("plugin") && !has("kustomize") && !has("directory") {
+			continue
+		}
+		what := "not a plain chart source"
+		switch {
+		case has("path"):
+			what = "path not shown"
+			if value := text(source, "path"); pathRE.MatchString(value) {
+				what = "path " + value
+			}
+		case has("chart"):
+			what = "chart not shown"
+			if value := text(source, "chart"); chartRE.MatchString(value) {
+				what = "chart " + value
+			}
+		}
+		p.unread = append(p.unread, file+" "+prefix+".sources["+strconv.Itoa(i)+"] ("+what+")")
+	}
+}
+
+// argo reads the changed chart source of an Application, which file holds under
+// prefix.
+func (p *planner) argo(h hit, file, prefix string) (target, error) {
 	var t target
 	source := h.holder
 	spec := child(h.doc, "spec")
@@ -939,6 +975,7 @@ func (p *planner) argo(h hit) (target, error) {
 			return t, unknown(reasonParameters)
 		}
 	}
+	p.others(child(spec, "sources"), source, file, prefix)
 	var err error
 	t.chart, t.crds = text(source, "chart"), text(helm, "skipCrds") != "true"
 	if !chartRE.MatchString(t.chart) {
@@ -1366,6 +1403,7 @@ func Make(diff []byte, o Options) (Plan, error) {
 		return Plan{}, err
 	}
 	plan.File, plan.Was, plan.Now, plan.Dependency = p.step.file, p.step.old, p.step.new, p.dependency
+	plan.Unread = p.unread
 	return plan, nil
 }
 
@@ -1457,7 +1495,7 @@ func (p *planner) plan(diff []byte) (Plan, error) {
 			}
 			p.notes = append(p.notes, "the application is written by a chart template, which is not run; the chart's values, which may switch it off, are not read")
 		}
-		t, err = p.argo(h)
+		t, err = p.argo(h, b.file, "spec")
 	case helmfileName(b.file) && api == "" && kind == "" && b.key == "version" && len(h.keys) == 3 && h.keys[0] == "releases" && isIndex(h.keys[1]):
 		shape = "helmfile release"
 		t, err = p.helmfile(h, docs, b.file)
