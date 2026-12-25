@@ -109,7 +109,7 @@ func syntheticBaseline(t *testing.T, pin string) (ExternalTarget, []ExternalTarg
 		t.Fatal(err)
 	}
 	defer restore()
-	index, targets, _, err := BuildEmbeddedExternalTargetsPinned("5", nil, pin)
+	index, targets, _, err := BuildEmbeddedExternalTargetsForClient("5", nil, pin)
 	if err != nil {
 		t.Fatalf("baseline %s: %v", pin, err)
 	}
@@ -139,7 +139,7 @@ func TestPackageForTheOldestClientWithAListedProject(t *testing.T) {
 
 	t.Run("beta.3 reads the target by its path shape only", func(t *testing.T) {
 		pin := "v0.1.0-beta.3"
-		index, targets, _, err := BuildEmbeddedExternalTargetsPinned("5", nil, pin)
+		index, targets, _, err := BuildEmbeddedExternalTargetsForClient("5", nil, pin)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -208,9 +208,12 @@ func TestPackageForTheOldestClientWithAListedProject(t *testing.T) {
 
 	t.Run("a client that does not know the project gets none of it", func(t *testing.T) {
 		pin := "v0.1.0-beta.2"
-		index, targets, _, err := BuildEmbeddedExternalTargetsPinned("5", nil, pin)
+		index, targets, excluded, err := BuildEmbeddedExternalTargetsForClient("5", nil, pin)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if len(excluded.CommunityProjects) != 1 || excluded.CommunityProjects[0] != slug {
+			t.Fatalf("left out %v, want [%s]", excluded.CommunityProjects, slug)
 		}
 		want := targetsByPath(baseline[pin].targets)
 		if len(targets) != len(want) {
@@ -227,7 +230,7 @@ func TestPackageForTheOldestClientWithAListedProject(t *testing.T) {
 	})
 
 	t.Run("an unknown client is refused", func(t *testing.T) {
-		_, _, _, err := BuildEmbeddedExternalTargetsPinned("5", nil, "")
+		_, _, _, err := BuildEmbeddedExternalTargetsForClient("5", nil, "")
 		if err == nil || !errors.Is(err, ErrCommunityClientUnknown) {
 			t.Fatalf("a package with a listed project for no named client: %v", err)
 		}
@@ -240,7 +243,7 @@ func TestListedProjectWithOnlyNotesAddsNothingForTheOldestClient(t *testing.T) {
 	pin := "v0.1.0-beta.3"
 	wantIndex, want := syntheticBaseline(t, pin)
 	useListedProject(t, listedRecords(t, false, true))
-	index, targets, _, err := BuildEmbeddedExternalTargetsPinned("5", nil, pin)
+	index, targets, _, err := BuildEmbeddedExternalTargetsForClient("5", nil, pin)
 	if err != nil {
 		t.Fatal(err)
 	}
