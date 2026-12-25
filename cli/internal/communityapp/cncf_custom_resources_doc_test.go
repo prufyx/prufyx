@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package communityapp
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// The example output in custom-resources.md is what the program prints for the
+// manifests and the command above it. The line that names the knowledge
+// revision is left out: it changes with every knowledge release.
+func TestCustomResourcesDocExampleOutput(t *testing.T) {
+	t.Parallel()
+	raw, err := os.ReadFile(filepath.Join("..", "..", "docs", "custom-resources.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, section, found := strings.Cut(string(raw), "## `check cncf`")
+	_, manifest, foundManifest := strings.Cut(section, "<<'YAML'\n")
+	manifest, _, endManifest := strings.Cut(manifest, "YAML\n")
+	_, shown, foundOutput := strings.Cut(section, "With the knowledge of this release:\n\n```\n")
+	shown, _, endOutput := strings.Cut(shown, "```")
+	if !found || !foundManifest || !endManifest || !foundOutput || !endOutput {
+		t.Fatal("the example is not where this test reads it")
+	}
+	path := writeCNCFFile(t, "manifests.yaml", []byte(manifest), 0o600)
+	code, stdout, stderr := runCNCFCLI(t, "check", "cncf", "--project", "strimzi", "--custom-resources", path,
+		"--custom-resources-complete", "--from", "0.51.0", "--to", "1.0.0", "--now", "2026-10-20T00:00:00Z")
+	if code != ExitBlocked || stderr != "" {
+		t.Fatalf("code=%d stderr=%q", code, stderr)
+	}
+	stable := func(text string) string {
+		var lines []string
+		for _, line := range strings.Split(strings.TrimRight(text, "\n"), "\n") {
+			if !strings.Contains(line, "Knowledge: embedded") {
+				lines = append(lines, line)
+			}
+		}
+		return strings.Join(lines, "\n")
+	}
+	if stable(stdout) != stable(shown) {
+		t.Fatalf("the page shows:\n%s\nthe program prints:\n%s", stable(shown), stable(stdout))
+	}
+}
