@@ -41,7 +41,7 @@ const (
 	promWhyOmitted   = "some documents were not read, so another Prometheus or configuration may be among them"
 	// Only the declared reading would pass the rule.
 	promWhyOnDeclaration = "only your --project-image declaration says this is Prometheus, so no pass is given on it alone"
-	promNote             ="prometheus: only reviewed keys of the mounted prometheus.yml were read; the rest of the upgrade was not checked"
+	promNote             = "prometheus: only reviewed keys of the mounted prometheus.yml were read; the rest of the upgrade was not checked"
 )
 
 // promRule is one configuration-key rule of the planned pair.
