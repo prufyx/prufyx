@@ -29,8 +29,8 @@ import (
 // with the input the page gives, or is skipped with a reason in words. Both
 // are written in printed_commands.list. A printed command that is in neither
 // fails, and so does a list line for a command that is no longer printed. A
-// run command must exit with the listed code, and its first line of output must
-// be the first line the page prints under it.
+// run command must exit with the listed code, and every line the page prints
+// under it must be a whole line of its output, in the same order (see answerOK).
 //
 // Nothing here evaluates shell text: a printed command is split into
 // arguments and passed; a command with a pipe, a redirection, an expansion,
@@ -48,9 +48,9 @@ type printed struct {
 	splitOK string   // reason the text cannot be split, empty when it can
 	prep    []string // lines before the command in its block, other commands left out
 	earlier []string // the lines of the earlier blocks of the page
-	answer  string   // first line the page prints under the command; empty when none
+	shown   []string // every line the page prints under the command, ellipses included; nil when none
+	answer  string   // first line the page prints under the command that is not an ellipsis; empty when none
 	tagged  bool     // a json, text or console block follows the command's block directly
-	short   bool     // the page shortens the output with an ellipsis before that line
 	line    int
 	stated  int // exit code the page states under the command; -1 when it states none
 }
@@ -308,7 +308,7 @@ func compare(it printed, e entry, got outcome, ended bool) string {
 		return fmt.Sprintf("%s:%d the page prints an answer, so the note switches off a check that can be made: take the note away\n  %s", it.page, it.line, it.command)
 	}
 	if e.first && !ended && !answerOK(it, got) {
-		return fmt.Sprintf("%s:%d first line differs.\n  page:    %q\n  program: %q\n  %s", it.page, it.line, it.answer, got.first, it.command)
+		return fmt.Sprintf("%s:%d printed output differs: %s\n  page:    %q\n  program: %q\n  %s", it.page, it.line, shownDiff(it.shown, got.lines), it.shown, got.lines, it.command)
 	}
 	return ""
 }
@@ -582,7 +582,8 @@ func parsePage(page string, rawLines []string) []printed {
 				it.args = words[1:]
 			}
 			it.key = page + "\t" + it.command
-			it.answer, it.short = printedAnswer(blocks, bi, li)
+			it.shown = printedAnswer(blocks, bi, li)
+			it.answer = firstShown(it.shown)
 			if next := bi + 1; next < len(blocks) && countCommands(b.body[li+1:]) == 0 && countCommands(blocks[next].body) == 0 {
 				it.tagged = slices.Contains([]string{"json", "text", "console"}, blocks[next].tag)
 			}
@@ -646,48 +647,69 @@ func statedExit(after []string) int {
 	return found
 }
 
-var ellipsis = regexp.MustCompile(`^(\.\.\.|…|\[\.\.\.\]|\[…\])$`)
+// ellipsis is the one mark of a shortened output: a line of three dots, which
+// stands for any number of lines. No page uses another mark, so no other is read.
+var ellipsis = regexp.MustCompile(`^\.\.\.$`)
 
-// firstPrinted is the first line that is neither blank nor an ellipsis, before
-// the next printed command; short says an ellipsis came before it.
-func firstPrinted(lines []string) (answer string, short bool) {
+// shownLines are the non-blank lines (trimmed) up to the next printed command;
+// it gives nothing when they hold only ellipses.
+func shownLines(lines []string) []string {
+	var out []string
+	real := false
 	for _, l := range lines {
 		l = strings.TrimSpace(l)
 		switch {
 		case isCmd(l):
-			return "", false
-		case ellipsis.MatchString(l):
-			short = true
-		case l != "":
-			return l, short
+			l = ""
+		case l == "":
+			continue
+		case !ellipsis.MatchString(l):
+			real = true
 		}
+		if l == "" {
+			break
+		}
+		out = append(out, l)
 	}
-	return "", false
+	if !real {
+		return nil
+	}
+	return out
 }
 
-// printedAnswer is the first line the page prints for the command at body line
-// li of block bi: a line under it in the same plain block, else the next plain
-// (untagged) block however much prose lies between, but never past the next
-// printed command. A hand note on the run says so where that is wrong.
-func printedAnswer(blocks []block, bi, li int) (string, bool) {
+// printedAnswer is every line the page prints for the command at body line li
+// of block bi: the lines under it in the same plain block, else those of the
+// next plain (untagged) block however much prose lies between, but never past
+// the next printed command. A hand note on the run says so where that is wrong.
+func printedAnswer(blocks []block, bi, li int) []string {
 	rest := blocks[bi].body[li+1:]
 	if blocks[bi].tag == "" {
-		if a, short := firstPrinted(rest); a != "" {
-			return a, short
+		if a := shownLines(rest); a != nil {
+			return a
 		}
 	}
 	if countCommands(rest) > 0 {
-		return "", false
+		return nil
 	}
 	for _, next := range blocks[bi+1:] {
 		if countCommands(next.body) > 0 {
-			return "", false
+			return nil
 		}
 		if next.tag == "" {
-			return firstPrinted(next.body)
+			return shownLines(next.body)
 		}
 	}
-	return "", false
+	return nil
+}
+
+// firstShown is the first line a page prints that is not an ellipsis.
+func firstShown(shown []string) string {
+	for _, l := range shown {
+		if !ellipsis.MatchString(l) {
+			return l
+		}
+	}
+	return ""
 }
 
 // splitCommand splits a command line into words. Single and double quotes group
@@ -1079,19 +1101,119 @@ func runIn(dir, program string, it printed) outcome {
 	return outcome{exit: code, first: first, lines: lines}
 }
 
-// answerOK: the first line the program prints is the first line the page
-// prints; when the page shortens its output with an ellipsis, the first printed
-// line that is not an ellipsis must stand in the output as a whole line.
+// answerOK: every line the page prints under the command is a whole line of the
+// output, in the same order. A line that is only an ellipsis stands for any
+// number of lines, also none; nothing else is a wildcard. Without an ellipsis
+// at its start the page begins at the first line of the output, and without
+// one at its end it ends at the last.
 func answerOK(it printed, got outcome) bool {
-	if got.first == it.answer {
+	return shownDiff(it.shown, got.lines) == ""
+}
+
+// shownDiff is "" when shown holds in lines, else the first place it does not.
+func shownDiff(shown, lines []string) string {
+	var segs [][]string
+	var cur []string
+	for _, l := range shown {
+		if ellipsis.MatchString(l) {
+			if len(cur) > 0 {
+				segs = append(segs, cur)
+				cur = nil
+			}
+			continue
+		}
+		cur = append(cur, l)
+	}
+	if len(cur) > 0 {
+		segs = append(segs, cur)
+	}
+	if len(segs) == 0 {
+		return ""
+	}
+	atStart := !ellipsis.MatchString(shown[0])
+	atEnd := !ellipsis.MatchString(shown[len(shown)-1])
+	pos := 0
+	for i, seg := range segs {
+		first, last := i == 0 && atStart, i == len(segs)-1 && atEnd
+		at := -1 // where the segment stands in lines
+		switch {
+		case first && last:
+			at = 0
+			if len(lines) != len(seg) {
+				at = -1
+			}
+		case first:
+			at = 0
+		case last:
+			at = len(lines) - len(seg)
+			if at < pos {
+				at = -1
+			}
+		default:
+			for p := pos; p+len(seg) <= len(lines); p++ {
+				if sameLines(seg, lines[p:p+len(seg)]) {
+					at = p
+					break
+				}
+			}
+		}
+		if at >= 0 && at+len(seg) <= len(lines) && sameLines(seg, lines[at:at+len(seg)]) {
+			pos = at + len(seg)
+			continue
+		}
+		return describeMiss(seg, lines, pos, first, last)
+	}
+	return ""
+}
+
+// knowledgeDigestLine is the one place a page may leave a digest open: the end
+// of the "evaluated at" line, where the digest of the knowledge embedded in the
+// program stands. It changes with every knowledge batch, so a page writes
+// "sha256:..." there and the program line must hold 64 hex digits instead. The
+// rest of the line, the input digest included, is compared exactly.
+var knowledgeDigestLine = regexp.MustCompile(`^(evaluated at [^;]+; input sha256:[0-9a-f]{64}; knowledge embedded \S+ )sha256:\.\.\.$`)
+
+var digestTail = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+
+// sameLine: a page line and a program line are the same whole line.
+func sameLine(page, got string) bool {
+	if page == got {
 		return true
 	}
-	for _, l := range got.lines {
-		if it.short && l == it.answer {
-			return true
-		}
+	if m := knowledgeDigestLine.FindStringSubmatch(page); m != nil {
+		return strings.HasPrefix(got, m[1]) && digestTail.MatchString(got[len(m[1]):])
 	}
 	return false
+}
+
+func sameLines(page, got []string) bool {
+	return slices.EqualFunc(page, got, sameLine)
+}
+
+// describeMiss names the first printed line of seg that does not stand where
+// the segment has to stand, and the line the program has there.
+func describeMiss(seg, lines []string, pos int, first, last bool) string {
+	best, bestN := pos, 0
+	for p := pos; p <= len(lines); p++ {
+		if first && p > 0 || !first && last && p != max(len(lines)-len(seg), pos) {
+			continue
+		}
+		n := 0
+		for n < len(seg) && p+n < len(lines) && sameLine(seg[n], lines[p+n]) {
+			n++
+		}
+		if n > bestN {
+			best, bestN = p, n
+		}
+	}
+	if bestN == len(seg) {
+		return fmt.Sprintf("the page ends or begins where the program goes on (page %d line(s) there, program %d line(s) in all)", len(seg), len(lines))
+	}
+	got := "(the output ends)"
+	if best+bestN < len(lines) {
+		got = strconv.Quote(lines[best+bestN])
+	}
+	return fmt.Sprintf("page line %q is not what the program prints there: %s", seg[bestN], got)
 }
 
 // prepare creates the files the page gives, in dir: heredoc files of the

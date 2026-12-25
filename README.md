@@ -62,6 +62,7 @@ NOT CHECKED (2)
 Read 1 document over 1 hop; 1 of 1 component has rules (partially evaluated). 6 checks passed (--show-passes).
 Scope limits: node and kubelet version skew not evaluated; Kubernetes: only API versions in the supplied manifests are evaluated; live cluster objects, CRDs, stored versions, admission and component configuration are not.
 Evidence: every finding cites pinned upstream source (--verbose). No network used.
+...
 ```
 
 `prufyx.yaml` is your own scan file (the versions and declarations you state, never filled in by Prufyx), not a file for project maintainers.
@@ -152,6 +153,7 @@ NOT CHECKED (6)
 Read 2 documents over 1 hop; 1 of 1 component has rules (partially evaluated).
 Scope limits: node and kubelet version skew not evaluated; Kubernetes: only API versions in the supplied manifests are evaluated; live cluster objects, CRDs, stored versions, admission and component configuration are not.
 Evidence: every finding cites pinned upstream source (--verbose). No network used.
+...
 ```
 
 The first line is the answer: `UNKNOWN` is not a pass. The six entries under
@@ -186,6 +188,7 @@ NOT CHECKED (2)
 Read 2 documents over 1 hop; 1 of 1 component has rules (partially evaluated). 6 checks passed (--show-passes).
 Scope limits: node and kubelet version skew not evaluated; Kubernetes: only API versions in the supplied manifests are evaluated; live cluster objects, CRDs, stored versions, admission and component configuration are not.
 Evidence: every finding cites pinned upstream source (--verbose). No network used.
+...
 ```
 
 `BLOCKED` names the problem, where it is, and the fix. Fix it, run the same
@@ -295,6 +298,7 @@ claim: CERT_MANAGER_REMOVED_MONITOR_VALUE_PRESENT
 reason: the exact proposed values contain a curated key rejected by the target chart schema
 matched curated paths: prometheus.servicemonitor.path
 values digest: sha256:6fbf9de30d9b79c9e77974bf5c4dd0cb46355ff556e4226a0957cfb4664c683f
+...
 ```
 
 `prufyx catalog checks --project NAME` lists the checks and the exact command
