@@ -123,10 +123,20 @@ for now in 2026-12-25T00:00:00Z 2026-12-24T12:00:00Z; do
 done
 
 # ---- B: KEDA, Volcano, Strimzi on the newest head of the family branch -------
+# Inputs the programs only accept private to the owner.
+for kind in with-type without-type; do
+	cp "$IN/keda/$kind.yaml" "$TMP/keda-$kind.yaml"
+	chmod 600 "$TMP/keda-$kind.yaml"
+done
+cp "$IN/settings/settings.yaml" "$TMP/settings.yaml"
+cp "$IN/kafka-v1/kafka.yaml" "$TMP/kafka-v1.yaml"
+cp "$IN/blocked-cr/kafka.yaml" "$TMP/kafka-blocked.yaml"
+chmod 600 "$TMP/settings.yaml" "$TMP/kafka-v1.yaml" "$TMP/kafka-blocked.yaml"
+
 for kind in with-type without-type; do
 	for pair in "2.17.0 2.18.0" "2.17.2 2.18.1" "2.16.0 2.17.0"; do
 		set -- $pair
-		scan_case "b-keda-$1-$2-$kind" "$NOW" "$IN/keda/$kind.yaml" family --resource-scope-complete --from "keda=$1" --to "keda=$2"
+		scan_case "b-keda-$1-$2-$kind" "$NOW" "$TMP/keda-$kind.yaml" family --resource-scope-complete --from "keda=$1" --to "keda=$2"
 	done
 done
 
@@ -141,13 +151,13 @@ for kind in with-type without-type; do
 	check_case "b-check-keda-2.17.0-2.18.0-$kind" "$NOW" family cncf --project keda --keda-scaled-object "$TMP/keda-$kind.json" --keda-scaled-object-complete --from 2.17.0 --to 2.18.0
 done
 
-S=$IN/settings/settings.yaml
+S=$TMP/settings.yaml
 scan_case b-volcano-1.13.5-1.14.6 "$NOW" "$S" family --resource-scope-complete --from volcano=1.13.5 --to volcano=1.14.6
 scan_case b-volcano-1.13.0-1.14.0 "$NOW" "$S" family --resource-scope-complete --from volcano=1.13.0 --to volcano=1.14.0
 scan_case b-volcano-control-1.12.0-1.13.0 "$NOW" "$S" family --resource-scope-complete --from volcano=1.12.0 --to volcano=1.13.0
-scan_case b-strimzi-kafka-v1-0.51.0-1.0.0 "$NOW" "$IN/kafka-v1/kafka.yaml" family --resource-scope-complete --from strimzi=0.51.0 --to strimzi=1.0.0
-scan_case b-strimzi-blocked-cr-0.51.0-1.0.0 "$NOW" "$IN/blocked-cr/kafka.yaml" family --resource-scope-complete --from strimzi=0.51.0 --to strimzi=1.0.0
-scan_case b-strimzi-control-0.50.1-0.51.0 "$NOW" "$IN/kafka-v1/kafka.yaml" family --resource-scope-complete --from strimzi=0.50.1 --to strimzi=0.51.0
+scan_case b-strimzi-kafka-v1-0.51.0-1.0.0 "$NOW" "$TMP/kafka-v1.yaml" family --resource-scope-complete --from strimzi=0.51.0 --to strimzi=1.0.0
+scan_case b-strimzi-blocked-cr-0.51.0-1.0.0 "$NOW" "$TMP/kafka-blocked.yaml" family --resource-scope-complete --from strimzi=0.51.0 --to strimzi=1.0.0
+scan_case b-strimzi-control-0.50.1-0.51.0 "$NOW" "$TMP/kafka-v1.yaml" family --resource-scope-complete --from strimzi=0.50.1 --to strimzi=0.51.0
 cp "$IN/strimzi-pass/input.json" "$TMP/strimzi.json"
 chmod 600 "$TMP/strimzi.json"
 check_case b-check-strimzi-0.51.0-1.0.0-pass-vector "$NOW" family cncf --project strimzi --input "$TMP/strimzi.json"
