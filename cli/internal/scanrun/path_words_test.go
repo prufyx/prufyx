@@ -18,7 +18,7 @@ const pathWords = "custom-resource versions only; the upgrade itself is not deci
 func summaryLines(rendered string) []string {
 	var out []string
 	for _, line := range strings.Split(rendered, "\n") {
-		for _, mark := range []string{": PASS within ", ": BLOCKED within ", "on the stepwise path", "STEPWISE\\_PASS, every hop", "STEPWISE_PASS, every hop", "hop of the stepwise path is not decided"} {
+		for _, mark := range []string{": UNKNOWN. The direct step from ", ": PASS within ",": BLOCKED within ", "on the stepwise path", "STEPWISE\\_PASS, every hop", "STEPWISE_PASS, every hop", "hop of the stepwise path is not decided"} {
 			if strings.Contains(line, mark) {
 				out = append(out, line)
 				break
@@ -39,7 +39,9 @@ func TestScanSaysTheUpgradePathIsNotChecked(t *testing.T) {
 		{"kubemod", "0.17.0", "0.18.0", 1, "PASS within"},
 		{"kubemod", "0.19.1", "0.20.0", 1, "PASS within"},
 		{"volcano", "1.13.5", "1.15.3", 1, "not decided"},
-		{"longhorn", "1.11.3", "1.13.1", 3, "STEPWISE_PASS"},
+		// Longhorn does not allow this direct step: both hops are decided,
+		// and the jump itself is given no pass word.
+		{"longhorn", "1.11.3", "1.13.1", 3, "is not allowed by Longhorn"},
 	} {
 		result, report := passLimitScan(t, settingsDoc, test.slug, test.from, test.to)
 		if result.Exit != 11 || result.Report.Verdict != scanreport.VerdictUnknown {
@@ -63,6 +65,9 @@ func TestScanSaysTheUpgradePathIsNotChecked(t *testing.T) {
 			if strings.Contains(rendered, pathWords+"; "+pathWords) {
 				t.Errorf("%s: %s says the words twice in a row", test.slug, surface)
 			}
+		}
+		if test.slug == "longhorn" && strings.Contains(human+markdown+report, "STEPWISE") {
+			t.Errorf("%s: a step that is not allowed got a stepwise pass word:\n%s", test.slug, human)
 		}
 		// JSON carries the words in the scope of every family and jump result.
 		for _, path := range result.Report.Paths {
@@ -94,6 +99,19 @@ func TestScanWithAPathPolicyDoesNotSayTheWords(t *testing.T) {
 	path, jump := strimziJump(t, with.Report)
 	if jump == nil || path.Policy == "" {
 		t.Fatalf("no jump under a policy: %+v", path)
+	}
+	// Without a policy the STEPWISE_PASS line itself says the words.
+	stepwise := 0
+	for _, line := range summaryLines(string(scanreport.Human(without.Report, scanreport.HumanOptions{}))) {
+		if strings.Contains(line, "STEPWISE_PASS, every hop") || strings.Contains(line, "on the stepwise path") {
+			stepwise++
+			if strings.Count(line, pathWords) != 1 {
+				t.Errorf("the stepwise line lacks the words: %s", line)
+			}
+		}
+	}
+	if stepwise == 0 {
+		t.Errorf("no stepwise line:\n%s", scanreport.Human(without.Report, scanreport.HumanOptions{}))
 	}
 	for _, result := range []Result{with, without} {
 		human := string(scanreport.Human(result.Report, scanreport.HumanOptions{}))
