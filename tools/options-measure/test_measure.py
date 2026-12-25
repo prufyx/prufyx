@@ -162,6 +162,15 @@ class OtherPlatform(unittest.TestCase):
         with self.assertRaises(m.NoObservation):
             m.checked_image(found, DIGEST)
 
+    def test_the_resolved_file_is_never_used_for_another_platform(self):
+        with tempfile.TemporaryDirectory() as top:
+            cache = os.path.join(top, "resolved")
+            with open(cache, "w", encoding="ascii") as handle:
+                handle.write("quay.io/thanos/thanos@%s %s\n" % (DIGEST, self.AMD))
+            runner = types.SimpleNamespace(fetch=lambda url, headers=None: (b'{"config": {}}', {}))
+            with self.assertRaises(m.NoObservation):
+                m.resolved_digest(runner, "quay.io/thanos/thanos", DIGEST, cache, ARM)
+
     def test_the_observation_names_its_platform(self):
         observed = {"version": {}, "subcommands": {}}
         self.assertEqual(m.document("thanos", "v1", DIGEST, None, observed, ARM)["image"]["platform"], ARM)
