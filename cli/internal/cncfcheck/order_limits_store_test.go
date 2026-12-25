@@ -91,10 +91,12 @@ func TestOrderLimitLineFloorsStandInFrontOfStoreRules(t *testing.T) {
 			[]string{`"to": "2.15.2"`, `"to": "2.16.0"`}},
 		{"harbor", "pkg:github/goharbor/harbor", "harbor.installer-with-chartmuseum-flag-removed.2-14-to-2-15", "component.harbor.installer_with_chartmuseum_present", "2.14.4", "2.16.0", "PASS",
 			[]string{`"to": "2.15.2"`, `"to": "2.16.0"`}},
-		{"contour", "pkg:github/projectcontour/contour", "contour.gateway-v1alpha1-removed.1-19-0-to-1-20-0", "component.contour.gateway_v1alpha1_present", "1.23.1", "1.24.0", "UNKNOWN",
-			[]string{`"from": "1.19.0"`, `"from": "1.23.1"`, `"to": "1.20.0"`, `"to": "1.24.0"`, `"state": "withdrawn"`, `"state": "active"`}},
-		{"contour", "pkg:github/projectcontour/contour", "contour.gateway-v1alpha1-removed.1-19-0-to-1-20-0", "component.contour.gateway_v1alpha1_present", "1.23.2", "1.24.0", "PASS",
-			[]string{`"from": "1.19.0"`, `"from": "1.23.2"`, `"to": "1.20.0"`, `"to": "1.24.0"`, `"state": "withdrawn"`, `"state": "active"`}},
+		// The pack's only Contour rule is withdrawn, so the store carries it
+		// as an active rule of another id.
+		{"contour", "pkg:github/projectcontour/contour", "contour.test-only-store-rule", "component.contour.gateway_v1alpha1_present", "1.23.1", "1.24.0", "UNKNOWN",
+			[]string{`contour.gateway-v1alpha1-removed.1-19-0-to-1-20-0`, `contour.test-only-store-rule`, `"from": "1.19.0"`, `"from": "1.23.1"`, `"to": "1.20.0"`, `"to": "1.24.0"`, `"state": "withdrawn"`, `"state": "active"`}},
+		{"contour", "pkg:github/projectcontour/contour", "contour.test-only-store-rule", "component.contour.gateway_v1alpha1_present", "1.23.2", "1.24.0", "PASS",
+			[]string{`contour.gateway-v1alpha1-removed.1-19-0-to-1-20-0`, `contour.test-only-store-rule`, `"from": "1.19.0"`, `"from": "1.23.2"`, `"to": "1.20.0"`, `"to": "1.24.0"`, `"state": "withdrawn"`, `"state": "active"`}},
 	} {
 		replacer := strings.NewReplacer(c.edit...)
 		store := storeBundles(t, []string{c.project}, replacer.Replace)[c.project]
