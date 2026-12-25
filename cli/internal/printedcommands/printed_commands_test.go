@@ -768,7 +768,7 @@ func cannotRun(it printed) string {
 		flag, _, _ := strings.Cut(a, "=")
 		name := strings.TrimLeft(flag, "-") // Go accepts one dash as well as two
 		switch {
-		case clusterWord.MatchString(a) || (name != flag && (strings.HasPrefix(name, "kube") || strings.HasPrefix(name, "context") || strings.HasSuffix(name, "exec-risk"))):
+		case clusterWord.MatchString(a) || (name != flag && (kubeFlag.MatchString(name) || strings.HasPrefix(name, "context") || strings.HasSuffix(name, "exec-risk"))):
 			return "talks to a cluster or reads a kubeconfig, which this check never does"
 		case name != flag && netFlag.MatchString(name):
 			return "needs a network"
@@ -782,6 +782,9 @@ func cannotRun(it printed) string {
 	}
 	return ""
 }
+
+// kubeFlag: the flags that point at a kubeconfig or a cluster (not --kubelet-... or --kubeedge-..., which name versions and distributions).
+var kubeFlag = regexp.MustCompile(`^(kubeconfig|kube-|kubectl)`)
 
 var netFlag = regexp.MustCompile(`^(server|registry|url|listen|addr|host)`)
 
