@@ -46,7 +46,7 @@ func partlyScan(t *testing.T, manifests map[string]string, extra ...string) (Res
 	return mustScan(t, nil, args...), request
 }
 
-func gapReasons(report scanreport.Report) string {
+func joinedGaps(report scanreport.Report) string {
 	var out []string
 	for _, gap := range report.Gaps {
 		out = append(out, gap.Reason)
@@ -66,7 +66,7 @@ func TestPartlyReadRemovedAPIBlocks(t *testing.T) {
 	} {
 		result, request := partlyScan(t, manifests, "--fail-on", "blocked")
 		if result.Report.Verdict != scanreport.VerdictBlocked || request.ExitCode(result.Report, result.Exit) != scanreport.ExitBlocked {
-			t.Errorf("%s: verdict %s exit %d, gaps %s", name, result.Report.Verdict, result.Exit, gapReasons(result.Report))
+			t.Errorf("%s: verdict %s exit %d, gaps %s", name, result.Report.Verdict, result.Exit, joinedGaps(result.Report))
 		}
 		if len(result.Report.Passes) != 0 && name == "alone" {
 			t.Errorf("%s: passes drawn from a dropped document: %+v", name, result.Report.Passes)
@@ -79,7 +79,7 @@ func TestPartlyReadRemovedAPIBlocks(t *testing.T) {
 func TestPartlyReadCleanAddsNoUnknown(t *testing.T) {
 	base, _ := partlyScan(t, map[string]string{"cm.yaml": partlyConfigMap})
 	result, request := partlyScan(t, map[string]string{"cm.yaml": partlyConfigMap, "web.yaml": partlyDeployment}, "--fail-on", "blocked")
-	if got, want := gapReasons(result.Report), gapReasons(base.Report); got != want || result.Report.Verdict != base.Report.Verdict {
+	if got, want := joinedGaps(result.Report), joinedGaps(base.Report);got != want || result.Report.Verdict != base.Report.Verdict {
 		t.Fatalf("gaps %q verdict %s, without the document %q %s", got, result.Report.Verdict, want, base.Report.Verdict)
 	}
 	summary := result.Report.Summary
@@ -101,8 +101,8 @@ func TestPartlyReadCleanAddsNoUnknown(t *testing.T) {
 // Dropped documents alone never pass.
 func TestPartlyReadAloneNeverPasses(t *testing.T) {
 	result, _ := partlyScan(t, map[string]string{"web.yaml": partlyDeployment})
-	if result.Report.Verdict != scanreport.VerdictUnknown || len(result.Report.Passes) != 0 || !strings.Contains(gapReasons(result.Report), scanreport.ReasonDocumentsTemplated) {
-		t.Fatalf("verdict %s gaps %s passes %+v", result.Report.Verdict, gapReasons(result.Report), result.Report.Passes)
+	if result.Report.Verdict != scanreport.VerdictUnknown || len(result.Report.Passes) != 0 || !strings.Contains(joinedGaps(result.Report), scanreport.ReasonDocumentsTemplated) {
+		t.Fatalf("verdict %s gaps %s passes %+v", result.Report.Verdict, joinedGaps(result.Report), result.Report.Passes)
 	}
 }
 
