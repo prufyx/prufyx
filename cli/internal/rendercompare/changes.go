@@ -488,13 +488,13 @@ func (c *comparison) differences() differences {
 		next, inNew := after[key]
 		switch {
 		case !inOld:
-			if c.namedAtRandom(c.nextAgain, key, next) {
+			if c.namedAtRandom(&c.next, c.nextAgain, key, next) {
 				continue
 			}
 			out.others = append(out.others, objectChange{c.objectOf(next), objectNew})
 			continue
 		case !inNew:
-			if c.namedAtRandom(c.again, key, old) {
+			if c.namedAtRandom(&c.old, c.again, key, old) {
 				continue
 			}
 			out.others = append(out.others, objectChange{c.objectOf(old), objectGone})
