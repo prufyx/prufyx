@@ -294,7 +294,7 @@ spec:
 	}{
 		"declared image":            {false, []string{"--project-image", "thanos=qzregistry.example/qzteam/thanos"}},
 		"declared and versions":     {false, []string{"--project-image", "thanos=qzregistry.example/qzteam/thanos", "--from", "thanos=0.41.0", "--to", "thanos=0.42.4"}},
-		"contradicting version":     {true,[]string{"--project-image", "thanos=qzregistry.example/qzteam/thanos", "--from", "thanos=0.30.0"}},
+		"contradicting version":     {true, []string{"--project-image", "thanos=qzregistry.example/qzteam/thanos", "--from", "thanos=0.30.0"}},
 		"declared as prometheus":    {false, []string{"--project-image", "prometheus=qzregistry.example/qzteam/thanos"}},
 		"declared, not used":        {false, []string{"--project-image", "thanos=qzregistry.example/qzteam/unused"}},
 		"one repository, two names": {true, []string{"--project-image", "thanos=qzregistry.example/qzteam/thanos", "--project-image", "cortex=qzregistry.example/qzteam/thanos"}},
