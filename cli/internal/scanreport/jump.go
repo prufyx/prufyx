@@ -250,6 +250,9 @@ func JumpLines(component, from, to string, j Jump) []string {
 		out[0] = fmt.Sprintf("%s %s -> %s: %s in a partial listed-entry explanation; unresolved prefix remains UNKNOWN; never a pass", component, from, to, j.Status)
 	}
 	scope, unchecked := splitPathMark(j.Scope)
+	if unchecked != "" {
+		out[0] = strings.TrimSuffix(out[0], ".")
+	}
 	out[0] += unchecked
 	// The first line of an UNKNOWN jump holds the sentence, unless the line
 	// above replaced it.
