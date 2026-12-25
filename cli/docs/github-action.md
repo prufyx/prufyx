@@ -6,17 +6,19 @@ the binary is installed: it reads the manifests you name and sends nothing
 anywhere. The [`compare`](compare-repository.md#github) input is different:
 `helm` downloads the charts your files name.
 
-> **No release has been published yet.** The action can install a release
-> binary, but until a release exists that path stops with a clear message.
-> Use `version: source` to build the binary from the ref the action was
+> The action installs a release binary with `version: v0.1.0-beta.4` (or a later
+> release), after it checks the archive against the release's checksums and its
+> build attestation. If that release does not exist, the install stops with a
+> clear message. `version: source` builds the binary from the ref the action was
 > loaded from.
 
 ## Example
 
 This workflow scans on pull requests, writes the report to the job summary and
-uploads SARIF to code scanning. Replace `<full commit SHA>` with the full
-commit SHA of the Prufyx ref you have reviewed, and pin the other actions the
-same way.
+uploads SARIF to code scanning. Replace `<full commit SHA of v0.1.0-beta.4>` with
+the full commit of the release, which the
+[page for GitHub Actions](put-in-your-repository-github.md#3-change-two-things)
+shows how to look up, and pin the other actions the same way.
 
 ```yaml
 name: Upgrade check
@@ -41,9 +43,9 @@ jobs:
 
       - name: Scan
         id: prufyx
-        uses: prufyx/prufyx@<full commit SHA>
+        uses: prufyx/prufyx@<full commit SHA of v0.1.0-beta.4> # v0.1.0-beta.4
         with:
-          version: source
+          version: v0.1.0-beta.4
           paths: |
             manifests/
           from: kubernetes=1.24.17
