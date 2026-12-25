@@ -23,13 +23,15 @@ ENVIRONMENT = {
     "GITHUB_WORKFLOW_REF": "prufyx/prufyx/.github/workflows/hosted-sighting.yml@refs/heads/sighting-run",
     "ImageOS": "ubuntu24", "ImageVersion": "20261201.1.0", "SIGHTING_REQUEST": "d" * 32,
 }
-ROWS = "".join("external-secrets\t%s\t%s\n" % item for item in INDEX.items())
+ROWS = "".join("%s\texternal-secrets\t%s\n" % (digest, release) for release, digest in INDEX.items())
 
 
-def fake(change=None, status=0, document=None):
+def fake(change=None, status=0, document=None, handed=None):
     """measure.py with a registry and a measuring that only write files."""
     def main(argv):
         given = dict(zip(argv[::2], argv[1::2]))
+        if handed is not None:
+            handed.extend(M.read_releases(given["--releases"], None))
         report, program = [], given["--only"]
         for release in INDEX:
             observed = {"program": program, "release": release,
@@ -44,7 +46,7 @@ def fake(change=None, status=0, document=None):
         return status
 
     return types.SimpleNamespace(
-        PROGRAMS=M.PROGRAMS, DIGEST=M.DIGEST, PLATFORM=M.PLATFORM, NoObservation=M.NoObservation,
+        PROGRAMS=M.PROGRAMS, DIGEST=M.DIGEST, IDENT=M.IDENT, PLATFORM=M.PLATFORM, NoObservation=M.NoObservation,
         read_releases=M.read_releases, checked_image=M.checked_image, canonical=M.canonical,
         load_runner=lambda path: None, main=main, __file__=M.__file__,
         manifest=lambda runner, repository, reference: (reference, {"manifests": []} if document is None else document),
@@ -110,12 +112,23 @@ class Sighting(unittest.TestCase):
 
     def test_the_releases_file(self):
         one = ROWS.splitlines(True)[0]
-        many = "".join("external-secrets\tv%d\tsha256:%064x\n" % (n, n) for n in range(s.MAX_RELEASES + 1))
-        for rows in ("", one, many, one + one, one + one.replace("v1.0.0", "v9"),
-                     one + "external-secrets\tv2\tv2\n", one + "thanos\tv1\tsha256:%064x\n" % 7,
-                     one + "external-secrets\t../x\tsha256:%064x\n" % 7):
+        many = "".join("sha256:%064x\texternal-secrets\tv%d\n" % (n, n) for n in range(s.MAX_RELEASES + 1))
+        # A row with the digest last is not read.
+        last = "external-secrets\tv1.0.0\t%s\nexternal-secrets\tv1.1.0\t%s\n" % tuple(INDEX.values())
+        for rows in ("", one, many, one + one, one + one.replace("v1.0.0", "v9"), last,
+                     one + "v2\texternal-secrets\tv2\n", one + "sha256:%064x\tthanos\tv1\n" % 7,
+                     one + "sha256:%064x\texternal-secrets\t../x\n" % 7, ROWS + "sha256:%064x\tloki\n" % 7):
             with self.subTest(rows=rows[-60:]):
                 self.refuses(rows=rows)
+
+    def test_the_measuring_gets_its_own_shape_and_the_sighting_names_the_listed_file(self):
+        handed = []
+        rows = "# digest\tprogram\trelease\n" + ROWS + "sha256:%064x\tloki\t3.0.0\n" % 7
+        self.sight(fake(handed=handed), rows=rows)
+        self.assertEqual(handed, [("external-secrets", release, digest) for release, digest in INDEX.items()])
+        with open(os.path.join(self.out, "sighting.json"), "rb") as handle:
+            said = json.load(handle)
+        self.assertEqual(said["tools"]["releases"], s.file_digest(os.path.join(self.top, "releases.tsv")))
 
     def test_a_listed_digest_must_be_an_index(self):
         self.refuses(measure=fake(document={"config": {}}))
@@ -192,6 +205,7 @@ class Sighting(unittest.TestCase):
         # Two programs of one image share their digests.
         rows = ROWS.replace("external-secrets", "argocd-server") + ROWS.replace("external-secrets",
                                                                                 "argocd-repo-server")
+        self.assertEqual(len(rows.splitlines()), 4)
         self.sight(rows=rows, program="argocd-repo-server")
         with open(os.path.join(self.out, "sighting.json"), "rb") as handle:
             said = json.load(handle)
