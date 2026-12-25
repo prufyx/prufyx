@@ -937,7 +937,7 @@ func (p *planner) others(sources, chosen *yaml.Node, file, prefix string) {
 	}
 	for i, source := range sources.Content {
 		has := func(key string) bool { return child(source, key) != nil }
-		if source == chosen || has("ref") && !has("path") && !has("chart") && !has("plugin") && !has("kustomize") && !has("directory") {
+		if source == chosen || text(source, "ref") != "" && !has("path") && !has("chart") && !has("plugin") && !has("kustomize") && !has("directory") {
 			continue
 		}
 		what := "not a plain chart source"
