@@ -136,7 +136,8 @@ class Review(unittest.TestCase):
     def good(args):
         if any("R4.ctl." in str(a) for a in args):
             if "--native-resource" in args:
-                return done(11, json.dumps({"check": {"claims": []}, "apiVersionGaps": []}))
+                return done(11, json.dumps({"check": {"claims": [{"ruleId": "r", "status": "PASS"}]},
+                                            "apiVersionGaps": []}))
             return done(0)
         if "scan" in args:
             return done(2, stderr=UNKNOWN_NAME)
@@ -196,8 +197,9 @@ class Review(unittest.TestCase):
                     self.assertTrue(cases[key]["mismatch"], key)
 
     def test_a_served_control_needs_an_answer_with_claims(self):
-        clean = json.dumps({"check": {"claims": []}})
-        bad = [(c, clean) for c in (1, 2, 3, 10, -9)] + [(11, s) for s in (
+        clean = json.dumps({"check": {"claims": [{"ruleId": "r", "status": "PASS"}]}})
+        nothing = json.dumps({"check": {"claims": []}})
+        bad = [(c, clean) for c in (1, 2, 3, 10, -9)] + [(0, nothing), (11, nothing)] + [(11, s) for s in (
             "", "x", "[]", "{}", '{"check":{}}', '{"check":{"claims":{}}}', '{"check":{"claims":[1]}}',
             '{"check":{"claims":[]},"apiVersionGaps":{}}')]
         for code, stdout in bad:
