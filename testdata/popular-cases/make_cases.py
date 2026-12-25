@@ -58,6 +58,10 @@ def run(work, target, name):
                "--before", os.path.join(case, "before"),
                "--after", os.path.join(case, "after"),
                "--to", "kubernetes=" + target]
+    suffix = ""
+    if os.environ.get("CLUSTER_MATCHES_OLD"):
+        command.append("--cluster-matches-old")
+        suffix = ".matches-old"
     env = dict(os.environ, PATH=binaries + ":/usr/bin:/bin")
     try:
         done = subprocess.run(command, env=env, capture_output=True, text=True,
@@ -65,7 +69,7 @@ def run(work, target, name):
         code, out, err = done.returncode, done.stdout, done.stderr
     except subprocess.TimeoutExpired:
         code, out, err = "timeout", "", ""
-    write(os.path.join(work, "out", name + ".txt"),
+    write(os.path.join(work, "out", name + suffix + ".txt"),
           f"exit={code}\n--- stdout ---\n{out}--- stderr ---\n{err}")
     print(name, code, len(out.splitlines()), flush=True)
 
