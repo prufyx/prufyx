@@ -211,13 +211,13 @@ const (
 	// A chart name is recognised (see chartidentity.ChartContents): the
 	// declared versions are chart versions, so nothing is decided from them,
 	// and every component the chart installs is named.
-	GapChartNotComponent       GapKey = ReasonComponentNotCovered + "/chart-not-component"
-	GapChartNoRules            GapKey = ReasonComponentNotCovered + "/chart-no-rules"
-	GapChartInstalls           GapKey = ReasonComponentNotCovered + "/chart-installs"
-	GapChartInstallsCondition  GapKey = ReasonComponentNotCovered + "/chart-installs-conditional"
-	GapChartInstallsUnknown    GapKey = ReasonComponentNotCovered + "/chart-installs-unknown-component"
-	GapChartUnrecorded         GapKey = ReasonComponentNotCovered + "/chart-version-not-recorded"
-	GapChartSeveralRepository  GapKey = ReasonComponentNotCovered + "/chart-several-repositories"
+	GapChartNotComponent      GapKey = ReasonComponentNotCovered + "/chart-not-component"
+	GapChartNoRules           GapKey = ReasonComponentNotCovered + "/chart-no-rules"
+	GapChartInstalls          GapKey = ReasonComponentNotCovered + "/chart-installs"
+	GapChartInstallsCondition GapKey = ReasonComponentNotCovered + "/chart-installs-conditional"
+	GapChartInstallsUnknown   GapKey = ReasonComponentNotCovered + "/chart-installs-unknown-component"
+	GapChartUnrecorded        GapKey = ReasonComponentNotCovered + "/chart-version-not-recorded"
+	GapChartSeveralRepository GapKey = ReasonComponentNotCovered + "/chart-several-repositories"
 )
 
 // Reason is the gap reason of the key.

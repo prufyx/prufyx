@@ -113,12 +113,12 @@ type UnknownComponent struct {
 	current, currentSource, target, targetSource, chart string
 	// byChart marks a catalog component set aside because it was declared as
 	// a hop of a chart with no reviewed source; helm is that declaration.
-	byChart                                             bool
-	helm                                                *scanconfig.HelmEffective
-	Component                                           string
-	Reason                                              string
-	Detail                                              string
-	Action                                              string
+	byChart   bool
+	helm      *scanconfig.HelmEffective
+	Component string
+	Reason    string
+	Detail    string
+	Action    string
 }
 
 // Run performs the scan. A *UsageError is input the scan does not accept
