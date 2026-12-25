@@ -112,16 +112,19 @@ It can be a blocked or undecided scan; the report headline shows which.
   not hold, is never a PASS; the action names the limit and its source. For a
   project without a limit in the list, the order of versions is not checked.
   A step on which a failure is known that no rule reads is never a PASS either,
-  and the action says `upgrade not confirmed` with its source:
+  and where a rule would have passed it, the action says `upgrade not confirmed`
+  with its source:
   - Volcano into 1.14 or 1.15, and KubeMod into 0.19: applying the release
     manifests over an older install can fail on a Job that cannot be changed.
   - Strimzi into 1.0: `status.storedVersions` is not checked, and 1.0.0 removes
     a version that earlier releases stored.
   - KEDA into 2.18: the `type` setting of the cpu and memory scaler triggers is
-    refused from 2.18.0 (use `metricType`), and no check reads the triggers. It
-    is said for every such step, also where no trigger uses the setting. A step
-    of the `keda` chart from `https://kedacore.github.io/charts` is read by the
-    chart versions, whose minor line is that of KEDA.
+    refused from 2.18.0 (use `metricType`), and no check reads the triggers. A
+    rule that would pass such a step says this, also where no trigger uses the
+    setting. Where no rule would pass it (for example `check cncf` from 2.17 to
+    2.18, or a chart step with no chart rule), the answer may not name it. A
+    step of the `keda` chart from `https://kedacore.github.io/charts` is read by
+    the chart versions, whose minor line is that of KEDA.
 
   A chart version is not the release such a matter is about, so for a component
   in this list a chart rule that would pass reads UNKNOWN, whatever the chart
