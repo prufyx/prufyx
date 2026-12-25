@@ -161,7 +161,8 @@ func Run(ctx context.Context, o Options, stdout, stderr io.Writer) int {
 	}
 	// The policy of --fail-on is the one of scan, but blocked lowers the UNKNOWN
 	// of a comparison only: where nothing was compared, no check ran.
-	lowered := o.FailOn == scanrun.FailOnNone || (o.FailOn == scanrun.FailOnBlocked && verdict == communityapp.ExitUnknown && report.Compared && len(report.NotCompared) == 0)
+	nothingHeld := report.Comparison != nil && report.Comparison.NothingCompared
+	lowered := o.FailOn == scanrun.FailOnNone || (o.FailOn == scanrun.FailOnBlocked && verdict == communityapp.ExitUnknown && report.Compared && len(report.NotCompared) == 0 && !nothingHeld)
 	if len(report.SourcesNotRead) > 0 {
 		fmt.Fprintf(stderr, "prufyx: a source of the application was not read: %s; no check ran on it\n", strings.Join(report.SourcesNotRead, ", "))
 	}
@@ -170,6 +171,8 @@ func Run(ctx context.Context, o Options, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stderr, "prufyx: nothing was compared: %s; next: %s; exit %d, because no check ran\n", report.Reason, report.NextStep, verdict)
 		} else if len(report.NotCompared) > 0 {
 			fmt.Fprintf(stderr, "prufyx: changed files were not compared: %s; exit %d, because no check ran on them\n", strings.Join(report.NotCompared, ", "), verdict)
+		} else if nothingHeld && verdict == communityapp.ExitUnknown {
+			fmt.Fprintf(stderr, "prufyx: nothing was compared (see the note and Checks in the report): exit %d; this is not a PASS\n", verdict)
 		}
 		return verdict
 	}

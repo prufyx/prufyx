@@ -180,6 +180,9 @@ type Report struct {
 	// kinds do not read.
 	NotCovered []KindCount `json:"notCovered"`
 	NotChecked []string    `json:"notChecked"`
+	// NothingCompared is Result.NothingCompared, for a caller that reads the
+	// report as JSON.
+	NothingCompared bool `json:"nothingCompared,omitempty"`
 	// noneToCheck says that containers were seen and none of them changes, so
 	// no application was there to check.
 	noneToCheck bool

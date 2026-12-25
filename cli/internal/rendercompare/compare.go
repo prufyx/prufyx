@@ -320,6 +320,7 @@ func Compare(in Input) (Result, error) {
 	report.Opening = c.opening()
 	report.conclude(c)
 	nothing := !c.comparedSomething(report.Checks)
+	report.NothingCompared = nothing
 	if nothing && !report.Blocked() {
 		report.Notes = append(report.Notes, nothingComparedNote)
 	}
