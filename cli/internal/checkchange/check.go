@@ -172,7 +172,7 @@ func Run(ctx context.Context, o Options, stdout, stderr io.Writer) int {
 		} else if len(report.NotCompared) > 0 {
 			fmt.Fprintf(stderr, "prufyx: changed files were not compared: %s; exit %d, because no check ran on them\n", strings.Join(report.NotCompared, ", "), verdict)
 		} else if nothingHeld && verdict == communityapp.ExitUnknown {
-			fmt.Fprintf(stderr, "prufyx: nothing was compared (see the note and Checks in the report): exit %d; this is not a PASS\n", verdict)
+			fmt.Fprintf(stderr, "prufyx: nothing was compared (see the note and Checks in the report): exit %d, because no check ran\n", verdict)
 		}
 		return verdict
 	}
