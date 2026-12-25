@@ -221,8 +221,15 @@ def load(directories):
         for entry in sorted(os.listdir(directory)):
             with open(os.path.join(directory, entry), "rb") as handle:
                 document = json.loads(handle.read(64 * 1024 * 1024).decode("ascii"))
+            one_platform([document] + list(documents.values())[:1])
             documents.setdefault((document["program"], document["release"]), document)
     return list(documents.values())
+
+
+def one_platform(documents):
+    """An image of another platform is another program: never one count of two."""
+    if len({(document.get("image") or {}).get("platform") for document in documents}) > 1:
+        raise m.Refuse("observations of more than one platform")
 
 
 def listed_releases(path):
@@ -258,6 +265,7 @@ def main(argv=None):
     print("note\t%s" % MEANS)
     groups = [load(group.split(",")) for group in args.observations] if args.still_listed else \
         [load(args.observations)]
+    one_platform([document for documents in groups for document in documents])
     for number, documents in enumerate(groups, 1):
         for program, release in missing(documents, expected):
             print("missing\t%s\t%s\tgroup=%d" % (program, release, number))
