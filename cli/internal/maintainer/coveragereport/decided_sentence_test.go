@@ -3,6 +3,7 @@
 package coveragereport
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -41,6 +42,19 @@ func TestDecidedSentence(t *testing.T) {
 	all := Report{Fleet: Totals{Pairs: 5, A: 5}, Projects: []Project{{Project: "decided", A: 5, Pairs: decided(5, 0)}, {Project: "one-line"}}}
 	if got := decidedSentence(all); got != "Decided (A or B): 5 of 5 upgrades." {
 		t.Fatalf("got %q", got)
+	}
+}
+
+// The sentence in words and the sentence with letters give the same figures.
+func TestReadmeDecidedSentenceMatchesLetterSentence(t *testing.T) {
+	r, err := Compute(Input{Pack: read(t, "testdata/pack-cncf-2026-09-13.4-reduced.json"), Lines: read(t, "testdata/lines-2026-10-08.json"), Now: baselineNow})
+	if err != nil {
+		t.Fatal(err)
+	}
+	nums := regexp.MustCompile(`\d+`)
+	a, b := nums.FindAllString(decidedSentence(r), -1), nums.FindAllString(readmeDecidedSentence(r), -1)
+	if len(a) == 0 || strings.Join(a, ",") != strings.Join(b, ",") {
+		t.Errorf("figures differ: %v and %v", a, b)
 	}
 }
 

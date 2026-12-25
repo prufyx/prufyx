@@ -150,6 +150,9 @@ type ReadmeDelta struct {
 	Before   string `json:"before"`
 	After    string `json:"after"`
 	Decrease bool   `json:"decrease"`
+	// Note says why a row was not compared ("row renamed or gone, not
+	// compared"); empty for a compared row.
+	Note string `json:"note,omitempty"`
 }
 
 // Deltas are the range-wide differences between base and head.

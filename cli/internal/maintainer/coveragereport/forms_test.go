@@ -3,6 +3,8 @@
 package coveragereport
 
 import (
+	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -81,6 +83,21 @@ func TestListedIsNeverDecided(t *testing.T) {
 		}
 		if c := strings.ToLower(strings.TrimSpace(cell)); strings.Contains(c, "decided") && c != "decided" {
 			t.Errorf("only the decided column may be called decided, got %q", cell)
+		}
+	}
+	// The column head is short; the words "listed, not judged" stand in the
+	// visible part and in the fold.
+	block, err := readmeFixture(formsFixture())
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := strings.Index(block, foldMarker)
+	if i < 0 {
+		t.Fatal("no fold")
+	}
+	for name, part := range map[string]string{"visible part": block[:i], "fold": block[i:]} {
+		if !strings.Contains(part, "listed, not judged") {
+			t.Errorf("the %s lacks \"listed, not judged\"", name)
 		}
 	}
 }
@@ -169,6 +186,30 @@ func TestReadmeBlockHasNoSummedTotal(t *testing.T) {
 	}
 	if strings.Contains(block, "435") {
 		t.Error("an internal number is printed")
+	}
+	// Exactly one sum is allowed: the five kinds in their fixed order, equal to
+	// the counted upgrades. Any other sum, and any share, is refused.
+	sums := regexp.MustCompile(`\d+(?: \+ \d+)+ = \d+`).FindAllString(block, -1)
+	if len(sums) != 1 {
+		t.Fatalf("%d sums in the block, want exactly one: %q", len(sums), sums)
+	}
+	tab, err := FormsOf(formsFixture())
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := tab.Fleet
+	if want := fmt.Sprintf("%d + %d + %d + %d + %d = %d", g.AB, g.K8s, g.S, g.L, g.G, g.Pairs); sums[0] != want {
+		t.Errorf("the sum is %q, want %q (five kinds in the fixed order, equal to the counted upgrades)", sums[0], want)
+	}
+	if m := regexp.MustCompile(`\d(?:\.\d+)?%`).FindString(block); m != "" {
+		t.Errorf("a share is printed: %q", m)
+	}
+	if strings.Contains(block, "There is no total over the kinds") {
+		t.Error("the fold says there is no total while the visible part prints a sum")
+	}
+	const sentence = "The kinds are different answers. They are added up only to show that no upgrade is left out; there is no share over them."
+	if !strings.Contains(block, sentence) {
+		t.Errorf("the fold lacks %q", sentence)
 	}
 }
 
