@@ -1,0 +1,7 @@
+apiVersion: dynatrace.com/v1beta4
+kind: DynaKube
+metadata:
+  name: example
+  namespace: dynatrace
+spec:
+  apiUrl: https://example.invalid/api

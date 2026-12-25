@@ -1,0 +1,7 @@
+apiVersion: kagent.dev/v1alpha1
+kind: Team
+metadata:
+  name: example
+  namespace: default
+spec:
+  description: example

@@ -1,0 +1,12 @@
+# Upgrade steps that broke in our cluster tests, checked against the sources at
+# tags. Versions are chart versions, except kyverno, where the application
+# versions are used (1.20.0 is assumed to be chart 3.10.0).
+# step | failure row | input file | command | expected real failure
+kyverno-1.9.5-1.20.0 | kyverno | kyverno.yaml | scan {input} --from kyverno=1.9.5 --to kyverno=1.20.0 --distribution official_upstream --resource-scope-complete --target-api-apply-required | a direct upgrade from chart 2 to chart 3 is not supported
+snapscheduler-2.1.0-3.5.0 | snapscheduler | snapscheduler.yaml | scan {input} --from snapscheduler=2.1.0 --to snapscheduler=3.5.0 --distribution official_upstream --resource-scope-complete --target-api-apply-required | the definition must be labelled and annotated by hand first
+longhorn-1.10.0-1.13.1 | longhorn | longhorn.yaml | scan {input} --from longhorn=1.10.0 --to longhorn=1.13.1 --distribution official_upstream --resource-scope-complete --target-api-apply-required | skipping a minor version is refused
+longhorn-1.11.0-1.13.1 | longhorn | longhorn.yaml | scan {input} --from longhorn=1.11.0 --to longhorn=1.13.1 --distribution official_upstream --resource-scope-complete --target-api-apply-required | skipping a minor version is refused
+kagent-0.2.2-1.1.1 | kagent | kagent.yaml | scan {input} --from kagent=0.2.2 --to kagent=1.1.1 --distribution official_upstream --resource-scope-complete --target-api-apply-required | the Team definition of group kagent.dev is gone
+dynatrace-operator-1.9.2-1.11.2 | dynatrace-operator | dynatrace.yaml | scan {input} --from dynatrace-operator=1.9.2 --to dynatrace-operator=1.11.2 --distribution official_upstream --resource-scope-complete --target-api-apply-required | DynaKube v1beta4 is gone
+metallb-0.14.2-0.16.2 | metallb | metallb.yaml | scan {input} --from metallb=0.14.2 --to metallb=0.16.2 --distribution official_upstream --resource-scope-complete --target-api-apply-required | the AddressPool definition is gone
+rook-1.19.0-1.21.5 | rook | rook.yaml | scan {input} --from rook=1.19.0 --to rook=1.21.5 --distribution official_upstream --resource-scope-complete --target-api-apply-required | csi.ceph.io v1alpha1 is no longer served
