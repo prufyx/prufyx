@@ -1,0 +1,6 @@
+With your files this step changes only: image quay.io/thanos/thanos:v0.41.0 becomes quay.io/thanos/thanos:v0.42.4.
+BLOCKED: a rule stops this step.
+Checks done: manifests 2 of 2 (no definitions to compare), applications 1 of 1.
+...
+  do: NEW line 3: Remove the named Receive or Store argv flag, then separately review compaction, storage, and Thanos Query compatibility.
+      removed flags written in this object: --shipper.ignore-unequal-block-size

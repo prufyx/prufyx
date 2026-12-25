@@ -1,0 +1,6 @@
+Verdict: UNKNOWN. 1 of 2 NOT checked.
+some other line
+Findings:
+- BLOCKED: thing, field x between y
+  do: put it back now
+      more lines

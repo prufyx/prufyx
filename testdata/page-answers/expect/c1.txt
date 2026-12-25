@@ -1,0 +1,16 @@
+With your files this step changes: image quay.io/prometheus/prometheus:v2.55.1 becomes quay.io/prometheus/prometheus:v3.14.0; other changes in 1 object (StatefulSet monitoring/prometheus).
+BLOCKED: this step is refused by the API server. 1 of 1 application NOT checked.
+Checks done: manifests 2 of 2 (no definitions to compare), applications 0 of 1.
+
+A refused upgrade can be partly applied: other objects, Services for one, may already be changed. Change the files before you upgrade.
+...
+Findings:
+- BLOCKED: StatefulSet monitoring/prometheus, spec.volumeClaimTemplates
+  this field may not change: a normal update is refused
+  old files: document 2 line 30; new files: document 2 line 30
+  source: Kubernetes v1.34.13, pkg/apis/apps/validation/validation.go line 268, commit 5bafe0f0...
+  do: put back in NEW (line 30) what OLD (line 30) has
+      ...
+- BLOCKED: ConfigMap monitoring/prometheus, container arguments or configuration file
+  Prometheus 3.14.0 no longer accepts Alertmanager api_version v1 for this exact 2.55.1 to 3.14.0 configuration transition
+  ...

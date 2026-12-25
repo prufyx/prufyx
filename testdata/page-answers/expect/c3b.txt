@@ -1,0 +1,5 @@
+- BLOCKED: StatefulSet demo/vault, spec.volumeClaimTemplates
+  this field may not change: a normal update is refused
+  ...
+  do: put back in NEW (line 43) what OLD (line 43) has
+      no step is given for this change of the claim templates: keep the old ones

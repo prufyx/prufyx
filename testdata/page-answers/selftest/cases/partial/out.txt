@@ -1,0 +1,4 @@
+Verdict: UNKNOWN. 1 of 2 NOT checked. And more words on the same line.
+Findings:
+- BLOCKED: thing, field x between y
+  do: put it back now
