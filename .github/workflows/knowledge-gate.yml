@@ -73,7 +73,9 @@ jobs:
   gate:
     name: Knowledge gate
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # A scheduled or manual run re-derives a whole slice and gets more time; a
+    # run that judges a change (pull request, queue) keeps the short timeout.
+    timeout-minutes: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 180 || 60 }}
     # Read rights only. The last three are for the evidence of a bot approval
     # of a core gate file: the check runs, their workflow runs and report, and
     # the pull request's comments.
@@ -605,8 +607,11 @@ jobs:
           if [ -f "${RUNNER_TEMP}/rerun-worklist.json" ]; then
             args+=(--rerun-worklist "${RUNNER_TEMP}/rerun-worklist.json")
           fi
+          # The pass over unchanged records reads commits and trees over
+          # anonymous git: it needs far more of them than the REST limit of a
+          # token allows.
           if [ "${GITHUB_EVENT_NAME}" = "schedule" ] || [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
-            args+=(--rederive-all --shard "${SHARD}")
+            args+=(--rederive-all --shard "${SHARD}" --git-objects)
           fi
           status=0
           token="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
