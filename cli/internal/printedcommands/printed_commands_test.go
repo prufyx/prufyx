@@ -445,13 +445,15 @@ func pageLine(l string) string {
 	return strings.ReplaceAll(l, "$PREVIEW_DIR/", "")
 }
 
+// literalVar is a line of an example page that sets a variable to a fixed text
+// (a time, a folder of the repository).
+var literalVar = regexp.MustCompile(`^\s*([A-Za-z_][A-Za-z0-9_]*)='([^'$\\]*)'\s*$`)
+
 // folderVar is a line of an example page that makes the folder the page works
 // in: a variable set to a new temporary folder or to a folder under $PREVIEW_DIR.
 // The check runs every command in a folder of its own, so a path under that
 // variable is a path in the run folder.
-var literalVar = regexp.MustCompile(`^\s*([A-Za-z_][A-Za-z0-9_]*)='([^'$\\]*)'\s*$`)
-
-var folderVar =regexp.MustCompile(`^\s*([A-Za-z_][A-Za-z0-9_]*)="?(\$\(mktemp -d[^)]*\)|\$PREVIEW_DIR(/[^"\s]*)?)"?\s*$`)
+var folderVar = regexp.MustCompile(`^\s*([A-Za-z_][A-Za-z0-9_]*)="?(\$\(mktemp -d[^)]*\)|\$PREVIEW_DIR(/[^"\s]*)?)"?\s*$`)
 
 // exampleLine reads the forms the example pages use for their private folder
 // and for the program they built; it is used for example pages only.
