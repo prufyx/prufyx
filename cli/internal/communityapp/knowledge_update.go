@@ -648,7 +648,16 @@ func unsupportedAdvice(err error) (reason, nextAction string) {
 // checks, and the current local database with it, except for a database with
 // an unfinished first import.
 func unsupportedAdviceFor(err error, wait storeWait) (reason, nextAction string) {
-	return unsupportedAdvice(err)
+	reason, nextAction = unsupportedAdvice(err)
+	const stayInUse = "; the embedded knowledge and the current local database stay in use"
+	const firstImport = "scans and checks that use it can be refused until a package this build can read is imported (`prufyx db update`), or --knowledge=embedded is given, which uses the knowledge built into the program"
+	switch wait {
+	case waitFirstImport:
+		nextAction = strings.TrimSuffix(nextAction, stayInUse) + "; this database holds an unfinished first import, so " + firstImport
+	case waitUnread:
+		nextAction += "; the exception is a database with an unfinished first import: " + firstImport
+	}
+	return reason, nextAction
 }
 
 func tooNewVersionHint(err error) string {
