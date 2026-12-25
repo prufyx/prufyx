@@ -111,6 +111,10 @@ type UnknownComponent struct {
 	// (the chart name when the versions are chart versions); the scan report of
 	// a component set aside shows them.
 	current, currentSource, target, targetSource, chart string
+	// byChart marks a catalog component set aside because it was declared as
+	// a hop of a chart with no reviewed source; helm is that declaration.
+	byChart                                             bool
+	helm                                                *scanconfig.HelmEffective
 	Component                                           string
 	Reason                                              string
 	Detail                                              string
@@ -199,7 +203,9 @@ func Run(request Request, options Options) (Result, error) {
 	// A name the catalog lists without a component identity (curiefense) is
 	// set aside too: it used to be refused with itself as the closest name.
 	if !options.SkipUnknown {
-		onlyListed = func(slug string) bool { return scanlisted.Listed(slug) || slices.Contains(catalog.Projects(), slug) }
+		onlyListed = func(slug string) bool {
+			return scanlisted.Listed(slug) || slices.Contains(catalog.Projects(), slug) || chartNameAlone(options.Charts, catalog, effective, slug)
+		}
 	}
 	unknown = splitUnknown(catalog, &effective, request.NewestCovered, onlyListed)
 	request.NewestCovered = slices.DeleteFunc(slices.Clone(request.NewestCovered), func(slug string) bool {
@@ -210,6 +216,13 @@ func Run(request Request, options Options) (Result, error) {
 	}
 	if err := checkCharts(effective); err != nil {
 		return Result{}, err
+	}
+	if !options.SkipUnknown {
+		byChart, err := splitChartDeclarations(options.Charts, &effective)
+		if err != nil {
+			return Result{}, err
+		}
+		unknown = append(unknown, byChart...)
 	}
 	// A version of another scheme (linkerd edge-YY.M.N) is never compared: the
 	// component is set aside with a typed gap and the rest is evaluated.
@@ -595,11 +608,24 @@ func Run(request Request, options Options) (Result, error) {
 		report.Provider = &section
 	}
 	setAside := map[string]bool{}
+	chartNames := chartRun{charts: options.Charts, catalog: catalog, effective: effective, configDir: configDir, request: request, report: &report}
 	if !options.SkipUnknown {
 		for _, u := range unknown {
-			addSetAside(&report, u)
-			setAside[u.Component] = true
+			handled, err := chartNames.setAside(u)
+			if err != nil {
+				return Result{}, err
+			}
+			if !handled {
+				addSetAside(&report, u)
+			}
+			if !u.byChart {
+				setAside[u.Component] = true
+			}
 		}
+	}
+	if options.Charts != nil {
+		chartNames.effective = effective
+		chartNames.labelNotes(chartLabels(manifests.Documents))
 	}
 	report.CustomResources = customResourceReport(manifests, inventory, func(slug string) bool { _, ok := declaredCharts[slug]; return ok }, crRuns)
 	if !options.SkipUnknown {

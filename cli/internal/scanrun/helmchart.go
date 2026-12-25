@@ -107,59 +107,69 @@ func resolveCharts(effective scanconfig.Effective, configDir string, request Req
 			return nil, err
 		}
 		decl := &chartDeclaration{slug: slug, chart: chart, complete: declared.Complete.Set && declared.Complete.Value}
-		paths := declared.Values.Value
-		if declared.Values.Set && declared.Values.Source == scanconfig.FromFile {
-			paths = make([]string, 0, len(declared.Values.Value))
-			for _, file := range declared.Values.Value {
-				joined := filepath.Join(configDir, file)
-				if rel, err := filepath.Rel(configDir, joined); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-					return nil, usage(scanreport.UsageInputNotAccepted, scanreport.UsageHelmValuesPaths)
-				}
-				paths = append(paths, joined)
-			}
-		}
-		var files []map[string]any
-		var lines []string
 		decl.provenance = scanreport.HelmValues{Component: slug, Chart: chart.Name, Source: chart.Source, Files: []scanreport.HelmValuesFile{}, Declared: decl.complete}
-		for _, path := range paths {
-			record, raw, err := intake.ReadFile(path, intake.Options{Permissions: request.Permissions})
-			if err != nil {
-				return nil, inputError(err, request)
-			}
-			values, err := cncfprepare.DecodeHelmValues(raw)
-			if err != nil {
-				return nil, helmValuesFileError(record.Display, request)
-			}
-			files = append(files, values)
-			lines = append(lines, "file "+record.Digest)
-			decl.provenance.Files = append(decl.provenance.Files, scanreport.HelmValuesFile{File: record.Display, Digest: record.Digest})
-		}
-		var sets []cncfprepare.HelmSet
-		for index, text := range declared.Set.Value {
-			// An assignment is named by its position: its value is never
-			// printed, not even in a refusal.
-			set, err := cncfprepare.ParseHelmSet(text)
-			if err != nil {
-				return nil, usage(scanreport.UsageHelmSet, index+1)
-			}
-			sets = append(sets, set)
-			sum := sha256.Sum256([]byte(text))
-			lines = append(lines, "set sha256:"+hex.EncodeToString(sum[:]))
-		}
-		decl.provenance.Sets = len(sets)
-		sum := sha256.Sum256([]byte(strings.Join(append(lines, ""), "\n")))
-		decl.provenance.Digest = "sha256:" + hex.EncodeToString(sum[:])
-		decl.values, err = cncfprepare.MergeHelmValues(files, sets)
-		var conflict cncfprepare.HelmSetPathError
-		if errors.As(err, &conflict) && conflict.Index < len(declared.Set.Value) {
-			return nil, usage(scanreport.UsageInputNotAccepted, scanreport.Text(scanreport.UsageHelmSetPath, conflict.Index+1))
-		}
-		if err != nil {
-			return nil, ErrIntegrity
+		if err := readChartValues(decl, declared, configDir, request); err != nil {
+			return nil, err
 		}
 		out[slug] = decl
 	}
 	return out, nil
+}
+
+// readChartValues reads and merges the values declared for one chart into
+// decl, with their provenance.
+func readChartValues(decl *chartDeclaration, declared scanconfig.HelmEffective, configDir string, request Request) error {
+	paths := declared.Values.Value
+	if declared.Values.Set && declared.Values.Source == scanconfig.FromFile {
+		paths = make([]string, 0, len(declared.Values.Value))
+		for _, file := range declared.Values.Value {
+			joined := filepath.Join(configDir, file)
+			if rel, err := filepath.Rel(configDir, joined); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+				return usage(scanreport.UsageInputNotAccepted, scanreport.UsageHelmValuesPaths)
+			}
+			paths = append(paths, joined)
+		}
+	}
+	var files []map[string]any
+	var lines []string
+	for _, path := range paths {
+		record, raw, err := intake.ReadFile(path, intake.Options{Permissions: request.Permissions})
+		if err != nil {
+			return inputError(err, request)
+		}
+		values, err := cncfprepare.DecodeHelmValues(raw)
+		if err != nil {
+			return helmValuesFileError(record.Display, request)
+		}
+		files = append(files, values)
+		lines = append(lines, "file "+record.Digest)
+		decl.provenance.Files = append(decl.provenance.Files, scanreport.HelmValuesFile{File: record.Display, Digest: record.Digest})
+	}
+	var sets []cncfprepare.HelmSet
+	for index, text := range declared.Set.Value {
+		// An assignment is named by its position: its value is never
+		// printed, not even in a refusal.
+		set, err := cncfprepare.ParseHelmSet(text)
+		if err != nil {
+			return usage(scanreport.UsageHelmSet, index+1)
+		}
+		sets = append(sets, set)
+		sum := sha256.Sum256([]byte(text))
+		lines = append(lines, "set sha256:"+hex.EncodeToString(sum[:]))
+	}
+	decl.provenance.Sets = len(sets)
+	sum := sha256.Sum256([]byte(strings.Join(append(lines, ""), "\n")))
+	decl.provenance.Digest = "sha256:" + hex.EncodeToString(sum[:])
+	merged, err := cncfprepare.MergeHelmValues(files, sets)
+	var conflict cncfprepare.HelmSetPathError
+	if errors.As(err, &conflict) && conflict.Index < len(declared.Set.Value) {
+		return usage(scanreport.UsageInputNotAccepted, scanreport.Text(scanreport.UsageHelmSetPath, conflict.Index+1))
+	}
+	if err != nil {
+		return ErrIntegrity
+	}
+	decl.values = merged
+	return nil
 }
 
 // helmValuesFileError is the refusal of a values file outside the strict

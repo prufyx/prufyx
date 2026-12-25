@@ -208,6 +208,16 @@ const (
 	// GapNoScanKnowledgeProjectCheck is the same for a project that has a
 	// separate `check project` route; the route is named as separate.
 	GapNoScanKnowledgeProjectCheck GapKey = ReasonComponentNotCovered + "/no-scan-knowledge-project-check"
+	// A chart name is recognised (see chartidentity.ChartContents): the
+	// declared versions are chart versions, so nothing is decided from them,
+	// and every component the chart installs is named.
+	GapChartNotComponent       GapKey = ReasonComponentNotCovered + "/chart-not-component"
+	GapChartNoRules            GapKey = ReasonComponentNotCovered + "/chart-no-rules"
+	GapChartInstalls           GapKey = ReasonComponentNotCovered + "/chart-installs"
+	GapChartInstallsCondition  GapKey = ReasonComponentNotCovered + "/chart-installs-conditional"
+	GapChartInstallsUnknown    GapKey = ReasonComponentNotCovered + "/chart-installs-unknown-component"
+	GapChartUnrecorded         GapKey = ReasonComponentNotCovered + "/chart-version-not-recorded"
+	GapChartSeveralRepository  GapKey = ReasonComponentNotCovered + "/chart-several-repositories"
 )
 
 // Reason is the gap reason of the key.
@@ -424,6 +434,22 @@ var gapMessages = map[GapKey]gapMessage{
 		"drop --now to evaluate at the real time, or use newer knowledge (build from newer source, or `prufyx db import` a signed package you trust)", 3},
 	GapChartKubernetesVersion: {"rule %[1]s needs the Kubernetes version the chart is installed on",
 		"give the cluster's target version with --to kubernetes=X.Y.Z and scan again", 1},
+	// The second argument of the next two is the span, as for a component
+	// with no scan knowledge.
+	GapChartNotComponent: {"%[1]s is a Helm chart, not a component: its versions are chart versions, so nothing about this upgrade%[2]s was checked",
+		"give the versions of what it installs, read from their images; see the other gaps", 2},
+	GapChartNoRules: {"chart %[2]s has no reviewed chart source; these are chart versions, so nothing about this upgrade%[3]s was checked",
+		"give the own versions of %[1]s with --from and --to, without --chart", 3},
+	GapChartInstalls: {"chart %[1]s installs %[2]s; a chart version is not its version, so it was not checked",
+		"give --from %[2]s=VERSION with its own version (see its image), the same for --to, without --chart", 2},
+	GapChartInstallsCondition: {"chart %[1]s installs %[2]s; a chart version is not its version, so it was not checked",
+		"give --from and --to %[2]s=VERSION; if %[3]s is false, give --chart, the values and --helm-values-complete", 3},
+	GapChartInstallsUnknown: {"chart %[1]s installs %[2]s, which scan does not know; it was not checked",
+		"read the release notes of %[2]s by hand", 2},
+	GapChartUnrecorded: {"chart %[1]s version %[2]s: what it installs is not recorded, so nothing it installs was checked",
+		"give the versions of what it installs with --from and --to, or check them by hand", 2},
+	GapChartSeveralRepository: {"chart name %[1]s is published by several repositories (%[2]s), so what it installs is not known",
+		"name the repository with --chart PROJECT=%[1]s@SOURCE", 2},
 }
 
 // GapReasons lists the closed vocabulary in order.
@@ -899,6 +925,19 @@ const NoteVersionOtherImage = "note: the current %[1]s version is unknown, decla
 // NoteVersionOtherImageUnreadable is the note a report carries when another
 // workload runs an image of the project whose version cannot be read.
 const NoteVersionOtherImageUnreadable = "note: the current %[1]s version is unknown, declare it with --from %[1]s=VERSION: the manifests give %[2]s, but another workload runs an image with no readable version (digest, latest or no tag): %[3]s"
+
+// The chart notes name what a chart seen in the helm.sh/chart label of a
+// workload installs. They change no verdict.
+const (
+	NoteChartInstalls    = "note: the manifests carry chart %[1]s %[2]s, which installs %[3]s; a chart version is not its version: give --from %[3]s=VERSION"
+	NoteChartConditional = "note: the manifests carry chart %[1]s %[2]s, which installs %[3]s (unless %[4]s is false): give --from %[3]s=VERSION"
+	NoteChartUnknown     = "note: the manifests carry chart %[1]s %[2]s, which installs %[3]s; scan does not know it, so check it by hand"
+	NoteChartUnrecorded  = "note: the manifests carry chart %[1]s %[2]s; what it installs is not recorded"
+	NoteChartSeveral     = "note: the manifests carry chart %[1]s %[2]s; several repositories publish that name, so what it installs is not known"
+	// NoteChartLeftOut names a component of a declared chart that the values,
+	// declared complete, switch off.
+	NoteChartLeftOut = "note: %[1]s is left out: %[2]s is false in the values declared complete for chart %[3]s"
+)
 
 // NotePreRelease is the note a report carries for a pre-release Kubernetes
 // version it was given, in every output format.
