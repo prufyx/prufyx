@@ -16,12 +16,15 @@ import (
 
 const (
 	foreignFlag = `--(?:old|new|old-again|new-again|renders-include-crds|plain-files|rendered-for|project-image|require-basis|option-records|kubernetes-not-stated)\b`
-	ownStep     = "check this by hand, or render both versions yourself and give them to prufyx compare"
+	// theirRenders is the advice to look at two renders the reader gave. Here
+	// the user gave none.
+	theirRenders = `your two renders`
+	ownStep      = "check this by hand, or render both versions yourself and give them to prufyx compare"
 )
 
 var (
-	foreign = regexp.MustCompile(foreignFlag)
-	// aside is a remark in brackets that names one of them.
+	foreign = regexp.MustCompile(foreignFlag + `|` + theirRenders)
+	// aside is a remark in brackets that names one of the flags.
 	aside = regexp.MustCompile(` \([^()]*` + foreignFlag + `[^()]*\)`)
 )
 
