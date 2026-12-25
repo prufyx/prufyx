@@ -103,11 +103,16 @@ func TestOrderLimitLineFloorsStandInFrontOfStoreRules(t *testing.T) {
 		input := `{"schema":"prufyx.io/operator-declared-constraint-input/v1alpha1","authority":"OPERATOR_DECLARED_MINIMIZED",` +
 			`"current":{"components":[{"component":"` + c.component + `","version":"` + c.from + `","facts":[]}]},` +
 			`"proposed":{"components":[{"component":"` + c.component + `","version":"` + c.to + `","facts":[{"id":"` + c.fact + `","state":"declared","boolValue":false}]}]}}`
-		report, err := store.EvaluateRule(c.project, c.rule, []byte(input), now)
+		report, err := store.Evaluate(c.project, []byte(input), now)
 		if err != nil {
 			t.Fatalf("%s %s -> %s: %v", c.project, c.from, c.to, err)
 		}
-		claims := report.Check.Claims
+		var claims []constraintengine.Claim
+		for _, claim := range report.Check.Claims {
+			if claim.RuleID == c.rule {
+				claims = append(claims, claim)
+			}
+		}
 		if len(claims) != 1 || claims[0].Status != c.want || constraintengine.OrderLimitWithheld(claims[0]) != (c.want == "UNKNOWN") {
 			t.Errorf("%s %s -> %s: %+v", c.project, c.from, c.to, claims)
 		}
