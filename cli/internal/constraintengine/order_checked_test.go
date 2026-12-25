@@ -6,7 +6,7 @@ import "testing"
 
 func TestUpgradeOrderChecked(t *testing.T) {
 	t.Parallel()
-	const contour, cilium, ceph, mariadb = "pkg:github/projectcontour/contour", "pkg:github/cilium/cilium","pkg:github/ceph/ceph", "pkg:github/mariadb-operator/mariadb-operator"
+	const contour, cilium, ceph, mariadb = "pkg:github/projectcontour/contour", "pkg:github/cilium/cilium", "pkg:github/ceph/ceph", "pkg:github/mariadb-operator/mariadb-operator"
 	for _, test := range []struct {
 		component, from, to string
 		want                bool
