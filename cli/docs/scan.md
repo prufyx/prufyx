@@ -922,6 +922,22 @@ identified by digest only. A `--helm-set` whose key passes through a value
 that is not a mapping (`a: 1` with `--helm-set a.b=2`) is refused, as Helm
 refuses it.
 
+### CustomResourceDefinition steps
+
+`helm upgrade` does not update the definitions a chart ships in `crds/`. For a
+declared step of the chart `traefik` (from 30.0.0) or `kube-prometheus-stack`
+(from 70.0.0), `scan` compares the definitions of the two releases and names
+what has to be done: apply them, check the ones the chart's templates install,
+keep the ones no longer shipped, or, for traefik, apply the newer Gateway API
+definitions that the chart does not carry. Where it cannot compare the two (a
+release it has not recorded, another repository, a downgrade, or a part of a
+chart it could not read) it says so. These are gaps only: they never pass or
+block anything, and no line about definitions does not mean the step is safe.
+
+The comparison uses no network. It reads a generated file built into the
+program, which names each chart archive and manifest with its digest; a test
+derives the file again from those inputs.
+
 ## Detected versions
 
 You do not have to declare `--from PROJECT=VERSION` for every project. For a

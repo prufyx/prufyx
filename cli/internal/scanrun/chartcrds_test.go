@@ -10,8 +10,8 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/scanreport"
 )
 
-// crdScan runs a scan of one chart declaration over the embedded knowledge.
-func crdScan(t *testing.T, component, chart, from, to string) Result {
+// chartCRDScan runs a scan of one chart declaration over the embedded knowledge.
+func chartCRDScan(t *testing.T, component, chart, from, to string) Result {
 	t.Helper()
 	dir := helmDir(t, map[string]string{})
 	call := []string{filepath.Join(dir, "manifest.yaml"), "--now", testNow, "--to", component + "=" + to}
@@ -24,8 +24,8 @@ func crdScan(t *testing.T, component, chart, from, to string) Result {
 	return mustScan(t, embeddedKnowledge(t), call...)
 }
 
-// crdText is every gap about CustomResourceDefinitions, detail and action.
-func crdText(report scanreport.Report) string {
+// chartCRDText is every gap about CustomResourceDefinitions, detail and action.
+func chartCRDText(report scanreport.Report) string {
 	var out []string
 	for _, gap := range report.Gaps {
 		if strings.Contains(gap.Detail, "CustomResourceDefinition") {
@@ -52,8 +52,8 @@ func TestScanNamesChartCRDStep(t *testing.T) {
 			"does not apply", "helm show crds kube-prometheus-stack --repo https://prometheus-community.github.io/helm-charts --version 93.0.0",
 		}},
 	} {
-		result := crdScan(t, tc.component, tc.chart, tc.from, tc.to)
-		text := crdText(result.Report)
+		result := chartCRDScan(t, tc.component, tc.chart, tc.from, tc.to)
+		text := chartCRDText(result.Report)
 		for _, want := range tc.want {
 			if !strings.Contains(text, want) {
 				t.Errorf("%s: no %q in:\n%s", name, want, text)
@@ -75,7 +75,7 @@ func TestScanChartCRDStepNotCompared(t *testing.T) {
 		"downgrade":            {"traefik", "43.4.0", "39.0.9"},
 		"no current version":   {"traefik", "", "43.4.0"},
 	} {
-		text := crdText(crdScan(t, "traefik", tc.chart, tc.from, tc.to).Report)
+		text := chartCRDText(chartCRDScan(t, "traefik", tc.chart, tc.from, tc.to).Report)
 		if !strings.Contains(text, "not compared") || strings.Contains(text, "apply --server-side") {
 			t.Errorf("%s:\n%s", name, text)
 		}
@@ -90,7 +90,7 @@ func TestScanChartCRDStepSilent(t *testing.T) {
 		"same version":         {"traefik", "43.4.0", "43.4.0"},
 		"another chart":        {"traefik-crds", "39.0.9", "43.4.0"},
 	} {
-		if text := crdText(crdScan(t, "traefik", tc.chart, tc.from, tc.to).Report); text != "" {
+		if text := chartCRDText(chartCRDScan(t, "traefik", tc.chart, tc.from, tc.to).Report); text != "" {
 			t.Errorf("%s:\n%s", name, text)
 		}
 	}
