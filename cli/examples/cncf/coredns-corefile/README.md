@@ -17,7 +17,7 @@ chmod 600 "$PREVIEW_DIR/Corefile"
 "$PREVIEW_DIR/prufyx-community" check cncf --project coredns \
   --coredns-corefile "$PREVIEW_DIR/Corefile" --coredns-corefile-complete \
   --coredns-distribution official --from 1.13.2 --to 1.14.7 \
-  --now 2026-09-13T00:00:00Z
+  --now 2026-12-25T00:00:00Z
 ```
 
 `blocked.Corefile` has a direct `federation` directive and returns `BLOCKED`.

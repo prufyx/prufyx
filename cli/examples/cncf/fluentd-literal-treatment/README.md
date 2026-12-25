@@ -19,7 +19,7 @@ chmod 600 "$tmp/input.json"
 "$tmp/prufyx-community" prepare cncf --project fluentd --input "$tmp/input.json" --from 1.17.1 --to 1.18.0 --format input >"$tmp/prepared.json"
 chmod 600 "$tmp/prepared.json"
 set +e
-"$tmp/prufyx-community" check cncf --project fluentd --input "$tmp/prepared.json" --now 2026-09-12T01:00:00Z --format human
+"$tmp/prufyx-community" check cncf --project fluentd --input "$tmp/prepared.json" --now 2026-12-25T00:00:00Z --format human
 rc=$?
 set -e
 test "$rc" -eq 10

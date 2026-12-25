@@ -11,7 +11,7 @@ cp examples/cncf/native-resources/cilium/broken.yaml "$work/cilium.yaml"
 "$PREVIEW_DIR/prufyx-community" check cncf --project cilium \
   --cilium-config-map "$work/cilium.yaml" --from 1.16.19 --to 1.17.18 \
   --cilium-distribution official_upstream --cilium-config-complete \
-  --cilium-config-precedence-resolved --now 2026-09-12T10:00:00Z
+  --cilium-config-precedence-resolved --now 2026-12-25T00:00:00Z
 ```
 
 The same flags work with `prepare cncf --format input`; redirect the canonical
@@ -26,7 +26,7 @@ or whole-upgrade safety.
   --cilium-config-precedence-resolved --format input >"$work/input.json"
 digest="sha256:$(shasum -a 256 "$work/input.json" | awk '{print $1}')"
 "$PREVIEW_DIR/prufyx-community" check cncf --project cilium --input "$work/input.json" \
-  --input-digest "$digest" --now 2026-09-12T10:00:00Z
+  --input-digest "$digest" --now 2026-12-25T00:00:00Z
 ```
 
 The minimizer admits syntactically valid version pairs for later signed metadata,

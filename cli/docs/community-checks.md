@@ -1295,8 +1295,8 @@ For an actual local observation and proposed workload, use:
   --observation-root ./observation \
   --proposed-workload ./proposed.json \
   --proposed-digest sha256:... \
-  --captured-at 2026-09-07T10:00:00Z \
-  --now 2026-09-07T10:00:00Z \
+  --captured-at 2026-12-25T00:00:00Z \
+  --now 2026-12-25T00:00:00Z \
   --max-age 24h
 ```
 

@@ -17,7 +17,7 @@ chmod 600 "$work/resource.json"
 "$PREVIEW_DIR/prufyx-community" check cncf --project kubernetes \
   --native-resource "$work/resource.json" --from 1.31.0 --to 1.32.0 \
   --distribution official_upstream --target-api-apply-required \
-  --resource-scope-complete --now 2026-09-12T10:00:00Z --format human
+  --resource-scope-complete --now 2026-12-25T00:00:00Z --format human
 ```
 
 `broken.json` is a scoped blocker and `fixed.json` clears that exact GVK
@@ -33,7 +33,7 @@ Prepare batch-ready canonical input without hand-authoring facts:
   --target-api-apply-required --resource-scope-complete --format input >"$work/input.json"
 digest="sha256:$(shasum -a 256 "$work/input.json" | awk '{print $1}')"
 "$PREVIEW_DIR/prufyx-community" check cncf --project kubernetes --input "$work/input.json" \
-  --input-digest "$digest" --now 2026-09-12T10:00:00Z
+  --input-digest "$digest" --now 2026-12-25T00:00:00Z
 ```
 
 The minimizer accepts syntactically valid declared version pairs so a future
