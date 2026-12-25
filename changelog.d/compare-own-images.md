@@ -1,6 +1,6 @@
 ### Added
 
-- `prufyx compare` takes `--project-image COMPONENT=REPOSITORY`, as `prufyx scan` does, so that the rules of cortex, prometheus or thanos are asked about images from your own registry. A result resting on the declaration says so.
+- `prufyx compare` takes `--project-image COMPONENT=REPOSITORY`, as `prufyx scan` does, so that the rules of cortex, prometheus or thanos are asked about images from your own registry. A result resting on the declaration says so, the declaration never removes a finding or counts an application as checked, and another project's own repository is refused.
 
 ### Fixed
 

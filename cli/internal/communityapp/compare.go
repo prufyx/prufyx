@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"regexp"
 	"slices"
@@ -135,6 +136,14 @@ func (r runtime) compare(args []string) int {
 					compareComponents + ", and each repository for one component")
 			}
 			return r.usage(strings.ReplaceAll(err.Error(), "prufyx scan --help", "prufyx "+compareCommand+" --help"))
+		}
+	}
+	// The repository is not quoted: the message holds under --redact too.
+	for _, repository := range slices.Sorted(maps.Keys(in.ProjectImages)) {
+		component := in.ProjectImages[repository]
+		if owner, other := scanrun.OtherProgram(repository, component); other {
+			return r.usage(fmt.Sprintf("--project-image: the repository given for %s is one that %s publishes; declare only a mirror or your own build of %s",
+				component, owner, component))
 		}
 	}
 	if current != "" && minorOf(kubernetesVersion.FindStringSubmatch(current)[1]) > minorOf(in.Target) {

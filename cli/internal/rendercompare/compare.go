@@ -215,6 +215,7 @@ func Compare(in Input) (Result, error) {
 		report.Notes = append(report.Notes, "the Kubernetes version these files were rendered for is not known")
 	}
 	report.Notes = append(report.Notes, c.repeatNotes()...)
+	report.Notes = append(report.Notes, c.unusedImages()...)
 	for _, run := range checks {
 		check, err := run(c)
 		if err != nil {
@@ -273,6 +274,33 @@ func (c *comparison) repeatNotes() []string {
 	if more := len(all) - maxNamed; more > 0 {
 		out = append(out, fmt.Sprintf("%d more label or annotation keys are written twice; the last one is read", more))
 	}
+	return out
+}
+
+// unusedImages says which declared repositories no container has an image of.
+func (c *comparison) unusedImages() []string {
+	used := map[string]bool{}
+	for _, r := range []render{c.old, c.next} {
+		for _, d := range r.documents {
+			if !isWorkload(d) {
+				continue
+			}
+			for _, container := range podContainers(map[identity]intake.Document{identityOf(d): d}) {
+				image, _ := container.value["image"].(string)
+				if repository, ok := scanrun.Repository(image); ok {
+					used[repository] = true
+				}
+			}
+		}
+	}
+	var out []string
+	for repository, slug := range c.in.ProjectImages {
+		if !used[repository] {
+			out = append(out, fmt.Sprintf("--project-image %s=%s: no container of a built-in workload on either side has an image of that repository",
+				slug, c.private(repository)))
+		}
+	}
+	slices.Sort(out)
 	return out
 }
 

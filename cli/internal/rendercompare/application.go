@@ -431,6 +431,49 @@ func application(c *comparison) (Check, error) {
 		again = podContainers(second)
 	}
 
+	// The containers are read without the declared images and, where some are
+	// declared, once more with them: a declaration only adds to the answer.
+	ties := c.in.ProjectImages
+	c.in.ProjectImages = nil
+	plain, err := c.askContainers(old, next, again)
+	c.in.ProjectImages = ties
+	if err != nil {
+		return Check{}, err
+	}
+	declared := plain
+	if len(ties) > 0 {
+		if declared, err = c.askContainers(old, next, again); err != nil {
+			return Check{}, err
+		}
+	}
+	c.addContainers(&check, next, plain, declared)
+	c.customWorkloads(&check)
+	if c.appUnread {
+		check.Done = false
+	}
+	if c.appAsked == 0 && !c.appUnread {
+		check.Done, check.State = false, StateNothing
+		check.Notes = append(check.Notes, c.nothingToAsk())
+	}
+	return check, nil
+}
+
+// containerAnswer is what one reading says about one container that was asked
+// about; check holds its reasons, notes and findings.
+type containerAnswer struct {
+	check Check
+	// who names the container, component the project it was asked as.
+	who, component string
+	// application and release are what the container is counted by.
+	application, release string
+	// helper is an init helper; answered says that every rule was decided.
+	helper, answered bool
+}
+
+// askContainers asks about each container of the new side whose image or options
+// change, with the declared images that c.in holds.
+func (c *comparison) askContainers(old, next, again map[containerID]podContainer) (map[containerID]*containerAnswer, error) {
+	out := map[containerID]*containerAnswer{}
 	versions := [2]map[string]string{}
 	// fromTag marks the versions that only the image tags give, declaredTag
 	// those that only the tags of declared images give.
@@ -442,7 +485,7 @@ func application(c *comparison) (Check, error) {
 	for side, documents := range [][]intake.Document{c.old.documents, c.next.documents} {
 		found, err := scanrun.DetectedVersions(documents, scanrun.ReaderComponents(), c.now())
 		if err != nil {
-			return Check{}, err
+			return nil, err
 		}
 		declared := [2]map[string]string{c.in.FromComponents, c.in.ToComponents}[side]
 		tags := taggedVersions([]map[containerID]podContainer{old, next}[side], c.in.ProjectImages)
@@ -458,7 +501,7 @@ func application(c *comparison) (Check, error) {
 					if len(upstream) > 1 {
 						advice = "one run takes one version of " + slug + ": " + separateRuns
 					}
-					return Check{}, refusal(fmt.Sprintf("%s %s=%s contradicts the image tag in the %s render, which names %s %s; %s",
+					return nil, refusal(fmt.Sprintf("%s %s=%s contradicts the image tag in the %s render, which names %s %s; %s",
 						[]string{"--from", "--to"}[side], slug, version, []string{"old", "new"}[side], slug, strings.Join(upstream, " and "), advice))
 				}
 				if len(upstream) > 1 {
@@ -482,10 +525,6 @@ func application(c *comparison) (Check, error) {
 	}
 	slices.SortFunc(ids, containerID.compare)
 	answers := map[string]componentAnswer{}
-	// The containers asked about and answered, per image repository; the steps
-	// their images take, and how many of them are init helpers.
-	asked, answered := map[string]int{}, map[string]int{}
-	released, helpers := map[string][]string{}, map[string]int{}
 	for _, id := range ids {
 		is := next[id]
 		was, existed := old[id]
@@ -499,23 +538,23 @@ func application(c *comparison) (Check, error) {
 		moving := sameImage && movingTag(imageOf(is.value))
 		unchanged := sameImage && sameOptions(was.value, is.value) && !(known && c.stepped(slug, versions))
 		if unchanged && !moving {
-			c.appSame++
 			continue
 		}
-		application := repositoryKey(imageOf(is.value), fmt.Sprintf("%v %s %s", id.object, id.list, id.name))
-		asked[application]++
 		var earlier any
 		if existed {
 			earlier = was.value["image"]
 		}
-		if step := releaseStep(earlier, is.value["image"]); !slices.Contains(released[application], step) {
-			released[application] = append(released[application], step)
+		one := &containerAnswer{
+			check:       Check{Done: true},
+			application: repositoryKey(imageOf(is.value), fmt.Sprintf("%v %s %s", id.object, id.list, id.name)),
+			release:     releaseStep(earlier, is.value["image"]),
+			helper:      id.list == "initContainers" && helperImage(imageOf(is.value)),
 		}
-		if id.list == "initContainers" && helperImage(imageOf(is.value)) {
-			helpers[application]++
-		}
+		out[id] = one
+		check := &one.check
 		object := c.objectOf(is.document)
 		who := fmt.Sprintf("%s, container %s", object, c.private(id.name))
+		one.who = who
 		if unchanged {
 			check.notDone(c.fixImage(), "%s: %s", who, movingWords(c.shownImage(imageOf(is.value))))
 			continue
@@ -547,6 +586,17 @@ func application(c *comparison) (Check, error) {
 			continue
 		}
 		who += c.declaredWords(slug, was, is)
+		one.who, one.component = who, slug
+		// The image the reader of this component reads.
+		reads := is
+		if slug == installedReader {
+			reads = was
+		}
+		if image, _ := reads.value["image"].(string); c.in.ProjectImages.Has(slug, image) && digestOnly(image) {
+			check.notDone("read the "+slug+" release notes between the releases these two images are",
+				"%s: %s: an image you declared is pinned by digest with no tag, and the rules read a declared image by its tag", who, step)
+			continue
+		}
 		other := c.unplacedImages(slug, was, is)
 		from, to := versions[0][slug], versions[1][slug]
 		// A version from a tag holds for the containers whose own tag names it.
@@ -608,7 +658,7 @@ func application(c *comparison) (Check, error) {
 			// this container.
 			var err error
 			if answer, err = c.askScan(slug, from, to); err != nil {
-				return Check{}, err
+				return nil, err
 			}
 			answers[slug] = answer
 		}
@@ -668,10 +718,10 @@ func application(c *comparison) (Check, error) {
 			}
 			ok, err := scanrun.ReadsContainer(read.document, id.list, id.name, slug, from, to, c.in.ProjectImages, c.now())
 			if err != nil {
-				return Check{}, err
+				return nil, err
 			}
 			if ok {
-				answered[application]++
+				one.answered = true
 				continue
 			}
 			next := fmt.Sprintf("check its arguments against the %s release notes from %s to %s", slug, clean(from), clean(to))
@@ -702,16 +752,96 @@ func application(c *comparison) (Check, error) {
 		}
 		check.notDone(next, "%s: %s: %s", who, step, strings.Join(answer.reasons, "; "))
 	}
+	return out, nil
+}
+
+// addContainers writes into check what the two readings say of the containers
+// and counts the applications. Every finding of the reading without declared
+// images stays, and only that reading makes a container count as checked: a
+// declaration may be wrong, and then nothing it says may take anything away.
+func (c *comparison) addContainers(check *Check, next map[containerID]podContainer, plain, declared map[containerID]*containerAnswer) {
+	ids := make([]containerID, 0, len(next))
+	for id := range next {
+		ids = append(ids, id)
+	}
+	slices.SortFunc(ids, containerID.compare)
+	// The containers asked about and answered, per image repository; the steps
+	// their images take, and how many of them are init helpers.
+	asked, answered := map[string]int{}, map[string]int{}
+	released, helpers := map[string][]string{}, map[string]int{}
+	for _, id := range ids {
+		base, chosen := plain[id], declared[id]
+		if chosen == nil || base != nil && base.answered {
+			chosen = base
+		}
+		if chosen == nil {
+			c.appSame++
+			continue
+		}
+		application := chosen.application
+		asked[application]++
+		if !slices.Contains(released[application], chosen.release) {
+			released[application] = append(released[application], chosen.release)
+		}
+		if chosen.helper {
+			helpers[application]++
+		}
+		switch {
+		case base != nil && base.answered:
+			answered[application]++
+		case chosen.answered:
+			chosen.check.notDone("make sure the image is "+chosen.component+": what was asked about it holds only then",
+				"%s: the rules of %s were asked only on the strength of your --project-image declaration, so it is not counted as checked", chosen.who, chosen.component)
+		}
+		check.Reasons = append(check.Reasons, chosen.check.Reasons...)
+		check.Done = check.Done && chosen.check.Done
+	}
+	// What the reading without declared images gives comes first and is kept as
+	// it is; the other adds what that one does not have.
+	findings, notes := map[string]bool{}, map[string]bool{}
+	for index, reading := range []map[containerID]*containerAnswer{plain, declared} {
+		for _, id := range ids {
+			one := reading[id]
+			if one == nil {
+				continue
+			}
+			for _, finding := range one.check.Findings {
+				key := findingKey(finding)
+				if index == 0 {
+					findings[key] = true
+				} else if findings[key] {
+					continue
+				}
+				check.Findings = append(check.Findings, finding)
+			}
+			for _, note := range one.check.Notes {
+				if index == 0 {
+					notes[note] = true
+				} else if notes[note] {
+					continue
+				}
+				check.Notes = append(check.Notes, note)
+			}
+		}
+	}
 	c.countApplications(asked, answered, helpers, released)
-	c.customWorkloads(&check)
-	if c.appUnread {
-		check.Done = false
+}
+
+// findingKey is what makes two findings of the two readings the same one.
+func findingKey(f Finding) string {
+	at := func(p *Place) Place {
+		if p == nil {
+			return Place{}
+		}
+		return *p
 	}
-	if c.appAsked == 0 && !c.appUnread {
-		check.Done, check.State = false, StateNothing
-		check.Notes = append(check.Notes, c.nothingToAsk())
-	}
-	return check, nil
+	return fmt.Sprintf("%v\x00%s\x00%s\x00%s\x00%v\x00%v", f.Object, f.Source, f.Message, f.Field, at(f.Old), at(f.New))
+}
+
+// digestOnly reports an image pinned by a digest and written without a tag.
+func digestOnly(image string) bool {
+	name, _, pinned := strings.Cut(image, "@")
+	return pinned && tagOf(name) == ""
 }
 
 // helperImage reports a general base image, which an init container runs to
