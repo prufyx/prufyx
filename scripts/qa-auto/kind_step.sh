@@ -444,13 +444,24 @@ PULL = re.compile(r"toomanyrequests|too many requests|pull rate limit|failed to 
 RATE = re.compile(r"toomanyrequests|too many requests|pull rate limit|rate limit exceeded|"
                   r"(?:HTTP(?:/[\d.]+)?|status(?: code)?:?) *429\b", re.I)
 
+# what the lab causes, whatever the release: the clock, the network, another operation, a missing thing, a port or an
+# address that is taken, a pull
+LAB = (r"deadline ?exceeded|timed out|i/o timeout|TLS handshake|"
+       r"no matches for kind|ensure CRDs are installed|resource mapping not found|could not find the requested resource|"
+       r"another operation|connection refused|connection reset|unable to connect|no such host|\bEOF\b|"
+       r"currently unable to handle|not ?found|already allocated|failed to allocate|" + PULL.pattern + "|" + RATE.pattern)
 # causes of a refused upgrade that say nothing of the release: one of them anywhere in the message and nothing counts
 NOT_A_BREAK = re.compile(
-    r"deadline ?exceeded|timed out|i/o timeout|TLS handshake|"
-    r"failed calling webhook|failed to call webhook|admission webhook|denied the request|denied request|is forbidden|"
-    r"no matches for kind|ensure CRDs are installed|resource mapping not found|could not find the requested resource|"
-    r"another operation|connection refused|connection reset|unable to connect|no such host|\bEOF\b|"
-    r"currently unable to handle|not ?found|" + PULL.pattern + "|" + RATE.pattern, re.I)
+    LAB + "|failed calling webhook|failed to call webhook|admission webhook|denied the request|denied request|is forbidden",
+    re.I)
+# the same for an observed step, which keeps what an admission check says: of "is forbidden" only a quota, the rights of
+# who asked, or a namespace on its way out
+NOT_OBSERVED = re.compile(
+    LAB + r'|exceeded quota|failed quota|is forbidden: user "[^"]*"[^\n]*(?:cannot |attempting to grant RBAC)|'
+    r"because it is being terminated", re.I)
+# a kind the server does not know: the lab's, unless the new release defines it
+NO_KIND = re.compile(r'(?:resource mapping not found for name: "[^"]*"[^\n]*?)?no matches for kind "([^"]+)" in version '
+                     r'"([^"/]+)/[^"]+"')
 # the wait of helm or kubectl itself: an observed step keeps it, kind_queue.timed_out reads it
 OWN_WAIT = re.compile(r"FAILED: (?:client rate limiter Wait returned an error: )?context deadline exceeded|"
                       r"timed out waiting for the condition")
@@ -606,6 +617,52 @@ def release_objects():
         if not r.returncode:
             found |= {(o.get("kind"), o.get("metadata", {}).get("name")) for o in objects(r.stdout)}
     return found
+
+# (group, kind) of the definitions the new release holds; what cannot be read is not in it
+def new_kinds():
+    if method == "manifest":
+        with open(tmp + "/to.yaml", encoding="utf-8-sig", errors="replace") as f:
+            text = f.read()
+    else:  # the refused release is not in the cluster: rendered here
+        r = helm("template", step["release"], package("to"), "--namespace", ns, "--values", tmp + "/values.json",
+                 "--include-crds")
+        text = "" if r.returncode else r.stdout
+    # only the definitions are read: a custom object of a kind not yet known would fail the whole file
+    parts = [d for d in re.split(r"(?m)^---.*$", text)
+             if re.search(r"""(?m)^kind:[ \t]*["']?CustomResourceDefinition\b""", d)]
+    if not parts:
+        return set()
+    with open(tmp + "/new-kinds.yaml", "w") as f:
+        f.write("\n---\n".join(parts))
+    r = kubectl("create", "--dry-run=client", "-f", tmp + "/new-kinds.yaml", "-o", "json")
+    if r.returncode:
+        return set()
+    return {(o.get("spec", {}).get("group"), o.get("spec", {}).get("names", {}).get("kind")) for o in objects(r.stdout)
+            if o.get("kind") == "CustomResourceDefinition"}
+
+# the names of the webhooks that are the release's: every one in a cluster of its own, else those served from the step's
+# namespaces
+def own_webhooks():
+    r = kubectl("get", "validatingwebhookconfigurations,mutatingwebhookconfigurations", "-o", "json")
+    if r.returncode:
+        return set()
+    return {w.get("name") for one in json.loads(r.stdout)["items"] for w in one.get("webhooks") or []
+            if not shared or w.get("clientConfig", {}).get("service", {}).get("namespace") in spaces}
+
+# whether the refusal of an observed step is the lab's: then nothing of the upgrade was seen
+def lab_refusal(stderr):
+    text = OWN_WAIT.sub("", stderr)
+    if NO_KIND.search(text):
+        if {(m.group(2), m.group(1)) for m in NO_KIND.finditer(text)} <= new_kinds():
+            text = NO_KIND.sub("a kind the release defines is missing", text)
+            text = text.replace("ensure CRDs are installed first", "")
+    if NOT_OBSERVED.search(text):
+        return True
+    called = re.search(r"failed (?:calling|to call) webhook", text)
+    if not called and not (shared and "admission webhook" in text):
+        return False
+    named = set(re.findall(r'(?:failed (?:calling|to call)|admission) webhook "([^"]+)"', text))
+    return not named or not named <= own_webhooks()
 
 # what a refused upgrade says against the release, or ""
 def broken(stderr):
@@ -833,16 +890,16 @@ try:
     r = install("to")
     error = ""
     if r.returncode and observe:
-        if NOT_A_BREAK.search(OWN_WAIT.sub("", r.stderr)):
+        if lab_refusal(r.stderr):
             end("could not run", "upgrade apply refused: " + r.stderr)
-        error ="upgrade refused: " + (" ".join(r.stderr.split()) or "no message")
+        error = "upgrade refused: " + (" ".join(r.stderr.split()) or "no message")
     elif r.returncode:
         if "storedVersions" in r.stderr:
             end("disagree", "a definition with a removed stored version was refused: " + r.stderr)
         why = broken(r.stderr)
         if why:
             end("disagree", "the upgrade was refused for an object of the release: " + why)
-        end("could not run","upgrade apply refused: " + r.stderr)
+        end("could not run", "upgrade apply refused: " + r.stderr)
     if method == "chart" and not error:
         shipped = shipped_by("to")
     if shipped and not error:

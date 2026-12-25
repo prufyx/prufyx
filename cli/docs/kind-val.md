@@ -865,7 +865,10 @@ For each claim, in this order:
    rolled back. A refusal of the chart or of its values is `helm-rejected`; a
    refusal of the server is `apply-rejected` with the reason and object it
    named, `deterministic` only for the four reasons of the contract with an
-   object. A permission refusal (`is forbidden`) or an admission denial is
+   object. An admission denial (a policy, a webhook, PodSecurity) is such a
+   refusal. A refusal that comes from the cluster of the run (a quota, a
+   permission or RBAC escalation of who asked, a namespace being terminated, a
+   port or address that is already allocated or cannot be allocated) is
    `error`: it says nothing of the release. A release that is not ready in the
    budget is `failed`.
 7. **To side.** Stable readiness again; the after-seeds are created and each

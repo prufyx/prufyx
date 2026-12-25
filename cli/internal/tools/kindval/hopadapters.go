@@ -165,16 +165,21 @@ func kubectlReason(msg string) string {
 // serverReasonRef is the reason in "Error from server (Invalid)".
 var serverReasonRef = regexp.MustCompile(`Error from server \(([A-Za-z]+)\)`)
 
-// notAllowed are the words of a refusal for who asked (is forbidden) or by an
-// admission check. A field the server does not let change reads "Forbidden:"
-// inside an "is invalid" message and is none of these.
-var notAllowed = regexp.MustCompile(`is forbidden|denied the request|denied request`)
+// takenByCluster are the words of a port or an address the cluster cannot give.
+const takenByCluster = `already allocated|failed to allocate`
+
+// labRefusal are the words of a refusal that says nothing of the release: a
+// quota, the rights of who asked, a namespace on its way out, a port or an
+// address that is taken.
+var labRefusal = regexp.MustCompile(`exceeded quota|failed quota|is forbidden: [Uu]ser "[^"]*"[^\n]*(?:cannot |attempting to grant RBAC)|because it is being terminated|` + takenByCluster)
+
+var takenRefusal = regexp.MustCompile(takenByCluster)
 
 // classifyHelm reads the exit and the message of an install or an upgrade.
 // The first match of this order wins: the server was not reached; a webhook
-// could not be called; the release did not come ready in the budget; who asked
-// or an admission check was refused, which is no answer about the release; the
-// server refused an object; nothing was sent because helm refused the chart or
+// could not be called; the release did not come ready in the budget; the lab
+// refused, which is no answer about the release; the server or an admission
+// check refused an object; nothing was sent because helm refused the chart or
 // its values; anything else is no answer.
 func classifyHelm(exit int, stderr string) helmOutcome {
 	msg := strings.TrimSpace(stderr)
@@ -190,10 +195,12 @@ func classifyHelm(exit int, stderr string) helmOutcome {
 		o.Kind, o.Reason = helmServerRefused, "InternalError"
 	case strings.Contains(msg, "timed out waiting for the condition") || strings.Contains(msg, "context deadline exceeded"):
 		o.Kind = helmTimedOut
-	case notAllowed.MatchString(msg):
+	case labRefusal.MatchString(msg):
 		o.Kind = helmError
 	case strings.Contains(msg, "is invalid"):
 		o.Kind, o.Reason = helmServerRefused, "Invalid"
+	case strings.Contains(msg, "is forbidden") || strings.Contains(msg, "denied the request") || strings.Contains(msg, "denied request"):
+		o.Kind, o.Reason = helmServerRefused, "Forbidden"
 	case strings.Contains(msg, "Error from server"):
 		o.Kind, o.Reason = helmServerRefused, "Rejected"
 		if m := serverReasonRef.FindStringSubmatch(msg); m != nil {
@@ -405,7 +412,7 @@ func answerOf(exit int, stderr string) clusterAnswer {
 	}
 	a := clusterAnswer{Message: firstLine(msg)}
 	reason := kubectlReason(msg)
-	if exit < 0 || transportFailure(msg) || reason == "" {
+	if exit < 0 || transportFailure(msg) || takenRefusal.MatchString(msg) || reason == "" {
 		a.Outcome = answerError
 		return a
 	}
