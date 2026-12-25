@@ -107,6 +107,7 @@ func TestCompareOtherDifferencesLeaveFieldsNotDone(t *testing.T) {
 		"kind not in tables": {one + custom("planted-one"), two + custom("planted-two")},
 		"config data":        {one + object3("ConfigMap", "d", "  namespace: shop\ndata: {k: planted-one}\n"), two + object3("ConfigMap", "d", "  namespace: shop\ndata: {k: planted-two}\n")},
 	} {
+		t.Log(name)
 		code, report, stdout := compareReport(t, pair[0], pair[1], strings.Replace(pair[0], "web:1.0.0", "web:2.0.0", 1), compareDeclared...)
 		check := report.Checks[checkOf(t, report, "fixed-fields")]
 		if code == ExitOK || check.Done || len(check.Reasons) == 0 {
