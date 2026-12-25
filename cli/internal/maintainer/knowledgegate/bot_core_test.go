@@ -23,7 +23,7 @@ import (
 // key here is generated for the test only.
 
 const (
-	coreFile       = "scripts/release-check.sh"
+	coreFile       = "tools/bot-signer/release-check.sh"
 	testReader     = "reader-account"
 	testParentSHA  = "1111111111111111111111111111111111111111"
 	testOtherSHA   = "2222222222222222222222222222222222222222"
@@ -276,7 +276,7 @@ func TestBotCoreAnnouncementInReport(t *testing.T) {
 		"content: " + r.CoreContentDigest + "\n", "commit: " + testHeadSHA + "\n", "@airstand:",
 		"https://github.com/example/repo/commit/" + testHeadSHA + "\n",
 		"https://github.com/example/repo/compare/main..." + testHeadSHA + "\n",
-		"Changed files (2):\n```\ncli/internal/newpkg/x.go\nscripts/release-check.sh\n```",
+		"Changed files (2):\n```\ncli/internal/newpkg/x.go\ntools/bot-signer/release-check.sh\n```",
 	} {
 		if !strings.Contains(r.CoreAnnouncement, want) {
 			t.Errorf("announcement lacks %q:\n%s", want, r.CoreAnnouncement)
@@ -289,7 +289,7 @@ func TestBotCoreUnannouncedIsReported(t *testing.T) {
 	t.Parallel()
 	for name, prepare := range map[string]func(base, head Tree){
 		"an unreadable gate file": func(_, head Tree) {
-			if err := os.Symlink("release-check.sh", filepath.Join(head.Root, "scripts", "link.sh")); err != nil {
+			if err := os.Symlink("release-check.sh", filepath.Join(head.Root, "tools", "bot-signer", "link.sh")); err != nil {
 				t.Fatal(err)
 			}
 		},
