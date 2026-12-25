@@ -77,7 +77,8 @@ elif "get" in a and a[a.index("get") + 1] in store or "get" in a and "/" in a[a.
         sys.exit('Error from server (NotFound): "%s" not found' % key)
     o = store[key]
     if upgraded and os.environ.get("FAKE_CHANGE") and key.endswith("/w1"):
-        o = dict(o, spec=dict(o["spec"], size=2, password="@OTHER@", added=True), status={"a": 1})
+        o = dict(o, spec=dict(o["spec"], size=2, password="@OTHER@", token={"a": "@OTHER@"}, added=True)
+                 if "password" in o["spec"] else o["spec"], status={"a": 1})
     print(json.dumps(o))
 elif "get" in a:
     print(json.dumps({"items": []}))
