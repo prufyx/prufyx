@@ -15,8 +15,10 @@ import (
 
 // SameSecretPayload reports that the core v1 Secret of that namespace and name
 // writes the same payload in old and next. again is a second render of the
-// installed version, or nil: an entry that old and again write differently is
-// made anew on each render, is not compared, and anew says that there was one.
+// installed version, or nil: an entry that old, again and next all hold, and
+// that old and again write differently, is made anew on each render, is not
+// compared, and anew says that there was one. An entry that goes or comes is a
+// change.
 // same is true only when old and next each hold the Secret once, alone or as a
 // member of a list, and what is compared is written without anchors or aliases;
 // in every other case the payloads may differ.
@@ -49,7 +51,7 @@ func SameSecretPayload(old, again, next []byte, namespace, name string) (same, a
 		}
 		for key := range keys {
 			switch {
-			case (one[key] == nil) != (two[key] == nil) || one[key] != nil && !sameTree(one[key], two[key]):
+			case madeAnew(one[key], two[key], three[key]):
 				anew = true
 			case !sameNode(one[key], three[key]):
 				same = false
@@ -57,14 +59,20 @@ func SameSecretPayload(old, again, next []byte, namespace, name string) (same, a
 		}
 	}
 	// The copy of the whole object that kubectl keeps.
-	if !sameNode(before[2], after[2]) {
-		if sameNode(before[2], second[2]) {
-			same = false
-		} else {
-			anew = true
-		}
+	switch {
+	case madeAnew(before[2], second[2], after[2]):
+		anew = true
+	case !sameNode(before[2], after[2]):
+		same = false
 	}
 	return same, anew
+}
+
+// madeAnew reports a node that is there all three times, written out, and that
+// the two renders of the installed version write differently.
+func madeAnew(old, again, next *yaml.Node) bool {
+	return old != nil && again != nil && next != nil &&
+		writtenOut(old) && writtenOut(again) && writtenOut(next) && !sameTree(old, again)
 }
 
 // sameNode reports two absent nodes, or two that are the same and written out.
