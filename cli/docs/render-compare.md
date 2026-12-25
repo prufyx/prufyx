@@ -211,6 +211,14 @@ done".
 The report also lists the container images before and after. That list is
 information and is not counted.
 
+A field that the two renders of the installed version write differently is not
+compared, and it leaves its check not done. One case does not: an entry of the
+annotations of an object or of its pod template that no check reads, such as a
+checksum of a random value. The check of fields names it in a note, without its
+value. The annotations of a Pod and those under `helm.sh/`,
+`argocd.argoproj.io/`, `kustomize.toolkit.fluxcd.io/` and
+`volume.beta.kubernetes.io/` are not such entries.
+
 ## What it does not check
 
 - How the application itself behaves.
