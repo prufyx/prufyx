@@ -259,18 +259,9 @@ type objectChange struct {
 	how    string
 }
 
-// otherImage is an image that changes outside the image field of a container:
-// in an argument or a variable of one, or in a custom resource.
-type otherImage struct {
-	where         string
-	before, after string
-}
-
 // differences is what the two sides differ in.
 type differences struct {
 	images map[imagePair]int
-	// elsewhere are the image changes outside the image field of a container.
-	elsewhere []otherImage
 	// named holds, per kind of name, the objects that differ in it, others the
 	// objects that differ in anything else.
 	named  [namedKinds][]int
@@ -300,179 +291,37 @@ func (d differences) differ() bool {
 	for _, objects := range d.named {
 		named += len(objects)
 	}
-	return len(d.images)+len(d.elsewhere)+len(d.others)+named > 0
+	return len(d.images)+len(d.others)+named > 0
 }
 
-// imageSetting is an image given to a container in an argument or a variable;
-// blank removes it from the object it was read from.
-type imageSetting struct {
-	image string
-	blank func()
-}
-
-// versionedImage splits an image reference that names its registry and has a
-// tag that is a version. Nothing else of an argument or a variable is read as an
-// image: it could be a value the user keeps to themselves.
-func versionedImage(value string) (repository string, ok bool) {
-	if len(value) > 512 || !imageRef.MatchString(value) {
-		return "", false
-	}
-	name, _, _ := strings.Cut(value, "@")
-	host, _, found := strings.Cut(name, "/")
-	tag := tagOf(name)
-	if !found || !strings.ContainsAny(host, ".:") || !releaseTag.MatchString(tag) {
-		return "", false
-	}
-	return strings.TrimSuffix(name, tag), true
-}
-
-// flagName is the form of a flag that is printed by its name.
-var flagName = regexp.MustCompile(`^--?[a-z][a-z0-9]*([.-][a-z0-9]+)*$`)
-
-// imageName reports a name of an argument or a variable under which an image may
-// be printed: one that does not speak of anything secret.
-func imageName(name string) bool {
-	return len(name) > 2 && settingName.MatchString(name) && !secretPath(name) && !strings.Contains(strings.ToLower(name), "pass")
-}
-
-// imageSettings are the images that the containers of a copied workload are
-// given in arguments and variables.
-func imageSettings(path []string, object map[string]any) map[string]imageSetting {
-	body := object
-	for _, step := range path {
-		body, _ = body[step].(map[string]any)
-	}
-	out := map[string]imageSetting{}
-	add := func(container, what, name, value string, blank func()) {
-		if _, ok := versionedImage(value); !ok || !imageName(name) {
-			return
-		}
-		key := container + "\x00" + what + "\x00" + name
-		if _, twice := out[key]; !twice {
-			out[key] = imageSetting{value, blank}
-		}
-	}
-	for _, list := range []string{"initContainers", "containers"} {
-		entries, _ := body[list].([]any)
-		for _, entry := range entries {
-			fields, _ := entry.(map[string]any)
-			name, _ := fields["name"].(string)
-			container := list + "\x00" + name
-			// The command and the arguments are one line.
-			var line []any
-			var lists [][]any
-			var at []int
-			for _, member := range []string{"command", "args"} {
-				words, _ := fields[member].([]any)
-				for index, word := range words {
-					line, lists, at = append(line, word), append(lists, words), append(at, index)
-				}
-			}
-			previous := ""
-			for index, word := range line {
-				text, _ := word.(string)
-				before := previous
-				previous = text
-				// No word after "--" is a flag.
-				if text == "--" {
-					break
-				}
-				if !strings.HasPrefix(text, "-") {
-					continue
-				}
-				// A word after a flag written without "=" can be its value, so it
-				// is not printed as a name; and nothing at all is read from it when
-				// that flag speaks of something secret.
-				maybeValue := strings.HasPrefix(before, "-") && !strings.Contains(before, "=")
-				if maybeValue && !imageName(strings.TrimLeft(before, "-")) {
-					continue
-				}
-				flag, value, joined := strings.Cut(text, "=")
-				holds := index
-				if !joined && index+1 < len(line) {
-					value, _ = line[index+1].(string)
-					holds = index + 1
-				}
-				words, place := lists[holds], at[holds]
-				what := "argument"
-				if maybeValue || !flagName.MatchString(flag) {
-					what = "unnamed argument"
-				}
-				add(container, what, strings.TrimLeft(flag, "-"), value, func() {
-					if joined {
-						words[place] = flag + "="
-					} else {
-						words[place] = ""
-					}
-				})
-			}
-			variables, _ := fields["env"].([]any)
-			for _, variable := range variables {
-				setting, _ := variable.(map[string]any)
-				called, _ := setting["name"].(string)
-				value, _ := setting["value"].(string)
-				add(container, "variable", called, value, func() { setting["value"] = "" })
-			}
-		}
-	}
-	return out
-}
-
-// settingImages records the images that change in arguments and variables and
-// takes them out of the two copies.
-func (c *comparison) settingImages(found *differences, object Object, path []string, was, is map[string]any) {
-	before, after := imageSettings(path, was), imageSettings(path, is)
-	for _, key := range slices.Sorted(maps.Keys(after)) {
-		old, existed := before[key]
-		next := after[key]
-		if !existed || old.image == next.image {
-			continue
-		}
-		first, _ := versionedImage(old.image)
-		second, _ := versionedImage(next.image)
-		if first != second {
-			continue
-		}
-		parts := strings.Split(key, "\x00")
-		container, what, name := parts[1], parts[2], parts[3]
-		switch what {
-		case "argument":
-			what += " --" + c.private(name)
-		case "variable":
-			what += " " + c.shownKey(name)
-		default:
-			what = "an argument"
-		}
-		found.elsewhere = append(found.elsewhere, otherImage{
-			where:  fmt.Sprintf("%s of %s, container %s", what, object, c.shownKey(container)),
-			before: c.shownImage(old.image), after: c.shownImage(next.image),
-		})
-		old.blank()
-		next.blank()
-	}
-}
-
-// blankCustom empties the image fields of a custom resource whose paths are
-// listed; it walks as customImages does.
-func blankCustom(node any, path string, depth int, listed map[string]bool) {
-	if depth > 20 {
-		return
-	}
-	switch value := node.(type) {
+// undescribed is a copy of an object without the labels and annotations of any
+// metadata.
+func undescribed(value any) any {
+	switch typed := value.(type) {
 	case map[string]any:
-		for key, item := range value {
-			here := path + "." + key
-			if listed[here] {
-				value[key] = ""
-				continue
+		out := map[string]any{}
+		for key, item := range typed {
+			if fields, ok := item.(map[string]any); ok && key == "metadata" {
+				fields = maps.Clone(fields)
+				delete(fields, "labels")
+				delete(fields, "annotations")
+				// An empty one says what an absent one does.
+				if len(fields) == 0 {
+					continue
+				}
+				item = fields
 			}
-			blankCustom(item, here, depth+1, listed)
+			out[key] = undescribed(item)
 		}
+		return out
 	case []any:
-		for index, item := range value {
-			blankCustom(item, fmt.Sprintf("%s[%d]", path, index), depth+1, listed)
+		out := make([]any, len(typed))
+		for index, item := range typed {
+			out[index] = undescribed(item)
 		}
+		return out
 	}
+	return value
 }
 
 func (c *comparison) differences() differences {
@@ -504,14 +353,21 @@ func (c *comparison) differences() differences {
 		}
 		// The documents hold no payload of a Secret; only one written the same
 		// in both is left out of what was not seen.
-		dataDiffers := key.group == "" && key.kind == "Secret" && !intake.SameSecretPayload(c.old.raw, c.next.raw, key.namespace, key.name)
-		if dataDiffers {
-			out.secrets++
+		secret := key.group == "" && key.kind == "Secret"
+		if secret {
+			same, anew := intake.SameSecretPayload(c.old.raw, c.againRaw(), c.next.raw, key.namespace, key.name)
+			if !same {
+				out.secrets++
+			}
+			if anew {
+				c.random[c.objectOf(next).String()+": its data"] = true
+			}
 		}
 		was, is := c.stable(key, old, next)
-		// Before images are taken out of the two copies below. A Secret whose
-		// data differs does not count as compared: no check reads the data.
-		if !dataDiffers && !reflect.DeepEqual(was, is) {
+		// Before images are taken out of the two copies below. A label or an
+		// annotation is no change a check holds, and no check reads the data of
+		// a Secret: a Secret never counts.
+		if !secret && !reflect.DeepEqual(undescribed(was), undescribed(is)) {
 			out.changed[key] = true
 		}
 		if isWorkload(old) && isWorkload(next) {
@@ -536,30 +392,17 @@ func (c *comparison) differences() differences {
 				}
 			}
 		}
+		// Only the image field of a container is printed: a custom resource
+		// whose image can move is named, not the image.
 		if custom(next) {
 			oldImages, newImages := map[string]string{}, map[string]string{}
 			customImages(was, "", 0, oldImages)
 			customImages(is, "", 0, newImages)
-			secret := secretDocument(old) || secretDocument(next)
-			listed := map[string]bool{}
-			for _, path := range slices.Sorted(maps.Keys(newImages)) {
-				image, previous := newImages[path], oldImages[path]
-				switch {
-				case previous == image && movingTag(image):
-					out.moving = append(out.moving, c.shownCustomImage(secret, path, image))
-				case previous != "" && previous != image && !secret && !secretPath(path) && isFieldName(path):
-					out.elsewhere = append(out.elsewhere, otherImage{
-						where:  fmt.Sprintf("field %s of %s", c.customPath(strings.TrimPrefix(path, ".")), c.objectOf(next)),
-						before: c.shownImage(previous), after: c.shownImage(image),
-					})
-					listed[path] = true
+			for path, image := range newImages {
+				if oldImages[path] == image && movingTag(image) {
+					out.moving = append(out.moving, "an image of "+c.objectOf(next).String())
 				}
 			}
-			blankCustom(was, "", 0, listed)
-			blankCustom(is, "", 0, listed)
-		}
-		if isWorkload(old) && isWorkload(next) {
-			c.settingImages(&out, c.objectOf(next), podPath(next), was, is)
 		}
 		if reflect.DeepEqual(was, is) {
 			continue
@@ -617,16 +460,6 @@ func (c *comparison) opening() string {
 	cut := len(pairs) - maxNamed
 	if cut > 0 {
 		parts = append(parts, fmt.Sprintf("%d more image changes", cut))
-	}
-	// An image given elsewhere than in an image field is named by itself.
-	said := map[imagePair]bool{}
-	for _, image := range found.elsewhere {
-		pair := imagePair{image.before, image.after}
-		if said[pair] || len(said) >= maxNamed {
-			continue
-		}
-		said[pair] = true
-		parts = append(parts, "image "+image.before+" becomes "+image.after+" ("+image.where+")")
 	}
 	for _, part := range namedParts(found.named, found.unsteady) {
 		parts = append(parts, part.text)
