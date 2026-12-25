@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -35,7 +36,8 @@ func packWithCandidate(t *testing.T, ruleID string) []byte {
 	if err := json.Unmarshal(pack["entries"], &entries); err != nil {
 		t.Fatal(err)
 	}
-	replaced := false
+	// The pack holds its entries in rule id order.
+	at, replaced := len(entries), false
 	for i, entry := range entries {
 		var head struct {
 			Rule struct {
@@ -45,12 +47,15 @@ func packWithCandidate(t *testing.T, ruleID string) []byte {
 		if err := json.Unmarshal(entry, &head); err != nil {
 			t.Fatal(err)
 		}
-		if head.Rule.ID == ruleID {
-			entries[i], replaced = candidate, true
+		if head.Rule.ID >= ruleID {
+			at, replaced = i, head.Rule.ID == ruleID
+			break
 		}
 	}
-	if !replaced {
-		entries = append(entries, candidate)
+	if replaced {
+		entries[at] = candidate
+	} else {
+		entries = slices.Insert(entries, at, json.RawMessage(candidate))
 	}
 	if pack["entries"], err = json.Marshal(entries); err != nil {
 		t.Fatal(err)

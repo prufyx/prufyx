@@ -23,8 +23,8 @@
     },
     "evidence": {
       "state": "active",
-      "reviewedAt": "2026-12-25T10:30:00Z",
-      "validUntil": "2027-03-25T10:30:00Z",
+      "reviewedAt": "2026-12-25T09:00:00Z",
+      "validUntil": "2027-03-25T09:00:00Z",
       "sources": [
         {
           "id": "metallb-addresspool-crd-0-13-12",
