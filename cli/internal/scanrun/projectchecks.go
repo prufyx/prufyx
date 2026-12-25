@@ -589,7 +589,9 @@ const lokiImageConfigPath = "/etc/loki/local-config.yaml"
 
 // lokiConfigPath is the configuration file the container's arguments name. Any
 // argument that can override a setting of the file is a doubt, so only the
-// file, the target and the environment expansion switch are accepted.
+// file, the target and the environment expansion switch are accepted. The
+// image's default file is read only without any argument: arguments replace the
+// image's default arguments, which are what name that file.
 func lokiConfigPath(container map[string]any) (string, bool) {
 	if _, command := container["command"]; command {
 		return "", false
@@ -636,6 +638,9 @@ func lokiConfigPath(container map[string]any) (string, bool) {
 		}
 	}
 	if file == "" {
+		if len(list) > 0 {
+			return "", false
+		}
 		file = lokiImageConfigPath
 	}
 	return file, true
@@ -681,6 +686,9 @@ func readArgoWorkflows(manifests intake.Workspace, u UnknownComponent) (readings
 		prepared, err := projectprepare.PrepareWorkload(u.Component, raw, u.current, u.target, true)
 		switch {
 		case err != nil || prepared.State != "PREPARED":
+			if hasArgoServer(document) {
+				unread = append(unread, unreadShape)
+			}
 		case repeated(manifests, document):
 			unread = append(unread, unreadRepeated)
 		default:
@@ -691,6 +699,21 @@ func readArgoWorkflows(manifests intake.Workspace, u UnknownComponent) (readings
 		unread = []string{unreadNoWorkload}
 	}
 	return readings, unread
+}
+
+// hasArgoServer reports that the Deployment holds the server's container.
+func hasArgoServer(document intake.Document) bool {
+	spec, _ := document.Value["spec"].(map[string]any)
+	template, _ := spec["template"].(map[string]any)
+	pod, _ := template["spec"].(map[string]any)
+	containers, _ := pod["containers"].([]any)
+	for _, item := range containers {
+		container, _ := item.(map[string]any)
+		if container["name"] == "argo-server" {
+			return true
+		}
+	}
+	return false
 }
 
 // readMariaDBResources reads every MariaDB resource of the input for the field

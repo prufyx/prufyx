@@ -573,6 +573,11 @@ func Run(request Request, options Options) (Result, error) {
 			if err := containerArgs(knowledge, now, &report, manifests, *component, changeListed, request.TrustPolicy, request.ProjectImages, request.ProjectImagesAlone, request.Redact); err != nil {
 				return Result{}, err
 			}
+			// A database can list a component and hold nothing for it: the
+			// compiled-in project checks still run.
+			if _, err := runProjectChecks(&report, manifests, declaredOfComponent(slug, *component), true, now, request.TrustPolicy); err != nil {
+				return Result{}, err
+			}
 			continue
 		}
 		if gap, unavailable := storeGap(store, slug); unavailable {
