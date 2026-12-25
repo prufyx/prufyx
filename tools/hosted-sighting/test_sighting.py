@@ -236,19 +236,47 @@ class Workflow(unittest.TestCase):
         self.assertIn('--program "${PROGRAM}"', self.text)
         self.assertIn("group: hosted-sighting-${{ inputs.platform }}-${{ inputs.program }}", self.text)
 
-    def test_one_job_in_one_run(self):
+    def parts(self):
+        """(before the jobs, the job that runs the foreign programs, the job that publishes)."""
+        head, _, jobs = self.text.partition("\njobs:\n")
+        sight, mark, publish = jobs.partition("\n  publish:\n")
+        self.assertTrue(mark)
+        return head, sight, publish
+
+    def test_two_jobs_in_one_run(self):
         jobs = self.text.partition("\njobs:\n")[2]
-        self.assertEqual(re.findall(r"^  ([\w-]+):", jobs, re.M), ["sight"])
-        for word in ("matrix", "strategy", "needs:"):
+        self.assertEqual(re.findall(r"^  ([\w-]+):", jobs, re.M), ["sight", "publish"])
+        for word in ("matrix", "strategy"):
             self.assertNotIn(word, self.text)
+        _, sight, publish = self.parts()
+        self.assertNotIn("needs", sight)
+        self.assertEqual(re.findall(r"^    needs:.*$", publish, re.M), ["    needs: sight"])
+        # Publishing follows a successful sighting and nothing else.
+        self.assertNotIn("if:", publish)
+        self.assertNotIn("continue-on-error", self.text)
 
     def test_no_permission_no_secret_no_cache(self):
-        self.assertEqual(re.findall(r"^[ \t]*permissions:.*$", self.text, re.M), ["permissions: {}"])
+        head, sight, publish = self.parts()
+        self.assertEqual(re.findall(r"^permissions:.*$", head, re.M), ["permissions: {}"])
+        self.assertEqual(re.findall(r"^[ \t]*permissions:.*$", sight, re.M), ["    permissions: {}"])
         # One program is named for what it manages; only its own option line is left out.
-        text = self.text.replace("\n          - external-secrets\n", "\n", 1)
+        text = (head + sight).replace("\n          - external-secrets\n", "\n", 1)
         for word in ("secrets", "github.token", "GITHUB_TOKEN", "cache", "self-hosted", "vars.", "write",
                      "docker run", "--privileged"):
             self.assertNotIn(word, text)
+
+    def test_the_publishing_job(self):
+        _, _, publish = self.parts()
+        self.assertEqual(re.search(r"^    permissions:\n((?:      .*\n)+)", publish, re.M).group(1),
+                         "      actions: read\n      contents: write\n")
+        self.assertEqual(len(re.findall(r"permissions:", publish)), 1)
+        for word in ("secrets.", "cache", "self-hosted", "vars.", "docker", "uses:", "sighting.py", "measure.py",
+                     "inputs.request }}\"", "needs.sight"):
+            self.assertNotIn(word, publish)
+        self.assertEqual(publish.count("github.token"), 1)
+        self.assertIn("          GITHUB_TOKEN: ${{ github.token }}\n", publish)
+        self.assertIn("merge-base --is-ancestor", publish)
+        self.assertIn('python3 -I "${RUNNER_TEMP}/src/tools/hosted-sighting/publish.py" --program "${PROGRAM}"', publish)
 
     def test_one_pinned_action_that_only_uploads(self):
         uses = re.findall(r"^\s*(?:- )?uses: (\S+)", self.text, re.M)
@@ -257,7 +285,7 @@ class Workflow(unittest.TestCase):
 
     def test_no_expression_inside_a_script(self):
         scripts = re.findall(r"^( +)run: \|\n((?:\1 +.*\n|\n)+)", self.text, re.M)
-        self.assertEqual(len(scripts), 2)
+        self.assertEqual(len(scripts), 4)
         for _, script in scripts:
             self.assertNotIn("${{", script)
 
