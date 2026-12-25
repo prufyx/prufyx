@@ -1,0 +1,21 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: nightly-report
+  namespace: default
+spec:
+  schedule: "0 2 * * *"
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: alerts
+  namespace: default
+spec:
+  groups:
+  - name: a
+    rules:
+    - alert: Down
+      expr: up{job="${JOB}"} == 0
+      annotations:
+        summary: "{{ $labels.instance }} is down"
