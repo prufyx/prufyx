@@ -163,9 +163,9 @@ change. Giving `--source` or `--release-plan` keeps the rules described above
   above this build) is reported as `KNOWLEDGE_TOO_NEW_FOR_THIS_CLIENT` and exits
   `15`. `db update`, `db import` and `db verify` change nothing and persist no trust state:
   `scan` and `check` use what they used before, and a later readable package
-  imports normally. The one exception is a database whose first import was
-  stopped: `scan` and `check` that use it stay refused until a package this build
-  can read is imported (see the table under
+  imports normally. The one exception is a database with a stopped update or a
+  stopped first import: `scan` and `check` that use it stay refused until
+  `prufyx db update` finishes it with a package this build can read (see the table under
   [Automatic use of the local database](#automatic-use-of-the-local-database)).
   The message names the minimum version when
   the package states one; upgrade prufyx. A package that fails signature, hash or
@@ -186,8 +186,8 @@ change. Giving `--source` or `--release-plan` keeps the rules described above
   the feed (the message names the release page,
   https://github.com/prufyx/prufyx/releases/latest), otherwise the feed has not
   been republished for this release yet. `scan` and `check` use what they used
-  before, with the same exception for a stopped first import as for exit `15`
-  above.
+  before, with the same exception for a stopped update or first import as for
+  exit `15` above.
   The capability and every other manifest field are read only after the package
   size and format bounds, the expected archive digest, the signed metadata under
   the pinned root and the signed length and digest of every project target have
@@ -333,7 +333,9 @@ deletes the database and the protection that keeps older knowledge out (its
 trust state and clock floor): afterwards an older signed package is accepted
 again. It is safe when you made the store yourself with `prufyx db update` on
 this machine and nobody else could write to the directory. If you do not know
-where the store came from, keep a copy of the directory first. For a first
+where the store came from, keep a copy of the directory first. The refusal
+message names `--knowledge=embedded` first, and says that after the removal the
+program forgets which knowledge was the newest it had. For a first
 import that `prufyx db status` says cannot be finished (it names the removal),
 nothing earlier is lost: there was no earlier database.
 

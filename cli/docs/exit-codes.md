@@ -57,10 +57,12 @@ republished if this prufyx is the newer side.
 
 - `prufyx db update` and `prufyx db import`: the package was not installed, and
   `scan` and `check` use what they used before. The exception is a database
-  whose first import was stopped (`prufyx db status` says `RECOVERY_REQUIRED`
-  and `trust source: none`): `scan` and `check` that use it are refused (exit
-  `3`) until a package this build can read is imported with `prufyx db update`.
+  with a stopped update or a stopped first import (`prufyx db status` says
+  `RECOVERY_REQUIRED`): `scan` and `check` that use it are refused (exit `3`)
+  until `prufyx db update` finishes it with a package this build can read.
   `--knowledge=embedded` uses the knowledge built into the program meanwhile.
+  `db update` says which of the two it found; `db import` does not read the
+  database, so it claims nothing about it and points to `prufyx db status`.
 - `prufyx db verify` reads no database and changes nothing.
 - `scan` and `check cncf` with an explicit `--knowledge-db` holding a too-new
   database: nothing was evaluated and the embedded knowledge was not used (an

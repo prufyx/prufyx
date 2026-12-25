@@ -225,10 +225,10 @@ expired rule, a missing declaration. Read the reason lines. Full tables:
 - If `prufyx db update` exits `15` ("too new for this prufyx"), the published
   knowledge needs a newer prufyx. Nothing was installed, and `scan` and `check`
   use what they used before; upgrade prufyx, then run `db update` again. The
-  one exception is a first import that was stopped (`prufyx db status` says
-  `RECOVERY_REQUIRED` and `trust source: none`): `scan` and `check` that use it
-  are refused (exit `3`) until `db update` can import a package your build
-  reads. Pass `--knowledge=embedded` meanwhile. Upgrade soon: until you do, you get no renewals or withdrawals, and an
+  one exception is a stopped update or a stopped first import
+  (`prufyx db status` says `RECOVERY_REQUIRED`): `scan` and `check` that use
+  it are refused (exit `3`) until `db update` can finish it with a package your
+  build reads. Pass `--knowledge=embedded` meanwhile. Upgrade soon: until you do, you get no renewals or withdrawals, and an
   older answer, including a `PASS`, may be wrong until its rule expires (up to
   90 days from its review; a pinned lease rule has no such end, see
   [knowledge-updates.md](knowledge-updates.md)). Do not remove the store for
