@@ -136,7 +136,7 @@ func TestScanRunsTheGrafanaCheckOnTheMountedConfig(t *testing.T) {
 		"directory mount": grafanaBundle(grafanaLegacyINI),
 		"subPath mount":   grafanaWorkload(subPath, grafanaVolume) + "---\n" + configMapYAML("grafana", "monitoring", "grafana.ini", grafanaLegacyINI),
 		"items mapping":   grafanaWorkload(grafanaContainer, items) + "---\n" + configMapYAML("grafana", "monitoring", "main.ini", grafanaLegacyINI),
-		"environment":     grafanaWorkload("image: grafana/grafana:11.0.0\nenv:\n- {name: GF_ALERTING_ENABLED, value: \"true\"}\n", ""),
+		"variable over a false key": grafanaWorkload(grafanaContainer+"env:\n- {name: GF_ALERTING_ENABLED, value: \"true\"}\n", grafanaVolume) + "---\n" + configMapYAML("grafana", "monitoring", "grafana.ini", grafanaDisabledINI),
 	} {
 		result := projectScan(t, map[string]string{"a.yaml": manifest}, grafanaUpgrade...)
 		t.Run(name, func(t *testing.T) {
@@ -191,6 +191,71 @@ func TestScanGrafanaCheckDoesNotBlockWhatItCannotShowIsRead(t *testing.T) {
 			result := projectScan(t, test.manifests, grafanaUpgrade...)
 			requireUnread(t, result, test.want, "prufyx check project --project grafana --effective-config FILE")
 		})
+	}
+}
+
+// Grafana applies GF_ALERTING_ENABLED only over an [alerting] enabled key its
+// configuration already holds, and its defaults hold none. The variable alone
+// decides nothing: no blocker, no pass, and a gap that says why.
+func TestScanGrafanaVariableNeedsTheKeyInTheReadFile(t *testing.T) {
+	t.Parallel()
+	const (
+		noKey  = "has no [alerting] enabled key for it to override"
+		noFile = "GF_ALERTING_ENABLED takes effect only over an [alerting] enabled key"
+	)
+	variable := func(value string) string {
+		return grafanaContainer + "env:\n- {name: GF_ALERTING_ENABLED, value: \"" + value + "\"}\n"
+	}
+	with := func(value, ini string) string {
+		return grafanaWorkload(variable(value), grafanaVolume) + "---\n" + configMapYAML("grafana", "monitoring", "grafana.ini", ini)
+	}
+	for name, test := range map[string]struct{ manifest, want string }{
+		"no file at all":            {grafanaWorkload("image: grafana/grafana:11.0.0\nenv:\n- {name: GF_ALERTING_ENABLED, value: \"true\"}\n", ""), noFile},
+		"ConfigMap not in input":    {grafanaWorkload(variable("true"), grafanaVolume), noFile},
+		"false without a file":      {grafanaWorkload("image: grafana/grafana:11.0.0\nenv:\n- {name: GF_ALERTING_ENABLED, value: \"false\"}\n", ""), noFile},
+		"no alerting section":       {with("true", "[server]\nroot_url = /\n"), noKey},
+		"false, no section":         {with("false", "[server]\nroot_url = /\n"), noKey},
+		"section without the key":   {with("true", "[alerting]\nexecute_alerts = true\n"), noKey},
+		"unified alerting only":     {with("true", "[unified_alerting]\nenabled = true\n"), noKey},
+		"commented key":             {with("true", "[alerting]\n;enabled = true\n"), noKey},
+		"empty file":                {with("true", "\n"), noKey},
+		"empty value":               {with("true", "[alerting]\nenabled =\n"), "cannot read it exactly"},
+		"other case key":            {with("true", "[alerting]\nEnabled = true\n"), "cannot read it exactly"},
+		"false over a true key":     {with("false", grafanaLegacyINI), "found nothing to block"},
+		"no variable, no key":       {grafanaBundle("[server]\nroot_url = /\n"), "found nothing to block"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			result := projectScan(t, map[string]string{"a.yaml": test.manifest}, grafanaUpgrade...)
+			requireUnread(t, result, test.want, "prufyx check project --project grafana --effective-config FILE")
+		})
+	}
+}
+
+// Where the project checks ran, no line says the component is not evaluated.
+func TestScanListedComponentSaysOnlyTheProjectChecksRan(t *testing.T) {
+	t.Parallel()
+	for name, ini := range map[string]string{"blocker": grafanaLegacyINI, "gap": grafanaDisabledINI} {
+		t.Run(name, func(t *testing.T) {
+			_, paths := files(t, map[string]string{"a.yaml": grafanaBundle(ini)})
+			result, err := scan(t, knownKnowledge{embeddedKnowledge(t)}, append(append(append([]string{}, paths...), "--now", projectCheckNow), grafanaUpgrade...)...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkInvariants(t, result.Report)
+			text := projectGapText(result.Report)
+			if strings.Contains(text, "is not evaluated by scan yet") || strings.Count(text, "only the project checks of grafana") != 1 {
+				t.Fatalf("gaps:\n%s", text)
+			}
+		})
+	}
+	// A check that was not run leaves the component as not evaluated.
+	_, paths := files(t, map[string]string{"a.yaml": grafanaBundle(grafanaLegacyINI)})
+	result, err := scan(t, knownKnowledge{embeddedKnowledge(t)}, append(append([]string{}, paths...), "--now", projectCheckNow, "--to", "grafana=11.0.0")...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text := projectGapText(result.Report); !strings.Contains(text, "is not evaluated by scan yet") || strings.Contains(text, "only the project checks") {
+		t.Fatalf("gaps:\n%s", text)
 	}
 }
 
