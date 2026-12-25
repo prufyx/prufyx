@@ -63,6 +63,12 @@ is empty or holds no deployment file, or both sides are one folder. The exit
 status is 11 and only `--fail-on none` gives 0: unlike `scan`, `blocked` does
 not, because no check ran.
 
+The same holds when both versions were rendered and no check could hold one side
+against the other, for example when the chart renders custom resources only,
+without their definitions: the report says `nothing was compared`, and its JSON
+holds `"compared": true` and, under `comparison`, `"nothingCompared": true`.
+[render-compare.md](render-compare.md) says which renders these are.
+
 **The change holds no upgrade step.** The exit status is 0 under every
 `--fail-on`, and the report starts
 
