@@ -160,6 +160,35 @@ func TestPreviewDirFormIsSeenAndRun(t *testing.T) {
 	}
 }
 
+// The README of the repository is a page: its clone, its change into the
+// example folder and its printed answer are read, and a changed answer is red.
+func TestReadmeBlockIsRunAndItsAnswerCompared(t *testing.T) {
+	readme := "```sh\ngit clone --depth 1 https://github.com/prufyx/prufyx.git\ncd prufyx/examples/c && chmod 600 in.yaml\nprufyx scan\n```\n\nReal output (exit `10`):\n\n```\nBLOCKED: 1 problem\n```\n"
+	cli, program, _ := madeUp(t, "no command here\n", 10, "BLOCKED: 1 problem")
+	root := filepath.Dir(cli)
+	if err := os.MkdirAll(filepath.Join(root, "examples", "c"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "examples", "c", "in.yaml"), []byte("x: 1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "README.md"), []byte(readme), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	items := collect(t, filepath.Join(cli, "docs"))
+	if len(items) != 1 || items[0].page != readmePage || items[0].stated != 10 || items[0].answer != "BLOCKED: 1 problem" {
+		t.Fatalf("items: %+v", items)
+	}
+	list := listOf(t, "run\t10\t\t"+readmePage+"\t"+items[0].command)
+	if got := checkAll(cli, program, items, list); len(got) != 0 {
+		t.Errorf("want green, got %q", got)
+	}
+	_, program, _ = madeUp(t, "no command here\n", 10, "BLOCKED: 2 problems")
+	if got := checkAll(cli, program, items, list); len(got) != 1 || !strings.Contains(got[0], "first line differs") {
+		t.Errorf("an old answer must be red, got %q", got)
+	}
+}
+
 // A note "prints no output" is wrong when a json, text or console block follows directly.
 func TestTaggedOutputBlockNeedsNoNote(t *testing.T) {
 	page := "```sh\nprufyx check x --from 1.0.0 --to 2.0.0\n```\n\n```json\n{\"a\": 1}\n```\n"

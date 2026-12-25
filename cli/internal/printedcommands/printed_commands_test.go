@@ -296,6 +296,9 @@ func pagesOf(docs string) ([]string, error) {
 	return pages, err
 }
 
+// readmePage is how the list names the README of the repository.
+const readmePage = "../README.md"
+
 func collect(t *testing.T, docs string) []printed {
 	t.Helper()
 	pages, err := pagesOf(docs)
@@ -309,6 +312,13 @@ func collect(t *testing.T, docs string) []printed {
 			t.Fatal(err)
 		}
 		out = append(out, parsePage(page, strings.Split(string(raw), "\n"))...)
+	}
+	// The README of the repository is a page too: its examples are the first
+	// thing a reader runs.
+	if raw, err := os.ReadFile(filepath.Join(docs, "..", "..", "README.md")); err == nil {
+		out = append(out, parsePage(readmePage, strings.Split(string(raw), "\n"))...)
+	} else if !os.IsNotExist(err) {
+		t.Fatal(err)
 	}
 	return out
 }
@@ -847,7 +857,7 @@ func stage(cli string, it printed) (dir, why string) {
 		if strings.HasPrefix(path, "-") || !(strings.Contains(path, "/") || fileLike.MatchString(path)) {
 			continue
 		}
-		if _, err := os.Stat(filepath.Join(dir, path)); err != nil {
+		if _, err := os.Stat(filepath.Join(cwdIn(dir), path)); err != nil {
 			return fail("the page does not give the input " + path + " (the program only answers that it is missing)")
 		}
 	}
@@ -869,7 +879,7 @@ func runIn(dir, program string, it printed) outcome {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, program, it.args...)
-	cmd.Dir = dir
+	cmd.Dir = cwdIn(dir)
 	cmd.Env = []string{"PATH=" + filepath.Join(dir, "empty"), "HOME=" + dir, "TZ=UTC", "LC_ALL=C", "TMPDIR=" + dir}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
@@ -915,9 +925,16 @@ func answerOK(it printed, got outcome) bool {
 // examples, and the modes the page sets. Any other line is refused.
 func prepare(cli, dir string, it printed) error {
 	umask := os.FileMode(0o022)
+	cwd := "" // folder of the run, relative to dir, set by a `cd` of the page
 	apply := func(lines []string, strict bool) error {
 		for i := 0; i < len(lines); i++ {
 			l := strings.TrimSpace(lines[i])
+			if parts := strings.Split(l, " && "); len(parts) > 1 && (strings.HasPrefix(l, "cd ") || strings.HasPrefix(l, "mkdir ")) {
+				// "cd x && chmod 600 f": two lines, each read on its own.
+				lines = append(append(append([]string(nil), lines[:i]...), parts...), lines[i+1:]...)
+				i--
+				continue
+			}
 			f := strings.Fields(l)
 			switch {
 			case l == "" || strings.HasPrefix(l, "#"):
@@ -933,7 +950,19 @@ func prepare(cli, dir string, it printed) error {
 				if i >= len(lines) {
 					return fmt.Errorf("heredoc %s is not closed", name)
 				}
-				if err := putFile(dir, name, []byte(strings.Join(body, "\n")+"\n"), 0o666&^umask); err != nil {
+				if err := putFile(dir, filepath.Join(cwd, name), []byte(strings.Join(body, "\n")+"\n"), 0o666&^umask); err != nil {
+					return err
+				}
+			case strings.HasPrefix(l, "echo '") && strings.Contains(l, "' > "):
+				// echo 'TEXT' > file: one line of single-quoted text into a file.
+				text, name, _ := strings.Cut(strings.TrimPrefix(l, "echo '"), "' > ")
+				if strings.Contains(text, "'") || len(strings.Fields(name)) != 1 {
+					if strict {
+						return fmt.Errorf("unsupported line before the command: %q", l)
+					}
+					continue
+				}
+				if err := putFile(dir, filepath.Join(cwd, name), []byte(text+"\n"), 0o666&^umask); err != nil {
 					return err
 				}
 			case len(f) == 2 && f[0] == "umask":
@@ -944,7 +973,7 @@ func prepare(cli, dir string, it printed) error {
 				umask = os.FileMode(v)
 			case len(f) >= 3 && f[0] == "chmod" && f[1] == "600":
 				for _, name := range f[2:] {
-					p, err := inside(dir, name)
+					p, err := inside(dir, filepath.Join(cwd, name))
 					if err != nil {
 						return err
 					}
@@ -967,10 +996,28 @@ func prepare(cli, dir string, it printed) error {
 					}
 					continue
 				}
-				if err := putFile(dir, strings.Trim(f[2], `"'`), raw, 0o666&^umask); err != nil {
+				if err := putFile(dir, filepath.Join(cwd, strings.Trim(f[2], `"'`)), raw, 0o666&^umask); err != nil {
 					return err
 				}
-			case len(f) >= 2 && (f[0] == "cd" || (f[0] == "mkdir" && f[1] == "-p")) && strings.HasPrefix(f[len(f)-1], "/tmp/prufyx-quickstart"):
+			case len(f) == 2 && f[0] == "cd" && strings.HasPrefix(f[1], "/tmp/prufyx-"):
+				cwd = "" // the folder the page works in is the run folder
+			case len(f) == 3 && f[0] == "mkdir" && f[1] == "-p" && strings.HasPrefix(f[2], "/tmp/prufyx-"):
+			case len(f) == 2 && f[0] == "cd" && !filepath.IsAbs(f[1]) && !strings.ContainsAny(f[1], "$`*?~") && !strings.Contains(f[1], ".."):
+				// A folder of the cloned repository, made below.
+				next := filepath.Join(cwd, f[1])
+				if info, err := os.Stat(filepath.Join(dir, next)); err == nil && info.IsDir() {
+					cwd = next
+				} else if strict {
+					return fmt.Errorf("cd %s: the page does not give that folder", f[1])
+				}
+			case len(f) == 5 && f[0] == "git" && f[1] == "clone" && f[2] == "--depth" && f[3] == "1" && f[4] == "https://github.com/prufyx/prufyx.git":
+				// The clone is the examples of this tree, with no network.
+				if err := copyTree(filepath.Join(filepath.Dir(cli), "examples"), filepath.Join(dir, "prufyx", "examples")); err != nil {
+					return err
+				}
+			case strings.HasPrefix(l, "export PATH="):
+			case strings.HasPrefix(l, "v=v0.") && strings.Contains(l, "/releases/download") && strings.Contains(l, "sha256sum -c"):
+				// The install of the released build: the program under check stands for it.
 			default:
 				if strict {
 					return fmt.Errorf("unsupported line before the command: %q", l)
@@ -982,7 +1029,47 @@ func prepare(cli, dir string, it printed) error {
 	if err := apply(it.earlier, false); err != nil {
 		return err
 	}
-	return apply(it.prep, true)
+	if err := apply(it.prep, true); err != nil {
+		return err
+	}
+	if cwd != "" {
+		return os.WriteFile(filepath.Join(dir, cwdMarker), []byte(cwd), 0o600)
+	}
+	return nil
+}
+
+// cwdMarker holds the folder the page changed into, relative to the run folder.
+const cwdMarker = ".printed-cwd"
+
+// cwdIn is the folder a staged command runs in.
+func cwdIn(dir string) string {
+	raw, err := os.ReadFile(filepath.Join(dir, cwdMarker))
+	if err != nil {
+		return dir
+	}
+	return filepath.Join(dir, string(raw))
+}
+
+// copyTree copies the files of src under dst, with owner-only modes.
+func copyTree(src, dst string) error {
+	return filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(src, path)
+		target := filepath.Join(dst, rel)
+		switch {
+		case d.IsDir():
+			return os.MkdirAll(target, 0o700)
+		case d.Type().IsRegular():
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			return os.WriteFile(target, raw, 0o644)
+		}
+		return nil
+	})
 }
 
 func inside(dir, name string) (string, error) {
