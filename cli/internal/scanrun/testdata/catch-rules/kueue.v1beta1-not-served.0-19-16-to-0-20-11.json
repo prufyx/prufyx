@@ -1,0 +1,58 @@
+{
+  "description": "Kueue 0.20 no longer serves kueue.x-k8s.io/v1beta1. This checks only ClusterQueue and LocalQueue objects in the submitted apply set, for the exact pair 0.19.16 to 0.20.11. Other kinds, stored objects, conversion and schema changes are not checked.",
+  "project": "kueue",
+  "requiredFacts": [
+    {
+      "component": "pkg:github/kubernetes-sigs/kueue",
+      "description": "Custom-resource versions (group/version/Kind) of the Kueue custom resources in the complete target apply set.",
+      "enumTokens": null,
+      "id": "component.kueue.custom_resource_versions_set",
+      "side": "proposed",
+      "type": "set"
+    }
+  ],
+  "rule": {
+    "id": "kueue.v1beta1-not-served.0-19-16-to-0-20-11",
+    "operator": "forbid_set_member",
+    "subject": {"component": "pkg:github/kubernetes-sigs/kueue", "from": "0.19.16", "to": "0.20.11"},
+    "setCondition": {
+      "side": "proposed",
+      "component": "pkg:github/kubernetes-sigs/kueue",
+      "factId": "component.kueue.custom_resource_versions_set",
+      "members": ["kueue.x-k8s.io/v1beta1/ClusterQueue", "kueue.x-k8s.io/v1beta1/LocalQueue"]
+    },
+    "evidence": {
+      "state": "active",
+      "reviewedAt": "2026-12-25T09:00:00Z",
+      "validUntil": "2027-03-25T09:00:00Z",
+      "sources": [
+        {
+          "id": "kueue-0-20-changelog-v1beta1",
+          "url": "https://github.com/kubernetes-sigs/kueue/blob/f850823bead72095aaba55025a7efadfdfe3782a/CHANGELOG/CHANGELOG-0.20.md",
+          "revision": "f850823bead72095aaba55025a7efadfdfe3782a",
+          "contentDigest": "sha256:fd9e657ecb58d4a6ad8f7f629949167296fb06ebd4e7a5e412cf5c947401856e",
+          "startLine": 14,
+          "endLine": 16
+        },
+        {
+          "id": "kueue-0-20-11-clusterqueue-served-false",
+          "url": "https://github.com/kubernetes-sigs/kueue/blob/14e77940851e13bed256185ec57628e8c1a065de/config/components/crd/bases/kueue.x-k8s.io_clusterqueues.yaml",
+          "revision": "14e77940851e13bed256185ec57628e8c1a065de",
+          "contentDigest": "sha256:cc431617808d53fff70a952fd3d4edaaf98e71cab91bf6c89258e7aeb1ae72fe",
+          "startLine": 802,
+          "endLine": 802
+        },
+        {
+          "id": "kueue-0-20-11-localqueue-served-false",
+          "url": "https://github.com/kubernetes-sigs/kueue/blob/14e77940851e13bed256185ec57628e8c1a065de/config/components/crd/bases/kueue.x-k8s.io_localqueues.yaml",
+          "revision": "14e77940851e13bed256185ec57628e8c1a065de",
+          "contentDigest": "sha256:b48958ae90ad6c6ebd999269bfc1e1eed6a5c5c030897bb0efb8ef97293dcfb6",
+          "startLine": 425,
+          "endLine": 425
+        }
+      ]
+    },
+    "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+    "nextAction": "Change ClusterQueue and LocalQueue manifests to kueue.x-k8s.io/v1beta2 and run the upstream migration script before upgrading to 0.20.11; this check does not inspect stored objects."
+  }
+}

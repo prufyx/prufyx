@@ -1,0 +1,58 @@
+{
+  "description": "MetalLB 0.14.2 removed support for the legacy AddressPool API and 0.14.3 stopped deploying its definition and webhooks. This checks only AddressPool objects in the submitted apply set, for the exact pair 0.13.12 to 0.16.2. Stored objects, conversion and other configuration are not checked.",
+  "project": "metallb",
+  "requiredFacts": [
+    {
+      "component": "pkg:github/metallb/metallb",
+      "description": "Custom-resource versions (group/version/Kind) of the MetalLB custom resources in the complete target apply set.",
+      "enumTokens": null,
+      "id": "component.metallb.custom_resource_versions_set",
+      "side": "proposed",
+      "type": "set"
+    }
+  ],
+  "rule": {
+    "id": "metallb.addresspool-removed.0-13-12-to-0-16-2",
+    "operator": "forbid_set_member",
+    "subject": {"component": "pkg:github/metallb/metallb", "from": "0.13.12", "to": "0.16.2"},
+    "setCondition": {
+      "side": "proposed",
+      "component": "pkg:github/metallb/metallb",
+      "factId": "component.metallb.custom_resource_versions_set",
+      "members": ["metallb.io/v1alpha1/AddressPool", "metallb.io/v1beta1/AddressPool"]
+    },
+    "evidence": {
+      "state": "active",
+      "reviewedAt": "2026-12-25T09:00:00Z",
+      "validUntil": "2027-03-25T09:00:00Z",
+      "sources": [
+        {
+          "id": "metallb-addresspool-crd-0-13-12",
+          "url": "https://github.com/metallb/metallb/blob/4f7e29972652a6f415ad42898d0b5ef5adc06440/config/crd/bases/metallb.io_addresspools.yaml",
+          "revision": "4f7e29972652a6f415ad42898d0b5ef5adc06440",
+          "contentDigest": "sha256:705fb1eed61afe82ca262f74e1015557c624e86e15fcc880361c6384fc5a7382",
+          "startLine": 1,
+          "endLine": 20
+        },
+        {
+          "id": "metallb-addresspool-not-deployed-0-14-3",
+          "url": "https://github.com/metallb/metallb/blob/7051d76ac2a6cde09927be774ca5ad72ff30175a/website/content/release-notes/_index.md",
+          "revision": "7051d76ac2a6cde09927be774ca5ad72ff30175a",
+          "contentDigest": "sha256:bdc5518f617c4a5430b2f1eec32f74967894ac0af88e264413c7336d41ce7277",
+          "startLine": 6,
+          "endLine": 11
+        },
+        {
+          "id": "metallb-addresspool-support-removed-0-14-2",
+          "url": "https://github.com/metallb/metallb/blob/7051d76ac2a6cde09927be774ca5ad72ff30175a/website/content/release-notes/_index.md",
+          "revision": "7051d76ac2a6cde09927be774ca5ad72ff30175a",
+          "contentDigest": "sha256:bdc5518f617c4a5430b2f1eec32f74967894ac0af88e264413c7336d41ce7277",
+          "startLine": 12,
+          "endLine": 23
+        }
+      ]
+    },
+    "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+    "nextAction": "Convert every AddressPool object to IPAddressPool and its advertisement objects before upgrading to 0.16.2; this check does not convert or inspect the cluster."
+  }
+}

@@ -119,6 +119,9 @@ func checkCandidate(t *testing.T, slug, ruleID string, cases []catchCase) {
 				}
 				return
 			}
+			// A rule that applies and finds nothing is a claim the shipped
+			// knowledge does not make; it is logged so it is never unseen.
+			t.Logf("pass claims: %d, shipped knowledge %d", len(result.Report.Passes), len(run(shipped, c).Report.Passes))
 			if result.Exit != scanreport.ExitUnknown || result.Report.Verdict != scanreport.VerdictUnknown || len(result.Report.Findings) != 0 {
 				t.Fatalf("exit %d verdict %s\n%s", result.Exit, result.Report.Verdict, scanreport.Human(result.Report, scanreport.HumanOptions{}))
 			}
@@ -150,6 +153,26 @@ func TestCatchRuleDynatraceDynaKube(t *testing.T) {
 		{"another kind of the old version", removed, "EdgeConnect", "1.9.2", "1.10.4", false},
 		{"the release line before", removed, kind, "1.8.1", "1.9.2", false},
 		{"inside one line", removed, kind, "1.10.0", "1.10.4", false},
+	})
+}
+
+func TestCatchRuleKueueV1beta1(t *testing.T) {
+	const removed, kept = "kueue.x-k8s.io/v1beta1", "kueue.x-k8s.io/v1beta2"
+	checkCandidate(t, "kueue", "kueue.v1beta1-not-served.0-19-16-to-0-20-11", []catchCase{
+		{"the reviewed pair", removed, "ClusterQueue", "0.19.16", "0.20.11", true},
+		{"the second kind", removed, "LocalQueue", "0.19.16", "0.20.11", true},
+		{"served version", kept, "ClusterQueue", "0.19.16", "0.20.11", false},
+		{"a kind the rule does not name", removed, "Workload", "0.19.16", "0.20.11", false},
+		{"a pair nobody reviewed", removed, "ClusterQueue", "0.18.0", "0.19.16", false},
+	})
+}
+
+func TestCatchRuleMetalLBAddressPoolLaterTarget(t *testing.T) {
+	const removed, kind = "metallb.io/v1beta1", "AddressPool"
+	checkCandidate(t, "metallb", "metallb.addresspool-removed.0-13-12-to-0-16-2", []catchCase{
+		{"the reviewed pair", removed, kind, "0.13.12", "0.16.2", true},
+		{"the replacement object", removed, "IPAddressPool", "0.13.12", "0.16.2", false},
+		{"another start", removed, kind, "0.14.9", "0.16.2", false},
 	})
 }
 
