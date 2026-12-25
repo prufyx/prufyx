@@ -398,6 +398,20 @@ func TestWorkflowChecksPinnedCitationsOnSchedule(t *testing.T) {
 	}
 }
 
+// The scheduled and manual runs re-derive a whole shard and get more time; a
+// run that judges a change keeps the short timeout.
+func TestWorkflowTimeoutIsLongerOnlyForScheduledRuns(t *testing.T) {
+	t.Parallel()
+	raw, err := os.ReadFile(workflowPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = "    timeout-minutes: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 180 || 60 }}\n"
+	if strings.Count(string(raw), want) != 1 {
+		t.Fatalf("the gate job must run 180 minutes on schedule and manual runs and 60 otherwise (%q)", want)
+	}
+}
+
 // TestWorkflowMergeGroup pins the merge queue mode: the trigger exists, the
 // queue entry is read and verified before the gate runs, the gate is still
 // built from the group base, and no step can be skipped or turned into a
