@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/prufyx/prufyx/cli/internal/scanreport"
 )
 
 // Attacks on the rule that no output of compare holds the value of a Secret, or
@@ -310,6 +312,8 @@ func TestCompareLeaksProjectImageValues(t *testing.T) {
 	for name, value := range map[string]string{
 		"credentials":      "thanos=user:" + word + "@registry.example/thanos",
 		"url":              "thanos=https://user:" + word + "@registry.example/thanos",
+		"user only":        "thanos=" + word + "@registry.example/thanos",
+		"query after tag":  "thanos=registry.example/thanos:v1?token=" + word,
 		"query":            "thanos=registry.example/thanos?token=" + word,
 		"no component":     "user:" + word + "@registry.example/thanos",
 		"two equals":       "thanos=--password=" + word,
@@ -322,7 +326,11 @@ func TestCompareLeaksProjectImageValues(t *testing.T) {
 		"long":             "thanos=" + strings.Repeat("a", 600) + word,
 		"nothing after it": "thanos=",
 	} {
-		for _, extra := range [][]string{nil, {"--format", "json"}, {"--redact"}, {"--format", "json", "--redact"}} {
+		var runs [][]string
+		for _, format := range scanreport.Formats() {
+			runs = append(runs, []string{"--format", format}, []string{"--format", format, "--redact"})
+		}
+		for _, extra := range runs {
 			code, stdout, stderr := scan(value, extra...)
 			if code != ExitUsage || stdout != "" {
 				t.Errorf("%s %v: the value is accepted: %d\n%s", name, extra, code, stdout)

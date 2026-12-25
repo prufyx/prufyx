@@ -3,6 +3,7 @@
 package scanrun
 
 import (
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -187,6 +188,19 @@ func repositoryOf(reference string) (string, bool) {
 	return host + "/" + strings.Join(parts, "/"), true
 }
 
+// unshownImage stands for an image address that is not printed.
+const unshownImage = "(not an image reference)"
+
+var addressDigest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+
+// printableAddress reports an image reference of which parts may be printed:
+// one without "?" or "#", and whose only "@" begins its digest. Anything else
+// may hold a user, a password or a token.
+func printableAddress(reference string) bool {
+	_, digest, pinned := strings.Cut(reference, "@")
+	return !strings.ContainsAny(reference, "?#") && (!pinned || addressDigest.MatchString(digest))
+}
+
 // inImageTable reports whether the image table lists the repository of the
 // reference at all, whatever its project or state. An unreadable table lists
 // everything: nothing is then taken from a tag.
@@ -348,6 +362,9 @@ func otherWorkloadImages(documents []intake.Document, slug, version string, repo
 			if reference == "" {
 				continue
 			}
+			// The address decides as written; it is named only when it holds no
+			// part that may be a credential.
+			printable := printableAddress(reference)
 			reference = normalizeReference(reference)
 			repo, imageVersion := "", ""
 			result := imageidentity.Match(reference, now)
@@ -363,6 +380,9 @@ func otherWorkloadImages(documents []intake.Document, slug, version string, repo
 				}
 				repo = candidate
 				imageVersion, _ = plainTagVersion(reference)
+			}
+			if !printable {
+				repo = unshownImage
 			}
 			switch imageVersion {
 			case version:
