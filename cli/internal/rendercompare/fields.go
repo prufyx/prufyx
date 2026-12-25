@@ -77,6 +77,10 @@ func (c *comparison) walkFields(prefix string, a, b map[string]any, out []string
 		was, wasMap := old.(map[string]any)
 		is, isMap := next.(map[string]any)
 		path := prefix + keyName(key)
+		// In a custom resource which names the API gives is not known.
+		if c.hideNames && prefix != "metadata." && !(prefix == "" && slices.Contains([]string{"spec", "status", "metadata"}, key)) {
+			path = prefix + c.shownKey(key)
+		}
 		both := (wasMap || !inOld) && (isMap || !inNew)
 		switch {
 		case both && (key == "annotations" || key == "labels") && strings.HasSuffix(prefix, "metadata."):
@@ -161,6 +165,7 @@ func takePod(object map[string]any, path []string) map[string]any {
 func (c *comparison) fieldChange(d intake.Document, was, is map[string]any) (Change, bool) {
 	var parts []string
 	c.noValues = secretObject(d)
+	c.hideNames = c.in.Redact && custom(d)
 	a, _ := deepCopy(was).(map[string]any)
 	b, _ := deepCopy(is).(map[string]any)
 	if isConfigMap(d) {
