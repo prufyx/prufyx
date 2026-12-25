@@ -835,9 +835,12 @@ definition of any kind of the group (Traefik 3.0 and `traefik.containo.us`,
 grafana-operator 5.0 and `integreatly.org`). This is not switched on: a target
 must set `removedGroupRules`, and none does. With it, each removed definition of
 such a group gets a rule that forbids the versions the earlier line served, only
-when all of these hold: no file of a later release holds both `APIService` and
-the group name; the definition is attributed uniquely to the project; the
-rules of the pair hold for both whole lines; the target has no `remote` source
+when all of these hold: no file read for this check, at any release of the later
+line, holds both `APIService` and the group name (the check reads only files
+ending in `.yaml`, `.yml`, `.json`, `.go`, `.tpl`, `.tmpl`, `.gotmpl`,
+`.jsonnet`, `.libsonnet`, `.cue` or `.j2`, in any letter case, and follows no
+symbolic link, so an `APIService` in any other file is not seen); the definition
+is attributed uniquely to the project; the rules of the pair hold for both whole lines; the target has no `remote` source
 and its lines can bound a rule; the full-tree scan is clean at every release of
 the later line; and no release of the later line defines any custom resource of
 the group, under the listed paths or in an install channel. The claim is about
@@ -1153,9 +1156,11 @@ re-deriving the records of that target's id.
 ## Changes from version 2.21.0
 
 Version 2.22.0 can derive rules for a whole API group a later line no longer
-defines (above), for a target that sets `removedGroupRules`. No target sets it:
-output is unchanged for every target, except the extractor version and the code
-digest.
+defines (above), for a target that sets `removedGroupRules`. No target sets it,
+so output is unchanged for every target except `external-secrets`, apart from the
+extractor version and the code digest. The `external-secrets` target file changes
+in the same release: its first line (`minFrom`) moves from 2.7 to 0.15, so a run
+of that target also covers the pairs from 0.15.
 
 ## Changes from version 2.19.0
 
