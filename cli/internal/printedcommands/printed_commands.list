@@ -2,7 +2,7 @@
 # Fields (tab separated): run<TAB>promised exit code<TAB>empty or "no first-line check: reason"<TAB>page<TAB>command
 #                         skip<TAB>reason in words<TAB>empty<TAB>page<TAB>command
 # pinned: 2026-12-25T00:00:00Z
-# runs: 59
+# runs: 60
 run	10		../README.md	prufyx scan
 run	11		../README.md	prufyx scan rendered.yaml --from kubernetes=1.24.0 --to kubernetes=1.25.0
 run	10		../README.md	prufyx scan rendered.yaml --from kubernetes=1.24.0 --to kubernetes=1.25.0 --distribution official_upstream --resource-scope-complete --target-api-apply-required
@@ -39,7 +39,7 @@ skip	the printed text needs shell syntax (pipe, redirection, expansion or simila
 skip	a template or synopsis with placeholders or alternatives, not a command with its input		beta-tester-guide.md	prufyx catalog checks --project SLUG --from X --to Y # rules, command and input each reads
 skip	a template or synopsis with placeholders or alternatives, not a command with its input		beta-tester-guide.md	prufyx check cncf --project SLUG --help # that project's input flags
 skip	a template or synopsis with placeholders or alternatives, not a command with its input		beta-tester-guide.md	prufyx check cncf --project SLUG --input input.json --now 2026-10-18T00:00:00Z
-skip	the page does not give the input in a form the check can create: unsupported line before the command: "echo '{\"prometheus\":{\"servicemonitor\":{\"path\":\"/custom\"}}}' > values.json"		beta-tester-guide.md	prufyx check cert-manager-values --from 1.20.3 --to 1.21.1 --values values.json
+run	10	no first-line check: the page prints no output under this command, only prose about it	beta-tester-guide.md	prufyx check cert-manager-values --from 1.20.3 --to 1.21.1 --values values.json
 skip	the page does not give the input rendered.yaml (the program only answers that it is missing)		beta-tester-guide.md	prufyx plan rendered.yaml --from kubernetes=1.29.15 --to kubernetes=1.33.0 --distribution official_upstream --resource-scope-complete --target-api-apply-required
 skip	the page does not give the input input.json (the program only answers that it is missing)		beta-tester-guide.md	prufyx check cncf --project falco --input input.json --via 0.36.2,0.37.0 --now 2026-11-20T00:00:00Z
 skip	the printed text needs shell syntax (pipe, redirection, expansion or similar), which this check never evaluates		beta-tester-guide.md	prufyx db verify cncf-projects.tar --profile cncf-projects --bootstrap-root root.json --bootstrap-root-digest "$DIGEST"
