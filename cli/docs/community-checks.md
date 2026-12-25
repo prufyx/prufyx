@@ -399,6 +399,15 @@ upgrade). No such rule is shipped yet. See
 [custom-resources.md](custom-resources.md).
 
 ```sh
+umask 077
+cat > manifests.yaml <<'YAML'
+apiVersion: kafka.strimzi.io/v1beta2
+kind: Kafka
+metadata:
+  name: events
+  namespace: kafka
+YAML
+chmod 600 manifests.yaml
 ./prufyx check cncf --project strimzi --custom-resources manifests.yaml \
   --custom-resources-complete --from 0.51.0 --to 1.0.0 \
   --now 2026-12-25T00:00:00Z

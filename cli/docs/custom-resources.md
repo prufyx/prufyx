@@ -197,8 +197,9 @@ chmod 600 manifests.yaml
   --now 2026-12-25T00:00:00Z
 ```
 
-With the knowledge of this release (it has a first and a last day: a pinned time
-before its last review answers `UNKNOWN`, see [quickstart.md](quickstart.md)):
+With the knowledge of this release (it has a first and a last day: the answer
+below holds for a pinned time after 2026-12-24 and before 2027-01-25, see
+[quickstart.md](quickstart.md)):
 
 ```
 BLOCKED  1 must fix · 0 undecided     strimzi 0.51.0 -> 1.0.0, 10 reviewed rules

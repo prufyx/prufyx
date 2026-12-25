@@ -105,8 +105,9 @@ Passing validation, a merge of your bundle, or a status of
 
 Licence and consent: submit only public projects. Projects under BUSL, SSPL
 or the Elastic licence are accepted; proprietary or unlicensed projects are
-not. The licence is shown as a label, and only facts, versions, paths and
-links are published, never the project's code. The offline bundle validator
+not. The licence is shown as a label, and only facts, versions, paths, links and short quotes that prove a
+fact are published, never the project's code beyond such a quote; a quote keeps
+its own licence ([DATA-LICENSE.md](../DATA-LICENSE.md)). The offline bundle validator
 does not accept BUSL, SSPL or Elastic licence identifiers yet, so a bundle for
 such a project does not pass it today (see the
 [licence rules](../contrib/onboard-bundles/README.md#licence-and-cla)). Pull

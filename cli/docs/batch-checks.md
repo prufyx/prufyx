@@ -37,9 +37,10 @@ compatibility decision: UNKNOWN
 The Kyverno claim (`item-001`) is `UNKNOWN` because the rule behind it is
 withdrawn (see [community-checks.md](community-checks.md)); the Loki claim
 (`item-002`) is a scoped `PASS`; the aggregate compatibility decision is
-`UNKNOWN`. The embedded knowledge has a first and a last day: at a pinned time
-before the last review of the Loki rule the Loki claim is `UNKNOWN`
-(`RULE_EVIDENCE_CLOCK_BEFORE_REVIEW`).
+`UNKNOWN`. The embedded knowledge has a first and a last day: for the beta.3
+build the example answers as printed with a pinned time after 2026-12-24 and
+before 2027-01-25; outside that window an answer may differ (see
+[quickstart.md](quickstart.md)).
 
 Signed CNCF batches declare the complete mixed knowledge policy:
 
