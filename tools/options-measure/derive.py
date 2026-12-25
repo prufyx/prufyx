@@ -31,7 +31,7 @@ MAX_INDEX = 128 * 1024 * 1024
 MAX_ARCHIVE = 32 * 1024 * 1024
 MAX_MEMBER = 4 * 1024 * 1024
 LINES = 5
-CHARTS_PER_PROGRAM = 40
+CHARTS_PER_PROGRAM = 150
 # A registry may count every manifest read as a pull: 30 in 6 hours on docker.io.
 HUB_READS = 30
 LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
@@ -44,7 +44,7 @@ UNSTARTED = {
 }
 HINTS = ("tag", "registry", "digest", "sha", "pullPolicy", "useDigest")
 INITS = ("tini", "dumb-init", "catatonit")
-SHELLS = ("sh", "bash", "ash", "dash", "env", "su-exec", "gosu")
+SHELLS = ("init", "sh", "bash", "ash", "dash", "env", "su-exec", "gosu")
 
 
 class CannotDerive(Exception):
@@ -278,13 +278,15 @@ def steps(found):
 
 def start_path(config):
     """(path, the words before the first option) that the image itself states."""
-    words = list(config.get("Entrypoint") or []) + list(config.get("Cmd") or [])
-    if words and os.path.basename(words[0]) in INITS:
-        words = words[1:]
-        while words and words[0].startswith("-"):
-            words = words[1:]
-    if not words:
-        raise CannotDerive("the image names no program")
+    entry = list(config.get("Entrypoint") or [])
+    if entry and os.path.basename(entry[0]) in INITS:
+        entry = entry[1:]
+        while entry and entry[0].startswith("-"):
+            entry = entry[1:]
+    # A command without an entrypoint is only a default, which a chart may replace.
+    if not entry:
+        raise CannotDerive("the entrypoint names no program")
+    words = entry + list(config.get("Cmd") or [])
     base = os.path.basename(words[0])
     if base in SHELLS or base.endswith(".sh") or "entrypoint" in base or not re.fullmatch(r"[A-Za-z0-9._/-]+", words[0]):
         raise CannotDerive("a shell or script chooses the program: %s" % base[:60])
