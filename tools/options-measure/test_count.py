@@ -97,12 +97,13 @@ class Steps(unittest.TestCase):
             starts = INVENTED + [("--added", 1, [])] + both("old-one", 1, [said("old-one")] if dead else [])
             return observed("v1.%d.0" % number, ["added", "old-one"], starts)
 
+        step = ("loki", "", "v1.0.0", "v1.1.0")
         found = c.hints(self.runner, [[release(1, True), release(0, False)]])
-        self.assertEqual(found, {("loki", "", "v1.0.0", "v1.1.0"): {"old-one": ("refused", said("old-one"))}})
+        # Every listed name the newer release was started with is counted.
+        self.assertEqual(found, {step: {"added": ("accepted", ""), "old-one": ("refused", said("old-one"))}})
         # A name the newer release was not started with is not counted at all.
         alone = observed("v1.1.0", ["added", "old-one"], control())
-        self.assertEqual(c.hints(self.runner, [[release(0, False), alone]]),
-                         {("loki", "", "v1.0.0", "v1.1.0"): {}})
+        self.assertEqual(c.hints(self.runner, [[release(0, False), alone]]), {step: {"added": ("accepted", "")}})
 
     def test_why_a_name_is_unknown(self):
         self.assertEqual(self.step(control(REFUSED), entrypoint="/wrapper")["why"], {"entrypoint": 1})
