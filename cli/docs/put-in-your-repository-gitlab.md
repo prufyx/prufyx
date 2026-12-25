@@ -232,3 +232,13 @@ needs `--repository-url` and `--branch`; the job gives both. More detail is in
 
 It uses the network to download the chart from the address written in your repository.
 The chart's templates run in the job. Secret data is not printed.
+
+The report is in the job log and the job artifacts. It can show image references and,
+for a changed field, the old and the new value. A short password under a name that does
+not say so may not be recognised; set `redact` to leave every changed value out (the
+input `redact: "true"`).
+
+The compared files are renders. They can hold values that nobody can read in your
+repository: what `helm --set` takes from a CI secret, decrypted SOPS or external
+values, the defaults of a private chart. When you render with secrets, set `redact`.
+The job above gives `helm` no CI secret.

@@ -205,7 +205,13 @@ that the pull request changes is not run.
 who can read the run can read it. It can show image references and, for a changed
 field, the old and the new value. Secret data and ConfigMap entries are not printed.
 With `redact: "true"` changed values are left out, and names and paths are replaced
-or left out.
+or left out. A short password under a name that does not say so may not be
+recognised; set `redact` to leave every changed value out.
+
+The compared files are renders. They can hold values that nobody can read in your
+repository: what `helm --set` takes from a CI secret, decrypted SOPS or external
+values, the defaults of a private chart. When you render with secrets, set
+`redact`. The workflow above gives `helm` no CI secret.
 
 **What it may do.** It needs `contents: read` and no secret of yours. It posts no
 comment, writes nothing to the pull request, changes no file in your repository and
