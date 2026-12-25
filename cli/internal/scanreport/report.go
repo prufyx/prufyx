@@ -14,6 +14,7 @@ package scanreport
 import (
 	"cmp"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 
