@@ -174,14 +174,18 @@ type comparison struct {
 	compared bool
 }
 
-// comparedSomething reports that a check held something of one side against the
-// other. The list of images is information, and the API versions are read from
-// the new side alone: neither counts. The application count is that of the
-// reading without declared images, so no declaration makes a run count.
-func (c *comparison) comparedSomething(checks []Check) bool {
-	return c.compared || c.appDone > 0 || slices.ContainsFunc(checks, func(check Check) bool {
-		return check.ID == "definitions" && check.Done || check.ID == optionsID && (check.Done || len(check.Findings) > 0)
-	})
+// comparedSomething reports that something of one side was held against the
+// other: a check did so, or the two sides were read in full and nothing of them
+// differs. What one side alone holds does not count: not the list of images, not
+// the API versions, not a definition or an option of the new side. The
+// application count is that of the reading without declared images, so no
+// declaration makes a run count.
+func (c *comparison) comparedSomething() bool {
+	found := c.found
+	same := len(found.images) == 0 && len(found.elsewhere) == 0 && len(found.others) == 0 &&
+		!slices.ContainsFunc(found.named[:], func(objects []int) bool { return len(objects) > 0 }) &&
+		found.secrets == 0 && !found.unpaired && !found.unreadContainers && c.old.unread == "" && c.next.unread == ""
+	return c.compared || c.appDone > 0 || same
 }
 
 // renders are the streams given, the old ones first.
@@ -321,7 +325,7 @@ func Compare(in Input) (Result, error) {
 	}
 	report.Opening = c.opening()
 	report.conclude(c)
-	nothing := !c.comparedSomething(report.Checks)
+	nothing := !c.comparedSomething()
 	report.NothingCompared = nothing
 	if nothing && !report.Blocked() {
 		report.Notes = append(report.Notes, nothingComparedNote)

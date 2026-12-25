@@ -78,6 +78,18 @@ func readsAsName(path string) bool { return isFieldName(strings.ReplaceAll(path,
 // one digest. A key that is no name, such as a flow entry written without a
 // space, can hold a value: it is not printed, wherever it stands in the path.
 func (c *comparison) fieldPath(path string) string {
+	// Under a definition's schema every name is the user's.
+	const schema = "openAPIV3Schema"
+	if at := strings.Index(path, schema); c.in.Redact && at >= 0 && len(path) > at+len(schema) {
+		head, rest := path[:at+len(schema)], strings.TrimPrefix(path[at+len(schema):], ".")
+		if !readsAsName(head) {
+			return withheld
+		}
+		if !readsAsName(rest) {
+			return clean(head) + "." + withheld
+		}
+		return clean(head) + "." + c.private(rest)
+	}
 	if !readsAsName(path) {
 		head := path[:strings.IndexAny(path+".", ".[")]
 		if at := namedByUser.FindStringIndex(path); at != nil && readsAsName(path[:at[1]-1]) {
