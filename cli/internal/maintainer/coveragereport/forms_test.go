@@ -187,22 +187,14 @@ func TestReadmeBlockHasNoSummedTotal(t *testing.T) {
 	if strings.Contains(block, "435") {
 		t.Error("an internal number is printed")
 	}
-	// Exactly one sum is allowed: the five kinds in their fixed order, equal to
-	// the counted upgrades. Any other sum, and any share, is refused.
-	sums := regexp.MustCompile(`\d+(?: \+ \d+)+ = \d+`).FindAllString(block, -1)
-	if len(sums) != 1 {
-		t.Fatalf("%d sums in the block, want exactly one: %q", len(sums), sums)
-	}
 	tab, err := FormsOf(formsFixture())
 	if err != nil {
 		t.Fatal(err)
 	}
 	g := tab.Fleet
-	if want := fmt.Sprintf("%d + %d + %d + %d + %d = %d", g.AB, g.K8s, g.S, g.L, g.G, g.Pairs); sums[0] != want {
-		t.Errorf("the sum is %q, want %q (five kinds in the fixed order, equal to the counted upgrades)", sums[0], want)
-	}
-	if m := regexp.MustCompile(`\d(?:\.\d+)?%`).FindString(block); m != "" {
-		t.Errorf("a share is printed: %q", m)
+	want := fmt.Sprintf("%d + %d + %d + %d + %d = %d", g.AB, g.K8s, g.S, g.L, g.G, g.Pairs)
+	for _, p := range summedTotalProblems(block, want) {
+		t.Error(p)
 	}
 	if strings.Contains(block, "There is no total over the kinds") {
 		t.Error("the fold says there is no total while the visible part prints a sum")
@@ -210,6 +202,76 @@ func TestReadmeBlockHasNoSummedTotal(t *testing.T) {
 	const sentence = "The kinds are different answers. They are added up only to show that no upgrade is left out; there is no share over them."
 	if !strings.Contains(block, sentence) {
 		t.Errorf("the fold lacks %q", sentence)
+	}
+}
+
+var (
+	sumRE     = regexp.MustCompile(`\d[\d,]*(?:\s*\+\s*\d[\d,]*)+\s*=\s*\d[\d,]*`)
+	commaRE   = regexp.MustCompile(`\d,\d{3}\b`)
+	shareRE   = regexp.MustCompile(`\d(?:\.\d+)?\s*%`)
+	percentRE = regexp.MustCompile(`(?i)percent`)
+)
+
+// summedTotalProblems says what is wrong with the sums and shares of a block.
+// It catches: a sum written with "+" and "=" between numbers (digits, optional
+// thousands commas, any spaces, so "1+2=3" too) other than the one allowed
+// sum, which must be exactly want (five kinds in the fixed order, equal to the
+// counted upgrades); any number with a thousands comma; a digit followed by
+// "%" (spaces allowed); the word "percent" in any case. It does not catch a
+// sum or a share written in words ("plus", "a third", "half"), a product, or
+// an "N of M" ratio.
+func summedTotalProblems(block, want string) []string {
+	var out []string
+	sums := sumRE.FindAllString(block, -1)
+	if len(sums) != 1 {
+		out = append(out, fmt.Sprintf("%d sums in the block, want exactly one: %q", len(sums), sums))
+	}
+	for _, s := range sums {
+		if s != want {
+			out = append(out, fmt.Sprintf("the sum is %q, want %q", s, want))
+		}
+	}
+	if m := commaRE.FindString(block); m != "" {
+		out = append(out, fmt.Sprintf("a number with a thousands comma: %q", m))
+	}
+	if m := shareRE.FindString(block); m != "" {
+		out = append(out, fmt.Sprintf("a share is printed: %q", m))
+	}
+	if percentRE.MatchString(block) {
+		out = append(out, "the word percent is printed")
+	}
+	return out
+}
+
+// The guard can fail: each kind of breach is found, and the real block is not.
+func TestSummedTotalGuardCanFail(t *testing.T) {
+	t.Parallel()
+	block, err := readmeFixture(formsFixture())
+	if err != nil {
+		t.Fatal(err)
+	}
+	tab, err := FormsOf(formsFixture())
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := tab.Fleet
+	want := fmt.Sprintf("%d + %d + %d + %d + %d = %d", g.AB, g.K8s, g.S, g.L, g.G, g.Pairs)
+	if p := summedTotalProblems(block, want); len(p) != 0 {
+		t.Fatalf("the real block is refused: %v", p)
+	}
+	for name, bad := range map[string]string{
+		"second sum":          block + "\n1 + 2 = 3\n",
+		"second sum no space": block + "\n1+2=3\n",
+		"wrong order":         strings.Replace(block, want, fmt.Sprintf("%d + %d + %d + %d + %d = %d", g.S, g.K8s, g.AB, g.L, g.G, g.Pairs), 1),
+		"thousands comma":     block + "\nabout 1,216 upgrades\n",
+		"share with space":    block + "\n12 % of them\n",
+		"share":               block + "\n12.5% of them\n",
+		"percent":             block + "\nten percent\n",
+		"sum removed":         strings.Replace(block, want, "", 1),
+	} {
+		if p := summedTotalProblems(bad, want); len(p) == 0 {
+			t.Errorf("%s: the guard did not fail", name)
+		}
 	}
 }
 

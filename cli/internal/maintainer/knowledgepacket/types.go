@@ -172,6 +172,8 @@ type Summary struct {
 	TrustPath     int `json:"trustPath"`
 	DirectCommits int `json:"directCommits"`
 	Decreases     int `json:"decreases"`
+	// NotCompared counts the README rows named in the packet as not compared.
+	NotCompared int `json:"notCompared,omitempty"`
 }
 
 // Packet is the artifact. EntriesDigest (not the plan or release contentDigest that binds the signature) is the sha256 of the compact JSON of

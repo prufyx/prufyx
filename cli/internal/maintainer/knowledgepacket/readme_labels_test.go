@@ -53,6 +53,86 @@ func readmeBetween(t *testing.T, oldReadme, newReadme string) *Packet {
 	return p
 }
 
+func blk(header string, rows ...string) string {
+	s := "# x\n\n<!-- coverage:begin -->\nGenerated.\n\n| " + header + " | Count |\n| --- | --- |\n"
+	for _, r := range rows {
+		s += r + "\n"
+	}
+	return s + "<!-- coverage:end -->\n"
+}
+
+// Each case below must be reported exactly as wanted; the controls show that
+// the same machinery reports no decrease where there is none, so a case can
+// fail in both directions.
+func TestReadmeRowCases(t *testing.T) {
+	cases := []struct {
+		name       string
+		base, head string
+		decreases  []string // labels reported as a decrease
+		notCompare []string // labels named as not compared
+	}{
+		{"row really removed",
+			blk("X", "| Projects with a check | 67 |"), blk("X", "| Other | 1 |"),
+			[]string{"Projects with a check"}, nil},
+		{"old and new label both in the base, old one gone from the head",
+			blk("X", "| "+oldPackLabel+" | 265 |", "| "+newPackLabel+" | 265 |"), blk("X", "| "+newPackLabel+" | 265 |"),
+			[]string{oldPackLabel}, nil},
+		{"old label still in the head and lower",
+			blk("X", "| "+oldPackLabel+" | 265 |"), blk("X", "| "+oldPackLabel+" | 264 |", "| "+newPackLabel+" | 265 |"),
+			[]string{oldPackLabel}, nil},
+		{"new value is not a number",
+			blk("X", "| "+oldWithLabel+" | 54 of 258 |"), blk("X", "| "+newWithLabel+" | n/a |"),
+			[]string{newWithLabel}, nil},
+		{"Executable rules is a real row with a number that vanished",
+			blk("X", "| Executable rules | 12 |"), blk("X", "| Other | 1 |"),
+			[]string{"Executable rules"}, nil},
+		{"control: Executable rules is the old header",
+			blk("Executable rules", "| "+oldPackLabel+" | 265 |"), blk("What", "| "+newPackLabel+" | 265 |"),
+			nil, []string{"Executable rules"}},
+		{"control: renamed row, equal number",
+			blk("X", "| "+oldPackLabel+" | 265 |"), blk("X", "| "+newPackLabel+" | 265 |"),
+			nil, nil},
+		{"control: renamed row, higher number",
+			blk("X", "| "+oldPackLabel+" | 265 |"), blk("X", "| "+newPackLabel+" | 266 |"),
+			nil, nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			p := readmeBetween(t, c.base, c.head)
+			var dec, nc []string
+			for _, d := range p.Deltas.Readme {
+				if d.Decrease {
+					dec = append(dec, d.Label)
+					if d.Note != "" {
+						t.Errorf("a decrease carries a note: %+v", d)
+					}
+				}
+				if d.Note != "" {
+					nc = append(nc, d.Label)
+				}
+			}
+			if strings.Join(dec, "|") != strings.Join(c.decreases, "|") || p.Summary.Decreases != len(c.decreases) {
+				t.Errorf("decreases %v (summary %d), want %v", dec, p.Summary.Decreases, c.decreases)
+			}
+			if strings.Join(nc, "|") != strings.Join(c.notCompare, "|") || p.Summary.NotCompared != len(c.notCompare) {
+				t.Errorf("not compared %v (summary %d), want %v", nc, p.Summary.NotCompared, c.notCompare)
+			}
+		})
+	}
+}
+
+// A person reading the packet sees every row that was not compared.
+func TestNotComparedRowIsShown(t *testing.T) {
+	p := readmeBetween(t, blk("Executable rules", "| "+oldPackLabel+" | 265 |"), blk("What", "| "+newPackLabel+" | 265 |"))
+	md := p.Markdown()
+	if !strings.Contains(md, "NOT COMPARED: Executable rules: row renamed or gone, not compared") {
+		t.Errorf("the packet does not show the row:\n%s", md)
+	}
+	if !strings.Contains(md, "NOT-COMPARED=1") {
+		t.Errorf("the summary does not count it:\n%s", md)
+	}
+}
+
 // Renamed rows with equal numbers are no decrease; a really lower number is
 // exactly one; a row that has no row of the same meaning is named, not compared.
 func TestRenamedReadmeRowsAreNotDecreases(t *testing.T) {
