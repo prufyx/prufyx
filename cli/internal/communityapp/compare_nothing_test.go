@@ -59,27 +59,27 @@ func TestCompareNothingComparedFailsUnderBlocked(t *testing.T) {
 		old, next string
 		args      []string
 	}{
-		"custom resources only":     {nothingCustom, changed, compareDeclared},
+		"custom resources only": {nothingCustom, changed, compareDeclared},
 		// What did not change was not compared for the change that there is.
 		"beside an unchanged config map": {nothingCustom + "---\n" + nothingConfig, changed + "---\n" + nothingConfig, compareDeclared},
 		"beside an unchanged workload":   {nothingCustom + "---\n" + compareDeployment, changed + "---\n" + compareDeployment, compareDeclared},
 		"beside an unchanged definition": {nothingDefinition + "---\n" + nothingCustom, nothingDefinition + "---\n" + changed, plain},
 		"a new object beside them":       {nothingConfig, nothingConfig + "---\n" + nothingPolicy, compareDeclared},
-		"a secret's data alone": {nothingSecret, strings.ReplaceAll(nothingSecret, "p: a", "p: b"), compareDeclared},
+		"a secret's data alone":          {nothingSecret, strings.ReplaceAll(nothingSecret, "p: a", "p: b"), compareDeclared},
 		"a secret's data and labels": {nothingSecret,
 			strings.ReplaceAll(strings.ReplaceAll(nothingSecret, "p: a", "p: b"), "name: s,", "name: s, labels: {tier: web},"), compareDeclared},
-		"beside a secret's data": {nothingCustom + "---\n" + nothingSecret, changed + "---\n" + strings.ReplaceAll(nothingSecret, "p: a", "p: b"), compareDeclared},
-		"beside an unchanged secret":  {nothingCustom + "---\n" + nothingSecret, changed + "---\n" + nothingSecret, compareDeclared},
-		"custom, declared nothing":  {nothingCustom, changed, []string{"--to", "kubernetes=1.34.0"}},
-		"custom, plain files":       {nothingCustom, changed, plain},
-		"custom, unused image":      {nothingCustom, changed, append([]string{"--project-image", "thanos=registry.example/thanos"}, compareDeclared...)},
-		"documents not read":        {unread, unread + "# new\n", compareDeclared},
-		"built-in on one side only": {nothingCustom + "---\n" + compareDeployment, changed, compareDeclared},
-		"no object on both sides":   {compareDeployment, renamed, compareDeclared},
-		"kind the tables lack":      {nothingPolicy, strings.ReplaceAll(nothingPolicy, "{}", "{matchLabels: {app: web}}"), compareDeclared},
-		"a new definition alone":    {nothingCustom, nothingCustom + "---\n" + nothingDefinition, plain},
-		"definition then resource":  {nothingDefinition, nothingCustom, plain},
-		"rendered for another":      {compareDeployment, compareChanged(), []string{"--to", "kubernetes=1.34.0", "--rendered-for", "1.33"}},
+		"beside a secret's data":     {nothingCustom + "---\n" + nothingSecret, changed + "---\n" + strings.ReplaceAll(nothingSecret, "p: a", "p: b"), compareDeclared},
+		"beside an unchanged secret": {nothingCustom + "---\n" + nothingSecret, changed + "---\n" + nothingSecret, compareDeclared},
+		"custom, declared nothing":   {nothingCustom, changed, []string{"--to", "kubernetes=1.34.0"}},
+		"custom, plain files":        {nothingCustom, changed, plain},
+		"custom, unused image":       {nothingCustom, changed, append([]string{"--project-image", "thanos=registry.example/thanos"}, compareDeclared...)},
+		"documents not read":         {unread, unread + "# new\n", compareDeclared},
+		"built-in on one side only":  {nothingCustom + "---\n" + compareDeployment, changed, compareDeclared},
+		"no object on both sides":    {compareDeployment, renamed, compareDeclared},
+		"kind the tables lack":       {nothingPolicy, strings.ReplaceAll(nothingPolicy, "{}", "{matchLabels: {app: web}}"), compareDeclared},
+		"a new definition alone":     {nothingCustom, nothingCustom + "---\n" + nothingDefinition, plain},
+		"definition then resource":   {nothingDefinition, nothingCustom, plain},
+		"rendered for another":       {compareDeployment, compareChanged(), []string{"--to", "kubernetes=1.34.0", "--rendered-for", "1.33"}},
 	} {
 		old, next := renderFile(t, "old.yaml", tc.old), renderFile(t, "new.yaml", tc.next)
 		args := append([]string{"--old", old, "--new", next}, tc.args...)

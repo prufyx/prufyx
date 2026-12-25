@@ -74,9 +74,9 @@ the job `compare` is in its checks. If it is not there, nothing was checked.
 
 1. `to`: the Kubernetes version you move to. Leave the line out to check without
    it: the checks that need the version are not done, and the report says
-   `Kubernetes version not stated: checks that need it were not done`. Often no
-   other check can then hold one side against the other: the report says
-   `nothing was compared` and the job fails.
+   `Kubernetes version not stated: checks that need it were not done`. Unless a
+   program rule answers for what changes, nothing is then compared and the job
+   fails.
 2. The commit after `prufyx/prufyx@`: the full commit of the release, with the
    version after it as a comment. A tag name can be moved; a full commit cannot.
    This page is part of that commit, so it cannot print it. Look it up once:
