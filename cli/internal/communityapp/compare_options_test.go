@@ -279,7 +279,7 @@ func TestCompareOptionsNamesTheVariables(t *testing.T) {
 	records := writeRecords(t, oldRecord(), newRecord())
 	got := runOptions(t, records, oldDemo(t), next)
 	if !got.done || !strings.Contains(got.notes, "options: 1 of 1 checked. Environment variables: 2 set, NOT checked: TOKEN, MODE. "+
-		"Environment variables: all of credentials, not read") {
+		"Environment variables: all of 1 imported source (envFrom), not read") || strings.Contains(got.out, "credentials") {
 		t.Fatalf("%s", got.out)
 	}
 	got = runOptions(t, records, oldDemo(t), next, "--redact")

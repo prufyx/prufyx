@@ -111,7 +111,7 @@ func plantedCases() map[string]string {
 		"webhook policy":           hook("failurePolicy: PLANT"),
 		"undefined field":          deployment("{loginWord: PLANT, loginNumber: NUMBER}"),
 		"undefined pod field":      pod("      loginWord: PLANT\n"),
-		"undefined container key":  container("        loginWord: PLANT\n"),
+		"undefined container keys": container("        loginWord: PLANT\n"),
 		"word for a number":        deployment("{replicas: PLANT}"),
 		"object for a number":      deployment("{replicas: {PLANT: PLANT}}"),
 		"list for a number":        deployment("{replicas: [PLANT]}"),

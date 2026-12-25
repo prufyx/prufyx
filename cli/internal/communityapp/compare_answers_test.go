@@ -207,7 +207,7 @@ spec:
 		reasons := report.reasons("application")
 		if report.state(t, "application") != "not done" || report.findings("application") != 0 || strings.Contains(stdout, "rule holds") ||
 			!strings.Contains(reasons, "is mounted and is in neither render") || strings.Contains(reasons, "written or mounted changes") ||
-			strings.Contains(reasons, "outside") == (extra != nil) {
+			strings.Contains(reasons, "outside") {
 			t.Errorf("%v:\n%s", extra, stdout)
 		}
 	}
