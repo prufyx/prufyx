@@ -43,7 +43,7 @@ func TestScanListedNameCommand(t *testing.T) {
 	// says why; only none turns it into exit 0.
 	code, stdout, stderr = runScan(t, append(append([]string{}, base...), "--fail-on", "blocked", "--format", "json")...)
 	report, err = scanreport.DecodeJSON([]byte(stdout))
-	if code != ExitUnknown || err != nil || !report.Summary.NothingChecked || !strings.Contains(stderr, "nothing of the input was read or checked") {
+	if code != ExitUnknown || err != nil || !report.Summary.NothingChecked || !strings.Contains(stderr, "nothing of the input was checked") {
 		t.Fatalf("fail-on blocked: %d %v %s", code, err, stderr)
 	}
 	code, stdout, stderr = runScan(t, append(append([]string{}, base...), "--fail-on", "none", "--format", "json")...)

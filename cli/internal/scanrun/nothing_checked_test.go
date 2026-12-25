@@ -36,7 +36,7 @@ func TestFailOnNothingChecked(t *testing.T) {
 			}
 		}
 	}
-	want := "prufyx: note: nothing of the input was read or checked, so --fail-on blocked keeps exit 11; only --fail-on none reports it as exit 0"
+	want := "prufyx: note: nothing of the input was checked, so --fail-on blocked keeps exit 11; only --fail-on none reports it as exit 0. Custom resources and chart values usually count only when declared complete (--resource-scope-complete, --helm-values-complete, or prufyx.yaml); declare only what is true"
 	if note := (Request{FailOn: FailOnBlocked}).ExitNote(report, unknown); note != want {
 		t.Errorf("note %q", note)
 	}
