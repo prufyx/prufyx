@@ -52,8 +52,8 @@ func TestInitialImportFaultHooksRequireExactResume(t *testing.T) {
 			// A different package is refused (before: recovery required; now it
 			// fails its own checks, here the pins of the request, before it
 			// writes anything) and the stopped import stays to be resumed.
-			if done, importErr := Import(other, journalAdmission); importErr == nil || done.Status == "IMPORTED" {
-				t.Fatalf("different package accepted: %+v %v", done, importErr)
+			if done, importErr := Import(other, journalAdmission); !errors.Is(importErr, ErrIntegrity) || done.Status == "IMPORTED" {
+				t.Fatalf("different package: want an integrity failure: %+v %v", done, importErr)
 			}
 			if !pendingExists(t, storeRoot) {
 				t.Fatal("the mark of the stopped import is gone")
@@ -263,8 +263,8 @@ func TestImportSIGKILLRecoveryMatrix(t *testing.T) {
 				// pins of the request do not match it). Either way the stopped
 				// import is still there to be resumed exactly.
 				wrongReceipt, err := Import(wrong, journalAdmission)
-				if err == nil || wrongReceipt.Status == "IMPORTED" {
-					t.Fatalf("different package accepted: %+v %v", wrongReceipt, err)
+				if !errors.Is(err, ErrIntegrity) || wrongReceipt.Status == "IMPORTED" {
+					t.Fatalf("different package: want an integrity failure: %+v %v", wrongReceipt, err)
 				}
 				if !pendingExists(t, storeRoot) {
 					t.Fatalf("the mark of the stopped import is gone after %v", err)
