@@ -124,9 +124,6 @@ type Options struct {
 	// only by "gate verify --base-is-tip"; without it the gate admits no
 	// approval-bot signature and no bot ledger entry.
 	BotBaseIsTip bool
-	// BotAttest admits a bot approval of a change that turns line attestation
-	// on (attest_paths.go). It is off unless "gate verify --bot-attest on".
-	BotAttest bool
 	// BotCore admits a bot approval of a core gate file (bot_core.go). It is off
 	// unless "gate verify --bot-core on". BotReaderLogin is the repository
 	// variable KNOWLEDGE_BOT_READER_LOGIN: the account the two readings of such
