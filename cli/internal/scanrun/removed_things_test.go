@@ -101,6 +101,9 @@ func TestBreakingUpgradeCases(t *testing.T) {
 		{"strimzi-v1beta2-jump", "strimzi", "0.45.0", "1.0.0", scanreport.ExitBlocked},
 		{"cert-manager-v1alpha2", "cert-manager", "1.5.5", "1.6.0", scanreport.ExitUnknown},
 		{"external-secrets-v1beta1", "external-secrets", "0.16.2", "0.17.0", scanreport.ExitUnknown},
+		// Charts from 1.3.0 can serve v1beta1 again by a setting, so the jump
+		// past 0.17 must not become a block (or a pass) when rules arrive.
+		{"external-secrets-v1beta1", "external-secrets", "0.16.2", "2.0.0", scanreport.ExitUnknown},
 		{"traefik-containo-crd", "traefik", "2.11.0", "3.0.0", scanreport.ExitUnknown},
 		{"longhorn-v1beta1", "longhorn", "1.9.0", "1.10.0", scanreport.ExitUnknown},
 		{"flux-helmrelease-v2beta1", "flux", "2.6.4", "2.7.0", scanreport.ExitUnknown},
