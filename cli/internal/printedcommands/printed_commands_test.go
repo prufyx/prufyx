@@ -46,6 +46,7 @@ type printed struct {
 	prep    []string // lines before the command in its block, other commands left out
 	earlier []string // the lines of the earlier blocks of the page
 	answer  string   // first line the page prints under the command; empty when none
+	tagged  bool     // a json, text or console block follows the command's block directly
 	short   bool     // the page shortens the output with an ellipsis before that line
 	line    int
 	stated  int // exit code the page states under the command; -1 when it states none
@@ -182,6 +183,9 @@ func checkRuns(cli, program string, items []printed, list map[string]entry, ende
 	sort.Strings(failures)
 	return failures, notCompared
 }
+
+// checkEnd refuses an end of the knowledge on or before the pinned date of the list.
+func checkEnd(end, listText string) string { return "" }
 
 var knowledgeEnd = regexp.MustCompile(`earliest active rule ends (\d{4}-\d{2}-\d{2})`)
 

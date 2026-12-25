@@ -106,6 +106,54 @@ func TestExitZeroRunsAfterTheEndOfTheKnowledge(t *testing.T) {
 	}
 }
 
+// After the end of the knowledge a run without --now is not compared at all,
+// whatever its exit code; a run with --now still has its exit code compared.
+func TestRunsWithoutNowAfterTheEnd(t *testing.T) {
+	page := "```sh\nprufyx check x --from 1.0.0 --to 2.0.0\n```\n\n```\nBLOCKED\n```\n"
+	cli, program, items := madeUp(t, page, 11, "UNKNOWN")
+	list := listOf(t, "run\t10\t\tp.md\t"+items[0].command)
+	if failures, n := checkRuns(cli, program, items, list, false); len(failures) != 1 || n != 0 {
+		t.Errorf("before the end: %q %d", failures, n)
+	}
+	if failures, n := checkRuns(cli, program, items, list, true); len(failures) != 0 || n != 1 {
+		t.Errorf("after the end a run without --now is not compared: %q %d", failures, n)
+	}
+	pinned := strings.Replace(page, "--to 2.0.0", "--to 2.0.0 --now 2026-12-25T00:00:00Z", 1)
+	cli, program, items = madeUp(t, pinned, 11, "UNKNOWN")
+	list = listOf(t, "run\t10\t\tp.md\t"+items[0].command)
+	if failures, _ := checkRuns(cli, program, items, list, true); len(failures) != 1 {
+		t.Errorf("a run with --now keeps its exit code: %q", failures)
+	}
+}
+
+// A wrong early end must not switch the comparisons off unseen.
+func TestEndOnOrBeforeThePinnedDateFails(t *testing.T) {
+	head := "# pinned: 2026-12-25T00:00:00Z\n"
+	for end, fails := range map[string]bool{"2026-12-24": true, "2026-12-25": true, "2027-01-25": false} {
+		if got := checkEnd(end, head); (got != "") != fails {
+			t.Errorf("end %s: %q", end, got)
+		}
+	}
+	if checkEnd("2027-01-25", "") == "" {
+		t.Error("a list without a pinned date must be refused")
+	}
+}
+
+// A note "prints no output" is wrong when a json, text or console block follows directly.
+func TestTaggedOutputBlockNeedsNoNote(t *testing.T) {
+	page := "```sh\nprufyx check x --from 1.0.0 --to 2.0.0\n```\n\n```json\n{\"a\": 1}\n```\n"
+	cli, program, items := madeUp(t, page, 0, "{}")
+	list := listOf(t, "run\t0\tno first-line check: prints none\tp.md\t"+items[0].command)
+	if got := checkAll(cli, program, items, list); len(got) != 1 || !strings.Contains(got[0], "tagged block") {
+		t.Errorf("want a failure naming the tagged block, got %q", got)
+	}
+	other := "```sh\nprufyx check x --from 1.0.0 --to 2.0.0\n```\n\n```json\n{}\n```\n\n```sh\nprufyx check y --from 1.0.0 --to 2.0.0\n```\n"
+	_, _, items = madeUp(t, other, 0, "{}")
+	if items[0].tagged != true || items[1].tagged {
+		t.Errorf("tagged flags: %v %v", items[0].tagged, items[1].tagged)
+	}
+}
+
 // After the end of the knowledge no first line is compared, but exit codes still are.
 func TestNoFirstLineAfterTheEndOfTheKnowledge(t *testing.T) {
 	cli, program, items := madeUp(t, answered, 10, "BLOCKED  1 must fix; 2 areas were not checked")
@@ -264,6 +312,15 @@ func TestClusterAndNetworkCommandsAreNeverRun(t *testing.T) {
 		"prufyx check x --acknowledge-kubeconfig-exec-risk",
 		"prufyx check x --source ssh://host/r",
 		"prufyx check x -o/out",
+		"prufyx check x -kubeconfig k.yaml",
+		"prufyx check x -kube-anything=1",
+		"prufyx check x -context=c",
+		"prufyx check x -server host:443",
+		"prufyx check x --registry=r",
+		"prufyx check x -url u",
+		"prufyx check x -listen :80",
+		"prufyx check x --addr=a",
+		"prufyx check x -host=h",
 	} {
 		page := "```sh\ncat > k.yaml <<'YAML'\na: b\nYAML\nchmod 600 k.yaml\n" + command + "\n```\n"
 		cli, program, items := madeUp(t, page, 2, "prufyx: refused")
