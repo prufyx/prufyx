@@ -88,7 +88,7 @@ func TestUpdateKeepsThePromisedExitCode(t *testing.T) {
 	if len(problems) != 1 || !strings.Contains(problems[0], "p.md") || !strings.Contains(problems[0], "promises exit 10") || !strings.Contains(problems[0], "gives 11") {
 		t.Fatalf("want one problem naming page, promised and got, got %q", problems)
 	}
-	if !strings.Contains(text, "run\t10\t\tp.md") || strings.Contains(text, "no first-line check") {
+	if !strings.Contains(text, "\nrun\t10\t\tp.md") || strings.Contains(text, "\tno first-line check") {
 		t.Errorf("the listed exit code or note was changed:\n%s", text)
 	}
 }

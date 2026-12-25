@@ -299,12 +299,25 @@ func countCommands(body []string) int {
 var exitWord = regexp.MustCompile("(?i)\\bexits?(?: code)?(?: is(?: again)?)? `?([0-9]{1,3})`?")
 
 // statedExit is the one exit code the prose after a block names (up to the next
-// block, at most 14 lines); -1 when it names none or more than one.
+// block and past the plain block that prints the answer, up to the next heading
+// or tagged block, at most 40 lines); -1 when it names none or more than one.
 func statedExit(after []string) int {
 	found := -1
+	inside := false // inside the plain block that prints the answer
 	for i, l := range after {
-		if i >= 14 || strings.HasPrefix(strings.TrimLeft(l, " "), "```") {
+		t := strings.TrimLeft(l, " ")
+		if i >= 40 || (!inside && strings.HasPrefix(t, "#")) {
 			break
+		}
+		if strings.HasPrefix(t, "```") {
+			if !inside && strings.TrimSpace(t[3:]) != "" {
+				break
+			}
+			inside = !inside
+			continue
+		}
+		if inside {
+			continue
 		}
 		for _, m := range exitWord.FindAllStringSubmatch(l, -1) {
 			n, _ := strconv.Atoi(m[1])
@@ -625,11 +638,20 @@ func execute(cli, program string, it printed) outcome {
 	if err := prepare(cli, dir, it); err != nil {
 		return outcome{err: "the page does not give the input in a form the check can create: " + err.Error()}
 	}
+	// Any argument that names a file or folder must exist in the folder, made
+	// from the page alone; an answer to a missing input is not a promise.
 	for _, a := range it.args {
-		if fileLike.MatchString(a) {
-			if _, err := os.Stat(filepath.Join(dir, a)); err != nil {
-				return outcome{err: "the page does not give the input file " + a}
+		path := a
+		if strings.HasPrefix(a, "--") {
+			if _, value, ok := strings.Cut(a, "="); ok {
+				path = value
 			}
+		}
+		if strings.HasPrefix(path, "-") || !(strings.Contains(path, "/") || fileLike.MatchString(path)) {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(dir, path)); err != nil {
+			return outcome{err: "the page does not give the input " + path + " (the program only answers that it is missing)"}
 		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
