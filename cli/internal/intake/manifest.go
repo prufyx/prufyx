@@ -129,6 +129,9 @@ type Workspace struct {
 	// and nothing else: such a file also holds tokens and keys. The document
 	// is still listed as a NOT_KUBERNETES_SHAPED omission.
 	NodeConfigs []Document
+	// CommentAction is set when a file holds a template control action in a
+	// comment.
+	CommentAction bool
 	// Files, Digest and Notices are filled by Open only.
 	Files []FileRecord
 	// Digest is sha256 over the sorted file digests.
@@ -208,7 +211,8 @@ func decodeFile(display string, raw []byte, bounds decodeOptions) (Workspace, er
 		}
 		workspace.add(source, value, nil, "", "", itemLines)
 	}
-	if commentActionRE.Match(raw) {
+	workspace.CommentAction = commentActionRE.Match(raw)
+	if workspace.CommentAction {
 		for index := range workspace.Omissions {
 			workspace.Omissions[index].CommentAction = true
 		}
