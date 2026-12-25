@@ -211,7 +211,8 @@ standard error say "nothing was compared". That is the case when no check held
 the fields of an object, a definition or a program rule of one side against the
 other, for one with custom resources only, or with no object that both sides
 write. The list of images and the API versions, which are read from the new side
-alone, do not count.
+alone, do not count. The JSON report then holds `"nothingCompared": true`, under
+`comparison` in the folder form; otherwise the field is absent.
 
 The report names objects, field paths, line numbers, image references and the names of environment variables and ConfigMap entries.
 Without `--redact` the report prints image references and, under a changed field, the old and the new value where it is not withheld as described above, so values from your configuration can appear in it; ConfigMap entries and Secret data are never printed.
