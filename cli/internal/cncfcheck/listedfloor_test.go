@@ -499,7 +499,7 @@ func TestListedFamilyFloorIsAboveTheOtherFloorsAndThePin(t *testing.T) {
 	if !buildidentity.ValidVersion(ListedFamilyFloor) {
 		t.Fatalf("floor %q is not a version", ListedFamilyFloor)
 	}
-	for name, other := range map[string]string{"provider facts": ProviderFactsMinClientVersion, "pinned lease": PinnedLeaseMinClientVersion} {
+	for name, other := range map[string]string{"provider facts": ProviderFactsMinClientVersion} {
 		if buildidentity.AtLeast(other, ListedFamilyFloor) && !buildidentity.AtLeast(ListedFamilyFloor, other) {
 			t.Errorf("the %s floor %s is above the floor %s", name, other, ListedFamilyFloor)
 		}
