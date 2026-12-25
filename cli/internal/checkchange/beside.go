@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -259,6 +260,54 @@ func unstepped(ctx context.Context, o Options, sides [2]folder, unchecked []stri
 	return report, err
 }
 
+// wholeFolder are the files that make a tool read a folder as more than the
+// manifests it holds.
+var wholeFolder = []string{"Chart.yaml", "kustomization.yaml", "kustomization.yml", "Kustomization"}
+
+// below says that name is the folder dir or lies in it.
+func below(name, dir string) bool {
+	return dir == "." || name == dir || strings.HasPrefix(name, dir+"/")
+}
+
+// fed are the changed files, the planned one left aside, that a source of the
+// application which is not rendered can read. A folder that is a chart or a
+// kustomization, holds Jsonnet or is reached through or holds a link can read
+// any file.
+func fed(sides [2]folder, plan updaterender.Plan) []string {
+	reach := plan.UnreadReach
+	all := reach.Any
+	for _, dir := range reach.Dirs {
+		for _, side := range sides {
+			for name, e := range side.entries {
+				ext := path.Ext(name)
+				switch {
+				case (e.kind == link || e.kind == special) && (below(name, dir) || below(dir, name)):
+					all = true
+				case below(name, dir) && (ext == ".jsonnet" || ext == ".libsonnet"):
+					all = true
+				}
+			}
+			for _, marker := range wholeFolder {
+				if _, ok := side.entries[path.Join(dir, marker)]; ok {
+					all = true
+				}
+			}
+		}
+	}
+	changed := map[string]bool{}
+	for i, side := range sides {
+		for name, e := range side.entries {
+			if other, ok := sides[1-i].entries[name]; ok && other == e || name == plan.File {
+				continue
+			}
+			if all || slices.Contains(reach.Files, name) || slices.ContainsFunc(reach.Dirs, func(dir string) bool { return below(name, dir) }) {
+				changed[name] = true
+			}
+		}
+	}
+	return slices.Sorted(maps.Keys(changed))
+}
+
 // beside adds to a report what the step did not cover.
 func beside(ctx context.Context, o Options, sides [2]folder, plan updaterender.Plan, unchecked, doubts []string, report Report, stderr io.Writer) (Report, error) {
 	var rest []string
@@ -275,6 +324,12 @@ func beside(ctx context.Context, o Options, sides [2]folder, plan updaterender.P
 			rest = append(rest, name)
 		}
 	}
+	// What an unread source can read and the change touched was not compared,
+	// whether or not it holds a version.
+	touched := fed(sides, plan)
+	rest = append(rest, touched...)
+	slices.Sort(rest)
+	rest = slices.Compact(rest)
 	// A file of rest already fails, also one the target could not be asked about.
 	lines, blocked, _, err := served(ctx, o, sides, rest, declaredOf(o, plan))
 	if err != nil {
@@ -294,7 +349,7 @@ func beside(ctx context.Context, o Options, sides [2]folder, plan updaterender.P
 		}
 		return report, nil
 	}
-	if unchecked = slices.DeleteFunc(unchecked, func(name string) bool { return name == plan.File }); len(unchecked) > 0 {
+	if unchecked = slices.DeleteFunc(unchecked, func(name string) bool { return name == plan.File || slices.Contains(touched, name) }); len(unchecked) > 0 {
 		report.Unchecked = listed(unchecked, o.Redact)
 	}
 	if len(rest) > 0 {

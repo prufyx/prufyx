@@ -177,9 +177,18 @@ and no `--fail-on` value lowers that.
 **An Argo CD application with more sources.** The chart source that holds the
 version is compared. Every other source, except one that only lends its files to
 `valueFiles` (a `ref` without `path` or `chart`), is named with its file and
-place as not read, under `Not read, another source of the application`. The
-application is then not fully compared, and the exit status is 11 under
-`blocked` and `unknown`.
+place as not read, under `Not read, another source of the application`, and on
+standard error. The application is then not fully compared: the verdict stays
+UNKNOWN, and `blocked` does not fail for it. `unknown`, the command's own
+default, does.
+
+A changed file that such a source can read is named under `These changed files
+were not compared` and fails under `blocked` too, whether or not it holds a
+version: a file under its `path`, or a values file it takes with `$`. When what
+it reads cannot be told, every changed file is one: a plugin, `kustomize`
+options or Jsonnet, a `path` that is a chart or kustomization folder or that
+holds or is reached through a link, a `path` that is not a plain one, a values
+file by a pattern.
 
 ## Without a target version
 
@@ -224,6 +233,9 @@ One version step per change, in files of the before folder:
 | image of a `Deployment` or `StatefulSet` that no tool renders | the manifest itself, without rendering |
 | `images` `newTag` of a kustomization | that folder and what it names, built with kustomize |
 | image of a manifest a kustomization builds | the same |
+
+A version is read from a line of its own. `tag: 6.6.0` under `ref:` is read;
+`ref: {tag: 6.6.0}` written on one line is not, and nothing is compared.
 
 Not handled, and answered UNKNOWN: an `ApplicationSet` other than described
 below, a version held in a Flux
