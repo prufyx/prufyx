@@ -219,6 +219,11 @@ func (w *Workspace) add(source Source, value any, listMetadata any, listAPI, ite
 	}
 	object, ok := value.(map[string]any)
 	if !ok {
+		// A document that is only template text may render to any object.
+		if valueHasTemplateSyntax(value) {
+			omit(ReasonTemplated)
+			return
+		}
 		omit(ReasonNotKubernetesShaped)
 		return
 	}
@@ -237,7 +242,15 @@ func (w *Workspace) add(source Source, value any, listMetadata any, listAPI, ite
 		stripSecret(object)
 	}
 	if !apiOK || !kindOK || api == "" || kind == "" {
-		omit(ReasonNotKubernetesShaped)
+		// Template syntax in a document that declares apiVersion or kind, or
+		// in a key that may render to one, leaves it a template not read.
+		_, declaresAPI := object["apiVersion"]
+		_, declaresKind := object["kind"]
+		if templated && (declaresAPI || declaresKind || templatedKey(object)) {
+			omit(ReasonTemplated)
+		} else {
+			omit(ReasonNotKubernetesShaped)
+		}
 		w.retainAuxiliary(source, object, api, kind, templated)
 		if source.Item < 0 && HasSOPSMetadata(object) {
 			w.Encrypted = append(w.Encrypted, source)

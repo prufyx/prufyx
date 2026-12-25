@@ -386,7 +386,7 @@ func conformReport(t *testing.T, name string, report scanreport.Report) {
 func TestScanJSONSchemaRichReports(t *testing.T) {
 	knowledge := newKnowledge(t, knowledgeOptions{lines: without(allLines, "1.28"), policy: "current", unchecked: true,
 		synthetic: []string{noticeRule("kubernetes.synthetic-notice.1-25-0-to-1-26-0", "1.25.0", "1.26.0", lineRange("1.25", "1.26", "1.27"), currentWindow)}})
-	dir, paths := files(t, map[string]string{"a.yaml": cronjobV1beta1, "chart.yaml": templatedConfigMap})
+	dir, paths := files(t, map[string]string{"a.yaml": cronjobV1beta1, "chart.yaml": "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: '{{ x }}'}\n"})
 	if err := os.Chmod(paths[0], 0o644); err != nil {
 		t.Fatal(err)
 	}

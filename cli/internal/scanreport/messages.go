@@ -773,7 +773,7 @@ const (
 	labelSharedSources          = "Sources cited by several findings:"
 	labelNotChecked             = "NOT CHECKED (%d)"
 	labelDroppedDocuments       = "DOCUMENTS NOT READ IN FULL (%d)"
-	labelPartlyRead             = "partly read: removed-API check only"
+	labelPartlyRead             = "partly read: removed-API check only; render it (for example with helm template) and scan the output"
 	labelDroppedUnrendered      = "not read (%s): render it (for example with helm template) and scan the output"
 	labelDroppedOther           = "not read (%s)"
 	labelMDObjectHeader         = "Object"
@@ -1035,8 +1035,8 @@ with where it is and how to fix it, and every area that was not checked.
   --fail-on blocked|unknown|none   which verdicts give a failing exit code (default unknown:
                             10 blocked, 11 unknown); blocked exits 0 for unknown, but not when
                             nothing of the input was checked or a template document was not
-                            read; none always exits 0; usage (2) and integrity (3) errors and
-                            unserved API versions are never suppressed
+                            read in full; none always exits 0; usage (2) and integrity (3)
+                            errors and unserved API versions are never suppressed
   --verbose                 show hop status and cited sources (human, markdown)
   --redact                  print digests instead of file paths, names, namespaces and the
                             image repositories in version notes

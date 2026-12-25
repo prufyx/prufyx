@@ -312,8 +312,8 @@ case "$code" in
         die "manifests use things the target release removed (REMOVED_IN_TARGET, exit 11); the report names them. The step outputs stay verdict=unknown and exit-code=11."
       fi
       if [ "$notserved" = 3 ]; then
-        echo "Prufyx: UNKNOWN: some template documents were not read; render them (for example with helm template) and scan the output."
-        die "some template documents were not read (exit 11); the report names them. The step outputs stay verdict=unknown and exit-code=11."
+        echo "Prufyx: UNKNOWN: some template documents were not read in full; render them (for example with helm template) and scan the output."
+        die "some template documents were not read in full (exit 11); the report names them. The step outputs stay verdict=unknown and exit-code=11."
       fi
       if [ "$notserved" = 4 ]; then
         echo "Prufyx: UNKNOWN: nothing of the input was checked; check that 'paths' names rendered manifests. Custom resources and chart values usually count only when declared complete (input resource-scope-complete, or declarations in prufyx.yaml); declare only what is true. The report names what was not checked."
