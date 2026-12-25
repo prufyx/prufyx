@@ -15,6 +15,7 @@ import (
 
 	"github.com/prufyx/prufyx/cli/internal/batchcheck"
 	"github.com/prufyx/prufyx/cli/internal/cncfcheck"
+	"github.com/prufyx/prufyx/cli/internal/constraintengine"
 	"github.com/prufyx/prufyx/cli/internal/testclock"
 )
 
@@ -102,6 +103,11 @@ func testGenericCustomResourceInput(t *testing.T, inputRaw []byte, from, to stri
 		switch {
 		case open:
 			assertWithheld(t, claim.RuleID, claim.Status, claim.ReasonCode, claim.NextAction)
+		case !cncfcheck.ReadsCustomResourceVersions(claim):
+			// The reviewed Kafka rule covers only the step into 1.0.0.
+			if claim.Status != "UNKNOWN" || constraintengine.PassLimitText(claim.NextAction) {
+				t.Fatalf("claim %s %s %s", claim.RuleID, claim.Status, claim.ReasonCode)
+			}
 		case claim.Status != "PASS":
 			t.Fatalf("claim %s %s %s", claim.RuleID, claim.Status, claim.ReasonCode)
 		}
@@ -112,7 +118,7 @@ func testGenericCustomResourceInput(t *testing.T, inputRaw []byte, from, to stri
 	if len(report.Check.Claims) != 11 || reading != 10 {
 		t.Fatalf("%d claims, %d read the set; want 11 claims, 10 over the set", len(report.Check.Claims), reading)
 	}
-	word := "strimzi.kafka-v1beta2-api-removed.1-0 (PASS"
+	word := "strimzi.crd-version-removal.kafkas-kafka-strimzi-io.0-51-0-to-1-0-0 (PASS"
 	if open {
 		word = "status.storedVersions is not checked"
 	}
