@@ -601,7 +601,7 @@ func regenerate(cli, program, name string, items []printed) (string, []string, i
 		switch {
 		case listed && o.verb == "run":
 			if msg := compare(it, o, got, noted(old, it, o)); msg != "" {
-				problems = append(problems, fmt.Sprintf("%s:%d the page promises exit %d, the program gives %d (first line %q)\n  %s", it.page, it.line, o.exit, got.exit, got.first, it.command))
+				problems = append(problems, fmt.Sprintf("%s:%d the page promises exit %d, the program gives %d (first line %q): %s", it.page, it.line, o.exit, got.exit, got.first, msg))
 			}
 			line("run", strconv.Itoa(o.exit), o.reason)
 		case it.stated < 0:
