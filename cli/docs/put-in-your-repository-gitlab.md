@@ -162,7 +162,9 @@ The answer is never "safe".
 The job fails on `BLOCKED`, when something was not compared, on an API version
 the target does not serve, and on errors. It does not fail on the `UNKNOWN` of a
 comparison. **A green job is not a pass.** To also fail on that `UNKNOWN`, add
-the input `fail-on: unknown`.
+the input `fail-on: unknown`. That includes a further Argo CD source beside the
+chart, which is named as not read: with the default the job does not fail for
+it, unless the change also touches a file that source can read.
 
 ## 7. When no chart is found
 
