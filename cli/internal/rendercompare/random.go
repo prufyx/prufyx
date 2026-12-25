@@ -133,7 +133,7 @@ func (c *comparison) writePath(path []step) string {
 	for _, one := range path {
 		switch {
 		case one.name != "":
-			out.WriteString("[" + c.private(one.name) + "]")
+			out.WriteString("[" + c.shownKey(one.name) + "]")
 		case one.key != "":
 			if out.Len() > 0 {
 				out.WriteString(".")
@@ -205,13 +205,43 @@ func (c *comparison) stable(key identity, old, next intake.Document) (map[string
 	return was, is
 }
 
-// namedAtRandom reports an object that only one side writes and whose name the
-// second render of that side does not write: its name is made on each render.
-func (c *comparison) namedAtRandom(again *render, key identity, document intake.Document) bool {
+// sameShape reports two values with the same keys, lengths and types: what an
+// object holds may differ between renders, its form does not.
+func sameShape(a, b any) bool {
+	switch first := a.(type) {
+	case map[string]any:
+		second, ok := b.(map[string]any)
+		return ok && maps.EqualFunc(first, second, sameShape)
+	case []any:
+		second, ok := b.([]any)
+		return ok && slices.EqualFunc(first, second, sameShape)
+	}
+	return reflect.TypeOf(a) == reflect.TypeOf(b)
+}
+
+// unmatched counts the objects of from that other does not write and that have
+// the kind, namespace and shape of like.
+func unmatched(from, other *render, like intake.Document) int {
+	key, count := identityOf(like), 0
+	for _, document := range from.documents {
+		one := identityOf(document)
+		if _, found := secondOf(other, one); !found && one.group == key.group && one.kind == key.kind &&
+			one.namespace == key.namespace && sameShape(document.Value, like.Value) {
+			count++
+		}
+	}
+	return count
+}
+
+// namedAtRandom reports an object that only one side writes and whose name is
+// made on each render: the second render of that side writes its counterpart
+// under another name. With fewer counterparts than objects of its kind and
+// shape that are missing, one of them may really be new or gone: all are listed.
+func (c *comparison) namedAtRandom(first, again *render, key identity, document intake.Document) bool {
 	if again == nil {
 		return false
 	}
-	if _, found := secondOf(again, key); found {
+	if _, found := secondOf(again, key); found || unmatched(again, first, document) < unmatched(first, again, document) {
 		return false
 	}
 	c.renamed[c.objectOf(document)] = true
