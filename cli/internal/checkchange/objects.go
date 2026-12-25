@@ -175,11 +175,11 @@ func chartVersionOnly(name string, sides [2]folder) (bool, error) {
 // an empty selector and an autoscaler of autoscaling/v1 do not.
 var sameMeaning = func() map[[3]string]bool {
 	out := map[[3]string]bool{
-		{"CronJob", "batch/v1beta1", "batch/v1"}:                             true,
-		{"HorizontalPodAutoscaler", "autoscaling/v2beta2", "autoscaling/v2"}: true,
+		{"CronJob", "batch/v1beta1", "batch/v1"}:                               true,
+		{"HorizontalPodAutoscaler", "autoscaling/v2beta2", "autoscaling/v2"}:   true,
 		{"PriorityClass", "scheduling.k8s.io/v1beta1", "scheduling.k8s.io/v1"}: true,
-		{"RuntimeClass", "node.k8s.io/v1beta1", "node.k8s.io/v1"}:            true,
-		{"StorageClass", "storage.k8s.io/v1beta1", "storage.k8s.io/v1"}:      true,
+		{"RuntimeClass", "node.k8s.io/v1beta1", "node.k8s.io/v1"}:              true,
+		{"StorageClass", "storage.k8s.io/v1beta1", "storage.k8s.io/v1"}:        true,
 	}
 	for _, kind := range []string{"Role", "RoleBinding", "ClusterRole", "ClusterRoleBinding"} {
 		out[[3]string{kind, "rbac.authorization.k8s.io/v1beta1", "rbac.authorization.k8s.io/v1"}] = true
