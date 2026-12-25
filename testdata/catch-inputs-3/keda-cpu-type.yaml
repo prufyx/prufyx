@@ -1,0 +1,13 @@
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: web
+  namespace: default
+spec:
+  scaleTargetRef:
+    name: web
+  triggers:
+    - type: cpu
+      metadata:
+        type: Utilization
+        value: "60"

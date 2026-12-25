@@ -1,0 +1,10 @@
+# Documented breaking upgrade steps, verified in the sources at tags.
+# step | failure row | input file | command | expected real failure
+argo-cd-2.3.17-2.4.0 | argo-cd | argo-cd-ksonnet.yaml | scan {input} --from argo-cd=2.3.17 --to argo-cd=2.4.0 --distribution official_upstream --resource-scope-complete --target-api-apply-required | Ksonnet support is removed
+ingress-nginx-0.49.3-1.0.0 | ingress-nginx | ingress-v1beta1.yaml | scan {input} --from ingress-nginx=0.49.3 --to ingress-nginx=1.0.0 --distribution official_upstream --resource-scope-complete --target-api-apply-required | networking.k8s.io/v1beta1 Ingress support is dropped
+ingress-nginx-1.9.6-1.10.0 | ingress-nginx | ingress-opentracing.yaml | scan {input} --from ingress-nginx=1.9.6 --to ingress-nginx=1.10.0 --distribution official_upstream --resource-scope-complete --target-api-apply-required | the OpenTracing and zipkin modules are removed
+ingress-nginx-1.11.3-1.12.0 | ingress-nginx | ingress-path-snippet.yaml | scan {input} --from ingress-nginx=1.11.3 --to ingress-nginx=1.12.0 --distribution official_upstream --resource-scope-complete --target-api-apply-required | strict path type and annotation risk level High refuse the Ingress
+istio-1.5.0-1.6.0 | istio | istio-authentication-policy.yaml | scan {input} --from istio=1.5.0 --to istio=1.6.0 --distribution official_upstream --resource-scope-complete --target-api-apply-required | the authentication.istio.io Policy CRD is gone
+istio-1.23.0-1.24.0 | istio | istio-operator.yaml | scan {input} --from istio=1.23.0 --to istio=1.24.0 --distribution official_upstream --resource-scope-complete --target-api-apply-required | the in-cluster operator is removed
+keda-2.14.0-2.15.0 | keda | keda-pod-identity.yaml | scan {input} --from keda=2.14.0 --to keda=2.15.0 --distribution official_upstream --resource-scope-complete --target-api-apply-required | pod identity provider azure is removed
+keda-2.17.0-2.18.0 | keda | keda-cpu-type.yaml | scan {input} --from keda=2.17.0 --to keda=2.18.0 --distribution official_upstream --resource-scope-complete --target-api-apply-required | the cpu trigger metadata type is removed
