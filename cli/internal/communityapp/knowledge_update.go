@@ -367,7 +367,7 @@ func (r runtime) databaseUpdateWithFetches(ctx context.Context, args []string, f
 			// The package is authentic but newer than this build understands.
 			// Trust did not advance and the store is untouched; it is never
 			// deleted here, because deleting a store resets its rollback floors.
-			output.ReasonCode, output.NextAction = unsupportedAdvice(err)
+			output.ReasonCode, output.NextAction = unsupportedAdviceFor(err, wait)
 			if autoPackage {
 				// Nothing advanced, so there is nothing to recover from the
 				// file; do not leave a package the next update would only reread.
@@ -641,6 +641,14 @@ func unsupportedAdvice(err error) (reason, nextAction string) {
 		return "KNOWLEDGE_CAPABILITY_MISMATCH", capabilityMismatchAdvice
 	}
 	return "KNOWLEDGE_TOO_NEW_FOR_THIS_CLIENT", "upgrade prufyx" + tooNewVersionHint(err) + " (releases: " + upgradeReleaseURL + "); the embedded knowledge and the current local database stay in use"
+}
+
+// unsupportedAdviceFor is unsupportedAdvice for a command that knows (wait) what
+// the local database is in. The embedded knowledge stays in use for scans and
+// checks, and the current local database with it, except for a database with
+// an unfinished first import.
+func unsupportedAdviceFor(err error, wait storeWait) (reason, nextAction string) {
+	return unsupportedAdvice(err)
 }
 
 func tooNewVersionHint(err error) string {

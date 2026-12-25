@@ -408,7 +408,7 @@ func rejectedKnowledgeImport(receipt knowledge.ImportReceipt, err error, profile
 		reason = "KNOWLEDGE_TRUST_METADATA_EXPIRED"
 		nextAction = expiredPackageNextAction(receipt.TrustStateAdvanced, waitUnread, "package", "nothing was accepted", "import a current signed package")
 	} else if errors.Is(err, knowledge.ErrUnsupportedKnowledge) {
-		reason, nextAction = unsupportedAdvice(err)
+		reason, nextAction = unsupportedAdviceFor(err, waitUnread)
 	}
 	if profile == "cncf" || profile == "cncf-projects" || profile == "spiffe-x509-svid" || profile == "cloudevents-structured-json" || profile == "tikv-gcp-v2-wif-backup" {
 		nextAction = strings.ReplaceAll(nextAction, "prufyx db status", "prufyx db status --profile "+profile)
