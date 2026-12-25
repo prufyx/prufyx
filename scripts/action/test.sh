@@ -516,6 +516,9 @@ for v in true false; do
   [ "$RC" -eq 0 ] && ok "compare $v accepted" || bad "compare $v" "$(cat "$root/w/log")"
 done
 grep -qF 'PRUFYX_IN_COMPARE: ${{ inputs.compare }}' "$here/../../action.yml" && ok "action.yml hands compare to the install step" || bad "action.yml compare" "not passed"
+# No input of the scan may switch the comparison off, and a failed scan may not
+# skip it: its condition names compare alone.
+grep -A1 -Fx '      id: compare' "$here/../../action.yml" | grep -qFx "      if: \${{ !cancelled() && inputs.compare == 'true' }}" && ok "action.yml compares whenever compare is true" || bad "action.yml compare condition" "depends on more than compare"
 
 # --- attestation ---------------------------------------------------------------
 new_env; mk_curl; mk_release v0.1.0
