@@ -1,0 +1,4 @@
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: MariaDB
+metadata: {name: db, namespace: data}
+spec: {replicas: 3}
