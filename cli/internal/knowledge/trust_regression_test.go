@@ -42,8 +42,8 @@ func TestSIGKILLInsideRefreshReplaysAcceptedRootRotation(t *testing.T) {
 	// has not accepted yet: it is refused (it was recovery required; now it
 	// fails its own checks before it writes anything), and the stopped import
 	// is still there to be replayed below.
-	if _, err = Import(continuation, journalAdmission); err == nil {
-		t.Fatal("different package discarded interrupted root progress")
+	if _, err = Import(continuation, journalAdmission); !errors.Is(err, ErrIntegrity) {
+		t.Fatalf("different package: want an integrity failure: %v", err)
 	}
 	if !pendingExists(t, storeRoot) {
 		t.Fatal("the mark of the interrupted import is gone")
