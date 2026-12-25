@@ -347,7 +347,7 @@ var gapMessages = map[GapKey]gapMessage{
 		"check it by hand for removed fields and feature gates", 1},
 	// Arguments: where the field is, the program it configures.
 	GapKubeadmSettingUnread: {"kubeadm setting that no rule reads: %[1]s",
-		"check these %[2]s settings against the %[2]s release notes for your target", 2},
+		"check these settings against the %[2]s release notes for your target", 2},
 	GapStepNotDecided: {"step %[2]s -> %[3]s (enters %[1]s) decided nothing: %[4]s",
 		"check the Kubernetes %[1]s release notes for the removed APIs by hand, or scan with knowledge that reviews this line", 4},
 	GapLineNoScanRules: {"Kubernetes %[1]s removed API versions that scan has no removal rules for",

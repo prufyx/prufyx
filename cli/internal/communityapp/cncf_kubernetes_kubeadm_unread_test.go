@@ -52,7 +52,7 @@ func TestKubernetesComponentConfigCheckNamesUnreadKubeadmSettings(t *testing.T) 
 				note = stderr
 			}
 			if code == ExitOK || !strings.Contains(note, "kubeadm setting that no rule reads: ClusterConfiguration etcd.local.extraArgs\n") ||
-				!strings.Contains(note, "next action: check these etcd settings against the etcd release notes for your target\n") {
+				!strings.Contains(note, "next action: check these settings against the etcd release notes for your target\n") {
 				t.Errorf("%s %s: code=%d stdout=%q stderr=%q", name, format, code, stdout, stderr)
 			}
 			if all := stdout + stderr; strings.Contains(all, "SENTINELVALUE") || strings.Contains(all, "peer-key-file") {
