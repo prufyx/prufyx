@@ -529,9 +529,10 @@ for a new one.
 
 ## Review and publication
 
-A maintainer reviews every candidate: reading the cited spans, confirming
-the claim, checking the fact and operator choice, and deciding whether it
-belongs in the CNCF pack or the community-project pack. Only a maintainer
+Every candidate is checked in our own process, mostly by automated programs:
+the cited spans, the claim, and the fact and operator choice. A maintainer
+decides whether it belongs in the CNCF pack or the community-project pack, and
+we cannot show for each rule that a person read its sources. Only a maintainer
 folds an accepted candidate into the published `rules.json` and re-runs the
 maintainer corpus-attestation tooling; this validator never does either.
 

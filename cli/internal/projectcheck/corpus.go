@@ -401,7 +401,7 @@ func assessScopeWith(b bundle, attestationRaw, inputRaw []byte, now time.Time) (
 		CorpusRuleSetDigest: attestation.RuleSetDigest, CorpusRuleCount: attestation.RuleCount,
 		AttestedComponents: append([]string(nil), attestation.Components...), ScopeComponents: declared,
 		InputFileDigest: digest(inputRaw),
-		SourceAuthority: "PACKAGED_EXTERNAL_PROJECT_RULES_NOT_RUNTIME_PROOF",
+		SourceAuthority: "PACKAGED_MAINTAINER_REVIEWED_EXTERNAL_PROJECT_RULES_NOT_RUNTIME_PROOF",
 		NextAction:      nextAction, Limitations: ScopeReportLimitations(), Check: result,
 	}
 	report.seal = &reportSeal{}
