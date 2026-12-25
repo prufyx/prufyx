@@ -355,6 +355,19 @@ func (r runtime) databaseImportRejectedForProfile(receipt knowledge.ImportReceip
 	return code
 }
 
+// expiredPackageNextAction says what is true after a package whose signed
+// metadata has expired. When the trust state advanced (only its targets had
+// expired, on a store that holds a state) the package is not used, but its
+// newer timestamp and snapshot signatures were recorded, and the local
+// database answers no check until a newer package is imported. Otherwise
+// nothing was recorded.
+func expiredPackageNextAction(advanced bool, what, nothing, run string) string {
+	if advanced {
+		return "the signed metadata of the " + what + " has expired and the package is not used; its newer signatures were recorded, so checks against the local database wait until a newer package is imported; " + run
+	}
+	return "the signed metadata of the " + what + " has expired; " + nothing + "; " + run
+}
+
 func rejectedKnowledgeImport(receipt knowledge.ImportReceipt, err error, profile string) rejectedImportOutput {
 	reason := "KNOWLEDGE_PACKAGE_REJECTED_AFTER_TRUST_VERIFICATION"
 	nextAction := "inspect prufyx db status, correct the package, and retry without bootstrap flags when trust state was established"
@@ -363,7 +376,7 @@ func rejectedKnowledgeImport(receipt knowledge.ImportReceipt, err error, profile
 		nextAction = "retry the exact original signed package with the same expected revision, bundle digest, and original bootstrap arguments, if any"
 	} else if errors.Is(err, knowledge.ErrExpired) {
 		reason = "KNOWLEDGE_TRUST_METADATA_EXPIRED"
-		nextAction = "the signed metadata of the package has expired; nothing was accepted; import a current signed package"
+		nextAction = expiredPackageNextAction(receipt.TrustStateAdvanced, "package", "nothing was accepted", "import a current signed package")
 	} else if errors.Is(err, knowledge.ErrUnsupportedKnowledge) {
 		reason, nextAction = unsupportedAdvice(err)
 	}
