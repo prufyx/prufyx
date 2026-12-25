@@ -112,7 +112,7 @@ func TestCSVRows(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			records := csvOf(t, tc.report, tc.options)
-			wantTotal := 2 + len(tc.wantFindings) + tc.wantGaps + tc.wantPasses
+			wantTotal := 2 + len(tc.wantFindings) + tc.wantGaps + tc.wantPasses + len(droppedDocuments(tc.report))
 			if len(records) != wantTotal {
 				t.Fatalf("%d records, want %d:\n%v", len(records), wantTotal, records)
 			}
@@ -139,6 +139,12 @@ func TestCSVRows(t *testing.T) {
 				}
 			}
 			index += len(tc.report.Gaps)
+			for i, dropped := range droppedDocuments(tc.report) {
+				if row := records[index+i]; row[0] != "NOT_READ" || row[3] != csvCell(dropped.entry.File) {
+					t.Errorf("dropped row %d = %q", i, row)
+				}
+			}
+			index += len(droppedDocuments(tc.report))
 			if tc.wantPasses > 0 {
 				for i, pass := range tc.report.Passes {
 					row := records[index+i]
