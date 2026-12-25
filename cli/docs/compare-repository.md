@@ -180,7 +180,8 @@ version is compared. Every other source, except one that only lends its files to
 place as not read, under `Not read, another source of the application`, and on
 standard error. The application is then not fully compared: the verdict stays
 UNKNOWN, and `blocked` does not fail for it. `unknown`, the command's own
-default, does.
+default, does. The GitHub step and the GitLab component pass `blocked` by
+default, so their job does not fail for it.
 
 A changed file that such a source can read is named under `These changed files
 were not compared` and fails under `blocked` too, whether or not it holds a
