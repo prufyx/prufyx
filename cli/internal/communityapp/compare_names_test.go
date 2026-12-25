@@ -51,12 +51,26 @@ spec:
 `
 }
 
+// A driver's attribute is a key the user chose too: its path is printed where
+// two renders of the old version write it differently.
+func TestCompareLeaksDriverAttributeKey(t *testing.T) {
+	switchCompare(t)
+	old := namesRender("1.0.0")
+	again := strings.Replace(old, "qzattrword: v1", "qzattrword: v9", 1)
+	args := []string{"--old", renderFile(t, "old.yaml", old), "--old-again", renderFile(t, "again.yaml", again),
+		"--new", renderFile(t, "new.yaml", namesRender("2.0.0")), "--to", "kubernetes=1.34.0", "--rendered-for", "1.34", "--cluster-matches-old"}
+	report := noLeak(t, "driver attribute", args, nil, []string{"qzattrword"})
+	if !strings.Contains(report, "volumeAttributes.qzattrword") {
+		t.Errorf("the path is not printed without --redact:\n%s", report)
+	}
+}
+
 func TestCompareLeaksUserNames(t *testing.T) {
 	switchCompare(t)
 	old, next := renderFile(t, "old.yaml", namesRender("1.0.0")), renderFile(t, "new.yaml", namesRender("2.0.0"))
 	args := []string{"--old", old, "--old-again", renderFile(t, "again.yaml", namesRender("1.0.0")), "--new", next,
 		"--to", "kubernetes=1.34.0", "--rendered-for", "1.34", "--cluster-matches-old"}
-	hidden := []string{"qzflagword", "qzsegword", "qzpasswordword", "qzlistword", "qzattrword", "QZVARWORD"}
+	hidden := []string{"qzflagword", "qzsegword", "qzpasswordword", "qzlistword", "QZVARWORD"}
 	report := noLeak(t, "user names", args, []string{"qzsecretenv", "qzsecretcr"}, hidden)
 	// The names are printed without --redact: the test reaches the places.
 	for _, word := range hidden {
