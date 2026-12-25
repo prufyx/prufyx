@@ -109,8 +109,8 @@ var (
 		"volumes.projected.defaultMode": numberRule, "volumes.persistentVolumeClaim.readOnly": boolRule,
 
 		"tolerations.operator": words("Exists", "Equal"), "tolerations.tolerationSeconds": numberRule,
-		"tolerations.effect":                  words("NoSchedule", "PreferNoSchedule", "NoExecute"),
-		"topologySpreadConstraints.maxSkew":   numberRule, "topologySpreadConstraints.minDomains": numberRule,
+		"tolerations.effect":                words("NoSchedule", "PreferNoSchedule", "NoExecute"),
+		"topologySpreadConstraints.maxSkew": numberRule, "topologySpreadConstraints.minDomains": numberRule,
 		"topologySpreadConstraints.whenUnsatisfiable": words("DoNotSchedule", "ScheduleAnyway"),
 	}
 )
@@ -231,7 +231,7 @@ var apiTables = func() map[string]fieldTable {
 	}
 	of("networking.k8s.io/NetworkPolicy").add("spec.", network)
 	of("networking.k8s.io/Ingress").add("spec.", map[string]valueRule{
-		"rules.http.paths.pathType":                 words("Exact", "Prefix", "ImplementationSpecific"),
+		"rules.http.paths.pathType":                    words("Exact", "Prefix", "ImplementationSpecific"),
 		"rules.http.paths.backend.service.port.number": numberRule, "defaultBackend.service.port.number": numberRule})
 	webhooks := map[string]valueRule{"failurePolicy": words("Fail", "Ignore"), "matchPolicy": words("Exact", "Equivalent"),
 		"sideEffects": words("None", "NoneOnDryRun", "Some", "Unknown"), "timeoutSeconds": numberRule,
@@ -242,6 +242,9 @@ var apiTables = func() map[string]fieldTable {
 	of("apiextensions.k8s.io/CustomResourceDefinition").add("spec.", map[string]valueRule{"scope": words("Namespaced", "Cluster"),
 		"preserveUnknownFields": boolRule, "names.kind": kindRule, "versions.name": versionRule, "versions.served": boolRule,
 		"versions.storage": boolRule, "versions.deprecated": boolRule, "conversion.strategy": words("None", "Webhook")})
+	// Nothing of a role is on the list; what differs in it is named by path.
+	of("rbac.authorization.k8s.io/Role")
+	of("rbac.authorization.k8s.io/ClusterRole")
 	for _, binding := range []string{"RoleBinding", "ClusterRoleBinding"} {
 		of("rbac.authorization.k8s.io/"+binding).add("", map[string]valueRule{"roleRef.kind": kindRule, "subjects.kind": kindRule})
 	}
