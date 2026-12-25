@@ -353,6 +353,16 @@ class Observations(unittest.TestCase):
                 m.write(out, document)
 
 
+class Removal(unittest.TestCase):
+    def test_a_removed_container_takes_its_anonymous_volumes_along(self):
+        ran = []
+        real = types.SimpleNamespace(run=lambda command, **options: ran.append(list(command)))
+        guarded = m.Guarded(real, NAME)
+        guarded.run(["docker", "rm", "-f", NAME], capture_output=True)
+        guarded.run(["docker", "image", "inspect", "x"], capture_output=True)
+        self.assertEqual(ran, [["docker", "rm", "-f", "-v", NAME], ["docker", "image", "inspect", "x"]])
+
+
 class Releases(unittest.TestCase):
     def test_release_rows(self):
         with tempfile.TemporaryDirectory() as top:
