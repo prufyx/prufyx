@@ -115,7 +115,7 @@ class Lane(base.Base):
         self.assertEqual(self.record()["timeoutSeconds"], kind_lane.HELM_TIMEOUT)
         (self.dir / "started").unlink()
         code, out = self.run_queue("--once")
-        self.assertEqual((code, self.started()), (0, ["demo.0"]), "only the repeat, as before")
+        self.assertEqual((code, self.started()), (0, []), "the setting alone makes nothing due")
 
     def test_an_upgrade_that_ran_out_of_time_is_not_observed_failed(self):
         self.observing("observed-failed (%s)" % TIMED_OUT[0], 6)
