@@ -1,6 +1,6 @@
 With your files this step changes: image ghcr.io/jkroepke/kube-webhook-certgen:1.11.2 becomes ghcr.io/jkroepke/kube-webhook-certgen:1.11.3 (2 containers); ... Not seen, so there may be more: the data of 1 Secret.
 UNKNOWN: findings: 5, none BLOCKED. 3 of 3 applications NOT checked.
-Checks done: manifests 1 of 3, applications 0 of 3.
+Checks done: manifests 2 of 3, applications 0 of 3.
 ...
 Not covered: 35 PrometheusRule, 13 ServiceMonitor, 1 Alertmanager, 1 Prometheus (custom resources: ...).
 ...
@@ -15,7 +15,7 @@ Changed (a change is not a finding):
 Findings:
 - CustomResourceDefinition alertmanagerconfigs.monitoring.coreos.com, spec
   the definition is changed
-  old render: document 1 line 6; new render: document 1 line 6
+  old render: document 1 line 5; new render: document 1 line 5
   do: written from crds/: if a GitOps tool applies this chart, check that it is set to apply definitions.
-      If you use Helm itself: helm upgrade does not install or update it, so update it yourself
-      (your own upgrade action, it changes the cluster), the way the project's upgrade notes for that version say ...
+~~      If you use Helm itself: helm upgrade does not install or update it, so update it yourself
+~~      (your own upgrade action, it changes the cluster), the way the project's upgrade notes for that version say ...

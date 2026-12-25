@@ -3,13 +3,21 @@
 # Every line of EXPECT must be a whole line of ACTUAL, in the same order.
 # A line that is only "..." (any indent) is a gap. A line with "..." inside is cut there:
 # what stands before the first "..." must begin the real line, what stands after the last one must end it.
-# Empty lines are not checked. Trailing blanks are ignored. Prints OK, or MISSING: <the first line not found>; exit 1 on a miss.
+# A line of EXPECT that begins with "~~" continues the line before it (a page wraps long lines): the marker and the blanks
+# after it are dropped and the text is joined to the line before with one blank; the joined line is then compared as one line.
+# Empty lines are not checked. Trailing blanks are ignored.
+# Prints "MISSING: <line>" for EVERY expected line not found (the search goes on after a miss), else OK; exit 1 when any is missing.
 function rtrim(s) { sub(/[ \t\r]+$/, "", s); return s }
 function ltrim(s) { sub(/^[ \t]+/, "", s); return s }
-NR == FNR { E[++ne] = rtrim($0); next }
+NR == FNR {
+  line = rtrim($0)
+  if (substr(line, 1, 2) == "~~" && ne > 0) { E[ne] = E[ne] " " ltrim(substr(line, 3)); next }
+  E[++ne] = line
+  next
+}
 { A[++na] = rtrim($0) }
 END {
-  pos = 1
+  pos = 1; missing = 0
   for (i = 1; i <= ne; i++) {
     e = E[i]
     if (e == "") continue
@@ -33,7 +41,8 @@ END {
       } else if (a == e) found = 1
       if (found) { pos = j + 1; break }
     }
-    if (!found) { print "MISSING: " e; exit 1 }
+    if (!found) { print "MISSING: " e; missing++ }
   }
-  print "OK"
+  if (missing == 0) { print "OK"; exit 0 }
+  exit 1
 }
