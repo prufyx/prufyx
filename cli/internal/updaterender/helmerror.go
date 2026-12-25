@@ -221,7 +221,7 @@ func safeWord(word string, values []string, labelled bool) string {
 	if strings.HasPrefix(bare, "/") && strings.Count(bare, "/") > 1 {
 		return "[path]"
 	}
-	if name, value, pair := strings.Cut(word, "="); pair && (secretRE.MatchString(name) || strings.Contains(name, hidden)) &&strings.Trim(value, "=\"'.,") != "" {
+	if name, value, pair := strings.Cut(word, "="); pair && (secretRE.MatchString(name) || strings.Contains(name, hidden)) && strings.Trim(value, "=\"'.,") != "" {
 		return name + "=" + hidden
 	}
 	// A user and a password without a scheme before them.
