@@ -28,6 +28,21 @@ func TestOwnWords(t *testing.T) {
 	}
 }
 
+// The comparison's advice to look at the reader's two renders is not given to
+// who gave none, and a note on the two renders made here stays.
+func TestOwnWordsNamesNoRendersTheUserDidNotGive(t *testing.T) {
+	const look = "compare your two renders of the old version (diff OLDFILE OLDAGAINFILE)"
+	for in, want := range map[string]string{
+		look + ", fix the image that differs and render again": ownStep,
+		"a\nnext: " + look + "; render all sides":              "a\nnext: " + ownStep,
+		"written differently by the two renders of the installed version, and are not compared": "written differently by the two renders of the installed version, and are not compared",
+	} {
+		if got := ownWords(in); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+}
+
 // Every flag only the form over two renders has is rewritten, also one a
 // comparison of today does not name.
 func TestOwnWordsKnowsEveryRendersFlag(t *testing.T) {
