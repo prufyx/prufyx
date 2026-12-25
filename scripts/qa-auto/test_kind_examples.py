@@ -157,12 +157,13 @@ class Step(steps_test.Base):
 
     def test_a_lost_object_is_named(self):
         run = self.prepare({"a.yaml": [custom("Widget", "w1"), custom("Fleet", "f1")]}, FAKE_LOSE="1")
-        self.said(run, 6, "observed-failed (objects kept 1 of 2, lost Widget.v1.demo.io/w1; objects=2; ")
+        self.said(run, 6, "observed-failed (objects not all kept: 1 of 2 unchanged, lost "
+                          "Widget.v1.demo.io/w1; objects=2; ")
 
     def test_a_change_is_named_by_place_and_no_value_is_said(self):
         widget = custom("Widget", "w1", spec={"size": 1, "password": HIDDEN, "token": {"a": HIDDEN}})
         run = self.prepare({"a.yaml": [widget]}, FAKE_CHANGE="1")
-        last, out = self.said(run, 5, "observed-ok (objects kept 1 of 1; objects=1; "
+        last, out = self.said(run, 5, "observed-ok (objects not all kept: 0 of 1 unchanged; objects=1; "
                                       "changed: Widget.v1.demo.io/w1 at spec.size, spec.password, spec.token; ")
         everything = out + (run.dir / "out" / "run.log").read_text()
         self.assertNotIn(HIDDEN, everything)
