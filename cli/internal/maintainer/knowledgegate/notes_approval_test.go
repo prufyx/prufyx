@@ -713,15 +713,6 @@ func TestApprovalSignReleaseNotesRoundTrip(t *testing.T) {
 	requireCode(t, runApproval(t, nil, gateNow, f.notesVerifyArgs()...), 1, "already in the base")
 }
 
-func mustRead(t *testing.T, path string) []byte {
-	t.Helper()
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return raw
-}
-
 func TestApprovalSignReleaseNotesRefusals(t *testing.T) {
 	t.Parallel()
 	rec := notesVerifyRecord()
