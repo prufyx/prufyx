@@ -220,11 +220,9 @@ that does not fail is not a pass.
 Without `--redact` the report prints image references and, under a changed field, the old and the new value where it is not withheld as [render-compare.md](render-compare.md) describes, so values from your configuration can appear in it; ConfigMap entries and Secret data are never printed.
 Flag names and environment variable names can be printed.
 
-When `helm` cannot render a side, the report quotes its error only where it has
-a known form, on lines that begin `helm said:`. A message the chart wrote itself
-(`fail`, `required`) is quoted with the values of your values files and what
-looks like a secret hidden. That hiding reads text, so a value a chart has
-rewritten can still appear. `--redact` quotes nothing.
+When `helm` cannot render a side, the report names the class of its error, where
+it knows it, on a line that begins `helm:`. It quotes no word of helm's message,
+because a message can hold your values. Run `helm template` yourself to read it.
 
 ## What it reads
 

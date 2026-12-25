@@ -103,9 +103,8 @@ type Report struct {
 	// SourcesNotRead are the other sources of the application of the step,
 	// which were not rendered.
 	SourcesNotRead []string `json:"sourcesNotRead,omitempty"`
-	// HelmSaid is the part of helm's error that can be shown, see
-	// updaterender.HelmError.
-	HelmSaid []string `json:"helmSaid,omitempty"`
+	// HelmReason is the class of helm's error, see updaterender.HelmReason.
+	HelmReason string `json:"helmReason,omitempty"`
 	// notServed: the new side uses an API version the target does not serve.
 	notServed bool
 }
@@ -300,9 +299,9 @@ func refused(stderr io.Writer) func(error) (Report, error) {
 		var one *refusal
 		if errors.As(err, &one) {
 			report, err := none(stderr, one.reason, one.next)
-			var helm withSaid
+			var helm withReason
 			if errors.As(err, &helm) {
-				report.HelmSaid = helm.said
+				report.HelmReason = helm.reason
 			}
 			return report, err
 		}
@@ -373,9 +372,7 @@ func stepOf(ctx context.Context, o Options, sides [2]folder, aside map[string]bo
 	renderedWith := ""
 	oldRaw, newRaw := plan.PlainOld, plan.PlainNew
 	if newRaw == nil {
-		render := func(ctx context.Context, plan updaterender.Plan, dirs map[string]string) (string, [4][]byte, error) {
-			return renders(ctx, plan, dirs, o.Redact)
-		}
+		render := renders
 		if plan.Build[0] != "" {
 			render = builds
 		}
@@ -497,10 +494,9 @@ func (b *bounded) Write(p []byte) (int, error) {
 
 // renders runs the user's helm: each side twice. It
 // gets the arguments of the plan, an empty kubeconfig and an empty environment
-// but PATH. Its messages can quote values: of the one that made a render fail,
-// only what updaterender.HelmError lets through is kept, and nothing under
-// redact.
-func renders(ctx context.Context, plan updaterender.Plan, dirs map[string]string, redact bool) (string, [4][]byte, error) {
+// but PATH. Its messages can quote values, so none is kept: of the one that made
+// a render fail only the class is, see updaterender.HelmReason.
+func renders(ctx context.Context, plan updaterender.Plan, dirs map[string]string) (string, [4][]byte, error) {
 	var out [4][]byte
 	// The chart of an image step is a folder of the repository, which helm reads
 	// by itself: nothing in it may be a link.
@@ -534,34 +530,23 @@ func renders(ctx context.Context, plan updaterender.Plan, dirs map[string]string
 		"HELM_PLUGINS=" + home + "/plugins", "HELM_REPOSITORY_CACHE=" + home + "/cache/repository",
 		"HELM_REPOSITORY_CONFIG=" + home + "/config/repositories.yaml", "HELM_REGISTRY_CONFIG=" + home + "/config/registry.json",
 	})
-	var shown []string
 	out, err = twice(run, [4][]string{plan.Old, plan.Old, plan.New, plan.New}, func(side string) *refusal {
-		args := plan.Old
-		if side == "new" {
-			args = plan.New
-		}
-		// A message that was cut may end in part of a value.
-		if !said.over {
-			// The work folder is a path of this machine.
-			message := bytes.ReplaceAll(said.kept.Bytes(), []byte(filepath.Dir(home)), []byte("[work]"))
-			shown = updaterender.HelmError(message, args, redact)
-		}
 		return &refusal{"helm could not render the chart of the " + side + " side (a private or unreachable repository, a missing dependency or a values error)",
 			"run helm template yourself on that version to see its message"}
 	})
 	if err != nil {
-		return "", out, withSaid{err, shown}
+		return "", out, withReason{err, updaterender.HelmReason(said.kept.Bytes())}
 	}
 	return "helm " + versionOf(run, "version", "--short"), out, nil
 }
 
-// withSaid is a failed render with what of helm's error can be shown.
-type withSaid struct {
+// withReason is a failed render with the class of helm's error.
+type withReason struct {
 	error
-	said []string
+	reason string
 }
 
-func (w withSaid) Unwrap() error { return w.error }
+func (w withReason) Unwrap() error { return w.error }
 
 // kustomizer is the user's kustomize, or else kubectl kustomize. It gets no
 // flag, so plugins, exec functions and charts stay off, and a PATH with no
@@ -751,16 +736,8 @@ func render(r Report, format string) ([]byte, error) {
 		}
 	} else if r.Comparison == nil {
 		out.WriteString("\n" + notComparedText + "\n")
-		if len(r.HelmSaid) > 0 {
-			// Text of a chart: in Markdown it stays a code block.
-			indent := ""
-			if markdown {
-				indent = "    "
-			}
-			out.WriteString("\n")
-			for _, line := range r.HelmSaid {
-				out.WriteString(indent + "helm said: " + line + "\n")
-			}
+		if r.HelmReason != "" {
+			out.WriteString("\nhelm: " + r.HelmReason + "\n")
 		}
 		for _, note := range r.Step {
 			if markdown {
