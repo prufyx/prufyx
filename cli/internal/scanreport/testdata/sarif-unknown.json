@@ -790,7 +790,6 @@
           "hops": 6,
           "documentsRead": 2,
           "documentsOmitted": 1,
-          "unrenderedDocuments": 1,
           "notices": 1,
           "leads": 0,
           "unsupported": 0
