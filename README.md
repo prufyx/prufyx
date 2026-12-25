@@ -11,10 +11,7 @@ source lines it rests on, and programs check that those lines are there: before
 a change is accepted and again every night. One person, the maintainer, answers
 for the project. See [How rules are checked](#how-rules-are-checked).
 
-Only `mechanical` rules record how they were established; a rule that records
-nothing counts as `reviewed`. You can limit a `scan` to one basis (by default `scan` uses every
-basis except `lead`; `--require-basis reviewed` keeps only rules with the mark
-reviewed). Prufyx evaluates locally and offline, uploads nothing, and a
+Prufyx evaluates locally and offline, uploads nothing, and a
 deterministic engine computes every verdict: no model runs on your machine. When the
 evidence does not decide the question, the answer is `UNKNOWN`, not a guess.
 
@@ -355,7 +352,7 @@ upgrade surface they decide.
 Catalogued is not the same as decided.
 
 <!-- crd-catalogue:begin -->
-A project is catalogued when it has a reviewed custom-resource target (118 projects: 50 of the CNCF landscape catalog, 68 of the community catalog). It is decided only for the upgrades that a rule or line attestation covers for the whole release-line pair (A or B in the table below). Of the 68 community-catalog projects, 21 hold a published rule or current line attestation for the CRD version family and 47 hold none.
+A project is catalogued when it has a reviewed custom-resource target (118 projects: 50 of the CNCF landscape catalog, 68 of the community catalog). It is decided only for the upgrades that a rule or line attestation covers for the whole release-line pair (the column Decided of the list of projects under Coverage below). Of the 68 community-catalog projects, 21 hold a published rule or current line attestation for the CRD version family and 47 hold none.
 <!-- crd-catalogue:end -->
 
 For a community-catalog project without data in the embedded knowledge, `scan`
@@ -373,6 +370,9 @@ accepted.
 <!-- basis-counts:begin -->
 Of the 316 active rules shipped today, 270 with basis `reviewed`, 46 with basis `mechanical`. A `reviewed` rule cites its source; the cited source was checked in our own process, mostly by automated programs. A `mechanical` rule was derived from upstream source by an extractor program that is re-run and checked before the rule is accepted. The 411 release-line attestations and served-API lists are separate records: 411 with basis `mechanical`.
 <!-- basis-counts:end -->
+
+You can limit a `scan` to one basis: by default `scan` uses every basis except
+`lead`, and `--require-basis reviewed` keeps only rules with the mark reviewed.
 
 The maintainer signs reviewed and onboarded changes; the signature approves the
 exact content and does not say that every source was read by the signer.
@@ -413,7 +413,7 @@ test cluster and will not certify an upgrade of yours.
 <!-- coverage:begin -->
 Generated on 2026-12-24 by `scripts/readme-coverage.sh` (do not edit this block by hand).
 
-**Is your project in?** Open the list below and search for its name. `prufyx catalog checks --project NAME` lists only the rules of a project: it says `catalogued but has no rules yet` for a project that has none (some of those are still decided by a line record, see the list) and refuses a name it does not know. Where nothing decides, the answer of a scan is `UNKNOWN`.
+**Is your project in?** Open the list below and search for its name. The column Decided says how many of its counted upgrades (the last five minor ones, or fewer if it has fewer) are decided. `prufyx catalog checks --project NAME` shows its rules; an upgrade can be decided without one. Where nothing decides, the answer is `UNKNOWN`.
 
 | What | Count |
 | --- | --- |
@@ -739,7 +739,8 @@ Update the block with `scripts/readme-coverage.sh` (`--check` fails when it is
 stale). The method and the full per-project table are in the
 [coverage report guide](cli/docs/coverage-report.md).
 
-We added these projects because they are part of CNCF and people use them.
+We added these projects because people run them on Kubernetes. Many are CNCF
+projects, not all.
 Projects listed here were added by the Prufyx team; a listing does not mean the
 project's maintainers reviewed or endorsed it. If your project is not
 in Prufyx yet, a maintainer can bring it in faster with the
@@ -747,9 +748,10 @@ in Prufyx yet, a maintainer can bring it in faster with the
 
 In plain terms: the rules are exact transitions, mostly for older
 releases. Only a minority of upgrades between two release lines are decided as a
-whole (see the table above). The table row on projects with a rule or
+whole (see Coverage above). The row on projects with a rule or
 attestation that decides an upgrade also counts Kubernetes itself, although its
-upgrades there are answered by the served-API checks and not under A, B or S.
+upgrades there are answered by the served-API checks and counted under
+Kubernetes API versions only, not under Decided or Exact pair only.
 Kubernetes API removals exist for upgrades to 1.22, 1.25-1.27, 1.29,
 1.32-1.34 and 1.37, plus the in-tree dockershim removal in 1.24. Other removed
 things in the manifests (volume types, component options, admission plugins and

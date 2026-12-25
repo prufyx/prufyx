@@ -314,7 +314,7 @@ expired rule, a missing declaration. Read the reason lines. Full tables:
 - Many projects have rules for exact version pairs only. A pair with no rule is
   `UNKNOWN`. A catalogued project is not tested coverage.
 - "Catalogued" and "decided" are different counts: far fewer upgrades are
-  decided for the whole release-line pair (A or B) than projects are
+  decided for the whole release-line pair (column Decided) than projects are
   catalogued, and some decided upgrades come from attestations that list no
   rule and so can never answer `BLOCKED`. The generated block in the
   [README](../../README.md#coverage) has the current figures and that split.

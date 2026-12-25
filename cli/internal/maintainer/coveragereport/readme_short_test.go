@@ -143,8 +143,8 @@ func TestReadmeVisiblePartLabelsAndQuestion(t *testing.T) {
 		"Generated on ",
 		"**Is your project in?**",
 		"`prufyx catalog checks --project NAME`",
-		"`catalogued but has no rules yet`",
-		"refuses a name it does not know",
+		"The column Decided says how many of its counted upgrades (the last five minor ones, or fewer if it has fewer) are decided.",
+		"an upgrade can be decided without one",
 		"`UNKNOWN`",
 		"| What | Count |",
 		"| Active rules for projects of the main rule pack | ",
@@ -161,6 +161,22 @@ func TestReadmeVisiblePartLabelsAndQuestion(t *testing.T) {
 	}
 	if strings.Contains(vis, "CNCF") {
 		t.Error("the visible part says CNCF; the data does not prove it for each project of the pack")
+	}
+}
+
+// The crd-catalogue sentence names the column the block now has, not letters.
+func TestCRDCatalogueUsesColumnNames(t *testing.T) {
+	t.Parallel()
+	r := Report{crd: crdTargets{cncf: 2, community: 3, communityPublished: 1}}
+	got, err := RenderCRDCatalogue(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, "(the column Decided of the list of projects under Coverage below)") {
+		t.Errorf("the sentence does not name the column: %s", got)
+	}
+	if strings.Contains(got, "A or B") || strings.Contains(got, "table below") {
+		t.Errorf("letter codes or a stale pointer in: %s", got)
 	}
 }
 

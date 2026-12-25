@@ -198,7 +198,7 @@ const (
 
 // readmeFindSentence is the answer to "is my project in". It is the same
 // text in every render: it names no figure.
-const readmeFindSentence = "**Is your project in?** Open the list below and search for its name. `prufyx catalog checks --project NAME` lists only the rules of a project: it says `catalogued but has no rules yet` for a project that has none (some of those are still decided by a line record, see the list) and refuses a name it does not know. Where nothing decides, the answer of a scan is `UNKNOWN`."
+const readmeFindSentence = "**Is your project in?** Open the list below and search for its name. The column Decided says how many of its counted upgrades (the last five minor ones, or fewer if it has fewer) are decided. `prufyx catalog checks --project NAME` shows its rules; an upgrade can be decided without one. Where nothing decides, the answer is `UNKNOWN`."
 
 // readmeDecidedSentence is decidedSentence in words, for the block: the same
 // counts, the same cells of the forms table, without the letter codes.
@@ -363,7 +363,7 @@ func RenderCRDCatalogue(r Report) (string, error) {
 	if c.cncf+c.community == 0 {
 		return "", fmt.Errorf("report: no reviewed CRD version target")
 	}
-	return fmt.Sprintf("A project is catalogued when it has a reviewed custom-resource target (%d projects: %d of the CNCF landscape catalog, %d of the community catalog). It is decided only for the upgrades that a rule or line attestation covers for the whole release-line pair (A or B in the table below). Of the %d community-catalog projects, %d hold a published rule or current line attestation for the CRD version family and %d hold none.\n", c.cncf+c.community, c.cncf, c.community, c.community, c.communityPublished, c.community-c.communityPublished), nil
+	return fmt.Sprintf("A project is catalogued when it has a reviewed custom-resource target (%d projects: %d of the CNCF landscape catalog, %d of the community catalog). It is decided only for the upgrades that a rule or line attestation covers for the whole release-line pair (the column Decided of the list of projects under Coverage below). Of the %d community-catalog projects, %d hold a published rule or current line attestation for the CRD version family and %d hold none.\n", c.cncf+c.community, c.cncf, c.community, c.community, c.communityPublished, c.community-c.communityPublished), nil
 }
 
 // readmeClockText is the part of the block's first line that says what the
