@@ -1,0 +1,9 @@
+{"slug":"multigres-operator","groups":[{"name":"multigres.com"}]}
+{"slug":"namespace-configuration-operator","groups":[{"name":"redhatcop.redhat.io","kinds":["GroupConfig","NamespaceConfig","UserConfig"]}]}
+{"slug":"node-healthcheck-operator","groups":[{"name":"remediation.medik8s.io"}]}
+{"slug":"open-feature-operator","groups":[{"name":"core.openfeature.dev"}]}
+{"slug":"provider-helm","groups":[{"name":"helm.crossplane.io"},{"name":"helm.m.crossplane.io"}]}
+{"slug":"scylla-operator","groups":[{"name":"scylla.scylladb.com"}]}
+{"slug":"spicedb-operator","groups":[{"name":"authzed.com"}]}
+{"slug":"trickster","groups":[{"name":"trickstercache.org"}]}
+{"slug":"volsync","groups":[{"name":"volsync.backube"}]}

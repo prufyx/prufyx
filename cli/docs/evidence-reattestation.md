@@ -1154,14 +1154,17 @@ on the machine that prepares worklists.
 The re-attestation signing key is a separate purpose (`rule-evidence-
 reattestation`) from both community-release signing and the TUF roles: a
 signature made for one purpose can never verify against another
-(`evidencereattest.Purpose`/`Audience`, checked on every parse). No
-production trust root is configured anywhere in this repository.
-`evidencereattest.ProductionTrustRootPath` is deliberately left as an unset
-constant; every function that needs a trust root takes it, and its expected
-digest, as explicit caller-supplied inputs instead, and no production path
-is ever read implicitly. Tests in this package generate their own
-throwaway keys with `ed25519.GenerateKey`; no real key or trust root is
-committed anywhere in this repository. Where the production key and its
+(`evidencereattest.Purpose`/`Audience`, checked on every parse). A trust root
+file is committed at `cli/knowledge/reattestation/trust-root.json` (a change
+to it needs the code owner's review, and the knowledge gate reads it from the
+base branch only); its expected digest is not in the repository but in the
+repository variable `REATTEST_TRUST_ROOT_DIGEST`. This document does not say
+who holds the keys it lists. The code still reads no production path by
+itself: `evidencereattest.ProductionTrustRootPath` is deliberately left as an
+unset constant, and every function that needs a trust root takes it, and its
+expected digest, as explicit caller-supplied inputs. Tests in this package
+generate their own throwaway keys with `ed25519.GenerateKey`; no private key
+is committed anywhere in this repository. Where the production key and its
 trust root are stored (hardware token vs. passphrase-encrypted offline key,
 single vs. multi-maintainer signature threshold) is a deployment decision
 this tool does not make; callers supply both explicitly on every call.

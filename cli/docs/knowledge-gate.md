@@ -336,7 +336,7 @@ gate holds that lease to a narrow contract.
 
 | Change | Class | Admitted when |
 | --- | --- | --- |
-| `time` → `pinned` (kind `pin`) | loosening | the change appends one verified **human** reattestation statement with a row for this rule that says `lease: "pinned"`, the head rule meets the fixed-version predicate with `validUntil` exactly `reviewedAt` plus ten years, and the oldest supported client (`cli/knowledge/oldest-supported-client.txt`, in the base and in the head) is at least `cncfcheck.PinnedLeaseMinClientVersion`. An owner approval, a batch approval or any other proof never admits it. |
+| `time` → `pinned` (kind `pin`) | loosening | the change appends one verified **human** reattestation statement with a row for this rule that says `lease: "pinned"`, the head rule meets the fixed-version predicate with `validUntil` exactly `reviewedAt` plus ten years, and the oldest supported client (`cli/knowledge/oldest-supported-client.txt`, in the base and in the head) is at least `cncfcheck.PinnedLeaseMinClientVersion`. An owner approval, a batch approval or any other proof never admits it. That version is set above every release on purpose, so today no pinned rule is admitted whatever the pin says. |
 | a new rule that is pinned | loosening | never: a rule is not created pinned |
 | `pinned` → `time` (kind `unpin`) | tightening | always, with an earlier `validUntil`; no proof |
 | `pinned` → withdrawn | tightening | always, no proof |
@@ -354,7 +354,11 @@ and the daily limit like any other.
 
 The client floor exists because a client that predates the field rejects a pack
 that carries it as an integrity failure, not as "too new"; no pinned lease is
-admitted while such a client is still supported.
+admitted while such a client is still supported. The door is closed on purpose
+beyond that: `cncfcheck.PinnedLeaseMinClientVersion` is above every release, so
+moving the pin to a later release does not open it. Opening it is a decision of
+its own (who signs the statement, how a rule that runs ten years stays reviewed)
+and a code change of that constant.
 
 ## Pack checks
 

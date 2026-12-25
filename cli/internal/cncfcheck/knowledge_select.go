@@ -99,11 +99,18 @@ func CompareWithEmbedded(store map[string]ExternalBundle) (EmbeddedComparison, e
 		if err != nil {
 			return EmbeddedComparison{}, err
 		}
-		// The embedded evidence counts every embedded rule of the project,
-		// the removal-crossing rules too: a store target never carries them
-		// (external_pack.go). Every store evaluation adds them from the embedded
-		// pack (packWithEmbeddedCrossing), so a store never drops one.
-		embeddedAt, storeAt := evidenceHighWater(byProject[project]), bundle.EvidenceHighWater()
+		// The embedded evidence is the newest review of the rules a store
+		// target can carry. A store target never carries a removal-crossing
+		// rule (externalEntries), so counting its date would make a store older
+		// than the embedded knowledge for ever, and no update could change it.
+		// The comparison drops nothing by leaving them out: every store
+		// evaluation adds the embedded crossing rules of the project
+		// (packWithEmbeddedCrossing), so a store never drops one.
+		storable, err := externalEntries(byProject[project])
+		if err != nil {
+			return EmbeddedComparison{}, err
+		}
+		embeddedAt, storeAt := evidenceHighWater(storable), bundle.EvidenceHighWater()
 		if embeddedAt.After(out.EmbeddedEvidenceAt) {
 			out.EmbeddedEvidenceAt = embeddedAt
 		}

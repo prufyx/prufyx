@@ -23,11 +23,14 @@ func indexDocumentOf(t *testing.T, raw []byte) externalIndexDocument {
 	return document
 }
 
-// withoutMark returns the index bytes with the base capability removed.
+// withoutMark returns the index bytes with the two marks of a publication
+// removed: the base capability and the minClientVersion (the latter is pinned
+// by publicationmin_test.go).
 func withoutMark(t *testing.T, raw []byte) []byte {
 	t.Helper()
 	document := indexDocumentOf(t, raw)
 	document.BaseCapabilityDigest = ""
+	document.MinClientVersion = ""
 	out, err := json.Marshal(document)
 	if err != nil {
 		t.Fatal(err)
@@ -45,7 +48,7 @@ func TestPublishedIndexCarriesTheBaseCapability(t *testing.T) {
 	if want == "" {
 		t.Fatal("the compiled base capability is empty")
 	}
-	for _, oldest := range []string{"v0.1.0-beta.1", "v0.1.0-beta.2", CommunityTargetFloor} {
+	for _, oldest := range []string{CommunityTargetFloor, "v0.4.0"} {
 		index, _, _, err := BuildEmbeddedExternalTargetsForClient("9", nil, oldest)
 		if err != nil {
 			t.Fatalf("oldest %s: %v", oldest, err)
@@ -85,7 +88,7 @@ func TestOtherBuildersKeepTheirBytes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Equal(withoutMark(t, index.Bytes), pinned.Bytes) {
+	if !bytes.Equal(withoutMark(t, index.Bytes), withoutMark(t, pinned.Bytes)) {
 		t.Fatal("the publisher's index differs from the pinned one by more than the mark")
 	}
 	if len(targets) != len(pinnedTargets) || len(targets) != len(plainTargets) {
@@ -240,7 +243,7 @@ func TestNextPublicationAfterACapabilityChange(t *testing.T) {
 		t.Fatalf("the next publication after a capability change is refused: %v", err)
 	}
 	document := indexDocumentOf(t, index.Bytes)
-	if document.EngineCapabilityDigest != own || document.BaseCapabilityDigest == "" || document.Revision != "10" {
+	if document.EngineCapabilityDigest != own || document.BaseCapabilityDigest != baseCapabilityDigest(base) || document.BaseCapabilityDigest == "" || document.Revision != "10" {
 		t.Fatalf("capability %q mark %q revision %q", document.EngineCapabilityDigest, document.BaseCapabilityDigest, document.Revision)
 	}
 	got := map[string]bool{}
