@@ -179,7 +179,7 @@ func TestScanNotCoveredProjectNamesItsUpgradeOrderLimit(t *testing.T) {
 			}
 		}
 	}
-	for _, c := range []struct{ slug, from, to string }{{"etcd", "3.5.32", "3.6.0"},{"harbor", "2.12.4", "2.15.2"}} {
+	for _, c := range []struct{ slug, from, to string }{{"etcd", "3.5.32", "3.6.0"}, {"harbor", "2.12.4", "2.15.2"}} {
 		result := refusedScan(t, settingsDoc, c.slug, c.from, c.to)
 		if gaps := limitGaps(result.Report); len(gaps) != 0 || result.Exit != scanreport.ExitUnknown {
 			t.Errorf("%s %s: exit %d, limit gaps %+v", c.slug, c.from, result.Exit, gaps)
