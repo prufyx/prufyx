@@ -121,28 +121,6 @@ func readChart(src Source) (ChartSide, string, *set, error) {
 	return side, root.meta.Name, s, nil
 }
 
-func readManifest(src Source) (string, *set, error) {
-	sum, err := verify(src)
-	if err != nil {
-		return "", nil, err
-	}
-	if len(src.Data) > MaxFileBytes {
-		return "", nil, refuse("manifest beyond %d bytes", MaxFileBytes)
-	}
-	s := &set{defs: map[string]Definition{}}
-	defs, err := parseDefinitions(src.Data)
-	if err != nil || len(defs) == 0 {
-		s.gap("manifest %s: no definition read", sum)
-	}
-	for _, d := range defs {
-		d.Ships = ShipsManifest
-		if err := s.add(d); err != nil {
-			return "", nil, err
-		}
-	}
-	return sum, s, nil
-}
-
 // same compares what two definitions declare, not where they sit.
 func same(a, b Definition) bool {
 	return a.RestSHA256 == b.RestSHA256 && reflect.DeepEqual(a.Versions, b.Versions)
@@ -214,13 +192,12 @@ func change(a, b Definition) Change {
 	return c
 }
 
-var appVersionRE = regexp.MustCompile(`^v?([0-9]{1,6})\.([0-9]{1,6})\.([0-9]{1,6})(?:[-+][0-9A-Za-z.+-]*)?$`)
+var releaseRE = regexp.MustCompile(`^v?([0-9]{1,6})\.([0-9]{1,6})\.([0-9]{1,6})(?:[-+][0-9A-Za-z.+-]*)?$`)
 
-// release is the x.y.z of an application version. A pre-release counts as its
-// release, which can only report a requirement earlier.
+// release is the x.y.z of a chart version.
 func release(v string) ([3]int, bool) {
 	var out [3]int
-	m := appVersionRE.FindStringSubmatch(v)
+	m := releaseRE.FindStringSubmatch(v)
 	if m == nil {
 		return out, false
 	}
@@ -236,29 +213,17 @@ func release(v string) ([3]int, bool) {
 
 func less(a, b [3]int) bool { return slices.Compare(a[:], b[:]) < 0 }
 
-// requirementSides returns the names a requirement needs and what to compare
-// them with: the definitions of those names the old chart ships, when it ships
-// any, else the stated earlier manifest. An install from the old chart holds at
-// best what that chart carried.
-func requirementSides(oldChart, stated, after map[string]Definition) ([]string, map[string]Definition, bool) {
-	needed := make([]string, 0, len(after))
-	shipped := map[string]Definition{}
-	for n := range after {
-		needed = append(needed, n)
-		if d, ok := oldChart[n]; ok {
-			shipped[n] = d
-		}
+// report compares two read sides.
+func report(chart string, from, to ChartSide, a, b *set) *Report {
+	r := &Report{Chart: chart, From: from, To: to, SetDiff: compare(a.defs, b.defs)}
+	for _, g := range a.gaps {
+		r.Gaps = append(r.Gaps, "from: "+g)
 	}
-	sort.Strings(needed)
-	if len(shipped) == 0 {
-		return needed, stated, false
+	for _, g := range b.gaps {
+		r.Gaps = append(r.Gaps, "to: "+g)
 	}
-	// where a definition sits is not a difference here
-	for n, d := range shipped {
-		d.Ships = ShipsManifest
-		shipped[n] = d
-	}
-	return needed, shipped, true
+	r.Complete = len(r.Gaps) == 0
+	return r
 }
 
 // Diff reads both sides of a hop and lists how their definitions differ.
@@ -274,64 +239,5 @@ func Diff(h Hop) (*Report, error) {
 	if fromName != toName {
 		return nil, refuse("the two archives are charts %q and %q", fromName, toName)
 	}
-	reqs := make([]readRequirement, 0, len(h.Requirements))
-	for _, q := range h.Requirements {
-		at, ok := release(q.AppFrom)
-		if !ok || q.Name == "" || q.Cite == "" {
-			return nil, refuse("requirement %q needs a name, a source and a version", q.Name)
-		}
-		// Inputs are read even when the hop does not cross, so that a wrong pin
-		// never passes unnoticed.
-		beforeSum, before, err := readManifest(q.Before)
-		if err != nil {
-			return nil, err
-		}
-		afterSum, after, err := readManifest(q.After)
-		if err != nil {
-			return nil, err
-		}
-		reqs = append(reqs, readRequirement{Requirement: q, at: at, beforeSum: beforeSum, afterSum: afterSum, before: before, after: after})
-	}
-	return report(fromName, from, to, a, b, reqs), nil
-}
-
-// readRequirement is a requirement with its two manifests read.
-type readRequirement struct {
-	Requirement
-	at                  [3]int
-	beforeSum, afterSum string
-	before, after       *set
-}
-
-// report compares two read sides.
-func report(chart string, from, to ChartSide, a, b *set, reqs []readRequirement) *Report {
-	r := &Report{Chart: chart, From: from, To: to, SetDiff: compare(a.defs, b.defs)}
-	for _, g := range a.gaps {
-		r.Gaps = append(r.Gaps, "from: "+g)
-	}
-	for _, g := range b.gaps {
-		r.Gaps = append(r.Gaps, "to: "+g)
-	}
-	sort.SliceStable(reqs, func(i, j int) bool { return reqs[i].Name < reqs[j].Name })
-	for _, q := range reqs {
-		at, before, after := q.at, q.before, q.after
-		av, okA := release(from.AppVersion)
-		bv, okB := release(to.AppVersion)
-		if !okA || !okB {
-			r.Gaps = append(r.Gaps, fmt.Sprintf("%s: application versions %q and %q cannot be ordered", q.Name, from.AppVersion, to.AppVersion))
-			continue
-		}
-		if !less(av, at) || less(bv, at) {
-			continue
-		}
-		for _, g := range append(before.gaps, after.gaps...) {
-			r.Gaps = append(r.Gaps, q.Name+": "+g)
-		}
-		needed, baseline, fromChart := requirementSides(a.defs, before.defs, after.defs)
-		r.Required = append(r.Required, RequiredDiff{Name: q.Name, Cite: q.Cite, AppFrom: q.AppFrom,
-			BeforeSHA256: q.beforeSum, AfterSHA256: q.afterSum, Needed: needed, BaselineFromChart: fromChart,
-			SetDiff: compare(baseline, after.defs)})
-	}
-	r.Complete = len(r.Gaps) == 0
-	return r
+	return report(fromName, from, to, a, b), nil
 }
