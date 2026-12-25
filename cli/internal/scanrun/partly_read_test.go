@@ -9,23 +9,6 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/scanreport"
 )
 
-const partlyCronJob = `apiVersion: batch/v1beta1
-kind: CronJob
-metadata:
-  name: nightly
-spec:
-  schedule: "0 1 * * *"
-  jobTemplate:
-    spec:
-      template:
-        spec:
-          containers:
-            - name: job
-              image: example.invalid/job:1
-              command: ["sh", "-c", "echo ${DATE}"]
-          restartPolicy: Never
-`
-
 const partlyDeployment = `apiVersion: apps/v1
 kind: Deployment
 metadata:
