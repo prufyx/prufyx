@@ -73,13 +73,19 @@ func TestReadmeCommunityLine(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"each of the 2 CNCF-catalog projects of the snapshot (3 upgrades between consecutive release lines)",
+		"each of the 2 projects of the release-line snapshot that the table does not mark as community (3 upgrades between consecutive release lines)",
+		"of their last five minor upgrades (A, B or S below), among the projects of the release-line snapshot that the table does not mark as community | ",
 		"2 of 2 in the fleet; 1 of 1 in the community group, which is marked in the table and outside the release-line fleet.",
 		"| comm (community) | community, outside the release-line fleet |",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q", want)
 		}
+	}
+	// The fleet is the snapshot's projects the table does not mark as
+	// community; nothing proves each is a CNCF project, so no word says so.
+	if strings.Contains(out, "CNCF-catalog") {
+		t.Error("the block calls the fleet CNCF-catalog projects")
 	}
 	r.CommunityCatalog = nil
 	r.Projects = r.Projects[:2]
