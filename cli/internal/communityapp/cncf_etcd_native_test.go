@@ -92,9 +92,9 @@ func TestEtcdNativeCheck_AllLatestOriginsAreRouted(t *testing.T) {
 				t.Fatalf("from=%s clean: claim not found: %q", from, stdout)
 			}
 			claim := stdout[claimStart : claimStart+400]
-			// Below 3.5.26 the upgrade order limit withholds the PASS.
+			// Below 3.6.11 the upgrade order limit withholds the PASS to 3.7.
 			want := `"status":"PASS"`
-			if from != "3.5.33" && from != "3.6.14" {
+			if minorSkipOrigins[from] {
 				want = `"status":"UNKNOWN"`
 			}
 			if !strings.Contains(claim, want) {
@@ -103,7 +103,7 @@ func TestEtcdNativeCheck_AllLatestOriginsAreRouted(t *testing.T) {
 			if minorSkipOrigins[from] {
 				// The unconditional direct-minor-skip blocker (out of this
 				// batch's scope) still holds the aggregate BLOCKED, but this
-				// route's own claim must still show PASS, never a false BLOCKED.
+				// route's own claim is UNKNOWN there, never a false BLOCKED.
 				if code != ExitBlocked {
 					t.Fatalf("from=%s clean code=%d stdout=%q stderr=%q", from, code, stdout, stderr)
 				}

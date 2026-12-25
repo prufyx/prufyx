@@ -127,6 +127,45 @@ func TestOrderLimitProjectHumanOutput(t *testing.T) {
 	}
 }
 
+// Ceph 19.2 and 18.2 through check project: a step from below the named
+// release is UNKNOWN and names the limit, an allowed step is UNKNOWN without it.
+func TestOrderLimitCephLineFloorsThroughTheProgram(t *testing.T) {
+	path := writePrivateProjectFixture(t, `{"id":7,"osd_objectstore":"bluestore"}`)
+	for _, c := range []struct {
+		from, to, sentence, source string
+	}{
+		{"16.2.15", "19.2.3", "upstream's steps to 19.2 start at 17.2.0 or later", "squid.rst#L2219"},
+		{"17.2.7", "19.2.3", "", ""},
+		{"15.2.17", "18.2.0", "upstream's steps to 18.2 start at 17.2.0 or later", "reef.rst#L25"},
+		{"16.2.15", "18.2.8", "upstream's steps to 18.2 start at 17.2.0 or later", "reef.rst#L25"},
+		{"17.2.9", "18.2.8", "", ""},
+	} {
+		exit, out := orderRun(t, "check", "project", "--project", "ceph", "--selected-osd-metadata", path, "--selected-osd-id", "7", "--from", c.from, "--to", c.to, "--selected-osd-metadata-complete", "--now", "2026-09-11T21:00:00Z")
+		limited := strings.Contains(out, "upgrade order limit: ")
+		if exit != ExitUnknown || limited != (c.sentence != "") || !strings.Contains(out, c.sentence) || !strings.Contains(out, c.source) {
+			t.Errorf("%s -> %s: exit %d\n%s", c.from, c.to, exit, out)
+		}
+	}
+}
+
+// Contour 1.24 through scan: the same two answers.
+func TestOrderLimitContourLineFloorThroughTheProgram(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "settings.yaml")
+	if err := os.WriteFile(file, []byte("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: settings\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		from    string
+		limited bool
+	}{{"1.23.1", true}, {"1.23.2", false}} {
+		exit, out := orderRun(t, "scan", file, "--from", "contour="+c.from, "--to", "contour=1.24.0", "--resource-scope-complete", "--now", orderNow)
+		limited := strings.Contains(out, "upgrade order limit: ")
+		if exit != ExitUnknown || limited != c.limited || (c.limited && !strings.Contains(out, "upgrading.md#L121")) {
+			t.Errorf("%s: exit %d\n%s", c.from, exit, out)
+		}
+	}
+}
+
 func TestOrderLimitChainHopText(t *testing.T) {
 	var out strings.Builder
 	hop := cncfcheck.ChainHop{From: "1.0.0", To: "2.0.0", Verdict: cncfcheck.ChainUnknown, Decided: 1}
