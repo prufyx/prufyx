@@ -476,7 +476,7 @@ func (b ExternalBundle) evaluate(project, selectedRuleID string, inputRaw []byte
 	if err != nil {
 		return Report{}, ErrIntegrity
 	}
-	result, err := constraintengine.Evaluate(input, rules.rules, now)
+	result, err := constraintengine.EvaluateUpgrade(input, rules.rules, now)
 	if err != nil {
 		return Report{}, ErrInvalid
 	}

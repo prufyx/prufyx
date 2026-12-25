@@ -111,6 +111,14 @@ It can be a blocked or undecided scan; the report headline shows which.
   release of a listed project, or names a version that its list of releases does
   not hold, is never a PASS; the action names the limit and its source. For a
   project without a limit in the list, the order of versions is not checked.
+  A step on which a failure is known that no rule reads is never a PASS either,
+  and the action says `upgrade not confirmed` with its source:
+  - Volcano into 1.14 or 1.15, and KubeMod into 0.19: applying the release
+    manifests over an older install can fail on a Job that cannot be changed.
+  - Strimzi into 1.0: `status.storedVersions` is not checked, and 1.0.0 removes
+    a version that earlier releases stored.
+
+  This is a short list of what was seen, not a check of every project.
 - **Does not mean:** the upgrade is fine, and does not mean it is broken. It
   means the evidence did not decide, so the answer is "do not assume".
 - **Do:** read the `to decide:` line or the `NOT CHECKED` entries. Add a missing

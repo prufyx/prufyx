@@ -409,7 +409,12 @@ func (r *customResourceRun) hop(hop upgradepath.Hop, only func(cncfcheck.ScanRul
 	if only == nil && outOfOrder {
 		result.Reasons = append(result.Reasons, r.gap(&ref, scanreport.GapUpgradeOrderLimit, why))
 	}
-	if only == nil && hop.From.Exact() && hop.To.Exact() && !outOfOrder {
+	// Nor does it read what an open matter is about.
+	open, unconfirmed := constraintengine.UpgradePassLimit(r.component, fromVersion, toVersion)
+	if only == nil && unconfirmed {
+		result.Reasons = append(result.Reasons, r.gap(&ref, scanreport.GapUpgradeNotConfirmed, open))
+	}
+	if only == nil && hop.From.Exact() && hop.To.Exact() && !outOfOrder && !unconfirmed {
 		// A patch step (result.PatchStep) is its own answer: no family result,
 		// so nothing below marks the hop or an object as decided.
 		if family := r.lineReview(hop, ref, fromVersion, toVersion, prepared, applicableIDs, decided, blocks, &result); family != nil {

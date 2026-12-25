@@ -411,7 +411,7 @@ func (b bundle) report(project, selectedRuleID string, family bool, input constr
 }
 
 func (b bundle) reportSelection(project, selectedRuleID string, family bool, input constraintengine.Input, selected selection, inputRaw []byte, now time.Time) (Report, error) {
-	result, err := constraintengine.Evaluate(input, selected.rules, now)
+	result, err := constraintengine.EvaluateUpgrade(input, selected.rules, now)
 	if err != nil {
 		return Report{}, ErrInvalid
 	}
