@@ -1,0 +1,22 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: traefik
+  namespace: traefik
+spec:
+  selector:
+    matchLabels:
+      app: traefik
+  template:
+    metadata:
+      labels:
+        app: traefik
+    spec:
+      containers:
+        - name: traefik
+          image: traefik:v2.11.0
+          args:
+            - --entrypoints.web.address=:80
+            - --providers.marathon=true
+            - --pilot.token=example
+            - --experimental.http3=true

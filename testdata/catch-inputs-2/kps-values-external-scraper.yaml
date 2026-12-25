@@ -1,0 +1,4 @@
+prometheus:
+  enabled: false
+kubelet:
+  enabled: true

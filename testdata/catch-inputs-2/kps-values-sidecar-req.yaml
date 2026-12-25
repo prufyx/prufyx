@@ -1,0 +1,5 @@
+grafana:
+  sidecar:
+    dashboards:
+      env:
+        REQ_USERNAME: example
