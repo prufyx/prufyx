@@ -139,6 +139,21 @@ func TestCompareOtherDifferencesLeaveFieldsNotDone(t *testing.T) {
 	}
 }
 
+// An object the second render of the installed version lacks: the advice does
+// not ask for an --old-again that was given.
+func TestCompareObjectMissingFromSecondRender(t *testing.T) {
+	switchCompare(t)
+	other := object3("ConfigMap", "c", "  namespace: shop\ndata: {k: v}\n")
+	code, report, stdout := compareReport(t, compareDeployment+other, other, compareChanged()+other, compareDeclared...)
+	check := report.Checks[checkOf(t, report, "fixed-fields")]
+	if code == ExitBlocked || check.Done || len(check.Findings) != 1 || check.Findings[0].Blocked {
+		t.Fatalf("control: %d\n%s", code, stdout)
+	}
+	if strings.Contains(stdout, "add --old-again") || !strings.Contains(stdout, "--old-again does not hold this object once") {
+		t.Errorf("the advice:\n%s", stdout)
+	}
+}
+
 // Who gave folders has no old and old-again file to compare.
 func TestCompareStepOverFoldersNamesNoFiles(t *testing.T) {
 	switchCompare(t)
