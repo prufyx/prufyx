@@ -83,8 +83,12 @@ func TestArgoValuesOnlyIsComparedWithSameChart(t *testing.T) {
 	// for each side.
 	raw, _ := os.ReadFile(filepath.Join(c.dir, "helm.argv"))
 	runs := strings.Split(strings.TrimSuffix(string(raw), "--end--\n"), "--end--\n")
+	if len(raw) == 0 {
+		runs = nil
+	}
 	if len(runs) != 2 {
-		t.Fatalf("helm ran %d times, want 2\n%s", len(runs), raw)
+		t.Errorf("helm ran %d times, want 2\n%s", len(runs), raw)
+		runs = []string{"", ""}
 	}
 	chart := func(run string) string {
 		for _, line := range strings.Split(run, "\n") {
