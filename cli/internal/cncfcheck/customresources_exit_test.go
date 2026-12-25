@@ -48,6 +48,30 @@ func passingClaims(t *testing.T, report Report, want int) int {
 	return reading
 }
 
+// withheldClaims fails unless every claim of the report would pass and is
+// withheld for the open matter of the step into Strimzi 1.0.0, and unless such
+// a report does not exit 0. It then sets the claims to PASS, so that the caller
+// can state the exit rule over passing claims, which no published Strimzi pair
+// reaches any more, and returns how many of them read a version set.
+func withheldClaims(t *testing.T, report Report, want int) int {
+	t.Helper()
+	if len(report.Check.Claims) != want {
+		t.Fatalf("%d claims, want %d", len(report.Check.Claims), want)
+	}
+	for _, claim := range report.Check.Claims {
+		if claim.Status != "UNKNOWN" || claim.ReasonCode != "RULE_TRANSITION_NOT_REVIEWED" || !constraintengine.PassLimitText(claim.NextAction) {
+			t.Fatalf("claim %s %s %s %q", claim.RuleID, claim.Status, claim.ReasonCode, claim.NextAction)
+		}
+	}
+	if got := ClaimExit(report); got != 11 {
+		t.Fatalf("withheld claims: exit %d, want 11", got)
+	}
+	for i := range report.Check.Claims {
+		report.Check.Claims[i].Status = "PASS"
+	}
+	return passingClaims(t, report, want)
+}
+
 // The generic caller-input route evaluates every rule of the project. When
 // one of them reads a custom-resource version set, passing every rule never
 // exits 0, on embedded and on external knowledge alike: nothing yet shows
@@ -63,7 +87,7 @@ func TestClaimExitNeverPassesCustomResourceRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if reading := passingClaims(t, report, 1); reading != 0 || ClaimExit(report) != 0 {
+	if reading := withheldClaims(t, report, 1); reading != 0 || ClaimExit(report) != 0 {
 		t.Fatalf("Kafka rule alone: %d set claims, exit %d", reading, ClaimExit(report))
 	}
 
@@ -76,7 +100,7 @@ func TestClaimExitNeverPassesCustomResourceRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if reading := passingClaims(t, report, 2); reading != 1 {
+	if reading := withheldClaims(t, report, 2); reading != 1 {
 		t.Fatalf("%d claims read the set", reading)
 	}
 	if got := ClaimExit(report); got != 11 {
@@ -95,7 +119,7 @@ func TestClaimExitNeverPassesCustomResourceRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if reading := passingClaims(t, report, 2); reading != 1 {
+	if reading := withheldClaims(t, report, 2); reading != 1 {
 		t.Fatalf("external: %d claims read the set", reading)
 	}
 	if got := ClaimExit(report); got != 11 {

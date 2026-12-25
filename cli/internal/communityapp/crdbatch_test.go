@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/prufyx/prufyx/cli/internal/cncfcheck"
+	"github.com/prufyx/prufyx/cli/internal/constraintengine"
 	"github.com/prufyx/prufyx/cli/internal/extract/crdbatchids"
 	"github.com/prufyx/prufyx/cli/internal/testclock"
 )
@@ -202,7 +203,8 @@ func kyvernoLatestBatchRuleIDs(origin, target string) []string {
 // batchClaimStatuses maps every claim of the JSON CNCF check report stdout
 // to its status; a claim of a rule outside the batch fails the test, and so
 // does an UNKNOWN claim for any reason but an incomplete set (the reason a
-// set rule gives when the set is not declared complete).
+// set rule gives when the set is not declared complete) or a PASS withheld for
+// an open matter, which is mapped to "WITHHELD".
 func batchClaimStatuses(t *testing.T, stdout string) map[string]string {
 	t.Helper()
 	var report struct {
@@ -211,6 +213,7 @@ func batchClaimStatuses(t *testing.T, stdout string) map[string]string {
 				RuleID     string `json:"ruleId"`
 				Status     string `json:"status"`
 				ReasonCode string `json:"reasonCode"`
+				NextAction string `json:"nextAction"`
 			} `json:"claims"`
 		} `json:"check"`
 	}
@@ -225,6 +228,10 @@ func batchClaimStatuses(t *testing.T, stdout string) map[string]string {
 	for _, claim := range report.Check.Claims {
 		if !batch[claim.RuleID] {
 			t.Fatalf("claim of %s, which is not a batch rule", claim.RuleID)
+		}
+		if claim.Status == "UNKNOWN" && claim.ReasonCode == "RULE_TRANSITION_NOT_REVIEWED" && constraintengine.PassLimitText(claim.NextAction) {
+			out[claim.RuleID] = "WITHHELD"
+			continue
 		}
 		if claim.Status == "UNKNOWN" && claim.ReasonCode != "RULE_SET_FACT_INCOMPLETE" {
 			t.Fatalf("claim of %s UNKNOWN for %s", claim.RuleID, claim.ReasonCode)

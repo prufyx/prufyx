@@ -60,9 +60,11 @@ func TestCustomResourceCheckWithoutPublishedRules(t *testing.T) {
 
 // Once the custom-resource batch ships, the Strimzi mode evaluates its ten
 // rules on the prepared set: on a complete set holding Kafka v1beta2 the
-// Kafka rule blocks and the nine others pass (exit 10); on an incomplete set
-// the Kafka rule still blocks and the nine others stay UNKNOWN. Before the batch ships this is the previous test's
-// Strimzi case.
+// Kafka rule blocks and the nine others would pass, but the step into 1.0.0
+// has an open matter, so each is UNKNOWN and says so (exit 10); on an
+// incomplete set the Kafka rule still blocks and the nine others stay UNKNOWN
+// for the set. Before the batch ships this is the previous test's Strimzi
+// case.
 func TestCustomResourceCheckWithPublishedRules(t *testing.T) {
 	t.Parallel()
 	ids := batchRuleIDs("strimzi")
@@ -90,7 +92,7 @@ func TestCustomResourceCheckWithPublishedRules(t *testing.T) {
 		t.Fatalf("claims %v, want the %d batch rules", statuses, len(ids))
 	}
 	for _, id := range ids {
-		want := "PASS"
+		want := "WITHHELD"
 		if id == "strimzi.crd-version-removal.kafkas-kafka-strimzi-io.0-51-0-to-1-0-0" {
 			want = "BLOCKED"
 		}
