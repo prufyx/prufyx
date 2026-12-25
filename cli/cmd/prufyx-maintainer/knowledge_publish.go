@@ -201,6 +201,10 @@ type publishCommon struct {
 	oldestClient string
 }
 
+// releaseOldestClientHelp is the help of --oldest-client of the release and
+// the plan: required, and a client below the publication floor is refused.
+const releaseOldestClientHelp = "version of the oldest supported client (vMAJOR.MINOR.PATCH[-pre.N]); required, and a client below " + cncfcheck.PublicationClientFloor + " is refused (the package names it as its minClientVersion)"
+
 const oldestClientHelp = "version of the oldest supported client; required when the targets list a community project (the signing refuses one that client does not know)"
 
 func bindPublishCommon(flags *flag.FlagSet, values *publishCommon, includeTarget bool) {
@@ -513,7 +517,7 @@ func runKnowledgeRelease(args []string, stdout io.Writer) error {
 	flags.BoolVar(&o.CI, "ci", false, "CI mode: enforce the unattended release guards (never implied by environment variables)")
 	flags.StringVar(&o.Profile, "profile", "", "cncf-projects (default); single-target publication is retired")
 	flags.StringVar(&o.PreviousIndex, "previous-index", "", "cncf-projects: absolute path of the committed previously published index")
-	flags.StringVar(&o.OldestClient, "oldest-client", "", "version of the oldest supported client (vMAJOR.MINOR.PATCH[-pre.N], required: the package names it as its minClientVersion); below the listed-family floor listed attestations are left out of the package; below the community-target floor the targets of community projects it does not know are left out, and a client without a reviewed list is refused")
+	flags.StringVar(&o.OldestClient, "oldest-client", "", releaseOldestClientHelp)
 	flags.BoolVar(&o.FirstRelease, "first-release", false, "cncf-projects: start a fresh index layout (no index published yet, or an engine capability change); instead of --previous-index; says nothing about a live package")
 	if err := flags.Parse(args); err != nil {
 		if err == flag.ErrHelp {
@@ -650,7 +654,7 @@ func runContentDigest(args []string, stdout io.Writer) error {
 	flags.StringVar(&o.Revision, "revision", "", "positive knowledge revision")
 	flags.StringVar(&o.Profile, "profile", "", "cncf-projects (default); single-target publication is retired")
 	flags.StringVar(&o.PreviousIndex, "previous-index", "", "cncf-projects: absolute path of the previously published index")
-	flags.StringVar(&o.OldestClient, "oldest-client", "", "version of the oldest supported client (vMAJOR.MINOR.PATCH[-pre.N], required: the package names it as its minClientVersion); below the listed-family floor listed attestations are left out of the package; below the community-target floor the targets of community projects it does not know are left out, and a client without a reviewed list is refused")
+	flags.StringVar(&o.OldestClient, "oldest-client", "", releaseOldestClientHelp)
 	flags.BoolVar(&o.FirstRelease, "first-release", false, "cncf-projects: start a fresh index layout")
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 {
 		return knowledgePublishError()

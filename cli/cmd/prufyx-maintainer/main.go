@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/prufyx/prufyx/cli/internal/cncfcheck"
 	"github.com/prufyx/prufyx/cli/internal/extract/changelogcli"
 	"github.com/prufyx/prufyx/cli/internal/maintainer/chartversions"
 	"github.com/prufyx/prufyx/cli/internal/maintainer/contribution"
@@ -492,14 +493,27 @@ func runExportKnowledge(args []string) error {
 	revision := flags.String("revision", "", "positive external semantic revision")
 	output := flags.String("output", "", "new per-project targets directory")
 	previous := flags.String("previous-index", "", "cncf-projects: previously published index; unchanged projects keep their revision")
-	oldest := flags.String("oldest-client", "", "version of the oldest supported client (required: the package names it as its minClientVersion); below the listed-family floor listed attestations are left out; below the community-target floor the targets of community projects it does not know are left out, and a client without a reviewed list is refused")
+	oldest := flags.String("oldest-client", "", exportOldestClientHelp)
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *profile == "" || *revision == "" || *output == "" {
 		return &commandError{code: 2, message: "export-knowledge: command rejected"}
 	}
 	if err := knowledgeexport.Write(knowledgeexport.Options{Profile: *profile, Revision: *revision, Output: *output, PreviousIndex: *previous, OldestClient: *oldest}); err != nil {
-		return &commandError{code: 2, message: "export-knowledge: command rejected", err: err}
+		return &commandError{code: 2, message: "export-knowledge: command rejected" + clientReason(err), err: err}
 	}
 	return nil
+}
+
+// exportOldestClientHelp is the help of --oldest-client of export-knowledge.
+const exportOldestClientHelp = "version of the oldest supported client; required, and a client below " + cncfcheck.PublicationClientFloor + " is refused (the package names it as its minClientVersion)"
+
+// clientReason is the text that follows a refusal of an export that names a
+// client below the publication floor. Only that one fixed client error is
+// printed; any other cause (paths, files) stays out of the message.
+func clientReason(err error) string {
+	if errors.Is(err, cncfcheck.ErrPublicationClientTooOld) {
+		return ": " + cncfcheck.ErrPublicationClientTooOld.Error()
+	}
+	return ""
 }
 
 func cliRoot() (string, error) {

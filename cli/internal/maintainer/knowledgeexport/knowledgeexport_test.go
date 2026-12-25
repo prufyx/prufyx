@@ -28,6 +28,24 @@ func TestWriteRefusesClientBelowPublicationFloor(t *testing.T) {
 	}
 }
 
+// The refusal keeps ErrRejected and carries the cause, so the command can name
+// the client reason; an export without a client, and a retired profile, do not
+// carry the too-old cause.
+func TestWriteRefusalCarriesClientCause(t *testing.T) {
+	err := Write(Options{Revision: "73", Output: filepath.Join(t.TempDir(), "targets"), OldestClient: "v0.1.0-beta.1"})
+	if !errors.Is(err, ErrRejected) || !errors.Is(err, cncfcheck.ErrPublicationClientTooOld) {
+		t.Fatalf("want ErrRejected and the too-old cause, got %v", err)
+	}
+	err = Write(Options{Revision: "73", Output: filepath.Join(t.TempDir(), "targets")})
+	if !errors.Is(err, ErrRejected) || errors.Is(err, cncfcheck.ErrPublicationClientTooOld) {
+		t.Fatalf("no client: %v", err)
+	}
+	err = Write(Options{Profile: "cncf", Revision: "73", Output: filepath.Join(t.TempDir(), "c"), OldestClient: "v0.1.0-beta.1"})
+	if !errors.Is(err, ErrRejected) || errors.Is(err, cncfcheck.ErrPublicationClientTooOld) {
+		t.Fatalf("retired profile: %v", err)
+	}
+}
+
 func TestRetiredSingleExportDoesNotCreateOutput(t *testing.T) {
 	output := filepath.Join(t.TempDir(), "constraints.v1.json")
 	if err := Write(Options{Profile: "cncf", Revision: "73", Output: output}); !errors.Is(err, ErrRejected) {

@@ -783,7 +783,9 @@ it since `v0.1.0-beta.3`, and the package then names the pin (the publication
 floor), which is not below it. A client that does not know the family would fail the package as an integrity
 failure (exit `3`), so:
 
-- while the oldest supported client pin is below the floor, or unknown, the
+- a publication cannot name a client below `v0.1.0-beta.3`, so no listed
+  attestation is left out today. The mechanism: while the oldest supported
+  client pin is below the floor, or unknown, the
   publisher leaves every listed attestation out of the package before anything
   is signed, through one function shared with `export-knowledge`
   (`--oldest-client` on both), and writes the number left out to the publish
@@ -837,8 +839,9 @@ evaluates or answers for that project, and reports how many projects it does not
 know. Length, hash, signatures, path shape, limits and duplicates are checked for
 every target; the rule digest, records flag, evidence expiry and ownership of an
 unknown project are not compared. A CNCF slug under the community prefix, or the reverse, is still
-refused. Until the oldest supported client is at the floor, the publisher leaves
-out the target and the index entry of every community project that client does not
+refused. A publication cannot name a client below `v0.1.0-beta.3`, so no
+community project is left out today. The mechanism: until the oldest supported
+client is at the floor, the publisher leaves out the target and the index entry of every community project that client does not
 know (`--oldest-client`, shared with `export-knowledge`) and writes the number and
 the slugs to the publish receipt (`communityProjectsExcluded`,
 `communityProjectsLeftOut`, which also count a project that moved from the

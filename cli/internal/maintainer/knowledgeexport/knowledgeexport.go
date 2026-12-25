@@ -67,7 +67,9 @@ func writeProjects(options Options) error {
 		index, projects, _, err = cncfcheck.BuildEmbeddedExternalTargetsForClient(options.Revision, previous, options.OldestClient)
 	}
 	if err != nil {
-		return ErrRejected
+		// The cause stays in the chain so a caller can name a known client
+		// error; this package prints nothing.
+		return fmt.Errorf("%w: %w", ErrRejected, err)
 	}
 	abs, err := filepath.Abs(options.Output)
 	if err != nil || filepath.Base(abs) == "." || filepath.Base(abs) == string(filepath.Separator) {
