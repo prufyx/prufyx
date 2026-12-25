@@ -257,14 +257,23 @@ func TestImportSIGKILLRecoveryMatrix(t *testing.T) {
 				}
 				wrong := req
 				wrong.PackagePath = wrongPackage
-				// A different package is refused: either as before (recovery
-				// required) or, now that it may replace the mark of a stopped
-				// import, by its own checks before it writes anything (here the
-				// pins of the request do not match it). Either way the stopped
-				// import is still there to be resumed exactly.
+				// A different package may replace the mark of a stopped import,
+				// but only when it passes its own checks before it writes
+				// anything. Here it does not, and the stopped import is still
+				// there to be resumed exactly.
 				wrongReceipt, err := Import(wrong, journalAdmission)
-				if !errors.Is(err, ErrIntegrity) || wrongReceipt.Status == "IMPORTED" {
-					t.Fatalf("different package: want an integrity failure: %+v %v", wrongReceipt, err)
+				// The answer each case gives: an older revision on a store that
+				// holds one is a rollback; a stop right after the first state was
+				// accepted still asks for the exact retry; every other first
+				// import fails the pins of the request.
+				wantErr := ErrIntegrity
+				if established {
+					wantErr = ErrRollback
+				} else if stage == "metadata-pending-accepted" {
+					wantErr = ErrRecoveryRequired
+				}
+				if !errors.Is(err, wantErr) || wrongReceipt.Status == "IMPORTED" {
+					t.Fatalf("different package: want %v: %+v %v", wantErr, wrongReceipt, err)
 				}
 				if !pendingExists(t, storeRoot) {
 					t.Fatalf("the mark of the stopped import is gone after %v", err)
