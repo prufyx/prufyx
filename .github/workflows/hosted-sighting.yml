@@ -1,0 +1,83 @@
+name: Hosted sighting
+
+# Observes what a released program's command line accepts, on an amd64 or an
+# arm64 hosted runner, a new machine for every run. The programs are foreign:
+# they run in containers without network or mounts, the job has no token
+# permission, no secret and no cache, and what comes out is one public artifact.
+# Nothing is concluded or published here.
+#
+# Started by hand only, and only on the branch "sighting-run", which holds a
+# commit of main. Not main itself: whatever escaped a container could write
+# data that later jobs of the same ref restore.
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: the one platform this run observes
+        required: true
+        type: choice
+        options:
+          - linux/amd64
+          - linux/arm64
+      request:
+        description: 32 hex characters chosen by the caller; they name the run
+        required: true
+        type: string
+
+run-name: Hosted sighting ${{ inputs.platform }} ${{ inputs.request }}
+
+permissions: {}
+
+concurrency:
+  group: hosted-sighting-${{ inputs.platform }}
+  cancel-in-progress: false
+
+jobs:
+  # One job in one run. The two platforms are two runs, so that nothing one job
+  # holds reaches the artifact of the other.
+  sight:
+    name: Sighting (${{ inputs.platform }})
+    runs-on: ${{ inputs.platform == 'linux/arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 120
+    steps:
+      # No checkout action: the repository is public, so no token is needed.
+      - name: Fetch the tools of this commit
+        env:
+          RUN_SHA: ${{ github.sha }}
+          RUN_REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          [ "${RUN_REF}" = "refs/heads/sighting-run" ] || { echo "::error::not on the branch sighting-run"; exit 1; }
+          [[ "${RUN_SHA}" =~ ^[0-9a-f]{40}$ ]]
+          src="${RUNNER_TEMP}/src"
+          git init --quiet "${src}"
+          git -C "${src}" remote add origin https://github.com/prufyx/prufyx.git
+          git -C "${src}" fetch --quiet --no-tags --filter=blob:none origin refs/heads/main
+          git -C "${src}" merge-base --is-ancestor "${RUN_SHA}" FETCH_HEAD || { echo "::error::this commit is not on main"; exit 1; }
+          git -C "${src}" checkout --quiet --detach "${RUN_SHA}"
+          [ "$(git -C "${src}" rev-parse HEAD)" = "${RUN_SHA}" ]
+
+      - name: Measure
+        env:
+          SIGHTING_REQUEST: ${{ inputs.request }}
+          PLATFORM: ${{ inputs.platform }}
+        run: |
+          set -euo pipefail
+          # Nothing printed while foreign programs run is read as a workflow command.
+          stop="$(openssl rand -hex 16)"
+          echo "::stop-commands::${stop}"
+          status=0
+          python3 -I "${RUNNER_TEMP}/src/tools/hosted-sighting/sighting.py" --platform "${PLATFORM}" \
+            --releases "${RUNNER_TEMP}/src/tools/hosted-sighting/releases.tsv" \
+            --out "${RUNNER_TEMP}/sighting" || status=$?
+          echo "::${stop}::"
+          exit "${status}"
+
+      - name: Hand out the observations
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sighting
+          path: ${{ runner.temp }}/sighting
+          if-no-files-found: error
+          retention-days: 14

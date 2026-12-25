@@ -1,0 +1,219 @@
+"""Tests of the hosted sighting; nothing is started and nothing is asked over a network."""
+
+import json
+import os
+import re
+import tempfile
+import types
+import unittest
+
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import sighting as s  # noqa: E402
+
+M = s.load_measure()
+AMD, ARM = "linux/amd64", "linux/arm64"
+INDEX = {"v1.0.0": "sha256:" + "1" * 64, "v1.1.0": "sha256:" + "2" * 64}
+CHILD = {AMD: "sha256:" + "a" * 64, ARM: "sha256:" + "b" * 64}
+ENVIRONMENT = {
+    "GITHUB_REPOSITORY": "prufyx/prufyx", "GITHUB_REF": "refs/heads/sighting-run",
+    "GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_SHA": "c" * 40, "GITHUB_RUN_ID": "123",
+    "GITHUB_RUN_ATTEMPT": "1",
+    "GITHUB_WORKFLOW_REF": "prufyx/prufyx/.github/workflows/hosted-sighting.yml@refs/heads/sighting-run",
+    "ImageOS": "ubuntu24", "ImageVersion": "20261201.1.0", "SIGHTING_REQUEST": "d" * 32,
+}
+ROWS = "".join("external-secrets\t%s\t%s\n" % item for item in INDEX.items())
+
+
+def fake(change=None, status=0, document=None):
+    """measure.py with a registry and a measuring that only write files."""
+    def main(argv):
+        given = dict(zip(argv[::2], argv[1::2]))
+        report = []
+        for release in INDEX:
+            observed = {"program": "external-secrets", "release": release,
+                        "image": {"platform": given["--platform"], "digest": CHILD[given["--platform"]]}}
+            with open(os.path.join(given["--out"], "external-secrets@%s.json" % release), "w") as handle:
+                json.dump(observed, handle)
+            report.append({"program": "external-secrets", "release": release, "observed": True})
+        if change:
+            change(given["--out"], report)
+        with open(given["--report"], "w") as handle:
+            json.dump(report, handle)
+        return status
+
+    return types.SimpleNamespace(
+        PROGRAMS=M.PROGRAMS, DIGEST=M.DIGEST, PLATFORM=M.PLATFORM, NoObservation=M.NoObservation,
+        read_releases=M.read_releases, checked_image=M.checked_image, canonical=M.canonical,
+        load_runner=lambda path: None, main=main, __file__=M.__file__,
+        manifest=lambda runner, repository, reference: (reference, {"manifests": []} if document is None else document),
+        platform_digest=lambda runner, repository, reference, platform: CHILD[platform])
+
+
+class Sighting(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.top = temporary.name
+        self.out = os.path.join(self.top, "out")
+
+    def releases(self, text=ROWS):
+        path = os.path.join(self.top, "releases.tsv")
+        with open(path, "w", encoding="ascii") as handle:
+            handle.write(text)
+        return path
+
+    def sight(self, measure=None, rows=ROWS, environment=ENVIRONMENT, platform=AMD, machine="x86_64"):
+        s.sight(measure or fake(), platform, self.releases(rows), self.out, environment, machine,
+                runner_path=s.RUNNER)
+
+    def refuses(self, **given):
+        with self.assertRaises((s.Refused, M.Refuse)):
+            self.sight(**given)
+        self.assertFalse(os.path.exists(os.path.join(self.out, "sighting.json")))
+
+    def test_a_complete_sighting(self):
+        for platform, machine in ((AMD, "x86_64"), (ARM, "aarch64")):
+            self.out = os.path.join(self.top, machine)
+            self.sight(platform=platform, machine=machine)
+            with open(os.path.join(self.out, "sighting.json"), "rb") as handle:
+                said = json.load(handle)
+            self.assertEqual((said["commit"], said["runId"], said["request"], said["platform"]),
+                             ("c" * 40, "123", "d" * 32, platform))
+            self.assertEqual([item["release"] for item in said["releases"]], list(INDEX))
+            for item in said["releases"]:
+                self.assertEqual((item["index"], item["manifests"]), (INDEX[item["release"]], CHILD))
+                self.assertEqual(s.file_digest(os.path.join(self.out, item["file"])), item["sha256"])
+
+    def test_each_fact_of_the_run_is_required(self):
+        for variable in ENVIRONMENT:
+            for value in ("", "x y", None):
+                changed = dict(ENVIRONMENT, **{variable: value}) if value is not None else \
+                    {k: v for k, v in ENVIRONMENT.items() if k != variable}
+                with self.subTest(variable=variable, value=value):
+                    self.refuses(environment=changed)
+
+    def test_no_other_run_is_a_sighting(self):
+        for variable, value in (("GITHUB_REPOSITORY", "someone/prufyx"), ("GITHUB_REF", "refs/heads/main"),
+                                ("GITHUB_REF", "refs/pull/1/merge"), ("GITHUB_EVENT_NAME", "pull_request"),
+                                ("GITHUB_RUN_ATTEMPT", "2"), ("SIGHTING_REQUEST", "d" * 32 + "\n"),
+                                ("GITHUB_WORKFLOW_REF", "prufyx/prufyx/.github/workflows/x.yml@refs/heads/sighting-run")):
+            with self.subTest(variable=variable, value=value):
+                self.refuses(environment=dict(ENVIRONMENT, **{variable: value}))
+
+    def test_no_emulated_platform(self):
+        self.refuses(platform=ARM, machine="x86_64")
+        self.refuses(platform=AMD, machine="aarch64")
+        self.refuses(platform="linux/s390x", machine="s390x")
+
+    def test_the_releases_file(self):
+        one = ROWS.splitlines(True)[0]
+        many = "".join("external-secrets\tv%d\tsha256:%064x\n" % (n, n) for n in range(s.MAX_RELEASES + 1))
+        for rows in ("", one, many, one + one, one + one.replace("v1.0.0", "v9"),
+                     one + "external-secrets\tv2\tv2\n", one + "thanos\tv1\tsha256:%064x\n" % 7,
+                     one + "external-secrets\t../x\tsha256:%064x\n" % 7):
+            with self.subTest(rows=rows[-60:]):
+                self.refuses(rows=rows)
+
+    def test_a_listed_digest_must_be_an_index(self):
+        self.refuses(measure=fake(document={"config": {}}))
+
+    def test_a_refused_measuring(self):
+        self.refuses(measure=fake(status=1))
+
+    def test_every_release_or_nothing(self):
+        def missing(out, report):
+            os.remove(os.path.join(out, "external-secrets@v1.1.0.json"))
+
+        def unobserved(out, report):
+            report[1]["observed"] = False
+
+        def short(out, report):
+            del report[1]
+
+        def extra(out, report):
+            open(os.path.join(out, "other.json"), "w").close()
+
+        def linked(out, report):
+            path = os.path.join(out, "external-secrets@v1.1.0.json")
+            os.remove(path)
+            os.symlink(os.path.join(out, "external-secrets@v1.0.0.json"), path)
+
+        def large(out, report):
+            with open(os.path.join(out, "external-secrets@v1.1.0.json"), "a") as handle:
+                handle.write(" " * s.MAX_FILE_BYTES)
+
+        for change in (missing, unobserved, short, extra, linked, large):
+            with self.subTest(change.__name__):
+                self.refuses(measure=fake(change))
+
+    def test_an_observation_of_another_image(self):
+        for key, value in (("digest", CHILD[ARM]), ("platform", ARM)):
+            def other(out, report, key=key, value=value):
+                path = os.path.join(out, "external-secrets@v1.0.0.json")
+                with open(path) as handle:
+                    said = json.load(handle)
+                said["image"][key] = value
+                with open(path, "w") as handle:
+                    json.dump(said, handle)
+
+            with self.subTest(key):
+                self.refuses(measure=fake(other))
+
+    def test_an_output_directory_that_is_there(self):
+        os.mkdir(self.out)
+        self.refuses()
+
+    def test_an_image_with_a_volume_is_not_started(self):
+        measure = fake()
+        s.without_volumes(measure)
+        digest = CHILD[AMD]
+        found = {"Os": "linux", "Architecture": "amd64", "RepoDigests": ["x@" + digest], "Size": 1, "Config": {}}
+        self.assertEqual(measure.checked_image(found, digest), {"entrypoint": [], "args": []})
+        with self.assertRaises(M.NoObservation):
+            measure.checked_image(dict(found, Config={"Volumes": {"/data": {}}}), digest)
+
+    def test_the_listed_releases(self):
+        rows = s.listed(M, os.path.join(s.HERE, "releases.tsv"))
+        self.assertGreaterEqual(len(rows), s.MIN_RELEASES)
+
+
+class Workflow(unittest.TestCase):
+    """What the workflow file may never gain unseen. The text is read, not interpreted."""
+
+    def setUp(self):
+        path = os.path.join(s.HERE, "..", "..", ".github", "workflows", "hosted-sighting.yml")
+        with open(path, encoding="utf-8") as handle:
+            self.text = "".join(line for line in handle if not line.lstrip().startswith("#"))
+
+    def test_only_started_by_hand(self):
+        block = re.search(r"^on:\n((?:  .*\n|\n)+)", self.text, re.M).group(1)
+        self.assertEqual(re.findall(r"^  (\S+):", block, re.M), ["workflow_dispatch"])
+
+    def test_one_job_in_one_run(self):
+        jobs = self.text.partition("\njobs:\n")[2]
+        self.assertEqual(re.findall(r"^  ([\w-]+):", jobs, re.M), ["sight"])
+        for word in ("matrix", "strategy", "needs:"):
+            self.assertNotIn(word, self.text)
+
+    def test_no_permission_no_secret_no_cache(self):
+        self.assertEqual(re.findall(r"^\s*permissions:.*$", self.text, re.M), ["permissions: {}"])
+        for word in ("secrets", "github.token", "GITHUB_TOKEN", "cache", "self-hosted", "vars.", "write",
+                     "docker run", "--privileged"):
+            self.assertNotIn(word, self.text)
+
+    def test_one_pinned_action_that_only_uploads(self):
+        uses = re.findall(r"^\s*(?:- )?uses: (\S+)", self.text, re.M)
+        self.assertEqual(len(uses), 1)
+        self.assertRegex(uses[0], r"^actions/upload-artifact@[0-9a-f]{40}$")
+
+    def test_no_expression_inside_a_script(self):
+        scripts = re.findall(r"^( +)run: \|\n((?:\1 +.*\n|\n)+)", self.text, re.M)
+        self.assertEqual(len(scripts), 2)
+        for _, script in scripts:
+            self.assertNotIn("${{", script)
+
+
+if __name__ == "__main__":
+    unittest.main()
