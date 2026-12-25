@@ -321,6 +321,22 @@ class Step(steps_test.Base):
                         board("linked", json='{"links": ["https://example.org"]}'), board("inline", json="{}")],
                        "inline")
 
+    def test_the_added_kinds_are_created_only_as_settings_of_the_cluster(self):
+        def one(api, kind, name, **spec):
+            return custom(kind, name, api=api, spec=spec)
+        volcano, keda = "scheduling.volcano.sh/v1beta1", "keda.sh/v1alpha1"
+        self.committed([
+            one("cluster.clusterpedia.io/v1alpha1", "ClusterSyncResources", "sync", syncResources=[]),
+            one("temporal.io/v1beta1", "TemporalNamespace", "space", clusterRef={"name": "none"}),
+            one(volcano, "Queue", "queue", weight=1, capability={"cpu": 2}, reclaimable=False),
+            one(volcano, "Queue", "members", weight=1, extendClusters=[{"name": "other"}]),
+            one(volcano, "Queue", "nodes", weight=1, affinity={"nodeGroupAffinity": {}}),
+            one(keda, "TriggerAuthentication", "secret", secretTargetRef=[{"name": "s", "key": "k"}]),
+            one(keda, "TriggerAuthentication", "vault", hashiCorpVault={"address": "vault.example.org:8200"}),
+            one(keda, "ClusterTriggerAuthentication", "cluster", secretTargetRef=[{"name": "s", "key": "k"}]),
+            one(keda, "ClusterTriggerAuthentication", "cloud", podIdentity={"provider": "aws"})],
+            "sync", "space", "queue", "secret", "cluster")
+
     def test_a_change_is_named_by_place_and_no_value_is_said(self):
         widget = custom("Widget", "w1", spec={"size": 1, "password": HIDDEN, "token": {"a": HIDDEN}})
         run = self.prepare({"a.yaml": [widget]}, FAKE_CHANGE="1")
@@ -533,6 +549,64 @@ class Due(unittest.TestCase):
                             kl.key_of(step, entry, ("a", "b"), now))
 
 
+class AddedKinds(unittest.TestCase):
+    """A kind added to the list makes due only the steps whose example files hold one."""
+
+    HELD, PLAIN, UNREAD = "a" * 64, "b" * 64, "c" * 64
+
+    def key(self, listed, *files):
+        import kind_lane as kl
+        contents = {self.HELD: {"keda.sh/TriggerAuthentication"}, self.PLAIN: {"demo.io/Widget", "keda.sh/ScaledJob"}}
+        entry = {"line": "1.30", "examples": [{"url": "u", "sha256": "sha256:" + f} for f in files]}
+        return kl.allowed_digests(listed, contents)(entry)
+
+    def test_only_a_step_that_holds_an_added_kind_is_due(self):
+        import kind_lane as kl
+        now = (HERE / ALLOWED).read_bytes()
+        before = kl.BEFORE_ADDED[0]
+        self.assertEqual(self.key(now, self.PLAIN), before)
+        self.assertNotEqual(self.key(now, self.PLAIN, self.HELD), before)
+        doc = json.loads(now)
+        for one in doc["kinds"]:  # a changed entry of an added kind: the steps that hold it, no other
+            if one["kind"] == "TriggerAuthentication":
+                one["why"] += " changed"
+        changed = json.dumps(doc).encode()
+        self.assertEqual(self.key(changed, self.PLAIN), before)
+        self.assertNotEqual(self.key(changed, self.HELD), self.key(now, self.HELD))
+
+    def test_what_is_not_known_makes_the_whole_list_part_of_the_key(self):
+        now = (HERE / ALLOWED).read_bytes()
+        whole = hashlib.sha256(now).hexdigest()
+        self.assertEqual(self.key(now, self.PLAIN, self.UNREAD), whole)  # a file nobody has read
+        doc = json.loads(now)
+        doc["kinds"][0]["why"] += " changed"  # an entry that was there before
+        more = json.loads(now)
+        more["kinds"].append({"group": "demo.io", "kind": "Widget", "why": "a kind added without saying so"})
+        for other in (json.dumps(doc).encode(), json.dumps(more).encode(), b"{", b"[]"):
+            self.assertEqual(self.key(other, self.PLAIN), hashlib.sha256(other).hexdigest(), other[:40])
+
+    def test_the_committed_files_say_what_every_example_file_holds(self):
+        import kind_lane as kl
+        held = examples().read_contents(HERE / "kind_example_contents.json")
+        wanted = {digest for one in examples().read(HERE / "kind_examples.json")["sets"] for _, digest in one["files"]}
+        self.assertEqual(wanted - set(held), set())
+        listed = {"%s/%s" % (one["group"], one["kind"]) for one in json.loads((HERE / ALLOWED).read_text())["kinds"]}
+        self.assertEqual(set(kl.ADDED_KINDS) - listed, set())
+        self.assertEqual(set(kl.ADDED_KINDS) - set().union(*held.values()), set())  # each is in some example
+
+    def test_contents_of_another_form_are_refused(self):
+        good = {"schema": "prufyx.io/kind-example-contents/v1", "files": {"a" * 64: ["demo.io/Widget"]}}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "c.json"
+            path.write_text(json.dumps(good))
+            self.assertEqual(examples().read_contents(path), {"a" * 64: {"demo.io/Widget"}})
+            for doc in (dict(good, more=1), dict(good, schema="x"), dict(good, files=[]), dict(good, files={"a": []}),
+                        dict(good, files={"a" * 64: "demo.io/Widget"}), dict(good, files={"a" * 64: ["Widget"]})):
+                path.write_text(json.dumps(doc))
+                with self.assertRaises(examples().kq.Refused, msg=json.dumps(doc)):
+                    examples().read_contents(path)
+
+
 class Queue(base.Base):
     def test_a_step_with_example_objects_has_a_cluster_of_its_own_and_counts_them(self):
         import kind_queue as kq
@@ -595,7 +669,7 @@ class Lane(lanes.Lane):
 def load_tests(loader, tests, pattern):
     """Of the two borrowed classes only the tests written here."""
     suite = unittest.TestSuite()
-    for case in (Step, File, Allowed, Due, Queue):
+    for case in (Step, File, Allowed, Due, AddedKinds, Queue):
         suite.addTests(loader.loadTestsFromTestCase(case))
     suite.addTest(Lane("test_a_step_with_example_objects_runs_before_other_new_work"))
     return suite
