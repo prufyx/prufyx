@@ -48,10 +48,13 @@ class Rows(unittest.TestCase):
             # A second look at the newer release that tried nothing adds nothing and hides nothing.
             m.write(os.path.join(top, "root", "c"), dict(observed("2.0.0", NEW, t.control()), release="2.0.0"))
             out, rest = os.path.join(top, "out.tsv"), os.path.join(top, "rest.tsv")
+            releases = os.path.join(top, "releases.tsv")
+            with open(releases, "w", encoding="ascii") as handle:
+                handle.write("loki\t1.0.0\ta\nloki\t2.0.0\tb\n")
             said = io.StringIO()
             with contextlib.redirect_stdout(said):
                 q.main(["--runner", RUNNER, "--root", os.path.join(top, "root"), "--out", out, "--rest", rest,
-                        "--listed", "loki:level"])
+                        "--releases", releases, "--listed", "loki:level"])
             with open(out, encoding="ascii") as handle:
                 rows = [line.split("\t") for line in handle.read().splitlines()[1:]]
             with open(rest, encoding="ascii") as handle:
