@@ -195,12 +195,41 @@ class Observations(unittest.TestCase):
 
     def test_every_name_in_parts(self):
         names = {"1.0.0": {"a", "b", "c"}, "1.1.0": {"a", "c", "d"}}
-        self.assertEqual(m.every_names(names, "1.1.0", "1/2"), (set(), {"a", "c"}))
-        self.assertEqual(m.every_names(names, "1.1.0", "2/2"), ({"b"}, {"d"}))
+        parts = [m.every_names(names, "1.1.0", "%d/3" % k) for k in (1, 2, 3)]
+        self.assertEqual(set().union(*[older for older, _ in parts]), {"b"})
+        self.assertEqual(sorted(name for _, mine in parts for name in mine), ["a", "c", "d"])
         self.assertEqual(m.every_names(names, "1.0.0", "1/1"), (set(), {"a", "b", "c"}))
         for bad in ("0/2", "3/2", "1", "a/b"):
             with self.assertRaises(m.Refuse):
                 m.every_names(names, "1.0.0", bad)
+
+    def test_a_name_keeps_its_part_when_other_names_appear(self):
+        few = {"1": {"name-%d" % n for n in range(20)}}
+        more = {"1": few["1"] | {"a-first", "b-second"}}
+        for k in (1, 2, 3, 4):
+            before = m.every_names(few, "1", "%d/4" % k)[1]
+            self.assertEqual(before, m.every_names(more, "1", "%d/4" % k)[1] & few["1"])
+
+    def test_each_name_is_started_with_its_own_dash(self):
+        names = {"port": {"dash": "--", "switch": False, "takes": True},
+                 "solo": {"dash": "-", "switch": False, "takes": True}}
+        asked = m.starts_of(SPEC, names, {"old"}, {"solo"}, {"old": "-"})
+        for args in (["-solo"], ["-solo=prufyx-bad-value"], ["-old"], ["-old=prufyx-bad-value"], ["--port"],
+                     ["-prufyx-no-such-option"], ["-prufyx-no-such-option=prufyx-bad-value"],
+                     ["--prufyx-no-such-option"]):
+            self.assertIn(args, asked)
+        self.assertNotIn(["--solo"], asked)
+        self.assertNotIn(["--old"], asked)
+
+    def test_an_image_another_run_holds_is_not_removed(self):
+        ran = []
+        with tempfile.TemporaryDirectory() as locks:
+            held = m.hold("x@sha256:1", locks)
+            self.assertFalse(m.remove_unused("x@sha256:1", locks, lambda command, **_: ran.append(command)))
+            self.assertEqual(ran, [])
+            held.close()
+            self.assertTrue(m.remove_unused("x@sha256:1", locks, lambda command, **_: ran.append(command)))
+            self.assertEqual(ran, [["docker", "rmi", "x@sha256:1"]])
 
     def test_which_names_each_release_is_started_with(self):
         names = {"1.0.0": {"a", "b"}, "1.1.0": {"a", "c"}, "1.2.0": {"a"}}
