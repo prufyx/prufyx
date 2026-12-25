@@ -9,7 +9,7 @@ and a wrong `PASS` is the worst bug this project can have. Reports of a wrong
 answer are the most useful thing you can send.
 
 What this build covers is stated in the
-[release notes](release-notes-v0.1.0-beta.3.md) (generated figures at the end)
+[release notes](release-notes-v0.1.0-beta.4.md) (generated figures at the end)
 and the generated [support inventory](community-support-inventory.md). This
 guide types no coverage figure on purpose.
 
