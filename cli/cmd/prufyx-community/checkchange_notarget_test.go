@@ -35,10 +35,15 @@ func TestCheckChangeWithoutTargetVersion(t *testing.T) {
 				if got := strings.Count(report, notStated); got != 1 {
 					t.Errorf("%s: the line is there %d times\n%s", format, got, report)
 				}
-				if strings.Contains(stderr, "nothing was compared") {
-					t.Errorf("%s: nothing was compared\n%s", format, report)
+				// With no version no check here holds one side against the other.
+				if !strings.Contains(stderr, "prufyx: nothing was compared") || !strings.Contains(report, "nothing was compared") {
+					t.Errorf("%s: it does not say that nothing was compared\n%s\n%s", format, report, stderr)
 				}
 				c.noTraces(t, report, stderr)
+			}
+			// So blocked does not lower it, as with a version it would.
+			if report, stderr, code := c.check(t, append([]string{"--fail-on", "blocked"}, one.args...)...); code != 11 || strings.Contains(stderr, "reported as exit") {
+				t.Errorf("blocked: exit %d\n%s\n%s", code, report, stderr)
 			}
 			report, _, _ := c.check(t, one.args...)
 			for _, want := range []string{"fields that may not change: not done", "API versions the target serves: not done", "Checks done: manifests "} {
