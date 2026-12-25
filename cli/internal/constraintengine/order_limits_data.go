@@ -202,11 +202,11 @@ var orderLimitData = []byte(`{
       "project": "ceph",
       "component": "pkg:github/ceph/ceph",
       "targetLine": "18.2",
-      "minimumSource": "16.2.0",
+      "minimumSource": "17.2.0",
       "basis": "upstream",
-      "note": "A release older than Pacific must first be upgraded to Pacific (16.2.z) or Quincy (17.2.z) before upgrading to Reef.",
+      "note": "Out of an abundance of caution, upstream no longer recommends upgrading from Pacific to Reef directly.",
       "citations": [
-        {"url": "https://github.com/ceph/ceph/blob/d9392f5fc28944eec4205762369a2c55cd8cd5c2/doc/releases/reef.rst", "line": 2778}
+        {"url": "https://github.com/ceph/ceph/blob/d9392f5fc28944eec4205762369a2c55cd8cd5c2/doc/releases/reef.rst", "line": 25}
       ]
     },
     {
