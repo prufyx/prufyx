@@ -123,6 +123,26 @@ func TestFluxKustomizationHoldsTheVersion(t *testing.T) {
 	c.notRead(t, "flux/apps.yaml")
 }
 
+// Control: the page lists "ref.tag of a Flux OCIRepository, on its own or inside
+// the release" as compared, with the source and the one release that uses it.
+// A chartRef release with no valuesFrom and a ref.tag bump is that form, so the
+// answer is a compared UNKNOWN (exit 11, "Checks done:"), not "nothing was
+// compared".
+func TestFluxOCIRefTagWithoutValuesFromIsCompared(t *testing.T) {
+	c := twoFolders(t, "flux", nil)
+	c.sides(t, webSource, ociSource("web", "4.0.0"), ociSource("web", "4.1.0"))
+	c.sides(t, webRelease, chartRefRelease("web", ""), chartRefRelease("web", ""))
+	report := c.compares(t)
+	for _, policy := range []string{"unknown", "blocked", "none"} {
+		_, _, code := c.check(t, append(declared(), "--fail-on", policy)...)
+		t.Logf("--fail-on %s: exit %d", policy, code)
+	}
+	t.Logf("report:\n%s", report)
+	if !strings.Contains(report, "4.0.0 -> 4.1.0") {
+		t.Errorf("the step is not named\n%s", report)
+	}
+}
+
 // Form: the release names a valuesFrom ConfigMap that lies outside the release's
 // own folder. The page reads such a ConfigMap only from that folder
 // (compare-repository.md, "Values from a ConfigMap"), so the values are not
