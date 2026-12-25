@@ -40,6 +40,20 @@ func TestActionAcceptsExactlyTheReleasedInputs(t *testing.T) {
 	if got := slices.Sorted(maps.Keys(action.Outputs)); !slices.Equal(got, outputs) {
 		t.Errorf("outputs: %q", got)
 	}
+	// With compare and no paths, a declared kubelet version still runs the scan.
+	for _, line := range strings.Split(string(raw), "\n") {
+		if !strings.Contains(line, "inputs.compare != 'true'") {
+			continue
+		}
+		for _, name := range []string{"kubelet-version-min", "kubelet-version-max"} {
+			if !strings.Contains(line, "inputs."+name+" != ''") {
+				t.Errorf("the Scan step ignores %s when compare is on", name)
+			}
+		}
+	}
+	if !strings.Contains(string(raw), "inputs.compare != 'true' || inputs.paths != ''") {
+		t.Error("the Scan step has no compare condition")
+	}
 	if text := string(raw); strings.Contains(text, "update-") || strings.Contains(text, "PRUFYX_IN_UPDATE") {
 		t.Error("the Action still names an update check")
 	}
