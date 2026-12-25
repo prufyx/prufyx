@@ -104,8 +104,8 @@ class Run:
         command += ["timeout", "-k", "30", str(JOB_SECONDS), sys.executable, os.path.join(HERE, "measure.py"),
                     "--runner", self.args.runner, "--releases", releases, "--only", ",".join(only),
                     "--out", out, "--report", out + ".report.json",
-                    # Its own container, so it can run beside a run without --every-name.
-                    "--container", "options-measure-ls-every" if self.every else "options-measure-ls",
+                    # One container per run: a run never removes another's.
+                    "--container", "options-measure-%s-%d" % ("every" if self.every else "ls", os.getpid()),
                     "--observe", ",".join(observe), "--keep",
                     "--pulled", os.path.join(self.args.out, name + ".pulled"),
                     "--resolved", os.path.join(self.args.out, "resolved"),
