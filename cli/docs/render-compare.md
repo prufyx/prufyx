@@ -170,11 +170,12 @@ a BLOCKED finding for it.
 
 `blocked` lowers only the UNKNOWN of a comparison. When nothing was compared,
 it does not: the exit status stays 11, and only `none` gives 0. The report and
-standard error say "nothing was compared". That is the case when no check held
-the fields of an object, a definition or a program rule of one side against the
-other, for one with custom resources only, or with no object that both sides
-write. The list of images and the API versions, which are read from the new side
-alone, do not count.
+standard error say "nothing was compared". That is the case when something
+differs, or was not read, and no check held the fields of an object, a definition
+or a program rule of one side against the other: for one with custom resources
+only that differ, or with no object that both sides write. The list of images and
+what one side alone holds do not count. Two sides that were read in full and in
+which nothing differs were compared.
 
 The report names objects, field paths, line numbers, image references and the names of environment variables and ConfigMap entries. It
 prints none of your values except image references. `--redact` replaces names,
