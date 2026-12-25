@@ -81,6 +81,49 @@ func TestSpecIncludeLowerCaseKind(t *testing.T) {
 	}
 }
 
+// A kind that changes only in case between two releases is another identity:
+// the pair is withheld and gives no rule.
+func TestCaseOnlyKindRenameIsWithheld(t *testing.T) {
+	for name, kinds := range map[string][2]string{
+		"to lower case": {"Postgresql", "postgresql"},
+		"to upper case": {"postgresql", "Postgresql"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newSynth(
+				release{"v1.0.0", map[string]string{"deploy/crds/a.yaml": crd(kinds[0], "v1beta1", "v1")}},
+				release{"v1.1.0", map[string]string{"deploy/crds/a.yaml": crd(kinds[1], "v1")}},
+			)
+			out := runSynth(t, synthTarget(), s)
+			p, _ := pairOf(t, out, "1.0.0", "1.1.0")
+			if p.Status != extract.PairWithheld || !strings.Contains(p.Reason, "names "+synthGroup+"/"+kinds[0]) || len(out.Entries) != 0 {
+				t.Fatalf("pair %+v entries %d", p, len(out.Entries))
+			}
+		})
+	}
+}
+
+// Two definitions of one group whose kinds differ only in case stay two: the
+// removal of one names it alone, under its own bytes.
+func TestKindsDifferingOnlyInCaseStayApart(t *testing.T) {
+	// The second definition needs a name of its own.
+	other := func(versions ...string) string {
+		return strings.ReplaceAll(crd("widget", versions...), "widgets", "otherwidgets")
+	}
+	s := newSynth(
+		release{"v1.0.0", map[string]string{"deploy/crds/a.yaml": crd("Widget", "v1beta1", "v1"), "deploy/crds/b.yaml": other("v1beta1", "v1")}},
+		release{"v1.1.0", map[string]string{"deploy/crds/a.yaml": crd("Widget", "v1beta1", "v1"), "deploy/crds/b.yaml": other("v1")}},
+	)
+	out := runSynth(t, synthTarget(), s)
+	p, proof := pairOf(t, out, "1.0.0", "1.1.0")
+	if p.Status != extract.PairDerived || len(proof.Removals) != 1 || len(out.Entries) != 1 {
+		t.Fatalf("pair %+v removals %+v entries %d", p, proof.Removals, len(out.Entries))
+	}
+	e := ruleOf(t, out, "argo-cd.crd-version-removal.otherwidgets-synth-example-io.1-0-0-to-1-1-0")
+	if got := e.Rule.SetCondition.Members; len(got) != 1 || got[0] != synthGroup+"/v1beta1/widget" {
+		t.Fatalf("members %v", got)
+	}
+}
+
 // A removed version of a lower-case kind is a member under the kind's own
 // bytes: never re-cased.
 func TestLowerCaseKindRemoval(t *testing.T) {

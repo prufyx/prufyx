@@ -1142,6 +1142,11 @@ kind starts with an upper-case letter. A manifest set that holds an object of
 a lower-case kind is not complete: a rule about such a kind cannot report
 `BLOCKED` for that object, and reports `UNKNOWN`, never a pass.
 
+The limit is not confined to the project that owns the kind. One such object
+makes the custom-resource version set of the scan incomplete for every
+project, so no project's set in that scan can pass. A removed version of
+another kind that was read is still reported as `BLOCKED`.
+
 ## Changes from version 2.19.0
 
 Version 2.21.0 keeps three kinds of file out of the comparisons between
