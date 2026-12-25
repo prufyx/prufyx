@@ -33,11 +33,11 @@ evidence does not decide the question, the answer is `UNKNOWN`, not a guess.
 
 ## See it in a minute
 
-Install the `v0.1.0-beta.3` release for Linux amd64 (the tag is pinned; the
+Install the `v0.1.0-beta.4` release for Linux amd64 (the tag is pinned; the
 checksum is verified before anything is unpacked), then scan the example:
 
 ```sh
-v=v0.1.0-beta.3; f=prufyx_${v}_linux_amd64.tar.gz; u=https://github.com/prufyx/prufyx/releases/download/$v; curl -fsSLO $u/$f && curl -fsSL $u/SHA256SUMS | grep " $f\$" | sha256sum -c - && tar xzf $f && mkdir -p ~/.local/bin && install prufyx_${v}_linux_amd64/prufyx ~/.local/bin/
+v=v0.1.0-beta.4; f=prufyx_${v}_linux_amd64.tar.gz; u=https://github.com/prufyx/prufyx/releases/download/$v; curl -fsSLO $u/$f && curl -fsSL $u/SHA256SUMS | grep " $f\$" | sha256sum -c - && tar xzf $f && mkdir -p ~/.local/bin && install prufyx_${v}_linux_amd64/prufyx ~/.local/bin/
 export PATH="$HOME/.local/bin:$PATH"
 git clone --depth 1 https://github.com/prufyx/prufyx.git
 cd prufyx/examples/cronjob && chmod 600 prufyx.yaml rendered.yaml
