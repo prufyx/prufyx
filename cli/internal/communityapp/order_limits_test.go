@@ -136,8 +136,9 @@ func TestOrderLimitCephLineFloorsThroughTheProgram(t *testing.T) {
 	}{
 		{"16.2.15", "19.2.3", "upstream's steps to 19.2 start at 17.2.0 or later", "squid.rst#L2219"},
 		{"17.2.7", "19.2.3", "", ""},
-		{"15.2.17", "18.2.0", "upstream's steps to 18.2 start at 16.2.0 or later", "reef.rst#L2778"},
-		{"16.2.15", "18.2.8", "", ""},
+		{"15.2.17", "18.2.0", "upstream's steps to 18.2 start at 17.2.0 or later", "reef.rst#L25"},
+		{"16.2.15", "18.2.8", "upstream's steps to 18.2 start at 17.2.0 or later", "reef.rst#L25"},
+		{"17.2.9", "18.2.8", "", ""},
 	} {
 		exit, out := orderRun(t, "check", "project", "--project", "ceph", "--selected-osd-metadata", path, "--selected-osd-id", "7", "--from", c.from, "--to", c.to, "--selected-osd-metadata-complete", "--now", "2026-09-11T21:00:00Z")
 		limited := strings.Contains(out, "upgrade order limit: ")
