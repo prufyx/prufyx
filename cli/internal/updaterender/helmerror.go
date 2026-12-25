@@ -215,7 +215,9 @@ func safeWord(word string, values []string, labelled bool) string {
 	if bare == "" {
 		return word
 	}
-	if labelled || len(bare) >= 3 && slices.Contains(values, bare) {
+	// A printed map or list glues a value to its key and brackets.
+	given := func(part string) bool { return len(part) >= 3 && slices.Contains(values, part) }
+	if labelled || given(bare) || slices.ContainsFunc(strings.FieldsFunc(bare, func(r rune) bool { return strings.ContainsRune("\"'`()[]{}<>,;:=|", r) }), given) {
 		return hidden
 	}
 	if strings.HasPrefix(bare, "/") && strings.Count(bare, "/") > 1 {

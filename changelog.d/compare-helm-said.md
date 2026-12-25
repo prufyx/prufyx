@@ -1,0 +1,1 @@
+- When `helm` cannot render a side of `compare --before --after`, the report now says why, where helm's error has a known form, with your values and what looks like a secret hidden; `--redact` quotes nothing. All missing declarations are named in one line, and the next step no longer asks for a current version or distribution that the configuration file already states.

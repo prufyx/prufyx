@@ -46,6 +46,7 @@ const (
 
 const (
 	maxRenderBytes = 8 << 20
+	maxSaidBytes   = 32 << 10
 	helmLimit      = 120 * time.Second
 )
 
@@ -102,6 +103,9 @@ type Report struct {
 	// SourcesNotRead are the other sources of the application of the step,
 	// which were not rendered.
 	SourcesNotRead []string `json:"sourcesNotRead,omitempty"`
+	// HelmSaid is the part of helm's error that can be shown, see
+	// updaterender.HelmError.
+	HelmSaid []string `json:"helmSaid,omitempty"`
 	// notServed: the new side uses an API version the target does not serve.
 	notServed bool
 }
@@ -295,7 +299,12 @@ func refused(stderr io.Writer) func(error) (Report, error) {
 	return func(err error) (Report, error) {
 		var one *refusal
 		if errors.As(err, &one) {
-			return none(stderr, one.reason, one.next)
+			report, err := none(stderr, one.reason, one.next)
+			var helm withSaid
+			if errors.As(err, &helm) {
+				report.HelmSaid = helm.said
+			}
+			return report, err
 		}
 		return Report{}, err
 	}
@@ -364,7 +373,9 @@ func stepOf(ctx context.Context, o Options, sides [2]folder, aside map[string]bo
 	renderedWith := ""
 	oldRaw, newRaw := plan.PlainOld, plan.PlainNew
 	if newRaw == nil {
-		render := renders
+		render := func(ctx context.Context, plan updaterender.Plan, dirs map[string]string) (string, [4][]byte, error) {
+			return renders(ctx, plan, dirs, o.Redact)
+		}
 		if plan.Build[0] != "" {
 			render = builds
 		}
@@ -439,14 +450,14 @@ func stepOf(ctx context.Context, o Options, sides [2]folder, aside map[string]bo
 	report := Report{Schema: Schema, Verdict: compared.Verdict, Compared: true, Step: plan.Note, RenderedWith: renderedWith, Comparison: &compared,
 		notServed: notServed}
 	if compared.Verdict == rendercompare.VerdictUnknown {
-		report.NextStep = comparedNext(o, compared)
+		report.NextStep = comparedNext(o, plan, compared)
 		compared.Headline += " Next step: " + report.NextStep + "."
 	}
 	return report, nil
 }
 
 // comparedNext is the one thing to do first about an UNKNOWN comparison.
-func comparedNext(o Options, compared rendercompare.Report) string {
+func comparedNext(o Options, plan updaterender.Plan, compared rendercompare.Report) string {
 	for _, check := range compared.Checks {
 		if len(check.Findings) > 0 {
 			return "read each finding and do what it says, or check it by hand"
@@ -457,8 +468,12 @@ func comparedNext(o Options, compared rendercompare.Report) string {
 		return "give the version the cluster will run with to (flag --to kubernetes=X.Y.Z) and run again"
 	case !o.ClusterMatchesOld:
 		return "if the cluster runs what the before folder renders, declare cluster-matches-old (flag --cluster-matches-old) and run again"
-	case o.From == "" || o.Distribution == "":
+	case plan.NoCurrent && plan.NoDistribution:
 		return "declare what the cluster runs now with from and distribution (flags --from and --distribution) and run again"
+	case plan.NoCurrent:
+		return "declare what the cluster runs now with from (flag --from kubernetes=X.Y.Z) and run again"
+	case plan.NoDistribution:
+		return "declare the distribution the cluster runs (flag --distribution) and run again"
 	}
 	return "check by hand what the lines Not done and Not checked name"
 }
@@ -482,8 +497,10 @@ func (b *bounded) Write(p []byte) (int, error) {
 
 // renders runs the user's helm: each side twice. It
 // gets the arguments of the plan, an empty kubeconfig and an empty environment
-// but PATH. Its messages can quote values, so none is kept.
-func renders(ctx context.Context, plan updaterender.Plan, dirs map[string]string) (string, [4][]byte, error) {
+// but PATH. Its messages can quote values: of the one that made a render fail,
+// only what updaterender.HelmError lets through is kept, and nothing under
+// redact.
+func renders(ctx context.Context, plan updaterender.Plan, dirs map[string]string, redact bool) (string, [4][]byte, error) {
 	var out [4][]byte
 	// The chart of an image step is a folder of the repository, which helm reads
 	// by itself: nothing in it may be a link.
@@ -510,21 +527,41 @@ func renders(ctx context.Context, plan updaterender.Plan, dirs map[string]string
 		return "", out, errWork
 	}
 	home := dirs["home"]
-	run := runner(ctx, helm, "helm", dirs["cwd"], []string{
+	said := &bounded{limit: maxSaidBytes}
+	run := runner(ctx, helm, "helm", dirs["cwd"], said, []string{
 		"PATH=" + os.Getenv("PATH"), "HOME=" + home, "TMPDIR=" + home, "KUBECONFIG=" + kubeconfig,
 		"HELM_CACHE_HOME=" + home + "/cache", "HELM_CONFIG_HOME=" + home + "/config", "HELM_DATA_HOME=" + home + "/data",
 		"HELM_PLUGINS=" + home + "/plugins", "HELM_REPOSITORY_CACHE=" + home + "/cache/repository",
 		"HELM_REPOSITORY_CONFIG=" + home + "/config/repositories.yaml", "HELM_REGISTRY_CONFIG=" + home + "/config/registry.json",
 	})
+	var shown []string
 	out, err = twice(run, [4][]string{plan.Old, plan.Old, plan.New, plan.New}, func(side string) *refusal {
+		args := plan.Old
+		if side == "new" {
+			args = plan.New
+		}
+		// A message that was cut may end in part of a value.
+		if !said.over {
+			// The work folder is a path of this machine.
+			message := bytes.ReplaceAll(said.kept.Bytes(), []byte(filepath.Dir(home)), []byte("[work]"))
+			shown = updaterender.HelmError(message, args, redact)
+		}
 		return &refusal{"helm could not render the chart of the " + side + " side (a private or unreachable repository, a missing dependency or a values error)",
 			"run helm template yourself on that version to see its message"}
 	})
 	if err != nil {
-		return "", out, err
+		return "", out, withSaid{err, shown}
 	}
 	return "helm " + versionOf(run, "version", "--short"), out, nil
 }
+
+// withSaid is a failed render with what of helm's error can be shown.
+type withSaid struct {
+	error
+	said []string
+}
+
+func (w withSaid) Unwrap() error { return w.error }
 
 // kustomizer is the user's kustomize, or else kubectl kustomize. It gets no
 // flag, so plugins, exec functions and charts stay off, and a PATH with no
@@ -551,7 +588,7 @@ func findKustomize(ctx context.Context, dirs map[string]string) (kustomizer, err
 		return kustomizer{}, errWork
 	}
 	const nowhere = "http://127.0.0.1:1"
-	run := runner(ctx, program, tool, dirs["cwd"], []string{
+	run := runner(ctx, program, tool, dirs["cwd"], nil, []string{
 		"PATH=" + empty, "HOME=" + home, "TMPDIR=" + home, "XDG_CONFIG_HOME=" + home + "/config", "XDG_CACHE_HOME=" + home + "/cache",
 		"KUBECONFIG=" + kubeconfig, "KUBERC=off", "KUSTOMIZE_PLUGIN_HOME=" + home + "/plugins",
 		"HTTP_PROXY=" + nowhere, "HTTPS_PROXY=" + nowhere, "NO_PROXY=",
@@ -623,7 +660,8 @@ func (k kustomizer) apply(steps [][]byte, dirs map[string]string, renders [4][]b
 type program func(limit int, args []string) ([]byte, bool, error)
 
 // runner runs one program with exactly this environment, in an empty folder.
-func runner(ctx context.Context, path, name, dir string, environment []string) program {
+// said, when given, holds the standard error of the last run.
+func runner(ctx context.Context, path, name, dir string, said *bounded, environment []string) program {
 	return func(limit int, args []string) ([]byte, bool, error) {
 		limited, cancel := context.WithTimeout(ctx, helmLimit)
 		defer cancel()
@@ -631,6 +669,11 @@ func runner(ctx context.Context, path, name, dir string, environment []string) p
 		cmd.Dir, cmd.WaitDelay, cmd.Env = dir, 10*time.Second, environment
 		stdout := &bounded{limit: limit}
 		cmd.Stdout = stdout
+		if said != nil {
+			said.kept.Reset()
+			said.over = false
+			cmd.Stderr = said
+		}
 		err := cmd.Run()
 		if limited.Err() != nil {
 			return nil, false, &refusal{name + " ran over the time limit", "render both versions yourself and give them to prufyx compare"}
@@ -640,7 +683,7 @@ func runner(ctx context.Context, path, name, dir string, environment []string) p
 }
 
 // twice makes each side twice, the old one first. A program's messages can
-// quote values, so none is kept: failed says only which side it was.
+// quote values: failed is told which side it was and decides what it says.
 func twice(run program, args [4][]string, failed func(side string) *refusal) ([4][]byte, error) {
 	var out [4][]byte
 	for i := range args {
@@ -708,6 +751,17 @@ func render(r Report, format string) ([]byte, error) {
 		}
 	} else if r.Comparison == nil {
 		out.WriteString("\n" + notComparedText + "\n")
+		if len(r.HelmSaid) > 0 {
+			// Text of a chart: in Markdown it stays a code block.
+			indent := ""
+			if markdown {
+				indent = "    "
+			}
+			out.WriteString("\n")
+			for _, line := range r.HelmSaid {
+				out.WriteString(indent + "helm said: " + line + "\n")
+			}
+		}
 		for _, note := range r.Step {
 			if markdown {
 				note = "- " + note

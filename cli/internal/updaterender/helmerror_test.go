@@ -68,6 +68,8 @@ func TestHelmErrorKeepsValuesAndSecretsOut(t *testing.T) {
 	for name, message := range map[string]string{
 		"value":          "bad password hunter2",
 		"quoted value":   `bad password "hunter2"`,
+		"printed map":    "got map[password:hunter2 user:admin]",
+		"printed list":   "got [admin,hunter2]",
 		"spaces":         "bad phrase correct horse battery",
 		"number":         "bad pin 90210",
 		"in a block":     "bad inside-a-block-value",

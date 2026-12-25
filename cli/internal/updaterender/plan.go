@@ -83,6 +83,9 @@ type Plan struct {
 	Unread []string
 	// UnreadReach is what those sources can read of the repository.
 	UnreadReach Reach
+	// NoCurrent and NoDistribution say that neither an input nor the
+	// configuration file states what the cluster runs now.
+	NoCurrent, NoDistribution bool
 }
 
 // Unknown is a pull request that gets no plan. Reason is one line of fixed text.
@@ -1288,6 +1291,7 @@ func (p *planner) finish(plan Plan, note []string) Plan {
 		note = append(note, plan.Skipped)
 	}
 	plan.Note = note
+	plan.NoCurrent, plan.NoDistribution = p.noCurrent, p.noDistribution
 	return plan
 }
 
