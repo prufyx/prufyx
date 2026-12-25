@@ -133,6 +133,7 @@ func main() {
 	flag.StringVar(&o.TimestampKey, "timestamp-key", "", "timestamp role key")
 	flag.StringVar(&o.PassphraseFile, "passphrase-file", "", "key passphrase file")
 	flag.StringVar(&o.OutputDir, "output-dir", "", "new output directory")
+	flag.StringVar(&o.OldestClient, "oldest-client", "", "oldest supported client, empty for none")
 	flag.Parse()
 	at, err := time.Parse(time.RFC3339, *now)
 	if err != nil || flag.NArg() != 0 {
@@ -263,10 +264,17 @@ func buildReleasedClient(t *testing.T, src, version string, now time.Time, o Opt
 	buildClient(t, cli, "prufyx-community", version, client)
 	buildPinnedControl(t, cli, version, helper, now)
 	out := filepath.Join(filepath.Dir(o.OutputDir), "control-"+version)
-	cmd := exec.Command(helper, "-now", now.Format(time.RFC3339),
+	args := []string{"-now", now.Format(time.RFC3339),
 		"-revision", o.Revision, "-root", o.Root, "-root-digest", o.RootDigest,
 		"-targets-key", o.TargetsKey, "-snapshot-key", o.SnapshotKey, "-timestamp-key", o.TimestampKey,
-		"-passphrase-file", o.PassphraseFile, "-output-dir", out)
+		"-passphrase-file", o.PassphraseFile, "-output-dir", out}
+	// A release from the community floor on refuses a release without an oldest
+	// client, as the publisher of this tree does; the releases below it do not
+	// need one and are run as they were, with none.
+	if buildidentity.AtLeast(version, cncfcheck.CommunityTargetFloor) {
+		args = append(args, "-oldest-client", version)
+	}
+	cmd := exec.Command(helper, args...)
 	if output, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("the release code of %s: %v\n%s", version, err, output)
 	}
