@@ -182,6 +182,9 @@ func TestReviewedTransitionCorpus(t *testing.T) {
 	for _, vector := range vectors {
 		for _, scenario := range vector.Cases {
 			t.Run(vector.RuleID+"/"+scenario.Name, func(t *testing.T) {
+				// Each case reads the shared, never-written pack through Check
+				// (which hands out its own copy) and its own vector.
+				t.Parallel()
 				clock := reviewClock(t)
 				// A mechanical rule is reviewed at its derivation time: the
 				// vectors run one hour after it, inside the lease.

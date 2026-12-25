@@ -17,6 +17,15 @@ import (
 // Every lease is far longer than one hour, so no rule is stale at this clock.
 func packClock(t *testing.T) time.Time {
 	t.Helper()
+	return packClockOnce()
+}
+
+// packClockOnce reads the embedded pack once per process; the value is an
+// immutable time. A failure panics for every caller.
+var packClockOnce = sync.OnceValue(func() time.Time { return computePackClock(panicTB{}) })
+
+func computePackClock(t testing.TB) time.Time {
+	t.Helper()
 	raw, err := os.ReadFile("data/rules.json")
 	if err != nil {
 		t.Fatal(err)

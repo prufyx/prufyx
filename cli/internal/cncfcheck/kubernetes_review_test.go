@@ -5,6 +5,7 @@ package cncfcheck
 import (
 	"encoding/json"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -46,10 +47,30 @@ func TestKubernetesFlowControlReviewClock_BoundsStaticRule(t *testing.T) {
 // pack's rule.
 func ruleEvidenceBounds(t *testing.T, ruleID string) (reviewed, until time.Time) {
 	t.Helper()
-	b, err := load()
-	if err != nil {
+	raw, ok := embeddedEvidenceStrings()[ruleID]
+	if !ok {
+		t.Fatalf("rule %s is not in the pack", ruleID)
+	}
+	var err error
+	if reviewed, err = time.Parse(time.RFC3339, raw[0]); err != nil {
 		t.Fatal(err)
 	}
+	if until, err = time.Parse(time.RFC3339, raw[1]); err != nil {
+		t.Fatal(err)
+	}
+	return reviewed, until
+}
+
+// embeddedEvidenceStrings holds, per rule id, the reviewedAt and validUntil
+// text of the first embedded entry with that id, read once per process (the
+// callers parse the text themselves, so a malformed date still fails the
+// test that asks for it). The map is never written after it is built.
+var embeddedEvidenceStrings = sync.OnceValue(func() map[string][2]string {
+	b, err := load()
+	if err != nil {
+		panic(err)
+	}
+	out := map[string][2]string{}
 	for _, entry := range b.pack.Entries {
 		var rule struct {
 			ID       string `json:"id"`
@@ -59,19 +80,11 @@ func ruleEvidenceBounds(t *testing.T, ruleID string) (reviewed, until time.Time)
 			} `json:"evidence"`
 		}
 		if err := json.Unmarshal(entry.Rule, &rule); err != nil {
-			t.Fatal(err)
+			panic(err)
 		}
-		if rule.ID != ruleID {
-			continue
+		if _, seen := out[rule.ID]; !seen {
+			out[rule.ID] = [2]string{rule.Evidence.ReviewedAt, rule.Evidence.ValidUntil}
 		}
-		if reviewed, err = time.Parse(time.RFC3339, rule.Evidence.ReviewedAt); err != nil {
-			t.Fatal(err)
-		}
-		if until, err = time.Parse(time.RFC3339, rule.Evidence.ValidUntil); err != nil {
-			t.Fatal(err)
-		}
-		return reviewed, until
 	}
-	t.Fatalf("rule %s is not in the pack", ruleID)
-	return
-}
+	return out
+})

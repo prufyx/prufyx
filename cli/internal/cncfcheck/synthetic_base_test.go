@@ -5,6 +5,7 @@ package cncfcheck
 import (
 	"bytes"
 	"encoding/json"
+	"sync"
 	"testing"
 
 	"github.com/prufyx/prufyx/cli/internal/constraintengine"
@@ -30,6 +31,43 @@ import (
 // reduction does not know, so a new shipped feature is never stripped
 // silently.
 func syntheticBase(t *testing.T) rulePack {
+	t.Helper()
+	return syntheticBaseOnce().deepCopy()
+}
+
+// syntheticBaseOnce reduces the shipped pack once per process. Callers get a
+// deep copy (entries, rules, facts), so no test can change what another one
+// reads. A failure panics for every caller and is never served as an empty
+// pack.
+var syntheticBaseOnce = sync.OnceValue(func() sharedPack {
+	return sharedPack{reduceShippedPack(panicTB{})}
+})
+
+type sharedPack struct{ pack rulePack }
+
+func (s sharedPack) deepCopy() rulePack {
+	out := s.pack
+	out.Entries = make([]Entry, len(s.pack.Entries))
+	for i, e := range s.pack.Entries {
+		e.Rule = cloneBytes(e.Rule)
+		if e.RequiredFacts != nil {
+			facts := make([]Fact, len(e.RequiredFacts))
+			for j, f := range e.RequiredFacts {
+				f.EnumTokens = cloneStrings(f.EnumTokens)
+				facts[j] = f
+			}
+			e.RequiredFacts = facts
+		}
+		out.Entries[i] = e
+	}
+	out.LineAttestations = cloneBytes(s.pack.LineAttestations)
+	out.PathPolicies = cloneBytes(s.pack.PathPolicies)
+	out.Distributions = cloneBytes(s.pack.Distributions)
+	out.ServedAPIs = cloneBytes(s.pack.ServedAPIs)
+	return out
+}
+
+func reduceShippedPack(t testing.TB) rulePack {
 	t.Helper()
 	pack := shippedPack(t)
 	if len(pack.Distributions) != 0 {
@@ -70,7 +108,7 @@ func syntheticBaseBundle(t *testing.T) bundle {
 }
 
 // shippedPack decodes the embedded pack file strictly.
-func shippedPack(t *testing.T) rulePack {
+func shippedPack(t testing.TB) rulePack {
 	t.Helper()
 	raw, err := packagedFiles.ReadFile("data/rules.json")
 	if err != nil {
@@ -86,7 +124,7 @@ func shippedPack(t *testing.T) rulePack {
 // isSetRule reports whether the entry's rule is a set rule, read from the
 // rule's operator by the test itself (not through the pack's feature
 // table).
-func isSetRule(t *testing.T, entry Entry) bool {
+func isSetRule(t testing.TB, entry Entry) bool {
 	t.Helper()
 	var shape struct {
 		Operator string `json:"operator"`
