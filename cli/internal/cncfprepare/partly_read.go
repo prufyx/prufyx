@@ -60,27 +60,3 @@ func PartlyRead(workspace intake.Workspace) (objects []intake.Document, whole ma
 	}
 	return objects, whole
 }
-
-// ChartMayNotRender reports whether the input holds a raw chart and some read
-// document of it may not be rendered or applied.
-func ChartMayNotRender(workspace intake.Workspace) bool {
-	chart := false
-	for _, omission := range workspace.Omissions {
-		if _, ok := chartDirectory(omission.Source.Display); ok {
-			chart = true
-		}
-	}
-	for _, auxiliary := range workspace.Auxiliary {
-		if _, ok := chartDirectory(auxiliary.Source.Display); ok {
-			chart = true
-		}
-	}
-	if !chart {
-		return false
-	}
-	placed := make([]kubernetesDocument, 0, len(workspace.Documents))
-	for _, document := range workspace.Documents {
-		placed = append(placed, kubernetesDocument{value: document.Value, source: document.Source})
-	}
-	return len(appliedAsWritten(workspace, placed)) != len(placed)
-}

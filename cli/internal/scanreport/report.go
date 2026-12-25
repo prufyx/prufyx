@@ -464,11 +464,12 @@ const (
 	omittedListShape   = "LIST_SHAPE_UNRESOLVED"
 )
 
-// unrendered counts the template drops no check read.
+// unrendered counts the template drops, partly read ones included: the checks
+// other than the removed-API one never read them.
 func unrendered(omitted []Omitted) int {
 	n := 0
 	for _, entry := range omitted {
-		if (entry.Reason == omittedTemplated || entry.Reason == omittedUnparseable) && !entry.PartlyRead {
+		if entry.Reason == omittedTemplated || entry.Reason == omittedUnparseable {
 			n++
 		}
 	}
