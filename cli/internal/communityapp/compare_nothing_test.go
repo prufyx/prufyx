@@ -54,6 +54,11 @@ func TestCompareNothingComparedFailsUnderBlocked(t *testing.T) {
 		args      []string
 	}{
 		"custom resources only":     {nothingCustom, changed, compareDeclared},
+		// What did not change was not compared for the change that there is.
+		"beside an unchanged config map": {nothingCustom + "---\n" + nothingConfig, changed + "---\n" + nothingConfig, compareDeclared},
+		"beside an unchanged workload":   {nothingCustom + "---\n" + compareDeployment, changed + "---\n" + compareDeployment, compareDeclared},
+		"beside an unchanged definition": {nothingDefinition + "---\n" + nothingCustom, nothingDefinition + "---\n" + changed, plain},
+		"a new object beside them":       {nothingConfig, nothingConfig + "---\n" + nothingPolicy, compareDeclared},
 		"custom, declared nothing":  {nothingCustom, changed, []string{"--to", "kubernetes=1.34.0"}},
 		"custom, plain files":       {nothingCustom, changed, plain},
 		"custom, unused image":      {nothingCustom, changed, append([]string{"--project-image", "thanos=registry.example/thanos"}, compareDeclared...)},
