@@ -1,6 +1,6 @@
 # Extractor `crd.version-removal`
 
-Version 2.22.0. Derives `forbid_set_member` rules for custom-resource
+Version 2.23.0. Derives `forbid_set_member` rules for custom-resource
 versions that a project's release line no longer serves, from the
 CustomResourceDefinition manifests the project ships in its repository. It is
 deterministic, reads only upstream source pinned by full commit SHA, and
@@ -1152,6 +1152,21 @@ version must come from a full run of that project's id with this build (which
 then carries the id's own digest), not from an edit of a record that carries
 the old shared digest. From then on, a change to one target only requires
 re-deriving the records of that target's id.
+
+## Changes from version 2.22.0
+
+Version 2.23.0 can clear a directory named `fixtures` below a `test` or `tests`
+tree that stays unknown only because a file the guard does not read names
+another part of that tree. It is cleared when every blocking definition in it
+is of an API group unrelated to the project (or a consistent copy), no install
+surface refers to it, and no file outside it names it or a `fixtures` path. A
+differing copy of an own definition, a definition of the project's groups (or a
+parent or child group), of a group several projects claim, or an unread file
+keeps it blocking. The files cleared this way are still compared between
+releases. The proof now also runs for a target that asks for removed group
+rules. A target that attests can attest a line this kept blocked; no target
+asks for removed group rules, so other targets change only in the extractor
+version, the code digest and, where such a directory exists, the scan record.
 
 ## Changes from version 2.21.0
 

@@ -963,7 +963,7 @@ func (x *Extractor) scan(ctx context.Context, r extract.PinnedReader, repo extra
 	if err := x.checkAntreaModes(r, repo, commit, modeEntries, rec); err != nil {
 		return nil, err
 	}
-	if x.deriveTrees && x.target.Attest && rec.Complete {
+	if x.deriveTrees && (x.target.Attest || x.target.RemovedGroupRules) && rec.Complete {
 		if err := x.clearTrees(ctx, r, repo, commit, blobs, commits, inv, rec); err != nil {
 			return nil, err
 		}

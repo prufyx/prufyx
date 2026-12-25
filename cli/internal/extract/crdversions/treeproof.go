@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/prufyx/prufyx/cli/internal/customresources"
 	"github.com/prufyx/prufyx/cli/internal/extract"
 )
 
@@ -712,9 +713,26 @@ func (x *Extractor) clearTrees(ctx context.Context, r extract.PinnedReader, repo
 		}
 		verdicts[root] = &TreeVerdict{Root: root, Verdict: TreeCleared, Class: class, Reason: TreeReasonProven, Checked: len(checked), CheckedDigest: digest}
 	}
+	subs, err := x.clearFixtures(ctx, r, repo, commit, blobs, commits, inv, rec, verdicts)
+	if err != nil {
+		return err
+	}
+	for _, sub := range subs {
+		for _, b := range blobs {
+			if under(b.Path, sub) && b.Mode != "120000" {
+				counts[sub]++
+			}
+		}
+	}
+	names = append(names, subs...)
 	for i, f := range rec.Findings {
 		root, _ := treeRoot(f.Path)
 		v := verdicts[root]
+		if v == nil || v.Verdict != TreeCleared {
+			if sub := fixtureRoot(f.Path); sub != "" && verdicts[sub] != nil && verdicts[sub].Verdict == TreeCleared {
+				root, v = sub, verdicts[sub]
+			}
+		}
 		if v == nil || !f.blocks() || !strings.HasPrefix(f.Location, "default: ") {
 			continue
 		}
@@ -742,6 +760,149 @@ func (x *Extractor) clearTrees(ctx context.Context, r extract.PinnedReader, repo
 	}
 	sort.Slice(rec.TreeVerdicts, func(i, j int) bool { return rec.TreeVerdicts[i].Root < rec.TreeVerdicts[j].Root })
 	return nil
+}
+
+// fixtureSegment names the directory of test inputs inside a test tree.
+const fixtureSegment = "fixtures"
+
+// fixtureRoot returns the directory of p up to and including the first
+// "fixtures" segment below a tree whose first default segment is "test" or
+// "tests" ("" when p lies in none).
+func fixtureRoot(p string) string {
+	root, seg := treeRoot(p)
+	if seg != "test" && seg != "tests" {
+		return ""
+	}
+	segs := strings.Split(path.Dir(p), "/")
+	for i := len(strings.Split(root, "/")); i < len(segs); i++ {
+		if segs[i] == fixtureSegment {
+			return strings.Join(segs[:i+1], "/")
+		}
+	}
+	return ""
+}
+
+// foreignFixture reports a blocking finding that only holds test inputs: a
+// readable file whose definitions are either consistent copies of the
+// release's own or of an API group that has nothing to do with the project.
+// A differing copy, an unread file and a definition of a group of the project
+// (or of a parent or child of one) are not.
+func (x *Extractor) foreignFixture(f Finding, crds []CRD, inv *Inventory) bool {
+	if f.Class != ClassExtra || f.nested || len(crds) == 0 {
+		return false
+	}
+	own := targetGroups(inv)
+	listed := map[string]bool{}
+	for i := range inv.CRDs {
+		listed[inv.CRDs[i].Name] = true
+	}
+	for i := range crds {
+		c := &crds[i]
+		if listed[c.Name] {
+			continue
+		}
+		for _, g := range own {
+			if c.Group == g || strings.HasSuffix(c.Group, "."+g) || strings.HasSuffix(g, "."+c.Group) {
+				return false
+			}
+		}
+		owner, attr := x.index.OwnerOf(c.Group, c.Kind)
+		if attr == customresources.Ambiguous || (attr == customresources.Owned && owner == x.target.Project) {
+			return false
+		}
+	}
+	return true
+}
+
+// clearFixtures is the second, narrower nomination. A test tree that only the
+// files the guard does not read keep unknown (CI that names tests/e2e) may
+// hold a fixtures directory that nothing names. Such a directory is cleared
+// when every blocking finding in it is a foreignFixture and it passes the same
+// proof again, with every file outside it (also the rest of its test tree) as
+// a possible referrer, and no unread file naming "fixtures" at all, since a
+// file of the test tree may name the directory relative to its own. It returns
+// the roots it decided and records their verdicts. A file cleared this way is
+// still compared between releases (inClearedTree).
+func (x *Extractor) clearFixtures(ctx context.Context, r extract.PinnedReader, repo extract.RepoRef, commit string, blobs []extract.TreeEntry, commits []string, inv *Inventory, rec *ScanRecord, verdicts map[string]*TreeVerdict) ([]string, error) {
+	if inv == nil || !inv.Complete || len(inv.CRDs) == 0 || x.target.Remote != nil {
+		return nil, nil
+	}
+	refused := map[string]bool{}
+	nominated := map[string]bool{}
+	for _, f := range rec.Findings {
+		if !f.blocks() || !strings.HasPrefix(f.Location, "default: ") {
+			continue
+		}
+		root, _ := treeRoot(f.Path)
+		sub := fixtureRoot(f.Path)
+		if sub == "" || verdicts[root] == nil || verdicts[root].Reason != TreeReasonUnreadSurface {
+			continue
+		}
+		nominated[sub] = true
+		if !x.foreignFixture(f, rec.carried[f.Path], inv) {
+			refused[sub] = true
+		}
+	}
+	var subs []string
+	for sub := range nominated {
+		if !refused[sub] {
+			subs = append(subs, sub)
+		}
+	}
+	sort.Strings(subs)
+	if len(subs) > maxTreeRoots {
+		return nil, nil
+	}
+	for _, sub := range subs {
+		excl := []Exclusion{{Path: sub + "/", Reason: "derived", Evidence: "derived"}}
+		voids, voided, err := x.guardEntries(ctx, r, repo, commit, blobs, commits, inv, excl)
+		if err != nil {
+			return nil, err
+		}
+		if voided[sub+"/"] {
+			v := &TreeVerdict{Root: sub, Verdict: TreeUnknown, Reason: TreeReasonSurfaceReference}
+			if len(voids) > 0 {
+				v.By, v.Detail = voids[0].Path, clip(voids[0].Detail)
+			}
+			verdicts[sub] = v
+			continue
+		}
+		var surf []treeFileRef
+		for _, b := range blobs {
+			if k, ok := unreadKind(b.Path); ok && b.Mode != "120000" && !under(b.Path, sub) {
+				surf = append(surf, treeFileRef{b, k})
+			}
+		}
+		if len(surf) > maxTreeSurfaceFiles {
+			verdicts[sub] = &TreeVerdict{Root: sub, Verdict: TreeUnknown, Reason: TreeReasonBounds, Ref: "files the guard does not read"}
+			continue
+		}
+		sort.Slice(surf, func(i, j int) bool { return surf[i].e.Path < surf[j].e.Path })
+		var checked []string
+		var found *TreeVerdict
+		for _, f := range surf {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			words, err := x.treeWordsFor(r, repo, commit, f)
+			if err != nil {
+				return nil, err
+			}
+			checked = append(checked, f.e.Path+"\x00"+f.e.SHA)
+			ref, reason := unreadOverlap(words, strings.Split(sub, "/"))
+			if reason == "" {
+				ref, reason = unreadOverlap(words, []string{fixtureSegment})
+			}
+			if reason != "" && found == nil {
+				found = &TreeVerdict{Root: sub, Verdict: TreeUnknown, Reason: reason, By: f.e.Path, Ref: ref}
+			}
+		}
+		if found == nil {
+			found = &TreeVerdict{Root: sub, Verdict: TreeCleared, Class: TreeClassTest, Reason: TreeReasonProven, Checked: len(checked), CheckedDigest: checkedDigest(checked)}
+		}
+		verdicts[sub] = found
+	}
+	return subs, nil
 }
 
 // ciInstallName reports a link name an install tool reads.
