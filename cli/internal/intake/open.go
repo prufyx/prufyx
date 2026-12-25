@@ -469,6 +469,7 @@ func (o *opener) consume(key, display string, reader io.Reader, size int64, perm
 	o.out.Omissions = append(o.out.Omissions, decoded.Omissions...)
 	o.out.Auxiliary = append(o.out.Auxiliary, decoded.Auxiliary...)
 	o.out.Encrypted = append(o.out.Encrypted, decoded.Encrypted...)
+	o.out.CommentAction = o.out.CommentAction || decoded.CommentAction
 	return nil
 }
 

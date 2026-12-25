@@ -123,6 +123,9 @@ type Workspace struct {
 	// kept, never the value; the document is still listed as a
 	// NOT_KUBERNETES_SHAPED omission.
 	Encrypted []Source
+	// CommentAction is set when a file holds a template control action in a
+	// comment.
+	CommentAction bool
 	// Files, Digest and Notices are filled by Open only.
 	Files []FileRecord
 	// Digest is sha256 over the sorted file digests.
@@ -224,6 +227,7 @@ func decodeFile(display string, raw []byte, bounds decodeOptions) (Workspace, er
 			workspace.Omissions[index].CommentAction = true
 		}
 	}
+	workspace.CommentAction = commentActionRE.Match(raw)
 	return workspace, nil
 }
 
@@ -350,6 +354,11 @@ func stripSecret(object map[string]any) {
 func hasTemplateSyntax(text string) bool {
 	return strings.Contains(text, "{{") || strings.Contains(text, "${")
 }
+
+// commentActionRE matches a template control action inside a comment. A
+// renderer acts on it, but the decoder does not see it, so the file holding it
+// may hold documents that are never rendered.
+var commentActionRE = regexp.MustCompile(`#[^\n]*\{\{-?\s*(if|range|with|define|block|else|end)\b`)
 
 // templateActionRE matches the start of a template control action.
 var templateActionRE = regexp.MustCompile(`\{\{-?\s*(if|range|with|define|block|else|end)\b`)

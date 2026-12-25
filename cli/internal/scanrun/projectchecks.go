@@ -37,7 +37,7 @@ import (
 // or a value of the input.
 const (
 	unreadNotFed          = "scan does not read the facts of this check from manifests"
-	unreadNotRendered     = "the input is not rendered (kustomization, Chart.yaml or raw templates), so what is applied is not known"
+	unreadNotRendered     = "the input is not rendered or holds template syntax that was not read (kustomization, Chart.yaml, raw templates or a templated document), so what is applied is not known"
 	unreadRepeated        = "an object is in the input more than once, so which one is applied is not known"
 	unreadNoWorkload      = "no workload in the input runs the reviewed image at the current or the target version"
 	unreadCommand         = "the container sets its own command or arguments, so what it reads is not known"
@@ -301,13 +301,15 @@ func readProjectFacts(manifests intake.Workspace, u UnknownComponent, rule strin
 }
 
 // rendered reports that nothing in the input says the manifests are not what
-// is applied: no kustomization, no chart and no raw template.
+// is applied: no kustomization, no chart, no document left unread for its
+// template syntax and no template action in a comment. A document that was not
+// read may override what was read.
 func rendered(manifests intake.Workspace) bool {
-	if len(manifests.Auxiliary) > 0 {
+	if len(manifests.Auxiliary) > 0 || manifests.CommentAction {
 		return false
 	}
 	for _, omission := range manifests.Omissions {
-		if omission.OpenAction || omission.Reason == intake.ReasonUnparseable {
+		if omission.OpenAction || omission.Reason == intake.ReasonUnparseable || omission.Reason == intake.ReasonTemplated {
 			return false
 		}
 	}
