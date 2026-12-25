@@ -436,31 +436,58 @@ class DigestKindTests(unittest.TestCase):
 
 
 class CompareDigestTests(unittest.TestCase):
-    def sd(self, kind, digest):
-        return {"digest": digest, "digest_kind": kind, "state": "found"}
+    A, B = "sha256:" + "a" * 64, "sha256:" + "b" * 64
 
-    def test_agree(self):
-        a, b = "sha256:" + "a" * 64, "sha256:" + "a" * 64
-        self.assertEqual(fs.compare_digests(self.sd("bytes", a), self.sd("index", b)), "agree")
-        self.assertEqual(fs.compare_digests(self.sd("index", b), self.sd("bytes", a)), "agree")
+    def sd(self, kind, digest, kind2="", digest2=""):
+        return {"digest": digest, "digest_kind": kind, "digest2": digest2,
+                "digest2_kind": kind2, "state": "found"}
 
-    def test_differ(self):
-        self.assertEqual(fs.compare_digests(self.sd("bytes", "sha256:" + "a" * 64),
-                                            self.sd("index", "sha256:" + "b" * 64)), "differ")
+    def test_second_digest_fields_on_the_side(self):
+        d = fs.Side("1").to_dict()
+        self.assertEqual((d["digest2"], d["digest2_kind"]), ("", ""))
+        s = fs.Side("1")
+        s.digest2, s.digest2_kind = self.A, "bytes"
+        d = s.to_dict()
+        self.assertEqual((d["digest2"], d["digest2_kind"]), (self.A, "bytes"))
+        s.digest2_kind = "computed sha256 of the bytes"
+        with self.assertRaises(AssertionError):
+            s.to_dict()
 
-    def test_other_pairs_are_not_compared(self):
-        a = "sha256:" + "a" * 64
-        for k1, k2 in (("bytes", "bytes"), ("index", "index"), ("registry", "index"), ("dir_file", "index")):
-            self.assertEqual(fs.compare_digests(self.sd(k1, a), self.sd(k2, a)), "", (k1, k2))
-        self.assertEqual(fs.compare_digests(self.sd("bytes", ""), self.sd("index", a)), "")
+    def test_same_kind_agree_and_differ(self):
+        self.assertEqual(fs.compare_digests(self.sd("index", self.A), self.sd("index", self.A)), "agree")
+        self.assertEqual(fs.compare_digests(self.sd("bytes", self.A), self.sd("bytes", self.B)), "differ")
+
+    def test_common_kind_is_found_in_the_second_slot(self):
+        old = self.sd("index", self.A, "bytes", self.B)
+        new = self.sd("registry", self.B, "bytes", self.B)
+        self.assertEqual(fs.compare_digests(old, new), "agree")
+        new = self.sd("bytes", self.A, "registry", self.B)
+        self.assertEqual(fs.compare_digests(old, new), "differ")
+
+    def test_different_kinds_are_never_compared(self):
+        for k1, k2 in (("bytes", "index"), ("index", "bytes"), ("registry", "index"),
+                       ("dir_file", "index"), ("bytes", "registry")):
+            self.assertEqual(fs.compare_digests(self.sd(k1, self.A), self.sd(k2, self.A)), "", (k1, k2))
+            self.assertEqual(fs.compare_digests(self.sd(k1, self.A), self.sd(k2, self.B)), "", (k1, k2))
+        # two digests each, no kind in common
+        self.assertEqual(fs.compare_digests(self.sd("index", self.A, "bytes", self.A),
+                                            self.sd("registry", self.A, "dir_file", self.A)), "")
+
+    def test_missing_or_conflicting_digest_fails_closed(self):
+        self.assertEqual(fs.compare_digests(self.sd("bytes", ""), self.sd("bytes", self.A)), "")
+        self.assertEqual(fs.compare_digests(self.sd("", self.A), self.sd("", self.A)), "")
+        # one side names the same kind twice with different values
+        self.assertEqual(fs.compare_digests(self.sd("bytes", self.A, "bytes", self.B),
+                                            self.sd("bytes", self.A)), "")
 
     def test_prefix_form_is_normalised(self):
         h = "a" * 64
-        self.assertEqual(fs.compare_digests(self.sd("bytes", "sha256:" + h), self.sd("index", h)), "agree")
+        self.assertEqual(fs.compare_digests(self.sd("index", "sha256:" + h), self.sd("index", h)), "agree")
 
     def test_unknown_input_fails_closed(self):
         self.assertEqual(fs.compare_digests({}, {}), "")
         self.assertEqual(fs.compare_digests(None, None), "")
+        self.assertEqual(fs.compare_digests(self.sd("nonsense", self.A), self.sd("nonsense", self.A)), "")
 
 
 class StepCompareTests(unittest.TestCase):
@@ -478,18 +505,23 @@ class StepCompareTests(unittest.TestCase):
         return F(None).find_step("demo", "old", "new")
 
     def test_both_sides_get_the_field(self):
-        rec = self.step(self.side("bytes", "sha256:" + self.H), self.side("index", "sha256:" + self.H))
+        rec = self.step(self.side("index", "sha256:" + self.H), self.side("index", "sha256:" + self.H))
         self.assertEqual(rec["old_side"]["digest_compare"], "agree")
         self.assertEqual(rec["new_side"]["digest_compare"], "agree")
-        rec = self.step(self.side("bytes", "sha256:" + self.H), self.side("index", "sha256:" + "b" * 64))
+        rec = self.step(self.side("bytes", "sha256:" + self.H), self.side("bytes", "sha256:" + "b" * 64))
         self.assertEqual(rec["old_side"]["digest_compare"], "differ")
+        # the common kind sits in the second slot of one side
+        o = self.side("index", "sha256:" + "c" * 64)
+        o.digest2, o.digest2_kind = "sha256:" + self.H, "bytes"
+        rec = self.step(o, self.side("bytes", "sha256:" + self.H))
+        self.assertEqual(rec["new_side"]["digest_compare"], "agree")
 
     def test_no_field_when_not_comparable(self):
-        rec = self.step(self.side("bytes", "sha256:" + self.H), self.side("bytes", "sha256:" + self.H))
+        rec = self.step(self.side("bytes", "sha256:" + self.H), self.side("index", "sha256:" + self.H))
         self.assertNotIn("digest_compare", rec["old_side"])
         # other version of the package: two different versions are never compared
         rec = self.step(self.side("bytes", "sha256:" + self.H, "1.0.0"),
-                        self.side("index", "sha256:" + self.H, "1.1.0"))
+                        self.side("bytes", "sha256:" + self.H, "1.1.0"))
         self.assertNotIn("digest_compare", rec["new_side"])
 
     def test_summary_count_line(self):
