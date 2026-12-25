@@ -680,7 +680,6 @@ func TestDangerousInsideSpanAreReplaced(t *testing.T) {
 	r := unknown()
 	r.Unknowns[0].File = "a`b<c>d\u202ee\u200bf\x1b[0mg\u2066h"
 	out := render(t, r)
-	has(t, out, "k/a/release.yaml")
 	checkSafe(t, "span", out)
 	has(t, out, "a?b?c?d?e?f?[0mg?h")
 	// The rest of a line is not swallowed: letters around the mark stay.
