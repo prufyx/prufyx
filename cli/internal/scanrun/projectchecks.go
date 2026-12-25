@@ -50,6 +50,10 @@ const (
 	unreadNoResource      = "no MariaDB resource of k8s.mariadb.com is in the input"
 	unreadNothingBlocking = "what the workload reads was read and this rule found nothing to block, which is not a pass"
 	unreadNoAnswer        = "what the workload reads was read; the rule neither blocked nor passed"
+	// Grafana applies an environment variable only over a key its configuration
+	// already holds, and its defaults hold no [alerting] section.
+	unreadVariableNoFile = "; GF_ALERTING_ENABLED takes effect only over an [alerting] enabled key of that file, so it decides nothing"
+	unreadVariableNoKey  = "GF_ALERTING_ENABLED is set, but the grafana.ini the workload reads has no [alerting] enabled key for it to override, so the setting is not decided"
 )
 
 // projectReading is one set of facts read from the manifests: the canonical
@@ -534,7 +538,8 @@ func collect(manifests intake.Workspace, containers []runningContainer, one func
 const grafanaConfigPath = "/etc/grafana/grafana.ini"
 
 // grafanaAlertingVariable reads the container environment: the value of
-// GF_ALERTING_ENABLED, which overrides the file, when it is set literally.
+// GF_ALERTING_ENABLED, which overrides a key the file holds, when it is set
+// literally.
 // reason is set when the environment can change what is read in a way the
 // manifests do not show.
 func grafanaAlertingVariable(container map[string]any) (value, reason string) {
@@ -583,20 +588,26 @@ func readGrafana(manifests intake.Workspace, u UnknownComponent) ([]projectReadi
 		if reason != "" {
 			return projectReading{}, reason
 		}
-		reading := projectReading{locations: []scanreport.Location{documentLocation(running.workload)}}
-		var raw string
-		if variable != "" {
-			// The variable wins over the file, so the file is not needed.
-			raw = "[alerting]\nenabled = " + variable + "\n"
-		} else {
-			content, source, reason := mountedFile(manifests, running, grafanaConfigPath)
-			if reason != "" {
-				return projectReading{}, reason
+		content, source, reason := mountedFile(manifests, running, grafanaConfigPath)
+		if reason != "" {
+			if variable != "" {
+				reason += unreadVariableNoFile
 			}
-			raw = content
-			reading.locations = append(reading.locations, documentLocation(source))
+			return projectReading{}, reason
 		}
-		prepared, err := projectprepare.PrepareEffectiveConfig(u.Component, []byte(raw), u.current, u.target, true, true)
+		reading := projectReading{locations: []scanreport.Location{documentLocation(running.workload), documentLocation(source)}}
+		if variable != "" {
+			present, err := projectprepare.GrafanaAlertingKeyPresent([]byte(content))
+			if err != nil {
+				return projectReading{}, unreadShape
+			}
+			if !present {
+				return projectReading{}, unreadVariableNoKey
+			}
+			// The variable wins over the value of the key.
+			content = "[alerting]\nenabled = " + variable + "\n"
+		}
+		prepared, err := projectprepare.PrepareEffectiveConfig(u.Component, []byte(content), u.current, u.target, true, true)
 		if err != nil || prepared.State != "PREPARED" {
 			return projectReading{}, unreadShape
 		}
