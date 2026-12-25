@@ -136,7 +136,7 @@ What you see, and what the job does:
 | changes only an image tag in the values of a chart that is not in your repository | `UNKNOWN`, nothing was compared | fails |
 | moves the version of a chart from a private repository | `UNKNOWN`, nothing was compared | fails |
 | moves one version and another changed file cannot be checked | `UNKNOWN`, the file is named | fails |
-| moves the chart version of an Argo CD application that has a further source, such as a git `path` | `UNKNOWN`, the chart is compared and the other source is named as not read | fails |
+| moves the chart version of an Argo CD application that has a further source, such as a git `path` | `UNKNOWN`, the chart is compared and the other source is named as not read | does not fail, unless the change also touches a file that source can read; fails with `compare-fail-on: unknown` |
 | changes or renders a manifest with an API version that the Kubernetes in `to` does not serve | the manifest or the finding is named | fails under every value |
 
 **A green job is not a pass.** It means that no blocker was found by the checks
