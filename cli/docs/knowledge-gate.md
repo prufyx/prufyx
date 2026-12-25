@@ -1600,6 +1600,17 @@ decides its own targets.
 A bot approval of such a change is always refused: the owner approves it. No
 flag and no repository variable changes that.
 
+The targets that attested before this rule existed are listed in
+`cli/internal/maintainer/knowledgegate/attesting-targets-2026-12-28.json`, each
+with the SHA-256 of its target file. The approval of the change that adds the
+list covers it. `TestAttestingTargetsList` holds every listed target that still
+attests to its listed bytes: a change to such a target renews its row or takes
+it out in the same change. A listed target that is removed or no longer attests
+never fails the test. To renew the rows, run the test with
+`-update-attesting-targets`; add `pullRequest` and `passLines` of a new project
+by hand first. With `-attesting-targets-complete` the test also asks for a row
+for every target that attests.
+
 ## Commands
 
 `classify`, `limits` and `verify` take `--base DIR` and `--head DIR`
