@@ -66,13 +66,13 @@ type Result struct {
 	// serve and no BLOCKED finding says so: as in scan, --fail-on cannot turn
 	// that into exit 0.
 	NotServed bool
-	// NothingCompared says that no check held anything of one side against the
+	// NothingCompared says that no check held anything that changes against the
 	// other: --fail-on blocked does not lower such an answer.
 	NothingCompared bool
 }
 
 // nothingComparedNote is what the report says of such a comparison.
-const nothingComparedNote = "nothing was compared: no check held an object, a definition or a program rule of one side against the other; this is not a pass"
+const nothingComparedNote = "nothing was compared: no check held a changed object, definition or program rule of one side against the other; this is not a pass"
 
 // renderedForTarget reports that the sides are declared to be what the target
 // version reads: rendered for it, or not rendered at all.
@@ -169,23 +169,30 @@ type comparison struct {
 	hideNames bool
 	// held are the values of the Secrets of the renders.
 	held []string
-	// compared says that the fields of an object, or a definition, of one side
-	// were held against the other's.
-	compared bool
+	// compared are the objects whose fields, or definition, a check held against
+	// the other side's, answered those with a container an application rule
+	// decided. Both may hold objects that do not change.
+	compared, answered map[identity]bool
 }
 
-// comparedSomething reports that something of one side was held against the
-// other: a check did so, or the two sides were read in full and nothing of them
-// differs. What one side alone holds does not count: not the list of images, not
-// the API versions, not a definition or an option of the new side. The
-// application count is that of the reading without declared images, so no
+// comparedSomething reports that what changes was held against the other side:
+// a check did so for an object that differs, or the two sides were read in full
+// and nothing of them differs. An object that does not change says nothing about
+// the change, and what one side alone holds does not count: not the list of
+// images, not the API versions, not a definition or an option of the new side.
+// The application count is that of the reading without declared images, so no
 // declaration makes a run count.
 func (c *comparison) comparedSomething() bool {
 	found := c.found
 	same := len(found.images) == 0 && len(found.elsewhere) == 0 && len(found.others) == 0 &&
 		!slices.ContainsFunc(found.named[:], func(objects []int) bool { return len(objects) > 0 }) &&
 		found.secrets == 0 && !found.unpaired && !found.unreadContainers && c.old.unread == "" && c.next.unread == ""
-	return c.compared || c.appDone > 0 || same
+	for id := range found.changed {
+		if c.compared[id] || c.appDone > 0 && c.answered[id] {
+			return true
+		}
+	}
+	return same
 }
 
 // renders are the streams given, the old ones first.
@@ -226,7 +233,7 @@ func Compare(in Input) (Result, error) {
 	if in.PlainFiles {
 		in.OldAgain, in.CRDsIncluded = &in.Old, true
 	}
-	c := &comparison{in: in, customs: map[identity]Object{}, random: map[string]bool{}, renamed: map[Object]bool{}}
+	c := &comparison{in: in, customs: map[identity]Object{}, random: map[string]bool{}, renamed: map[Object]bool{}, compared: map[identity]bool{}, answered: map[identity]bool{}}
 	var err error
 	if c.old, err = readRender("old", in.Old, !in.Redact); err != nil {
 		return Result{}, err
