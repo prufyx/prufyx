@@ -642,10 +642,11 @@ const (
 	// the embedded knowledge when there is none or it cannot be used).
 	unsupportedNothingInstalled = "nothing was installed, so scan and check use what they used before"
 	// The command did not read the database (db import, a package kept by the
-	// user, another store).
-	unsupportedChangedNothing = "this command changed nothing in the local database; `prufyx db status` shows what state it is in (add the same --db-root, if you used one)"
+	// user, another store). It installed nothing; it may have moved the clock
+	// floor of the store forward, so it does not say that it changed nothing.
+	unsupportedChangedNothing = "this command installed nothing in the local database; `prufyx db status` shows what state it is in (add the same --db-root, if you used one)"
 	// db status: it only reads.
-	unsupportedStatusChangedNothing = "this command changed nothing in the local database"
+	unsupportedStatusChangedNothing = "this command installed nothing"
 	// db verify: it uses no database.
 	unsupportedNoDatabase = "this command used no local database"
 	// A check with an explicit database: it never falls back.

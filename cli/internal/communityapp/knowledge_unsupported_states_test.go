@@ -28,7 +28,7 @@ import (
 const (
 	wordsSame        = "nothing was installed, so scan and check use what they used before"
 	wordsRefused     = "scan and check that use it are refused (exit 3)"
-	wordsUnread      = "this command changed nothing in the local database"
+	wordsUnread      = "this command installed nothing in the local database"
 	wordsNoDatabase  = "this command used no local database"
 	wordsStatusPoint = "prufyx db status"
 )
@@ -91,16 +91,20 @@ func storeSnapshot(t *testing.T, root string) map[string]string {
 	return out
 }
 
-func sameSnapshot(a, b map[string]string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for k, v := range a {
-		if b[k] != v {
-			return false
+// changedFiles names what differs between two snapshots.
+func changedFiles(before, after map[string]string) []string {
+	var diff []string
+	for k, v := range after {
+		if before[k] != v {
+			diff = append(diff, k)
 		}
 	}
-	return true
+	for k := range before {
+		if _, ok := after[k]; !ok {
+			diff = append(diff, k)
+		}
+	}
+	return diff
 }
 
 func pendingMark(t *testing.T, env defaultUpdateEnv, priorState string) string {
@@ -215,6 +219,7 @@ func TestUnsupportedUpdateWordsAreTrueInEveryState(t *testing.T) {
 		}
 		for _, state := range []string{"no store", "good", "waiting for a newer package", "stopped update over a good store", "stopped first import"} {
 			t.Run(kind+"/"+state, func(t *testing.T) {
+				buildidentity.Version = "v0.1.0-beta.0"
 				env := newDefaultUpdateEnv(t)
 				buildState(t, env, state)
 				var before map[string]string
@@ -222,6 +227,8 @@ func TestUnsupportedUpdateWordsAreTrueInEveryState(t *testing.T) {
 					before = storeSnapshot(t, env.store)
 				}
 				code, out, stderr := runDefaultUpdate(t, unsupportedPackage(t, env, capability))
+				// Scan runs as the build it is, not as the old one the update imitated.
+				buildidentity.Version = old
 				if code != ExitKnowledgeTooNew || out.Rejection == nil || out.Rejection.TrustStateAdvanced {
 					t.Fatalf("code=%d out=%+v stderr=%s", code, out, stderr)
 				}
@@ -249,21 +256,14 @@ func TestUnsupportedUpdateWordsAreTrueInEveryState(t *testing.T) {
 				} else if !strings.Contains(got, wordsSame) || strings.Contains(got, "refused") {
 					t.Fatalf("missing %q in %q", wordsSame, got)
 				}
-				// The database is as it was.
-				if before != nil && !sameSnapshot(before, storeSnapshot(t, env.store)) {
-					after := storeSnapshot(t, env.store)
-					var diff []string
-					for k, v := range after {
-						if before[k] != v {
-							diff = append(diff, k)
+				// Nothing was installed: the store is as it was, except that its
+				// clock floor, which only moves forward, may have moved.
+				if before != nil {
+					for _, name := range changedFiles(before, storeSnapshot(t, env.store)) {
+						if name != "clock-floor.json" {
+							t.Fatalf("the refusal changed %s", name)
 						}
 					}
-					for k := range before {
-						if _, ok := after[k]; !ok {
-							diff = append(diff, k)
-						}
-					}
-					t.Fatalf("the store changed: %v", diff)
 				}
 				// What the words say about scan is what scan does.
 				scanCode, stdout, scanErr := scanOfDefaultStore(t)
@@ -323,9 +323,11 @@ func TestUnsupportedVerifyAndImportClaimNothingAboutTheDatabase(t *testing.T) {
 			if code != ExitKnowledgeTooNew || strings.Contains(text, "stay in use") || strings.Contains(text, "current local database") || !strings.Contains(text, wordsUnread) || !strings.Contains(text, wordsStatusPoint) {
 				t.Fatalf("import: %d %q", code, text)
 			}
-			// "Changed nothing" is true: no store was made.
-			if _, err := os.Lstat(store); !os.IsNotExist(err) {
-				t.Fatalf("import left a store: %v %v", err, storeSnapshot(t, store))
+			// "Installed nothing" is true: no revision, trust state or mark.
+			for _, name := range []string{"selection.json", "import-pending.json", "trust/current.json"} {
+				if _, err := os.Lstat(filepath.Join(store, name)); !os.IsNotExist(err) {
+					t.Fatalf("import left %s: %v", name, storeSnapshot(t, store))
+				}
 			}
 			if strings.Contains(text, wordsSame) || strings.Contains(text, "refused (exit 3)") {
 				t.Fatalf("import claims something about the database it did not read: %q", text)
