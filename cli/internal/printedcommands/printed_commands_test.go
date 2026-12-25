@@ -120,6 +120,7 @@ func TestPrintedCommandsRunAsPrinted(t *testing.T) {
 	if m := checkEnd(end, string(raw)); m != "" {
 		failures = append(failures, m)
 	}
+	failures = append(failures, staleExampleDates(docs, string(raw))...)
 	if ended {
 		t.Logf("the embedded knowledge ends %s and today is on or after it: %d runs (exit 0, or without --now) are not compared and no first line is compared; exit codes of the others still are", end, notCompared)
 	}
@@ -187,6 +188,55 @@ func checkRuns(cli, program string, items []printed, list map[string]entry, ende
 	wg.Wait()
 	sort.Strings(failures)
 	return failures, notCompared
+}
+
+var nowFlag = regexp.MustCompile(`--now[ =]"?([^\s"\\]+)"?`)
+
+// staleExampleDates reads every example page as text, also where a command is
+// not run (a script, a shell function): a --now before the pinned time of the
+// list promises an answer from before the last review of the embedded
+// knowledge. A --now that names a variable is read from its fixed text on the page.
+func staleExampleDates(docs, listText string) []string {
+	m := pinnedLine.FindStringSubmatch(listText)
+	if m == nil {
+		return nil // checkEnd reports the missing line
+	}
+	pinned, err := time.Parse(time.RFC3339, m[1])
+	if err != nil {
+		return nil
+	}
+	pages, err := examplePagesOf(docs)
+	if err != nil {
+		return []string{err.Error()}
+	}
+	var out []string
+	for _, page := range pages {
+		raw, err := os.ReadFile(filepath.Join(docs, page))
+		if err != nil {
+			out = append(out, err.Error())
+			continue
+		}
+		lines := strings.Split(string(raw), "\n")
+		literals := map[string]string{}
+		for _, l := range lines {
+			if v := literalVar.FindStringSubmatch(l); v != nil {
+				literals[v[1]] = v[2]
+			}
+		}
+		for n, l := range lines {
+			for _, v := range nowFlag.FindAllStringSubmatch(l, -1) {
+				value := v[1]
+				if strings.HasPrefix(value, "$") {
+					value = literals[strings.Trim(value, "${}")]
+				}
+				at, err := time.Parse(time.RFC3339, value)
+				if err == nil && at.Before(pinned) {
+					out = append(out, fmt.Sprintf("%s:%d pins --now %s, before the pinned time %s of the list: the answer under it may no longer be given", page, n+1, value, m[1]))
+				}
+			}
+		}
+	}
+	return out
 }
 
 // checkEnd refuses an end of the knowledge on or before the pinned date of the
@@ -394,9 +444,76 @@ func pageLine(l string) string {
 	return strings.ReplaceAll(l, "$PREVIEW_DIR/", "")
 }
 
+// folderVar is a line of an example page that makes the folder the page works
+// in: a variable set to a new temporary folder or to a folder under $PREVIEW_DIR.
+// The check runs every command in a folder of its own, so a path under that
+// variable is a path in the run folder.
+var literalVar = regexp.MustCompile(`^\s*([A-Za-z_][A-Za-z0-9_]*)='([^'$\\]*)'\s*$`)
+
+var folderVar =regexp.MustCompile(`^\s*([A-Za-z_][A-Za-z0-9_]*)="?(\$\(mktemp -d[^)]*\)|\$PREVIEW_DIR(/[^"\s]*)?)"?\s*$`)
+
+// exampleLine reads the forms the example pages use for their private folder
+// and for the program they built; it is used for example pages only.
+func exampleLine(l string, folders []string, literals map[string]string) string {
+	if folderVar.MatchString(l) {
+		return "# the folder this page works in"
+	}
+	if literalVar.MatchString(l) {
+		return "# a fixed text of this page"
+	}
+	for name, value := range literals {
+		l = strings.ReplaceAll(l, "${"+name+"}", value)
+		l = regexp.MustCompile(`\$`+name+`\b`).ReplaceAllLiteralString(l, value)
+	}
+	for _, v := range folders {
+		for _, p := range []string{"$" + v, "${" + v + "}"} {
+			l = strings.ReplaceAll(l, `"`+p+`/`, `"`)
+			l = strings.ReplaceAll(l, p+"/", "")
+			l = strings.ReplaceAll(l, `"`+p+`"/`, "")
+			l = strings.ReplaceAll(l, `"`+p+`"`, `"."`)
+		}
+	}
+	t := strings.TrimLeft(l, " \t")
+	for _, w := range []string{`"$PRUFYX_BIN" `, `"prufyx-community" `, `"prufyx" `} {
+		if strings.HasPrefix(t, w) {
+			return strings.Replace(l, w, "prufyx ", 1)
+		}
+	}
+	return l
+}
+
+var (
+	captureExit = regexp.MustCompile(`\s+\|\|\s+[A-Za-z_][A-Za-z0-9_]*=\$\?$`)
+	redirectOut = regexp.MustCompile(`\s+>\s*"?[A-Za-z0-9_./-]+"?(\s+2>\s*"?[A-Za-z0-9_./-]+"?)?$`)
+)
+
+// exampleTail takes off the two endings of an example command that only keep
+// its output or its exit code for the lines after it: "|| name=$?" and a
+// redirection of the output into a file of the run folder.
+func exampleTail(joined string) string {
+	joined = captureExit.ReplaceAllString(joined, "")
+	return redirectOut.ReplaceAllString(joined, "")
+}
+
 func parsePage(page string, rawLines []string) []printed {
 	lines := make([]string, len(rawLines))
+	example := strings.HasPrefix(page, "../examples/")
+	var folders []string
+	literals := map[string]string{}
+	if example {
+		for _, l := range rawLines {
+			if m := folderVar.FindStringSubmatch(l); m != nil {
+				folders = append(folders, m[1])
+			}
+			if m := literalVar.FindStringSubmatch(l); m != nil {
+				literals[m[1]] = m[2]
+			}
+		}
+	}
 	for i, l := range rawLines {
+		if example {
+			l = exampleLine(l, folders, literals)
+		}
 		lines[i] = pageLine(l)
 	}
 	var blocks []block
@@ -434,6 +551,9 @@ func parsePage(page string, rawLines []string) []printed {
 				joined = strings.TrimSuffix(joined, `\`) + " " + strings.TrimSpace(b.body[li])
 			}
 			joined = strings.TrimSpace(strings.TrimPrefix(joined, "$ "))
+			if example && programWord.MatchString(strings.TrimSpace(text)) {
+				joined = exampleTail(joined)
+			}
 			it := printed{page: page, stated: stated, line: b.start + start + 1, prep: append([]string(nil), prep...), earlier: append([]string(nil), earlier...)}
 			words, why := splitCommand(joined)
 			if !programWord.MatchString(strings.TrimSpace(text)) {
@@ -968,6 +1088,7 @@ func answerOK(it printed, got outcome) bool {
 // examples, and the modes the page sets. Any other line is refused.
 func prepare(cli, dir string, it printed) error {
 	umask := os.FileMode(0o022)
+	example := strings.HasPrefix(it.page, "../examples/")
 	cwd := "" // folder of the run, relative to dir, set by a `cd` of the page
 	apply := func(lines []string, strict bool) error {
 		for i := 0; i < len(lines); i++ {
@@ -1014,7 +1135,7 @@ func prepare(cli, dir string, it printed) error {
 					return err
 				}
 				umask = os.FileMode(v)
-			case len(f) >= 3 && f[0] == "chmod" && f[1] == "600":
+			case len(f) >= 3 && f[0] == "chmod" && f[1] == "600" && !(example && strings.Contains(l, "*")):
 				for _, name := range f[2:] {
 					if !strict && strings.ContainsAny(name, "$`") {
 						continue // a shell variable folder of an earlier block
@@ -1028,7 +1149,7 @@ func prepare(cli, dir string, it printed) error {
 					}
 				}
 			case len(f) == 3 && f[0] == "cp":
-				src := strings.TrimPrefix(f[1], "cli/")
+				src := strings.TrimPrefix(strings.Trim(f[1], `"'`), "cli/")
 				if !strings.HasPrefix(src, "examples/") || strings.Contains(src, "..") {
 					if strict {
 						return fmt.Errorf("copy from %s: only files of examples/ are copied", f[1])
@@ -1065,6 +1186,26 @@ func prepare(cli, dir string, it printed) error {
 				if err := copyTree(filepath.Join(filepath.Dir(cli), "examples"), filepath.Join(dir, "prufyx", "examples")); err != nil {
 					return err
 				}
+			case example && len(f) > 0 && (f[0] == "set" || f[0] == "trap" || f[0] == ":"):
+				// shell options, a trap that removes the folder, a variable check: no file is made
+			case example && len(f) == 3 && f[0] == "chmod" && f[1] == "700" && f[2] == `"."`:
+			case example && len(f) == 4 && f[0] == "mkdir" && f[1] == "-m" && f[2] == "700":
+			case example && len(f) > 2 && f[0] == "go" && strings.Contains(l, " build ") && strings.Contains(l, "./cmd/prufyx-community"):
+				// The build of the program: the program under check stands for it.
+			case example && (strings.HasPrefix(l, "PRUFYX_BIN=") || zeroVar.MatchString(l)):
+			case example && len(f) >= 3 && f[0] == "chmod" && f[1] == "600" && strings.Contains(l, "*"):
+				for _, name := range f[2:] {
+					name = strings.Trim(name, `"'`)
+					if strings.Contains(name, "..") || strings.HasPrefix(name, "/") || strings.ContainsAny(name, "$`") {
+						return fmt.Errorf("chmod %s: not a name inside the folder", name)
+					}
+					matches, _ := filepath.Glob(filepath.Join(dir, cwd, name))
+					for _, m := range matches {
+						if err := os.Chmod(m, 0o600); err != nil {
+							return err
+						}
+					}
+				}
 			case strings.HasPrefix(l, "export PATH="):
 			case strings.HasPrefix(l, "v=v0.") && strings.Contains(l, "/releases/download") && strings.Contains(l, "sha256sum -c"):
 				// The install of the released build: the program under check stands for it.
@@ -1087,6 +1228,9 @@ func prepare(cli, dir string, it printed) error {
 	}
 	return nil
 }
+
+// zeroVar is the start of a counter of an example page ("blocked_result=0").
+var zeroVar = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=0$`)
 
 // cwdMarker holds the folder the page changed into, relative to the run folder.
 const cwdMarker = ".printed-cwd"
