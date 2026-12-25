@@ -263,14 +263,68 @@ func (r *kubernetesRun) removedThingGaps(path *scanreport.Path, from, to string,
 		if f.count > 1 {
 			more = " (+" + strconv.Itoa(f.count-1) + " more)"
 		}
-		r.report.Gaps = append(r.report.Gaps, removedGap(f.use, f.kind, f.source, more, redact))
+		r.report.Gaps = append(r.report.Gaps, removedGap(kubernetesSlug, f.use, f.kind, f.source, more, redact))
 	}
 	return nil
 }
 
+// etcdSlug is the project whose settings a kubeadm configuration carries.
+const etcdSlug = "etcd"
+
+// unreadEtcdGaps names the etcd settings of the kubeadm configurations for an
+// etcd upgrade that has no Kubernetes run to name them.
+func unreadEtcdGaps(documents []intake.Document, redact bool) []scanreport.Gap {
+	applies := func(use removedUse) bool {
+		return use.key == scanreport.GapKubeadmSettingUnread && use.component == etcdSlug
+	}
+	return useGaps(etcdSlug, nil, documents, applies, redact)
+}
+
+// useGaps is one gap of component slug for each use that applies, naming the
+// first object that has it and counting the others. It never blocks:
+// removedThingGaps does that for a Kubernetes run.
+func useGaps(slug string, rows []removedRow, documents []intake.Document, applies func(removedUse) bool, redact bool) []scanreport.Gap {
+	type found struct {
+		use    removedUse
+		source intake.Source
+		kind   string
+		count  int
+	}
+	seen := map[string]*found{}
+	var order []string
+	for _, document := range documents {
+		counted := map[string]bool{}
+		uses, _ := removedUses(rows, document.Value)
+		for _, use := range uses {
+			id := string(use.key) + "\x00" + use.what
+			if !applies(use) || counted[id] {
+				continue
+			}
+			counted[id] = true
+			if existing := seen[id]; existing != nil {
+				existing.count++
+				continue
+			}
+			seen[id] = &found{use: use, source: document.Source, kind: document.Kind, count: 1}
+			order = append(order, id)
+		}
+	}
+	slices.Sort(order)
+	var gaps []scanreport.Gap
+	for _, id := range order {
+		f := seen[id]
+		more := ""
+		if f.count > 1 {
+			more = " (+" + strconv.Itoa(f.count-1) + " more)"
+		}
+		gaps = append(gaps, removedGap(slug, f.use, f.kind, f.source, more, redact))
+	}
+	return gaps
+}
+
 // removedGap words one gap. A kind or a path too long for the text is cut, the
 // path from the left, so the file name survives.
-func removedGap(use removedUse, kind string, source intake.Source, more string, redact bool) scanreport.Gap {
+func removedGap(slug string, use removedUse, kind string, source intake.Source, more string, redact bool) scanreport.Gap {
 	if len(kind) > 40 {
 		kind = kind[:40]
 	}
@@ -288,11 +342,11 @@ func removedGap(use removedUse, kind string, source intake.Source, more string, 
 	found := kind + " " + use.field + " in " + place + more
 	switch use.key {
 	case scanreport.GapFeatureGates:
-		return scanreport.NewGap(kubernetesSlug, nil, use.key, found, use.source)
+		return scanreport.NewGap(slug, nil, use.key, found, use.source)
 	case scanreport.GapConfigUnread:
-		return scanreport.NewGap(kubernetesSlug, nil, use.key, found)
+		return scanreport.NewGap(slug, nil, use.key, found)
 	case scanreport.GapKubeadmSettingUnread:
-		return scanreport.NewGap(kubernetesSlug, nil, use.key, found, use.component)
+		return scanreport.NewGap(slug, nil, use.key, found, use.component)
 	}
 	release := "Kubernetes 1." + strconv.FormatUint(use.minor, 10)
 	fact := use.what + ", " + use.verb + " " + release
@@ -303,9 +357,9 @@ func removedGap(use removedUse, kind string, source intake.Source, more string, 
 		fact = use.what + ", in-tree driver " + use.verb + " " + release
 	}
 	if use.held != "" && use.key == scanreport.GapRemovedThing {
-		return scanreport.NewGap(kubernetesSlug, nil, scanreport.GapRemovedThingHeld, fact, found, use.held, use.source)
+		return scanreport.NewGap(slug, nil, scanreport.GapRemovedThingHeld, fact, found, use.held, use.source)
 	}
-	return scanreport.NewGap(kubernetesSlug, nil, use.key, fact, found, use.source)
+	return scanreport.NewGap(slug, nil, use.key, fact, found, use.source)
 }
 
 // maxWalkDepth is far above the depth intake accepts.

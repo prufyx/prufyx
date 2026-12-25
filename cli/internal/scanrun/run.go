@@ -601,6 +601,12 @@ func Run(request Request, options Options) (Result, error) {
 			}
 		}
 	}
+	// kubeletUsed also says that the Kubernetes run read the manifests, and
+	// with them the kubeadm configurations. Without it an etcd upgrade names
+	// the etcd settings of those itself.
+	if component, ok := inventory[etcdSlug]; ok && component.Target != "" && !kubeletUsed {
+		report.Gaps = append(report.Gaps, unreadEtcdGaps(manifests.Documents, request.Redact)...)
+	}
 	if kubelet.Minimum != "" && !kubeletUsed {
 		report.Notes = append(report.Notes, scanreport.NoteKubeletUnused)
 	}
