@@ -14,6 +14,7 @@ package chartcrds
 
 import (
 	"bytes"
+	"errors"
 	"flag"
 	"io"
 	"net/http"
@@ -156,6 +157,13 @@ func TestRealTags(t *testing.T) {
 		chart := TableChart{Chart: r.chart, Repo: r.repo}
 		for _, in := range inputs {
 			side, name, s, err := readChart(Source{Data: download(t, in.URL), SHA256: in.SHA256})
+			// A release that is refused, for one when the archive is not
+			// the one the index names, is left out: scan then says a step
+			// from it was not compared. A recorded release must still read.
+			if *update && errors.Is(err, ErrRefused) {
+				t.Logf("left out %s: %v", in.URL, err)
+				continue
+			}
 			if err != nil {
 				t.Fatalf("%s: %v", in.URL, err)
 			}
