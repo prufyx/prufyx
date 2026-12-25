@@ -130,8 +130,9 @@ func (o Options) check() error {
 // BLOCKED, 11 otherwise, also when nothing was compared; 2 input not accepted,
 // 3 knowledge integrity failure. It is 0 only when FailOn lowers a verdict, as
 // for scan, and then says so on stderr. Unlike scan, blocked does not lower a
-// check in which something was there to compare and was not, a source of the
-// application included: only none does.
+// check in which something changed and was not compared: only none does. A
+// source of an application that is not read is named; what the change touched of
+// what it can read is in NotCompared.
 // A change with no upgrade step returns 0 and its report says so.
 func Run(ctx context.Context, o Options, stdout, stderr io.Writer) int {
 	report, err := answer(ctx, o, stderr)
@@ -160,11 +161,11 @@ func Run(ctx context.Context, o Options, stdout, stderr io.Writer) int {
 	}
 	// The policy of --fail-on is the one of scan, but blocked lowers the UNKNOWN
 	// of a comparison only: where nothing was compared, no check ran.
-	lowered := o.FailOn == scanrun.FailOnNone || (o.FailOn == scanrun.FailOnBlocked && verdict == communityapp.ExitUnknown && report.Compared && len(report.NotCompared) == 0 && len(report.SourcesNotRead) == 0)
+	lowered := o.FailOn == scanrun.FailOnNone || (o.FailOn == scanrun.FailOnBlocked && verdict == communityapp.ExitUnknown && report.Compared && len(report.NotCompared) == 0)
+	if len(report.SourcesNotRead) > 0 {
+		fmt.Fprintf(stderr, "prufyx: a source of the application was not read: %s; no check ran on it\n", strings.Join(report.SourcesNotRead, ", "))
+	}
 	if report.notServed || !lowered {
-		if len(report.SourcesNotRead) > 0 {
-			fmt.Fprintf(stderr, "prufyx: a source of the application was not read: %s; exit %d, because no check ran on it\n", strings.Join(report.SourcesNotRead, ", "), verdict)
-		}
 		if !report.Compared {
 			fmt.Fprintf(stderr, "prufyx: nothing was compared: %s; next: %s; exit %d, because no check ran\n", report.Reason, report.NextStep, verdict)
 		} else if len(report.NotCompared) > 0 {
