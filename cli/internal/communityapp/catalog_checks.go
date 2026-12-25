@@ -4,6 +4,7 @@ package communityapp
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -43,11 +44,18 @@ func (r runtime) catalogChecks(args []string) int {
 	if err != nil {
 		return r.fail("embedded check-route catalog integrity failure", ExitIntegrity)
 	}
+	listedCommunity := false
 	if result.RuleCoverageState == projectNotInRulePack {
 		if _, err := cncfcheck.Catalog(false, *project); err != nil {
-			// Neither a project with rules nor a catalogued one: a typo
-			// must not look like a project that simply has no rules.
-			return r.cncfProjectError(*project, err)
+			// A community project of the embedded table is listed even when
+			// it has no data; only this command asks that question.
+			if errors.Is(err, cncfcheck.ErrInvalid) && cncfcheck.IsCommunityProject(*project) {
+				listedCommunity = true
+			} else {
+				// Neither a project with rules nor a listed one: a typo
+				// must not look like a project that simply has no rules.
+				return r.cncfProjectError(*project, err)
+			}
 		}
 	}
 
@@ -64,6 +72,8 @@ func (r runtime) catalogChecks(args []string) int {
 		if result.RuleCoverageState == "NO_MATCHING_EMBEDDED_RULE" {
 			fmt.Fprintln(r.stdout, "known embedded project, but no matching source-rule transition (neither the reviewed anchor pair nor, where a rule carries one, its reviewed range)")
 			fmt.Fprintln(r.stdout, "inspect supported command families with: prufyx check --help")
+		} else if listedCommunity {
+			fmt.Fprintf(r.stdout, "%s is listed in the community catalog but has no rules yet; request coverage: %s\n", *project, constraintengine.RequestCoverageURL)
 		} else {
 			fmt.Fprintf(r.stdout, "%s is catalogued but has no rules yet; request coverage: %s\n", *project, constraintengine.RequestCoverageURL)
 		}
