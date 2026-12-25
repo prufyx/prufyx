@@ -113,7 +113,7 @@ func plantedCases() map[string]string {
 		"undefined pod field":      pod("      loginWord: PLANT\n"),
 		"undefined container keys": container("        loginWord: PLANT\n"),
 		"word for a number":        deployment("{replicas: PLANT}"),
-		"object for a number":      deployment("{replicas: {PLANT: PLANT}}"),
+		"object for a number":      deployment("{replicas: {count: PLANT}}"),
 		"list for a number":        deployment("{replicas: [PLANT]}"),
 		"word for a switch":        pod("      hostNetwork: PLANT\n"),
 		"word for a word":          deployment("{strategy: {type: PLANT}}"),
@@ -157,7 +157,7 @@ func TestCompareClosedListPlanted(t *testing.T) {
 		old, next := planted(text, 0), planted(text, 1)
 		// A side of its own for an object that only one side writes.
 		base := valuesHead
-		if !strings.HasPrefix(text, valuesHead[:20]) || strings.HasPrefix(text, "---") {
+		if strings.HasPrefix(text, "---") {
 			old, next = base+old, base+next
 		}
 		for side, pair := range map[string][2]string{"changed": {old, next}, "added": {base, next}, "removed": {old, base}} {
