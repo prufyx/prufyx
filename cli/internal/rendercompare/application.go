@@ -553,7 +553,7 @@ func (c *comparison) askContainers(old, next, again map[containerID]podContainer
 		out[id] = one
 		check := &one.check
 		object := c.objectOf(is.document)
-		who := fmt.Sprintf("%s, container %s", object, c.private(id.name))
+		who := fmt.Sprintf("%s, container %s", object, c.shownKey(id.name))
 		one.who = who
 		if unchanged {
 			check.notDone(c.fixImage(), "%s: %s", who, movingWords(c.shownImage(imageOf(is.value))))
