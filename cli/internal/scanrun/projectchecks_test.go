@@ -194,6 +194,27 @@ func TestScanProjectCheckDoesNotBlockBesideTemplateSyntax(t *testing.T) {
 			requireUnread(t, result, "prufyx check project --project grafana --effective-config FILE")
 		})
 	}
+	// An action in a string that can write YAML may add the very object that
+	// was read, whatever the document itself declares.
+	extra := func(value string) string {
+		return "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: extra, namespace: monitoring}\ndata:\n  a: |\n    " + value + "\n"
+	}
+	for name, beside := range map[string]string{
+		"a literal document":   extra(`{{- "\n---\napiVersion: v1\nkind: ConfigMap\nmetadata: {name: grafana, namespace: monitoring}\ndata: {grafana.ini: \"[alerting]\\nenabled = false\\n\"}" | nindent 0 }}`),
+		"an include":           extra(`{{ include "x" . | nindent 0 }}`),
+		"a file":               extra(`{{ .Files.Get "extra.yaml" }}`),
+		"a value":              extra(`{{ .Values.extra }}`),
+		"a printed text":       extra(`{{ printf "a\n---\n" }}`),
+		"a templated key":      "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: extra}\ndata: {\"{{ toYaml .x }}\": a}\n",
+		"a Secret value":       "apiVersion: v1\nkind: Secret\nmetadata: {name: extra}\nstringData: {a: '{{ include \"x\" . }}'}\n",
+		"a List item":          "apiVersion: v1\nkind: List\nitems:\n- {apiVersion: v1, kind: ConfigMap, metadata: {name: other}, data: {a: '{{ tpl .x . }}'}}\n",
+		"a real comment":       "kind: ConfigMap # {{ include \"x\" . }}\napiVersion: v1\nmetadata: {name: other}\n",
+	} {
+		t.Run("emits "+name, func(t *testing.T) {
+			result := projectScan(t, map[string]string{"a.yaml": bundle, "b.yaml": beside}, grafanaUpgrade...)
+			requireUnread(t, result, "prufyx check project --project grafana --effective-config FILE")
+		})
+	}
 	dashboard := "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: grafana-dashboards, namespace: monitoring}\ndata:\n  d.json: '{\"color\": \"#C4162A\", \"legendFormat\": \"{{pod}} {{ container }}\", \"datasource\": \"${datasource}\"}'\n"
 	for name, beside := range map[string]string{
 		"dashboard ConfigMap":    dashboard,
@@ -203,6 +224,9 @@ func TestScanProjectCheckDoesNotBlockBesideTemplateSyntax(t *testing.T) {
 		"another program":        workloadYAML("Deployment", "proxy", "monitoring", "image: nginx:1.27\nargs: [\"${PORT}\"]\n", ""),
 		"List of others":         "apiVersion: v1\nkind: List\nitems:\n- {apiVersion: v1, kind: ConfigMap, metadata: {name: other}, data: {a: \"{{x}}\"}}\n",
 		"values file":            "legend: \"{{pod}}\"\n",
+		"rule with a mark":       "apiVersion: monitoring.coreos.com/v1\nkind: PrometheusRule\nmetadata: {name: queues, namespace: monitoring}\nspec:\n  groups:\n  - name: q\n    rules:\n    - alert: Full\n      expr: up\n      annotations:\n        summary: \"queue #{{ $labels.queue }} full\"\n",
+		"alert channel":          "apiVersion: monitoring.coreos.com/v1alpha1\nkind: AlertmanagerConfig\nmetadata: {name: slack, namespace: monitoring}\nspec:\n  receivers:\n  - name: s\n    slackConfigs:\n    - channel: '#{{ .CommonLabels.channel }}'\n",
+		"alert channel in a file": "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: alertmanager, namespace: monitoring}\ndata:\n  am.yaml: |\n    # channel\n    channel: '#{{ .CommonLabels.channel }}'\n    title: '{{ $labels.alertname }} {{ $value | humanize }} {{ .Status }}'\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			requireBlocked(t, projectScan(t, map[string]string{"a.yaml": bundle, "b.yaml": beside}, grafanaUpgrade...), grafanaBlockRule)
