@@ -160,7 +160,9 @@ func TestAddedObjects(t *testing.T) {
 	add := func(name, text string, code int) ordinary {
 		return ordinary{name: name, args: []string{"--to", to134}, code: code, files: map[string][2]string{"m/a.yaml": {"", text}}}
 	}
-	object := func(api, kind string) string { return "apiVersion: " + api + "\nkind: " + kind + "\nmetadata: {name: a}\n" }
+	object := func(api, kind string) string {
+		return "apiVersion: " + api + "\nkind: " + kind + "\nmetadata: {name: a}\n"
+	}
 	runOrdinary(t, []ordinary{
 		add("config map", object("v1", "ConfigMap"), 0),
 		add("service account", object("v1", "ServiceAccount"), 0),

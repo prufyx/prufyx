@@ -138,7 +138,9 @@ type mentions struct {
 	texts  map[string][][]byte
 }
 
-func delimiter(r rune) bool { return unicode.IsSpace(r) || strings.ContainsRune("\"'`=/\\:,;()<>[]{}|&*?$#!@%^", r) }
+func delimiter(r rune) bool {
+	return unicode.IsSpace(r) || strings.ContainsRune("\"'`=/\\:,;()<>[]{}|&*?$#!@%^", r)
+}
 
 func (m *mentions) add(name string, raw []byte) {
 	if m.holder == nil {
