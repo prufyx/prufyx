@@ -1019,6 +1019,10 @@ class RealStepScript(Base):
     def test_the_committed_rows_are_in_the_form_kind_step_reads(self):
         sys.path.insert(0, str(HERE))
         import kind_queue
+        # the pins of the lines are amd64 ones: the architecture is not the one of the machine the test runs on
+        (self.bin / "uname").unlink()  # a link to the real tool, which a write would follow
+        (self.bin / "uname").write_text("#!/bin/sh\necho x86_64\n")
+        (self.bin / "uname").chmod(0o700)
         rows = kind_queue.read_rows(HERE / "kind_queue_rows.json")
         _, entries = kind_queue.apply_rows(kind_queue.read_queue(COMMITTED), rows)
         steps = self.dir / "entries.json"

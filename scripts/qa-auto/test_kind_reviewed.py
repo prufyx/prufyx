@@ -10,6 +10,7 @@
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -59,9 +60,15 @@ class Reviewed(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             steps = Path(tmp) / "steps.json"
             steps.write_text(json.dumps({"schema": kq.INPUTS_SCHEMA, "steps": entries}))
+            # the pins of the lines are amd64 ones: the architecture is not the one of the machine the test runs on
+            uname = Path(tmp) / "uname"
+            uname.write_text("#!/bin/sh\necho x86_64\n")
+            uname.chmod(0o700)
+            environment = dict(os.environ, PATH=tmp + os.pathsep + os.environ["PATH"])
             for one in entries:
                 r = subprocess.run(["bash", str(HERE / "kind_step.sh"), "--step", one["id"], "--dry-run", "--steps",
-                                    str(steps)], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+                                    str(steps)], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL,
+                                   env=environment)
                 self.assertTrue(r.stdout.strip().endswith("has every value it needs"),
                                 "%s: %s" % (one["id"], r.stdout.strip()[-300:]))
 
