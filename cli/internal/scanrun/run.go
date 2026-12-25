@@ -529,6 +529,11 @@ func Run(request Request, options Options) (Result, error) {
 		if run, ok := newCustomResourceRun(knowledge, now, &report, manifests, slug, component.Component, declarationsOf(effective), request.TrustPolicy); ok {
 			// Checked for custom-resource versions only: never covered.
 			report.Inventory = append(report.Inventory, *component)
+			// A community project can have project checks too. They are
+			// compiled in, so they run whatever the database holds.
+			if _, err := runProjectChecks(&report, manifests, declaredOfComponent(slug, *component), true, now, request.TrustPolicy); err != nil {
+				return Result{}, err
+			}
 			if gap, unavailable := storeGap(store, slug); unavailable {
 				report.Gaps = append(report.Gaps, gap)
 				if store.Absent[slug] {
@@ -627,8 +632,14 @@ func Run(request Request, options Options) (Result, error) {
 	setAside := map[string]bool{}
 	if !options.SkipUnknown {
 		for _, u := range unknown {
-			addSetAside(&report, u)
 			setAside[u.Component] = true
+			ran, err := runProjectChecks(&report, manifests, u, false, now, request.TrustPolicy)
+			if err != nil {
+				return Result{}, err
+			}
+			if !ran {
+				addSetAside(&report, u)
+			}
 		}
 	}
 	report.CustomResources = customResourceReport(manifests, inventory, func(slug string) bool { _, ok := declaredCharts[slug]; return ok }, crRuns)

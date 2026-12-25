@@ -186,9 +186,40 @@ gap; `--fail-on blocked` does so only when something else of the input was
 checked (see [exit-codes.md](exit-codes.md#scan---fail-on)). The standard error
 note says which happened, and the verdict stays UNKNOWN. A listed name given only with `--from` and no
 target at all is still refused, because no target was asked for. For a project that also has a
-`prufyx check project` route (for example `loki` or `grafana`), the next step
-names `prufyx check project --project NAME --help` as a separate check; it does
-not say that the check covers this upgrade.
+`prufyx check project` route (for example `loki` or `grafana`) and no reviewed
+check for the declared versions, the next step names
+`prufyx check project --project NAME --help` as a separate check; it does not
+say that the check covers this upgrade. When a check does name the declared
+versions, see the next section.
+
+### Project checks from manifests
+
+When `--from` and `--to` of such a project name the versions of a reviewed
+project check, `scan` runs that check on what the manifests hold. It can report
+a blocker (exit 10). It never reports a pass from a project check, the project
+is never shown as covered, and a gap always says that nothing else about the
+upgrade was checked. A check that found nothing to block, or that could not be
+decided, is a gap with the `prufyx check project` command that decides it from
+a file you name. The checks use the rules compiled into the binary, also when
+`scan` reads a knowledge database; a note says so.
+
+What is read:
+
+| Project | Read from | Only when |
+|---|---|---|
+| `grafana` | `grafana.ini` of the ConfigMap mounted at `/etc/grafana/grafana.ini`, or a literal `GF_ALERTING_ENABLED`, which wins over the file | the image is `grafana/grafana`, `grafana-oss` or `grafana-enterprise` of Docker Hub, tagged with the current or target version; no `command`, `args` or `envFrom`; no other variable that changes the setting or the file |
+| `loki` | the file named by `-config.file`, in a mounted ConfigMap | the image is `grafana/loki` of Docker Hub with such a tag; the only arguments are `-config.file`, `-target` and `-config.expand-env`; an omitted `allow_structured_metadata` is never assumed |
+| `argo-workflows` | the `argo-server` Deployment itself | as `check project --workload` requires, including the exact target image |
+| `mariadb-operator` | the `MariaDB` resources, for the field checks of the reviewed version pairs | the resource is in the input |
+
+The objects are read only from `apps/v1` Deployments, StatefulSets and
+DaemonSets (and the `MariaDB` resources), with the ConfigMap in the same
+namespace. Nothing is read when an object is in the input more than once, or
+when a kustomization, a `Chart.yaml` or a raw template is among the inputs:
+pass rendered manifests. A Secret is never read, and no configuration value is
+written to the report. `airflow`, `ceph`, `fluent-bit`, `kibana`, `mariadb`
+and `opensearch` checks, and the MariaDB Operator prerequisite of 26.6, are not
+read from manifests; the gap names the command.
 
 A name in none of these lists (a typing error such as `cillium`, or a project
 Prufyx does not list) is refused with exit 2, the whole call, and the three

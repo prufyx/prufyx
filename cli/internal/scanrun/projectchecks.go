@@ -1,0 +1,720 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package scanrun
+
+import (
+	"encoding/json"
+	"path"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/prufyx/prufyx/cli/internal/cncfcheck"
+	"github.com/prufyx/prufyx/cli/internal/constraintengine"
+	"github.com/prufyx/prufyx/cli/internal/intake"
+	"github.com/prufyx/prufyx/cli/internal/projectcheck"
+	"github.com/prufyx/prufyx/cli/internal/projectprepare"
+	"github.com/prufyx/prufyx/cli/internal/scanreport"
+)
+
+// Scan runs the project checks (`check project`) of a component on what the
+// manifests hold. It can only add a blocker or name what stays open:
+//
+//   - a claim that blocks becomes a finding, and only when the facts were read
+//     from the objects a workload in the input really reads;
+//   - every other claim becomes a gap. Scan makes no pass from these checks and
+//     the component is never covered.
+//
+// Nothing is assumed: an image default, a default setting, a Secret, a file the
+// input does not hold and anything that could override what was read leave the
+// check undecided. No configuration value is ever written to the report.
+
+// The reasons a check is not decided. They are fixed texts: none holds a name
+// or a value of the input.
+const (
+	unreadNotFed          = "scan does not read the facts of this check from manifests"
+	unreadNotRendered     = "the input is not rendered (kustomization, Chart.yaml or raw templates), so what is applied is not known"
+	unreadRepeated        = "an object is in the input more than once, so which one is applied is not known"
+	unreadNoWorkload      = "no workload in the input runs the reviewed image at the current or the target version"
+	unreadCommand         = "the container sets its own command or arguments, so what it reads is not known"
+	unreadEnvironment     = "the container environment can change what is read (envFrom, valueFrom or a configuration variable)"
+	unreadNotMounted      = "no ConfigMap is mounted at the configuration file the workload reads"
+	unreadNotConfigMap    = "what is mounted at the configuration file is not a ConfigMap volume"
+	unreadMounts          = "the volume mounts over the configuration file cannot be resolved"
+	unreadNoConfigMap     = "the mounted ConfigMap is not in the input with that key in the workload's namespace"
+	unreadShape           = "the configuration was found but the check cannot read it exactly (form, version pair or an omitted setting)"
+	unreadNoResource      = "no MariaDB resource of k8s.mariadb.com is in the input"
+	unreadNothingBlocking = "what the workload reads was read and this rule found nothing to block, which is not a pass"
+)
+
+// projectReading is one set of facts read from the manifests: the canonical
+// input of the check and the objects it was read from.
+type projectReading struct {
+	input     []byte
+	locations []scanreport.Location
+}
+
+// runProjectChecks runs the project checks of a component. It returns false,
+// and changes nothing, when no reviewed check names the declared pair. listed
+// is set for a component scan already reports on (its custom-resource
+// versions): its inventory entry and its own gaps stand. Without it the
+// component has no other scan knowledge and is added here.
+func runProjectChecks(report *scanreport.Report, manifests intake.Workspace, u UnknownComponent, listed bool, now time.Time, policy cncfcheck.TrustPolicy) (bool, error) {
+	if u.target == "" || u.chart != "" {
+		return false, nil
+	}
+	identities, err := projectcheck.EmbeddedRuleIdentities()
+	if err != nil {
+		return false, ErrIntegrity
+	}
+	var rules []projectcheck.RuleIdentity
+	toTarget := false
+	for _, identity := range identities {
+		if identity.Project != u.Component || identity.Kind != "" {
+			continue
+		}
+		toTarget = toTarget || identity.To == u.target
+		if u.current != "" && identity.Transition().Match(u.current, u.target) != constraintengine.MatchNone {
+			rules = append(rules, identity)
+		}
+	}
+	if u.current == "" {
+		if !toTarget {
+			return false, nil
+		}
+		if !listed {
+			addSetAside(report, u)
+		}
+		report.Gaps = append(report.Gaps, scanreport.NewGap(u.Component, nil, scanreport.GapProjectCheckNoCurrent, u.Component, u.target))
+		return true, nil
+	}
+	if len(rules) == 0 {
+		return false, nil
+	}
+	descriptions, err := projectcheck.EmbeddedRuleDescriptions()
+	if err != nil {
+		return false, ErrIntegrity
+	}
+	if !listed {
+		report.Inventory = append(report.Inventory, scanreport.Component{
+			Name: u.Component, Current: u.current, CurrentSource: u.currentSource,
+			Target: u.target, TargetSource: u.targetSource,
+		})
+		report.Gaps = append(report.Gaps, scanreport.NewGap(u.Component, nil, scanreport.GapProjectChecksOnly, u.Component, spanOf(u)))
+	}
+
+	// open collects the rules left open, by reason and command, so that one
+	// gap names all of them.
+	type openKey struct{ reason, command string }
+	var order []openKey
+	open := map[openKey][]string{}
+	leave := func(rule, reason string) {
+		key := openKey{reason, projectCommand(u, rule)}
+		if _, seen := open[key]; !seen {
+			order = append(order, key)
+		}
+		if !slices.Contains(open[key], rule) {
+			open[key] = append(open[key], rule)
+		}
+	}
+	packNoted := false
+	for _, rule := range rules {
+		readings, unread := readProjectFacts(manifests, u, rule.RuleID)
+		for _, reason := range unread {
+			leave(rule.RuleID, reason)
+		}
+		var finding *scanreport.Finding
+		for _, reading := range readings {
+			checked, err := evaluateProjectRule(u.Component, rule.RuleID, reading.input, now)
+			if err != nil {
+				return false, err
+			}
+			if !packNoted {
+				packNoted = true
+				report.Notes = append(report.Notes, scanreport.Text(scanreport.NoteProjectCheckPack, u.Component, checked.KnowledgePackDigest))
+			}
+			decided := false
+			for _, claim := range checked.Check.Claims {
+				if claim.RuleID != rule.RuleID || claim.IsVerdictNeutral() {
+					continue
+				}
+				decided = true
+				switch {
+				case claim.Status == "BLOCKED" && !policy.Admits(claim.EvidenceBasis):
+					report.Gaps = append(report.Gaps, scanreport.NewGap(u.Component, nil, scanreport.GapRuleTrustPolicy, rule.RuleID, constraintengine.EffectiveBasis(claim.EvidenceBasis)))
+				case claim.Status == "BLOCKED":
+					if finding == nil {
+						report.Findings = append(report.Findings, projectFinding(u, claim, descriptions[rule.RuleID]))
+						finding = &report.Findings[len(report.Findings)-1]
+					}
+					for _, location := range reading.locations {
+						if !slices.Contains(finding.Locations, location) {
+							finding.Locations = append(finding.Locations, location)
+						}
+					}
+				case claim.Status == "PASS" || claim.ReasonCode == "RULE_APPLICABILITY_NOT_MATCHED":
+					leave(rule.RuleID, unreadNothingBlocking)
+				case reasonOutcomes[claim.ReasonCode].gap == scanreport.GapEvidenceExpired:
+					report.Gaps = append(report.Gaps, scanreport.NewGap(u.Component, nil, scanreport.GapEvidenceExpired, rule.RuleID, claim.ReasonCode))
+				default:
+					leave(rule.RuleID, unreadShape)
+				}
+			}
+			if !decided {
+				leave(rule.RuleID, unreadShape)
+			}
+		}
+	}
+	for _, key := range order {
+		names := open[key][0]
+		if n := len(open[key]); n > 1 {
+			names += " and " + strconv.Itoa(n-1) + " more"
+		}
+		report.Gaps = append(report.Gaps, scanreport.NewGap(u.Component, nil, scanreport.GapProjectCheckOpen, names, key.reason, key.command))
+	}
+	return true, nil
+}
+
+// declaredOfComponent is the declaration of an inventory entry.
+func declaredOfComponent(slug string, component scanreport.Component) UnknownComponent {
+	return UnknownComponent{
+		Component: slug, current: component.Current, currentSource: component.CurrentSource,
+		target: component.Target, targetSource: component.TargetSource,
+	}
+}
+
+// evaluateProjectRule evaluates the check as `check project` does.
+func evaluateProjectRule(slug, rule string, input []byte, now time.Time) (projectcheck.Report, error) {
+	var checked projectcheck.Report
+	var err error
+	if slug == projectprepare.LokiProject {
+		checked, err = projectcheck.CheckRule(slug, input, now, rule)
+	} else {
+		checked, err = projectcheck.CheckNative(slug, input, now)
+	}
+	if err != nil {
+		return projectcheck.Report{}, ErrIntegrity
+	}
+	if _, err := projectcheck.MarshalReport(checked); err != nil {
+		return projectcheck.Report{}, ErrIntegrity
+	}
+	return checked, nil
+}
+
+func projectFinding(u UnknownComponent, claim constraintengine.Claim, description string) scanreport.Finding {
+	finding := scanreport.Finding{
+		RuleID: claim.RuleID, Component: u.Component, Hop: scanreport.HopRef{Index: 1, From: u.current, To: u.target},
+		Title: title(description), Fix: claim.NextAction, Match: "anchor",
+		Basis: constraintengine.EffectiveBasis(claim.EvidenceBasis), Citations: append([]constraintengine.SourceEvidence{}, claim.Sources...),
+		RuleDigest: claim.RuleDigest, Locations: []scanreport.Location{},
+	}
+	if claim.SubjectMatch != nil {
+		finding.Match = claim.SubjectMatch.Mode
+	}
+	if claim.EvidenceExtractor != nil {
+		finding.Extractor = claim.EvidenceExtractor.ID + "@" + claim.EvidenceExtractor.Version
+	}
+	return finding
+}
+
+// projectCommand is the `check project` call that decides the rule from a
+// file the user supplies.
+func projectCommand(u UnknownComponent, rule string) string {
+	input, declarations := "--effective-config FILE", "--effective-config-complete --precedence-resolved"
+	switch u.Component {
+	case projectprepare.LokiProject:
+		if rule == projectprepare.LokiStructuredMetadataRuleID {
+			input = "--loki-schema-config FILE"
+		}
+	case projectprepare.ArgoWorkflowsProject:
+		input, declarations = "--workload FILE", "--workload-complete"
+	case projectprepare.MariaDBOperatorProject:
+		input, declarations = "--mariadb-resource FILE", "--resource-complete"
+		if !projectprepare.IsMariaDBOperatorCRDPair(u.current, u.target) {
+			declarations += " --pre-operator-update"
+		}
+	case projectprepare.MariaDBProject:
+		declarations += " --upstream-distribution --require-innodb-defragmentation true|false"
+	case projectprepare.CephProject:
+		input, declarations = "--selected-osd-metadata FILE --selected-osd-id ID", "--selected-osd-metadata-complete"
+	case projectprepare.FluentBitProject:
+		declarations = "--effective-config-complete --current-default-was-used --preserve-http2-enabled"
+		if strings.HasPrefix(u.target, "5.") {
+			declarations = "--effective-config-complete --require-http2"
+		}
+	case projectprepare.KibanaProject:
+		if u.target == "9.5.3" {
+			declarations += " --full-status-without-monitor-required"
+		}
+	}
+	return "prufyx check project --project " + u.Component + " " + input + " --from " + u.current + " --to " + u.target + " " + declarations + " --now TIME"
+}
+
+// readProjectFacts reads the facts of one rule from the manifests: the inputs
+// to evaluate, and why something could not be read.
+func readProjectFacts(manifests intake.Workspace, u UnknownComponent, rule string) ([]projectReading, []string) {
+	var read func() ([]projectReading, []string)
+	switch {
+	case u.Component == projectprepare.GrafanaProject:
+		read = func() ([]projectReading, []string) { return readGrafana(manifests, u) }
+	case u.Component == projectprepare.LokiProject:
+		read = func() ([]projectReading, []string) { return readLoki(manifests, u, rule) }
+	case u.Component == projectprepare.ArgoWorkflowsProject:
+		read = func() ([]projectReading, []string) { return readArgoWorkflows(manifests, u) }
+	case u.Component == projectprepare.MariaDBOperatorProject && projectprepare.IsMariaDBOperatorCRDPair(u.current, u.target):
+		read = func() ([]projectReading, []string) { return readMariaDBResources(manifests, u) }
+	default:
+		return nil, []string{unreadNotFed}
+	}
+	if !rendered(manifests) {
+		return nil, []string{unreadNotRendered}
+	}
+	return read()
+}
+
+// rendered reports that nothing in the input says the manifests are not what
+// is applied: no kustomization, no chart and no raw template.
+func rendered(manifests intake.Workspace) bool {
+	if len(manifests.Auxiliary) > 0 {
+		return false
+	}
+	for _, omission := range manifests.Omissions {
+		if omission.OpenAction || omission.Reason == intake.ReasonUnparseable {
+			return false
+		}
+	}
+	for _, document := range manifests.Documents {
+		if strings.HasPrefix(document.APIVersion, "kustomize.config.k8s.io/") {
+			return false
+		}
+	}
+	return true
+}
+
+// repeated reports that another document may be the same object: same group,
+// kind and name, in the same namespace or with one namespace left out.
+func repeated(manifests intake.Workspace, object intake.Document) bool {
+	group := func(apiVersion string) string {
+		name, _, found := strings.Cut(apiVersion, "/")
+		if !found {
+			return ""
+		}
+		return name
+	}
+	count := 0
+	for _, document := range manifests.Documents {
+		if document.Kind == object.Kind && document.Name == object.Name && group(document.APIVersion) == group(object.APIVersion) &&
+			(document.Namespace == object.Namespace || document.Namespace == "" || object.Namespace == "") {
+			count++
+		}
+	}
+	return count > 1
+}
+
+func documentLocation(document intake.Document) scanreport.Location {
+	source := document.Source
+	return scanreport.Location{File: source.Display, Document: source.Document, Item: source.Item, Line: source.Line, Kind: document.Kind, Namespace: document.Namespace, Name: document.Name}
+}
+
+// runningContainer is one regular container of a workload that runs a reviewed
+// image at the current or the target version.
+type runningContainer struct {
+	workload  intake.Document
+	container map[string]any
+	pod       map[string]any
+}
+
+// runningContainers finds the containers of apps/v1 Deployments, StatefulSets
+// and DaemonSets whose image is one of the repositories, tagged exactly with
+// the current or the target version.
+func runningContainers(manifests intake.Workspace, u UnknownComponent, repositories ...string) []runningContainer {
+	var out []runningContainer
+	for _, document := range manifests.Documents {
+		if document.APIVersion != "apps/v1" || !workloadKinds[document.Kind] {
+			continue
+		}
+		spec, _ := document.Value["spec"].(map[string]any)
+		template, _ := spec["template"].(map[string]any)
+		pod, _ := template["spec"].(map[string]any)
+		containers, _ := pod["containers"].([]any)
+		for _, item := range containers {
+			container, _ := item.(map[string]any)
+			image, _ := container["image"].(string)
+			repository, ok := repositoryOf(image)
+			if !ok || !slices.Contains(repositories, repository) {
+				continue
+			}
+			name, _, _ := strings.Cut(image, "@")
+			colon := strings.LastIndexByte(name, ':')
+			if colon <= strings.LastIndexByte(name, '/') {
+				continue
+			}
+			if tag := name[colon+1:]; tag != u.current && tag != u.target {
+				continue
+			}
+			out = append(out, runningContainer{workload: document, container: container, pod: pod})
+		}
+	}
+	return out
+}
+
+// mountedFile returns the content of the file at target as the container reads
+// it from a ConfigMap of the input, and that ConfigMap. reason is why it is not
+// known; every doubt is a reason.
+func mountedFile(manifests intake.Workspace, running runningContainer, target string) (content string, source intake.Document, reason string) {
+	mounts, ok := objectList(running.container["volumeMounts"])
+	if !ok {
+		return "", source, unreadMounts
+	}
+	var mount map[string]any
+	best := ""
+	for _, candidate := range mounts {
+		at, ok := candidate["mountPath"].(string)
+		if !ok || !path.IsAbs(at) || path.Clean(at) != at {
+			return "", source, unreadMounts
+		}
+		if at != target && !strings.HasPrefix(target, strings.TrimSuffix(at, "/")+"/") {
+			continue
+		}
+		switch {
+		case len(at) > len(best):
+			mount, best = candidate, at
+		case at == best:
+			return "", source, unreadMounts
+		}
+	}
+	if mount == nil {
+		return "", source, unreadNotMounted
+	}
+	if _, set := mount["subPathExpr"]; set {
+		return "", source, unreadMounts
+	}
+	// relative is the path of the file inside the volume.
+	relative := ""
+	subPath, hasSubPath := mount["subPath"]
+	switch {
+	case best == target:
+		text, ok := subPath.(string)
+		if !ok || text == "" {
+			return "", source, unreadMounts
+		}
+		relative = text
+	case best == path.Dir(target) && (!hasSubPath || subPath == ""):
+		relative = path.Base(target)
+	default:
+		return "", source, unreadMounts
+	}
+	volumes, ok := objectList(running.pod["volumes"])
+	if !ok {
+		return "", source, unreadMounts
+	}
+	var volume map[string]any
+	for _, candidate := range volumes {
+		volumeName, named := candidate["name"].(string)
+		mountName, _ := mount["name"].(string)
+		if named && volumeName == mountName {
+			if volume != nil {
+				return "", source, unreadMounts
+			}
+			volume = candidate
+		}
+	}
+	configMap, ok := volume["configMap"].(map[string]any)
+	if !ok || len(volume) != 2 {
+		return "", source, unreadNotConfigMap
+	}
+	name, ok := configMap["name"].(string)
+	if !ok || name == "" {
+		return "", source, unreadNotConfigMap
+	}
+	key := relative
+	if raw, set := configMap["items"]; set {
+		items, ok := objectList(raw)
+		if !ok {
+			return "", source, unreadMounts
+		}
+		key = ""
+		for _, item := range items {
+			if item["path"] == relative {
+				if key != "" {
+					return "", source, unreadMounts
+				}
+				key, _ = item["key"].(string)
+			}
+		}
+		if key == "" {
+			return "", source, unreadNoConfigMap
+		}
+	}
+	found := false
+	for _, document := range manifests.Documents {
+		if document.APIVersion != "v1" || document.Kind != "ConfigMap" || document.Name != name || document.Namespace != running.workload.Namespace {
+			continue
+		}
+		if repeated(manifests, document) {
+			return "", source, unreadRepeated
+		}
+		data, _ := document.Value["data"].(map[string]any)
+		if content, found = data[key].(string); found {
+			source = document
+		}
+	}
+	if !found {
+		return "", intake.Document{}, unreadNoConfigMap
+	}
+	return content, source, ""
+}
+
+// objectList reads an absent value as an empty list and refuses anything but a
+// list of objects.
+func objectList(value any) ([]map[string]any, bool) {
+	if value == nil {
+		return nil, true
+	}
+	list, ok := value.([]any)
+	if !ok {
+		return nil, false
+	}
+	out := make([]map[string]any, 0, len(list))
+	for _, item := range list {
+		object, ok := item.(map[string]any)
+		if !ok {
+			return nil, false
+		}
+		out = append(out, object)
+	}
+	return out, true
+}
+
+// collect runs one reader over every running container: one reading or one
+// reason each.
+func collect(manifests intake.Workspace, containers []runningContainer, one func(runningContainer) (projectReading, string)) (readings []projectReading, unread []string) {
+	if len(containers) == 0 {
+		return nil, []string{unreadNoWorkload}
+	}
+	for _, running := range containers {
+		if repeated(manifests, running.workload) {
+			unread = append(unread, unreadRepeated)
+			continue
+		}
+		reading, reason := one(running)
+		if reason != "" {
+			unread = append(unread, reason)
+			continue
+		}
+		readings = append(readings, reading)
+	}
+	return readings, unread
+}
+
+const grafanaConfigPath = "/etc/grafana/grafana.ini"
+
+// grafanaAlertingVariable reads the container environment: the value of
+// GF_ALERTING_ENABLED, which overrides the file, when it is set literally.
+// reason is set when the environment can change what is read in a way the
+// manifests do not show.
+func grafanaAlertingVariable(container map[string]any) (value, reason string) {
+	if from, ok := objectList(container["envFrom"]); !ok || len(from) > 0 {
+		return "", unreadEnvironment
+	}
+	variables, ok := objectList(container["env"])
+	if !ok {
+		return "", unreadEnvironment
+	}
+	seen := false
+	for _, variable := range variables {
+		name, ok := variable["name"].(string)
+		literal, isText := variable["value"].(string)
+		_, indirect := variable["valueFrom"]
+		switch {
+		case !ok:
+			return "", unreadEnvironment
+		case name == "GF_ALERTING_ENABLED":
+			if seen || indirect || !isText || literal != "true" && literal != "false" {
+				return "", unreadEnvironment
+			}
+			seen, value = true, literal
+		case strings.HasPrefix(name, "GF_ALERTING_ENABLED"):
+			return "", unreadEnvironment
+		case name == "GF_PATHS_CONFIG":
+			if indirect || literal != grafanaConfigPath {
+				return "", unreadEnvironment
+			}
+		case strings.HasPrefix(name, "GF_PATHS_CONFIG"):
+			return "", unreadEnvironment
+		}
+	}
+	return value, ""
+}
+
+func readGrafana(manifests intake.Workspace, u UnknownComponent) ([]projectReading, []string) {
+	containers := runningContainers(manifests, u, "docker.io/grafana/grafana", "docker.io/grafana/grafana-oss", "docker.io/grafana/grafana-enterprise")
+	return collect(manifests, containers, func(running runningContainer) (projectReading, string) {
+		_, command := running.container["command"]
+		arguments, ok := running.container["args"].([]any)
+		if command || running.container["args"] != nil && (!ok || len(arguments) > 0) {
+			return projectReading{}, unreadCommand
+		}
+		variable, reason := grafanaAlertingVariable(running.container)
+		if reason != "" {
+			return projectReading{}, reason
+		}
+		reading := projectReading{locations: []scanreport.Location{documentLocation(running.workload)}}
+		var raw string
+		if variable != "" {
+			// The variable wins over the file, so the file is not needed.
+			raw = "[alerting]\nenabled = " + variable + "\n"
+		} else {
+			content, source, reason := mountedFile(manifests, running, grafanaConfigPath)
+			if reason != "" {
+				return projectReading{}, reason
+			}
+			raw = content
+			reading.locations = append(reading.locations, documentLocation(source))
+		}
+		prepared, err := projectprepare.PrepareEffectiveConfig(u.Component, []byte(raw), u.current, u.target, true, true)
+		if err != nil || prepared.State != "PREPARED" {
+			return projectReading{}, unreadShape
+		}
+		reading.input = prepared.CanonicalInputJSON
+		return reading, ""
+	})
+}
+
+const lokiImageConfigPath = "/etc/loki/local-config.yaml"
+
+// lokiConfigPath is the configuration file the container's arguments name. Any
+// argument that can override a setting of the file is a doubt, so only the
+// file, the target and the environment expansion switch are accepted.
+func lokiConfigPath(container map[string]any) (string, bool) {
+	if _, command := container["command"]; command {
+		return "", false
+	}
+	if container["args"] == nil {
+		return lokiImageConfigPath, true
+	}
+	list, ok := container["args"].([]any)
+	if !ok {
+		return "", false
+	}
+	file := ""
+	for index := 0; index < len(list); index++ {
+		argument, ok := list[index].(string)
+		if !ok || strings.Contains(argument, "$") {
+			return "", false
+		}
+		name, value, inline := strings.Cut(argument, "=")
+		name = strings.TrimPrefix(strings.TrimPrefix(name, "-"), "-")
+		if !strings.HasPrefix(argument, "-") {
+			return "", false
+		}
+		switch name {
+		case "config.file":
+			if !inline {
+				if index+1 >= len(list) {
+					return "", false
+				}
+				index++
+				if value, ok = list[index].(string); !ok || strings.Contains(value, "$") {
+					return "", false
+				}
+			}
+			if file != "" || !path.IsAbs(value) || path.Clean(value) != value {
+				return "", false
+			}
+			file = value
+		case "target", "config.expand-env":
+			if !inline {
+				return "", false
+			}
+		default:
+			return "", false
+		}
+	}
+	if file == "" {
+		file = lokiImageConfigPath
+	}
+	return file, true
+}
+
+func readLoki(manifests intake.Workspace, u UnknownComponent, rule string) ([]projectReading, []string) {
+	containers := runningContainers(manifests, u, "docker.io/grafana/loki")
+	return collect(manifests, containers, func(running runningContainer) (projectReading, string) {
+		file, ok := lokiConfigPath(running.container)
+		if !ok {
+			return projectReading{}, unreadCommand
+		}
+		content, source, reason := mountedFile(manifests, running, file)
+		if reason != "" {
+			return projectReading{}, reason
+		}
+		var prepared projectprepare.Prepared
+		var err error
+		if rule == projectprepare.LokiStructuredMetadataRuleID {
+			// The target default of an omitted setting is never assumed.
+			prepared, err = projectprepare.PrepareLokiStructuredMetadata([]byte(content), u.current, u.target, true, true, false)
+		} else {
+			prepared, err = projectprepare.PrepareEffectiveConfig(u.Component, []byte(content), u.current, u.target, true, true)
+		}
+		if err != nil || prepared.State != "PREPARED" {
+			return projectReading{}, unreadShape
+		}
+		return projectReading{input: prepared.CanonicalInputJSON, locations: []scanreport.Location{documentLocation(running.workload), documentLocation(source)}}, ""
+	})
+}
+
+// readArgoWorkflows reads the argo-server Deployment itself; the preparation
+// holds its image to the exact target release.
+func readArgoWorkflows(manifests intake.Workspace, u UnknownComponent) (readings []projectReading, unread []string) {
+	for _, document := range manifests.Documents {
+		if document.APIVersion != "apps/v1" || document.Kind != "Deployment" {
+			continue
+		}
+		raw, err := json.Marshal(document.Value)
+		if err != nil {
+			continue
+		}
+		prepared, err := projectprepare.PrepareWorkload(u.Component, raw, u.current, u.target, true)
+		switch {
+		case err != nil || prepared.State != "PREPARED":
+		case repeated(manifests, document):
+			unread = append(unread, unreadRepeated)
+		default:
+			readings = append(readings, projectReading{input: prepared.CanonicalInputJSON, locations: []scanreport.Location{documentLocation(document)}})
+		}
+	}
+	if len(readings) == 0 && len(unread) == 0 {
+		unread = []string{unreadNoWorkload}
+	}
+	return readings, unread
+}
+
+// readMariaDBResources reads every MariaDB resource of the input for the field
+// checks of one CRD-family pair.
+func readMariaDBResources(manifests intake.Workspace, u UnknownComponent) (readings []projectReading, unread []string) {
+	for _, document := range manifests.Documents {
+		if document.Kind != "MariaDB" || !strings.HasPrefix(document.APIVersion, "k8s.mariadb.com/") {
+			continue
+		}
+		if repeated(manifests, document) {
+			unread = append(unread, unreadRepeated)
+			continue
+		}
+		raw, err := json.Marshal(document.Value)
+		if err != nil {
+			unread = append(unread, unreadShape)
+			continue
+		}
+		prepared, err := projectprepare.PrepareMariaDBOperatorResource(raw, u.current, u.target, true, false)
+		if err != nil || prepared.State != "PREPARED" {
+			unread = append(unread, unreadShape)
+			continue
+		}
+		readings = append(readings, projectReading{input: prepared.CanonicalInputJSON, locations: []scanreport.Location{documentLocation(document)}})
+	}
+	if len(readings) == 0 && len(unread) == 0 {
+		unread = []string{unreadNoResource}
+	}
+	return readings, unread
+}

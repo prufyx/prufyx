@@ -215,6 +215,15 @@ const (
 	// GapNoScanKnowledgeProjectCheck is the same for a project that has a
 	// separate `check project` route; the route is named as separate.
 	GapNoScanKnowledgeProjectCheck GapKey = ReasonComponentNotCovered + "/no-scan-knowledge-project-check"
+	// GapProjectChecksOnly: scan ran the project checks of a component it has
+	// no other knowledge for. It stands beside every result of those checks.
+	GapProjectChecksOnly GapKey = ReasonComponentNotCovered + "/project-checks-only"
+	// GapProjectCheckOpen: project checks that scan did not decide, or that
+	// found nothing to block, with the command that decides them.
+	GapProjectCheckOpen GapKey = ReasonComponentNotCovered + "/project-check-open"
+	// GapProjectCheckNoCurrent: a project check exists for the target, and the
+	// current version is not declared.
+	GapProjectCheckNoCurrent GapKey = ReasonComponentNotCovered + "/project-check-no-current"
 )
 
 // Reason is the gap reason of the key.
@@ -272,6 +281,12 @@ var gapMessages = map[GapKey]gapMessage{
 		"read its release notes by hand", 2},
 	GapNoScanKnowledgeProjectCheck: {"scan has no knowledge about %[1]s yet, so nothing about this upgrade%[2]s was checked",
 		"read its release notes by hand; a separate check exists, not for this upgrade: prufyx check project --project %[1]s --help", 2},
+	GapProjectChecksOnly: {"scan ran only the project checks of %[1]s on this upgrade%[2]s; nothing else about it was checked",
+		"read the %[1]s release notes by hand", 2},
+	GapProjectCheckOpen: {"rule %[1]s: %[2]s",
+		"run, declaring only what is true: %[3]s", 3},
+	GapProjectCheckNoCurrent: {"a %[1]s check exists for upgrades to %[2]s, and the current version is not declared",
+		"declare it with --from %[1]s=VERSION or under current: in prufyx.yaml", 2},
 	GapProjectNotInKnowledge: {"the selected knowledge database has no knowledge for %[1]s, so nothing about it was checked",
 		"update the knowledge database to a revision that covers %[1]s, or verify its upgrade notes by hand", 1},
 	GapProjectRulesDeferred: {"rules of %[1]s in the knowledge database need facts this prufyx does not know; supported findings remain scoped and incomplete",
@@ -878,6 +893,10 @@ const (
 // the community catalog (a project outside the embedded CNCF landscape
 // catalog) it checks: the catalog is stated in every output format.
 const NoteCommunityCatalog = "note: %s is in the community catalog (not in the embedded CNCF landscape catalog; no CNCF status asserted)"
+
+// NoteProjectCheckPack names the rules a project check of a scan evaluated:
+// they are compiled into the binary, whatever knowledge the scan reads.
+const NoteProjectCheckPack = "note: the project checks of %s use the rules compiled into this binary (%s)"
 
 // NoteVersionDetected is the note a report carries for each current version
 // scan read from the manifests instead of a declaration: the signal that
