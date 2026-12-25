@@ -153,7 +153,7 @@ func TestPagesSayWhatEachFormRuns(t *testing.T) {
 			"`prufyx compare --old FILE --new FILE`, on renders you made yourself, runs no program.",
 			"Both forms take `--fail-on blocked|unknown|none`, with the meaning it has for `scan`; it defaults to `unknown`.",
 			"When something was there to compare and was not compared, the job fails under `blocked` and `unknown`; only `none` lets it pass.",
-			"A change with no upgrade step passes, and its report starts `no upgrade step in this change; nothing was compared`.",
+			"A change with no upgrade step passes and its report starts `no upgrade step in this change; nothing was compared`, unless `--to` is given and a manifest in it uses an API version the target does not serve: then it ends with 10 or 11 under every `--fail-on`.",
 		} {
 			if !strings.Contains(text, want) {
 				t.Errorf("%s lacks %q", one.page, want)
