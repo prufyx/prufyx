@@ -630,7 +630,7 @@ else
 fi
 case "$behave" in
   disagree|flaky) echo "verdict: disagree (served version removed: w v1)"; exit 1 ;;
-  observed-failed) echo "verdict: observed-failed (controller not ready)"; exit 6 ;;
+  observed-failed) echo "verdict: observed-failed (objects kept 0 of 1, lost w; controller not ready)"; exit 6 ;;
   *) echo "verdict: agree"; exit 0 ;;
 esac
 """
