@@ -43,8 +43,9 @@ func argoApplication(name, chart, version string) string {
 
 // A chart source beside a second source that holds a path of this repository:
 // the render covers the chart only. The chart is compared, the second source is
-// named as not read, and the application does not count as fully compared, so
-// only --fail-on none lowers the exit code.
+// named as not read, and the application does not count as fully compared: the
+// verdict stays UNKNOWN. The change does not touch the second source, so blocked
+// lowers the exit code, as none does.
 const argoChartAndPath = `apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata: {name: grafana, namespace: argocd}
@@ -74,7 +75,7 @@ func (c change) notFullyCompared(t *testing.T, place string, args ...string) {
 	for _, policy := range policies {
 		report, note, code := c.compareFolders(t, policy, args...)
 		want := 11
-		if policy == "none" {
+		if policy == "none" || policy == "blocked" {
 			want = 0
 		}
 		if code != want || !strings.HasPrefix(report, "Prufyx change check: UNKNOWN") || !strings.Contains(report, "Checks done:") {
@@ -83,8 +84,8 @@ func (c change) notFullyCompared(t *testing.T, place string, args ...string) {
 		if strings.Count(report, notReadSource+place+sourceStep) != 1 {
 			t.Errorf("--fail-on %q: the report does not name %q once as not read\n%s", policy, place, report)
 		}
-		if policy != "none" && !strings.Contains(note, "a source of the application was not read: "+place) {
-			t.Errorf("--fail-on %q: the reason of the exit code is not given\n%s", policy, note)
+		if !strings.Contains(note, "a source of the application was not read: "+place) {
+			t.Errorf("--fail-on %q: standard error does not name the source\n%s", policy, note)
 		}
 		unknownLines(t, report)
 	}
