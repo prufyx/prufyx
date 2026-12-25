@@ -54,15 +54,16 @@ var slugRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 // cannot be read completely, carries a ledger entry, so the pair is not
 // attested. Per-pair results are never unioned.
 //
-// The extractor emits no rule: a rule needs the crd_fields_set and
-// crd_enum_values_set facts, which are registered by C2-2. It states an
-// attestation (an empty rule list for the line) only when the Result is
-// attestable and removes nothing.
+// The extractor states rules for removed spec fields only (removalRules),
+// none for enum values. A rule reads the crd_fields_set fact, which no pack
+// registry or scan route provides yet. It states an attestation (an empty rule
+// list for the line) only when the Result is attestable and removes nothing.
 type Extractor struct {
-	slug      string
-	target    Target
-	component string
-	family    string
+	slug        string
+	factProject string
+	target      Target
+	component   string
+	family      string
 
 	mu     sync.Mutex
 	lines  map[string]*releaseLine
@@ -78,7 +79,7 @@ func New(slug string, t Target, component string) (*Extractor, error) {
 	if err := t.validate(); err != nil {
 		return nil, err
 	}
-	return &Extractor{slug: slug, target: t, component: component, family: attestedFamily, lines: map[string]*releaseLine{}, lineOf: map[string]string{}}, nil
+	return &Extractor{slug: slug, factProject: strings.ReplaceAll(slug, "-", "_"), target: t, component: component, family: attestedFamily, lines: map[string]*releaseLine{}, lineOf: map[string]string{}}, nil
 }
 
 // ID implements extract.Extractor.
@@ -346,11 +347,14 @@ func (x *Extractor) Extract(ctx context.Context, r extract.PinnedReader, p extra
 	res.seal(res.Fields.Members, res.Enums.Members, defaultLedgerGuards())
 
 	e := extract.Extraction{Proof: res, Ledger: frameworkLedger(res)}
+	if e.Candidates, err = x.removalRules(res, p); err != nil {
+		return extract.Extraction{}, err
+	}
 	switch {
 	case !res.Attestable():
 		e.NotAttested = "the pair withheld items"
 	case len(res.Fields.Members) > 0 || len(res.Enums.Members) > 0:
-		e.NotAttested = "the pair removes fields or enum values and no rule is emitted yet"
+		e.NotAttested = "the pair removes fields or enum values"
 	case x.family == "":
 		e.NotAttested = "no crd.schema fact family is registered yet"
 	default:

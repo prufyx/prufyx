@@ -102,6 +102,10 @@ type Result struct {
 	Ledger []LedgerEntry `json:"ledger"`
 	// Exclusions are scope exclusions that do not make the facts incomplete.
 	Exclusions []Omission `json:"exclusions"`
+
+	// fromFileOf and toFileOf name the file each group/Kind was read from,
+	// for a rule's sources. They are not part of the result's JSON.
+	fromFileOf, toFileOf map[string]string
 }
 
 // Canonical returns the canonical JSON of the result.
@@ -183,7 +187,9 @@ func deriveFiles(ctx context.Context, r extract.PinnedReader, t Target, from, to
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	return compare(a, b, from, to, g), a.files(), b.files(), nil
+	res := compare(a, b, from, to, g)
+	res.fromFileOf, res.toFileOf = fileByKind(a), fileByKind(b)
+	return res, a.files(), b.files(), nil
 }
 
 // files lists the distinct paths of the CRD documents the side kept.

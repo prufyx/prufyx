@@ -26,8 +26,8 @@ var CatalogProjects = []string{"argo-cd"}
 // error naming every reason, never a partial extractor.
 //
 // The extractor is a candidate-and-ledger source only. It attests nothing
-// (no crd.schema family is registered) and emits no rule, so what it derives
-// feeds no rule and no attestation.
+// (no crd.schema family is registered). Its field-removal rules are candidates:
+// no pack registers the fact they read.
 func FromCRDVersions(c crdversions.Target) (*Catalog, error) {
 	m, rs := TargetFromCRDVersions(c)
 	if len(rs) > 0 {
@@ -43,6 +43,9 @@ func FromCRDVersions(c crdversions.Target) (*Catalog, error) {
 	x, err := New(c.Project, m.Target, c.Component)
 	if err != nil {
 		return nil, err
+	}
+	if c.FactProject != "" {
+		x.factProject = c.FactProject
 	}
 	return &Catalog{Extractor: x, prefixes: m.TagPrefixes, minFrom: c.MinFrom}, nil
 }
@@ -61,7 +64,7 @@ type Catalog struct {
 func (c *Catalog) Clone() *Catalog {
 	x := c.Extractor
 	return &Catalog{
-		Extractor: &Extractor{slug: x.slug, target: x.target, component: x.component, family: attestedFamily,
+		Extractor: &Extractor{slug: x.slug, factProject: x.factProject, target: x.target, component: x.component, family: attestedFamily,
 			lines: map[string]*releaseLine{}, lineOf: map[string]string{}},
 		prefixes: append([]string{}, c.prefixes...),
 		minFrom:  c.minFrom,
