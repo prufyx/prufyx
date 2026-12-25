@@ -73,14 +73,14 @@ func TestListedIsNeverDecided(t *testing.T) {
 	}
 	header := strings.SplitN(renderFormsTable(tab), "\n", 2)[0]
 	for _, cell := range strings.Split(header, "|") {
-		if strings.HasPrefix(strings.TrimSpace(cell), "L ") {
+		if strings.TrimSpace(cell) == "Listed only" {
 			low := strings.ToLower(cell)
-			if strings.Contains(low, "decided") || strings.Contains(low, "pass") || !strings.Contains(low, "not judged") {
-				t.Errorf("L column header %q", cell)
+			if strings.Contains(low, "decided") || strings.Contains(low, "pass") {
+				t.Errorf("listed column header %q", cell)
 			}
 		}
-		if c := strings.ToLower(cell); strings.Contains(c, "decided") && !strings.Contains(c, "a/b") {
-			t.Errorf("only the A/B column may be called decided, got %q", cell)
+		if c := strings.ToLower(strings.TrimSpace(cell)); strings.Contains(c, "decided") && c != "decided" {
+			t.Errorf("only the decided column may be called decided, got %q", cell)
 		}
 	}
 }
@@ -162,7 +162,7 @@ func TestReadmeBlockHasNoSummedTotal(t *testing.T) {
 	if rows != 3 {
 		t.Errorf("%d table rows, want one per project (3)", rows)
 	}
-	for _, want := range []string{"<details>", "</details>", "A/B decided, then k8s served-API, then S, then L, then G", "Only A/B is called decided", "never PASS"} {
+	for _, want := range []string{"<details>", "</details>", "decided, then Kubernetes API version checks only, then exact pair only, then listed only, then no answer yet", "Only decided is called decided", "never PASS"} {
 		if !strings.Contains(block, want) {
 			t.Errorf("block lacks %q", want)
 		}

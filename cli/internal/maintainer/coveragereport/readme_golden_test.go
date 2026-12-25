@@ -29,7 +29,7 @@ func TestReadmeBlockWithoutChangelog(t *testing.T) {
 	if strings.Contains(got, "Changelog-attested") {
 		t.Fatalf("a changelog sentence without a changelog attestation:\n%s", got)
 	}
-	if !strings.Contains(got, "<summary>Per project:") {
+	if !strings.Contains(got, "<summary>More figures, the terms, the dates and the table of projects") {
 		t.Fatalf("the per-project table is missing:\n%s", got)
 	}
 }

@@ -118,19 +118,6 @@ func RenderREADMEBlock(r Report, inventoryJSON []byte, now time.Time) (string, e
 		return "", fmt.Errorf("report: the kubernetes row or its window is missing")
 	}
 	f := r.Fleet
-	var b strings.Builder
-	w := func(format string, args ...any) { fmt.Fprintf(&b, format, args...) }
-	w("Generated on %s by `scripts/readme-coverage.sh` (do not edit this block by hand).", now.UTC().Format("2006-01-02"))
-	w("%s", readmeClockText(r))
-	w("\n\n")
-	w("| Executable rules | Count |\n| --- | --- |\n")
-	w("| CNCF source rules, active | %d across %d projects (%d withdrawn, not used) |\n", c["cncfSourceRules"], c["cncfRuleProjects"], c["cncfSourceRulesWithdrawn"])
-	w("| Rules for further, non-CNCF projects | %d across %d projects |\n", c["communityProjectSourceRules"], c["communityProjectRuleProjects"])
-	w("| Projects with at least one executable check (a rule, a named check or a profile; says nothing about which upgrades it decides) | %d |\n", c["executableProjects"])
-	w("| Projects with a rule or attestation that decides at least one of their last five minor upgrades (A, B or S below), among the projects of the release-line snapshot that the table does not mark as community | %d of %d |\n", r.withPairs, f.Projects)
-	w("| Projects catalogued with retained public sources | %d (%d of them source-only, no check) |\n", c["selectedSourceProjects"], c["selectedSourceOnlyProjects"])
-	w("| Projects with reviewed CRD targets (a reviewed `crd.custom_resource_versions` target) | %d |\n", r.CRDVersionProjects)
-	w("| "+readmeCRDLabel+" | %d |\n\n", r.CRDPublishedProjects)
 	forms, err := FormsOf(r)
 	if err != nil {
 		return "", err
@@ -138,17 +125,47 @@ func RenderREADMEBlock(r Report, inventoryJSON []byte, now time.Time) (string, e
 	if forms.Fleet.Pairs != f.Pairs {
 		return "", fmt.Errorf("report: the forms table has %d fleet pairs, the fleet totals %d", forms.Fleet.Pairs, f.Pairs)
 	}
-	w("Version-coverage by form, over the last five minor upgrades of each of the %d projects of the release-line snapshot that the table does not mark as community (%d upgrades between consecutive release lines). Each upgrade is counted once, under its strongest form, in this order: A/B decided, then k8s served-API, then S, then L, then G. Only A/B is called decided: a valid rule or attestation covers every version of both release lines. k8s served-API is an answer from the Kubernetes served-API family alone. S is a rule for one exact version pair only. L is listed, not judged: the change is listed, the answer is ATTENTION, never PASS. G is a gap, with its reason. There is no total over the forms.\n\n", f.Projects, f.Pairs)
-	w("%s\n\n", decidedSentence(r))
-	w("Projects with an answer of any form (A/B, k8s served-API, S or L): %d of %d in the fleet", forms.Fleet.ProjectsWithAnswer, forms.Fleet.Projects)
-	if cc := r.CommunityCatalog; cc != nil {
-		w("; %d of %d in the community group, which is marked in the table and outside the release-line fleet", forms.Community.ProjectsWithAnswer, forms.Community.Projects)
+	if forms.Fleet.total() != forms.Fleet.Pairs {
+		return "", fmt.Errorf("report: the kinds of the fleet add up to %d, the fleet has %d upgrades", forms.Fleet.total(), forms.Fleet.Pairs)
 	}
-	w(".\n\n<details>\n<summary>Per project: A/B decided, k8s served-API, S, L listed not judged, G gap with reason</summary>\n\n")
-	w("%s\n</details>\n\n", renderFormsTable(forms))
+	g := forms.Fleet
+	var b strings.Builder
+	w := func(format string, args ...any) { fmt.Fprintf(&b, format, args...) }
+
+	// The visible part: short and plain. Nothing in it is typed by hand.
+	w("Generated on %s by `scripts/readme-coverage.sh` (do not edit this block by hand).\n\n", now.UTC().Format("2006-01-02"))
+	w("%s\n\n", readmeFindSentence)
+	w("| What | Count |\n| --- | --- |\n")
+	w("| "+readmeRulesMainLabel+" | %d across %d projects (%d withdrawn, not used) |\n", c["cncfSourceRules"], c["cncfRuleProjects"], c["cncfSourceRulesWithdrawn"])
+	w("| "+readmeRulesOtherLabel+" | %d across %d projects |\n", c["communityProjectSourceRules"], c["communityProjectRuleProjects"])
+	w("| "+readmeCRDLabel+" | %d |\n", r.CRDPublishedProjects)
+	w("| "+readmeCountedLabel+" | %d, from %d projects |\n", f.Pairs, f.Projects)
+	w("| "+readmeDecidedLabel+" | %d |\n", g.AB)
+	w("| "+readmeAPILabel+" | %d |\n", g.K8s)
+	w("| "+readmeNoAnswerLabel+" | %d |\n\n", g.G)
+	w("The two other kinds: %d upgrades have a rule for one exact version pair only, and %d are listed, not judged. %d + %d + %d + %d + %d = %d.\n\n", g.S, g.L, g.AB, g.K8s, g.S, g.L, g.G, f.Pairs)
+	w("Decided does not mean that the whole upgrade is safe.\n\n")
+
+	// The fold: the other figures, the terms, the clock and the table.
+	w("<details>\n<summary>More figures, the terms, the dates and the table of projects</summary>\n\n")
+	if clock := strings.TrimSpace(readmeClockText(r)); clock != "" {
+		w("Dates: %s\n\n", clock)
+	}
+	w("| Other figures | Count |\n| --- | --- |\n")
+	w("| Projects with at least one executable check (a rule, a named check or a profile; says nothing about which upgrades it decides) | %d |\n", c["executableProjects"])
+	w("| Projects with a rule or attestation that decides at least one of their last five minor upgrades (decided or exact pair only), among the projects of the release-line snapshot that the table does not mark as community | %d of %d |\n", r.withPairs, f.Projects)
+	w("| Projects catalogued with retained public sources | %d (%d of them source-only, no check) |\n", c["selectedSourceProjects"], c["selectedSourceOnlyProjects"])
+	w("| Projects with reviewed CRD targets (a reviewed `crd.custom_resource_versions` target) | %d |\n\n", r.CRDVersionProjects)
+	w("The counted upgrades are the last five minor upgrades of each of the %d projects of the release-line snapshot that the table does not mark as community (%d upgrades between consecutive release lines); they are counted, not checked one by one. Each upgrade is counted once, under its strongest kind, in this order: decided, then Kubernetes API version checks only, then exact pair only, then listed only, then no answer yet. Only decided is called decided: a valid rule or attestation covers every version of both release lines. Kubernetes API version checks only is an answer from the Kubernetes served-API family alone. Exact pair only is a rule for one exact version pair only. Listed only is listed, not judged: the change is listed, the answer is ATTENTION, never PASS. No answer yet is a gap, with its reason. There is no total over the kinds.\n\n", f.Projects, f.Pairs)
+	w("%s\n\n", readmeDecidedSentence(r))
+	w("Projects with an answer of any kind (decided, Kubernetes API version checks only, exact pair only or listed only): %d of %d in the release-line group", forms.Fleet.ProjectsWithAnswer, forms.Fleet.Projects)
+	if cc := r.CommunityCatalog; cc != nil {
+		w("; %d of %d in the community group, which is marked in the table and outside the release-line group", forms.Community.ProjectsWithAnswer, forms.Community.Projects)
+	}
+	w(".\n\n")
 	w("Kubernetes: %d valid rules, but %d fall in its window %s to %s; %d of %d upgrades in that window are gaps.\n\n", k.ValidRules, k.RulesInWindow, k.Window[0], k.Window[len(k.Window)-1], k.G, k.A+k.B+k.S+k.G)
 	if cl := changelogSentence(r.changelog); cl != "" {
-		w("%s\n", cl)
+		w("%s\n", cl) // the sentence ends with a newline of its own
 	}
 	w("Decided means a valid rule or attestation covers every version of both release lines. It never means a whole-upgrade PASS.%s An exact-pair rule decides only the versions it names. The metric is defined in the [coverage report guide](cli/docs/coverage-report.md); it is not a statement that any upgrade is safe.\n", noBlockSentence(r.split))
 	// Disclosure (only when additions exist, so a tree without them renders
@@ -161,7 +178,61 @@ func RenderREADMEBlock(r Report, inventoryJSON []byte, now time.Time) (string, e
 			w("\nProjects with a line attestation reviewed after the evaluation date, attested but not yet counted: %s.\n", strings.Join(r.AttestedAfterClock, ", "))
 		}
 	}
+	// The table of projects is last in the fold.
+	w("\n%s\n</details>\n", renderFormsTable(forms))
 	return b.String(), nil
+}
+
+// The visible rows of the block. The label of the CRD row is the one in
+// readmeCRDLabel (a floor test reads it); the others are fixed here so that
+// the release-packet reader finds the same rows each time. No label holds a
+// figure: a figure in a label would make every change look like a dropped row.
+const (
+	readmeRulesMainLabel  = "Active rules for projects of the main rule pack"
+	readmeRulesOtherLabel = "Active rules for other projects"
+	readmeCountedLabel    = "Upgrades counted: the last five minor upgrades of each tracked project"
+	readmeDecidedLabel    = "Decided: a rule or a reviewed line record covers every version of both release lines"
+	readmeAPILabel        = "Kubernetes API version checks only (another kind of answer, never added to the row above)"
+	readmeNoAnswerLabel   = "No answer yet"
+)
+
+// readmeFindSentence is the answer to "is my project in". It is the same
+// text in every render: it names no figure.
+const readmeFindSentence = "**Is your project in?** Open the list below and search for its name. `prufyx catalog checks --project NAME` lists only the rules of a project: it says `catalogued but has no rules yet` for a project that has none (some of those are still decided by a line record, see the list) and refuses a name it does not know. Where nothing decides, the answer of a scan is `UNKNOWN`."
+
+// readmeDecidedSentence is decidedSentence in words, for the block: the same
+// counts, the same cells of the forms table, without the letter codes.
+func readmeDecidedSentence(r Report) string {
+	var projects, upgrades, ab, k8s int
+	for _, p := range r.Projects {
+		if p.Catalog == CatalogCommunity {
+			continue
+		}
+		var pab int
+		for _, pr := range p.Pairs {
+			switch f, _ := FormOf(pr); f {
+			case "ab":
+				pab++
+			case "k8s":
+				k8s++
+			}
+		}
+		ab += pab
+		if len(p.Pairs) > 0 && pab == 0 {
+			projects++
+			upgrades += len(p.Pairs)
+		}
+	}
+	s := fmt.Sprintf("Decided: %d of %d upgrades.", ab, r.Fleet.Pairs)
+	if projects > 0 {
+		s += fmt.Sprintf(" Of all upgrades, %d belong to %d projects whose release list is known but that have no decided upgrade.", upgrades, projects)
+	}
+	if k8s == 1 {
+		s += fmt.Sprintf(" 1 of the %d upgrades is a Kubernetes API version check only, counted separately.", r.Fleet.Pairs)
+	} else if k8s > 1 {
+		s += fmt.Sprintf(" %d of the %d upgrades are Kubernetes API version checks only, counted separately.", k8s, r.Fleet.Pairs)
+	}
+	return s
 }
 
 // decidedSentence states the decided upgrades of the fleet as counts and, when

@@ -54,8 +54,8 @@ func TestDecidedSentenceIsPublished(t *testing.T) {
 	if !strings.Contains(want, undecidedMark) {
 		t.Fatalf("the data has no undecided project: %q", want)
 	}
-	if block := goldenReadmeBlock(t); !strings.Contains(block, "\n"+want+"\n") {
-		t.Errorf("the README block lacks %q", want)
+	if block, words := goldenReadmeBlock(t), readmeDecidedSentence(r); !strings.Contains(block, "\n"+words+"\n") {
+		t.Errorf("the README block lacks %q", words)
 	}
 	if !strings.Contains(string(r.Markdown()), "\n"+want+"\n") {
 		t.Errorf("the Markdown report lacks %q", want)

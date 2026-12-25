@@ -74,8 +74,8 @@ func TestReadmeCommunityLine(t *testing.T) {
 	}
 	for _, want := range []string{
 		"each of the 2 projects of the release-line snapshot that the table does not mark as community (3 upgrades between consecutive release lines)",
-		"of their last five minor upgrades (A, B or S below), among the projects of the release-line snapshot that the table does not mark as community | ",
-		"2 of 2 in the fleet; 1 of 1 in the community group, which is marked in the table and outside the release-line fleet.",
+		"of their last five minor upgrades (decided or exact pair only), among the projects of the release-line snapshot that the table does not mark as community | ",
+		"2 of 2 in the release-line group; 1 of 1 in the community group, which is marked in the table and outside the release-line group.",
 		"| comm (community) | community, outside the release-line fleet |",
 	} {
 		if !strings.Contains(out, want) {

@@ -10,9 +10,9 @@ import (
 )
 
 var (
-	headlineRE = regexp.MustCompile(`(?m)^Decided \(A or B\): (\d+) of (\d+) upgrades`)
+	headlineRE = regexp.MustCompile(`(?m)^Decided: (\d+) of (\d+) upgrades`)
 	clauseRE   = regexp.MustCompile(`Of all upgrades, (\d+) belong to (\d+) projects`)
-	servedRE   = regexp.MustCompile(`(\d+) of the \d+ upgrades (?:is a|are) Kubernetes served-API`)
+	servedRE   = regexp.MustCompile(`(\d+) of the \d+ upgrades (?:is a|are) Kubernetes API version check`)
 )
 
 // tableSums reads the fleet rows of the forms table the block renders.

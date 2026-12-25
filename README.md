@@ -11,10 +11,6 @@ source lines it rests on, and programs check that those lines are there: before
 a change is accepted and again every night. One person, the maintainer, answers
 for the project. See [How rules are checked](#how-rules-are-checked).
 
-<!-- basis-counts:begin -->
-Of the 316 active rules shipped today, 270 with basis `reviewed`, 46 with basis `mechanical`. A `reviewed` rule cites its source; the cited source was checked in our own process, mostly by automated programs. A `mechanical` rule was derived from upstream source by an extractor program that is re-run and checked before the rule is accepted. The 411 release-line attestations and served-API lists are separate records: 411 with basis `mechanical`.
-<!-- basis-counts:end -->
-
 Only `mechanical` rules record how they were established; a rule that records
 nothing counts as `reviewed`. You can limit a `scan` to one basis (by default `scan` uses every
 basis except `lead`; `--require-basis reviewed` keeps only rules with the mark
@@ -374,6 +370,10 @@ each rule that a person read it. For rules marked mechanical, a program derived
 the rule from the cited source, and the gate derives it again before the rule is
 accepted.
 
+<!-- basis-counts:begin -->
+Of the 316 active rules shipped today, 270 with basis `reviewed`, 46 with basis `mechanical`. A `reviewed` rule cites its source; the cited source was checked in our own process, mostly by automated programs. A `mechanical` rule was derived from upstream source by an extractor program that is re-run and checked before the rule is accepted. The 411 release-line attestations and served-API lists are separate records: 411 with basis `mechanical`.
+<!-- basis-counts:end -->
+
 The maintainer signs reviewed and onboarded changes; the signature approves the
 exact content and does not say that every source was read by the signer.
 Changes derived by a program, such as renewals of mechanical data, enter
@@ -395,8 +395,8 @@ basis counts as `reviewed`. Basis `reviewed` means the cited source was checked 
 own process, mostly by automated programs; we cannot show for each rule that a
 person read it.
 Basis `mechanical` means an extractor program derived the rule from the
-upstream source, and the extraction is re-run and checked. The counts at the
-top of this page say how many shipped rules carry each basis. A model never
+upstream source, and the extraction is re-run and checked. The counts under
+[How rules are checked](#how-rules-are-checked) say how many shipped rules carry each basis. A model never
 publishes a fact and never authorizes a `PASS`. `UNKNOWN` is a valid result:
 where no cited evidence decides, the answer says so.
 
@@ -411,28 +411,49 @@ test cluster and will not certify an upgrade of yours.
 ## Coverage
 
 <!-- coverage:begin -->
-Generated on 2026-12-24 by `scripts/readme-coverage.sh` (do not edit this block by hand). 9 projects were appended to the snapshot with their own capture dates; the date clock of the block is 2026-12-23 (the later of the snapshot's evaluation date and every capture date). The block is evaluated at 2026-12-24T18:20:00Z, the time of the newest line attestation or rule review, which is later than the date clock above.
+Generated on 2026-12-24 by `scripts/readme-coverage.sh` (do not edit this block by hand).
 
-| Executable rules | Count |
+**Is your project in?** Open the list below and search for its name. `prufyx catalog checks --project NAME` lists only the rules of a project: it says `catalogued but has no rules yet` for a project that has none (some of those are still decided by a line record, see the list) and refuses a name it does not know. Where nothing decides, the answer of a scan is `UNKNOWN`.
+
+| What | Count |
 | --- | --- |
-| CNCF source rules, active | 265 across 53 projects (15 withdrawn, not used) |
-| Rules for further, non-CNCF projects | 51 across 10 projects |
-| Projects with at least one executable check (a rule, a named check or a profile; says nothing about which upgrades it decides) | 67 |
-| Projects with a rule or attestation that decides at least one of their last five minor upgrades (A, B or S below), among the projects of the release-line snapshot that the table does not mark as community | 54 of 258 |
-| Projects catalogued with retained public sources | 58 (12 of them source-only, no check) |
-| Projects with reviewed CRD targets (a reviewed `crd.custom_resource_versions` target) | 118 |
+| Active rules for projects of the main rule pack | 265 across 53 projects (15 withdrawn, not used) |
+| Active rules for other projects | 51 across 10 projects |
 | Projects with a published CRD rule or line attestation | 48 |
+| Upgrades counted: the last five minor upgrades of each tracked project | 1216, from 258 projects |
+| Decided: a rule or a reviewed line record covers every version of both release lines | 116 |
+| Kubernetes API version checks only (another kind of answer, never added to the row above) | 5 |
+| No answer yet | 1047 |
 
-Version-coverage by form, over the last five minor upgrades of each of the 258 projects of the release-line snapshot that the table does not mark as community (1216 upgrades between consecutive release lines). Each upgrade is counted once, under its strongest form, in this order: A/B decided, then k8s served-API, then S, then L, then G. Only A/B is called decided: a valid rule or attestation covers every version of both release lines. k8s served-API is an answer from the Kubernetes served-API family alone. S is a rule for one exact version pair only. L is listed, not judged: the change is listed, the answer is ATTENTION, never PASS. G is a gap, with its reason. There is no total over the forms.
+The two other kinds: 32 upgrades have a rule for one exact version pair only, and 16 are listed, not judged. 116 + 5 + 32 + 16 + 1047 = 1216.
 
-Decided (A or B): 116 of 1216 upgrades. Of all upgrades, 1061 belong to 221 projects whose release list is known but that have no A/B decided upgrade. 5 of the 1216 upgrades are Kubernetes served-API checks, counted separately.
-
-Projects with an answer of any form (A/B, k8s served-API, S or L): 56 of 258 in the fleet; 10 of 18 in the community group, which is marked in the table and outside the release-line fleet.
+Decided does not mean that the whole upgrade is safe.
 
 <details>
-<summary>Per project: A/B decided, k8s served-API, S, L listed not judged, G gap with reason</summary>
+<summary>More figures, the terms, the dates and the table of projects</summary>
 
-| Project | Group | Upgrades | A/B decided | k8s served-API | S exact-pair rule | L listed, not judged | G gap | G reason |
+Dates: 9 projects were appended to the snapshot with their own capture dates; the date clock of the block is 2026-12-23 (the later of the snapshot's evaluation date and every capture date). The block is evaluated at 2026-12-24T18:20:00Z, the time of the newest line attestation or rule review, which is later than the date clock above.
+
+| Other figures | Count |
+| --- | --- |
+| Projects with at least one executable check (a rule, a named check or a profile; says nothing about which upgrades it decides) | 67 |
+| Projects with a rule or attestation that decides at least one of their last five minor upgrades (decided or exact pair only), among the projects of the release-line snapshot that the table does not mark as community | 54 of 258 |
+| Projects catalogued with retained public sources | 58 (12 of them source-only, no check) |
+| Projects with reviewed CRD targets (a reviewed `crd.custom_resource_versions` target) | 118 |
+
+The counted upgrades are the last five minor upgrades of each of the 258 projects of the release-line snapshot that the table does not mark as community (1216 upgrades between consecutive release lines); they are counted, not checked one by one. Each upgrade is counted once, under its strongest kind, in this order: decided, then Kubernetes API version checks only, then exact pair only, then listed only, then no answer yet. Only decided is called decided: a valid rule or attestation covers every version of both release lines. Kubernetes API version checks only is an answer from the Kubernetes served-API family alone. Exact pair only is a rule for one exact version pair only. Listed only is listed, not judged: the change is listed, the answer is ATTENTION, never PASS. No answer yet is a gap, with its reason. There is no total over the kinds.
+
+Decided: 116 of 1216 upgrades. Of all upgrades, 1061 belong to 221 projects whose release list is known but that have no decided upgrade. 5 of the 1216 upgrades are Kubernetes API version checks only, counted separately.
+
+Projects with an answer of any kind (decided, Kubernetes API version checks only, exact pair only or listed only): 56 of 258 in the release-line group; 10 of 18 in the community group, which is marked in the table and outside the release-line group.
+
+Kubernetes: 63 valid rules, but 19 fall in its window 1.32 to 1.37; 0 of 5 upgrades in that window are gaps.
+
+Changelog-listed (`changelog.listed_entries`): 15 upgrades where every final release of the line has a listed entry at its own release commit; listed, not judged; never a pass; not counted as decided; no scan reads it yet, 15 gap over 35 upgrades of its member projects (0 more decided by a source family or a rule, 5 by a rule for one exact version pair only). 13 projects have a changelog target; that is catalogue coverage, not the number of upgrades decided. Gap reasons: MIXED_MEMBER 5, NO_ATTESTATION 8, STALE_RELEASES 2.
+
+Decided means a valid rule or attestation covers every version of both release lines. It never means a whole-upgrade PASS. Some decided upgrades are decided only by line attestations that list no rule (`crd.custom_resource_versions`): for them an attestation can only give a family-scoped PASS (`scan` prints "PASS within <family> only"), never BLOCKED. An exact-pair rule decides only the versions it names. The metric is defined in the [coverage report guide](cli/docs/coverage-report.md); it is not a statement that any upgrade is safe.
+
+| Project | Group | Upgrades | Decided | Kubernetes API versions only | Exact pair only | Listed only | No answer yet | Reason for no answer |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | aeraki-mesh | release-line fleet | 4 | 0 | 0 | 0 | 0 | 4 | NO_RULE_OR_ATTESTATION |
 | agones | release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
@@ -712,12 +733,6 @@ Projects with an answer of any form (A/B, k8s served-API, S or L): 56 of 258 in 
 | rancher (community) | community, outside the release-line fleet | 5 | 0 | 0 | 0 | 0 | 5 | NO_RULE_OR_ATTESTATION |
 
 </details>
-
-Kubernetes: 63 valid rules, but 19 fall in its window 1.32 to 1.37; 0 of 5 upgrades in that window are gaps.
-
-Changelog-listed (`changelog.listed_entries`): 15 upgrades where every final release of the line has a listed entry at its own release commit; listed, not judged; never a pass; not counted as decided; no scan reads it yet, 15 gap over 35 upgrades of its member projects (0 more decided by a source family or a rule, 5 by a rule for one exact version pair only). 13 projects have a changelog target; that is catalogue coverage, not the number of upgrades decided. Gap reasons: MIXED_MEMBER 5, NO_ATTESTATION 8, STALE_RELEASES 2.
-
-Decided means a valid rule or attestation covers every version of both release lines. It never means a whole-upgrade PASS. Some decided upgrades are decided only by line attestations that list no rule (`crd.custom_resource_versions`): for them an attestation can only give a family-scoped PASS (`scan` prints "PASS within <family> only"), never BLOCKED. An exact-pair rule decides only the versions it names. The metric is defined in the [coverage report guide](cli/docs/coverage-report.md); it is not a statement that any upgrade is safe.
 <!-- coverage:end -->
 
 Update the block with `scripts/readme-coverage.sh` (`--check` fails when it is

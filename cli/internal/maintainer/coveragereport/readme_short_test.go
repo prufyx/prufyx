@@ -143,6 +143,8 @@ func TestReadmeVisiblePartLabelsAndQuestion(t *testing.T) {
 		"Generated on ",
 		"**Is your project in?**",
 		"`prufyx catalog checks --project NAME`",
+		"`catalogued but has no rules yet`",
+		"refuses a name it does not know",
 		"`UNKNOWN`",
 		"| What | Count |",
 		"| Active rules for projects of the main rule pack | ",

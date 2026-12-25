@@ -154,7 +154,7 @@ func FormsOf(r Report) (FormsTable, error) {
 // community group, marked. It has no total row.
 func renderFormsTable(t FormsTable) string {
 	var b strings.Builder
-	b.WriteString("| Project | Group | Upgrades | A/B decided | k8s served-API | S exact-pair rule | L listed, not judged | G gap | G reason |\n")
+	b.WriteString("| Project | Group | Upgrades | Decided | Kubernetes API versions only | Exact pair only | Listed only | No answer yet | Reason for no answer |\n")
 	b.WriteString("| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
 	for _, group := range []string{GroupFleet, GroupCommunity} {
 		for _, r := range t.Rows {
