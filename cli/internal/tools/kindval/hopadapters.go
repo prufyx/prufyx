@@ -173,12 +173,29 @@ const takenByCluster = `already allocated|failed to allocate`
 // address that is taken.
 var labRefusal = regexp.MustCompile(`exceeded quota|failed quota|is forbidden: [Uu]ser "[^"]*"[^\n]*(?:cannot |attempting to grant RBAC)|because it is being terminated|` + takenByCluster)
 
+// passingReason reports a message that names a reason of the server which
+// does not refuse the object itself (a timeout, a throttle, an internal
+// error, a conflict, anything unknown): every reason named must be one of
+// deterministicReasons.
+func passingReason(msg string) bool {
+	for _, m := range serverReasonRef.FindAllStringSubmatch(msg, -1) {
+		if !deterministicReasons[m[1]] {
+			return true
+		}
+	}
+	return false
+}
+
+// webhookNotCalled are the words of a webhook the server could not reach.
+var webhookNotCalled = regexp.MustCompile(`failed calling webhook|failed to call webhook`)
+
 // classifyHelm reads the exit and the message of an install or an upgrade.
 // The first match of this order wins: the server was not reached; a webhook
 // could not be called; the release did not come ready in the budget; the lab
-// refused, which is no answer about the release; the server or an admission
-// check refused an object; nothing was sent because helm refused the chart or
-// its values; anything else is no answer.
+// refused or the server gave a passing reason, which is no answer about the
+// release; the server or an admission check refused an object; nothing was
+// sent because helm refused the chart or its values; anything else is no
+// answer.
 func classifyHelm(exit int, stderr string) helmOutcome {
 	msg := strings.TrimSpace(stderr)
 	if exit == 0 {
@@ -193,17 +210,14 @@ func classifyHelm(exit int, stderr string) helmOutcome {
 		o.Kind, o.Reason = helmServerRefused, "InternalError"
 	case strings.Contains(msg, "timed out waiting for the condition") || strings.Contains(msg, "context deadline exceeded"):
 		o.Kind = helmTimedOut
-	case labRefusal.MatchString(msg):
+	case labRefusal.MatchString(msg) || passingReason(msg):
 		o.Kind = helmError
 	case strings.Contains(msg, "is invalid"):
 		o.Kind, o.Reason = helmServerRefused, "Invalid"
 	case strings.Contains(msg, "is forbidden") || strings.Contains(msg, "denied the request") || strings.Contains(msg, "denied request"):
 		o.Kind, o.Reason = helmServerRefused, "Forbidden"
-	case strings.Contains(msg, "Error from server"):
-		o.Kind, o.Reason = helmServerRefused, "Rejected"
-		if m := serverReasonRef.FindStringSubmatch(msg); m != nil {
-			o.Reason = m[1]
-		}
+	case serverReasonRef.MatchString(msg):
+		o.Kind, o.Reason = helmServerRefused, serverReasonRef.FindStringSubmatch(msg)[1]
 	case strings.Contains(msg, "values don't meet the specifications of the schema") || strings.Contains(msg, "template:") || strings.Contains(msg, "parse error") || strings.Contains(msg, "execution error") || strings.Contains(msg, "kubeVersion") || strings.Contains(msg, "Chart.yaml"):
 		o.Kind = helmRejected
 	default:
@@ -402,7 +416,9 @@ func (k kubectlCluster) CRDs(ctx context.Context) ([]HopCRDRef, error) {
 }
 
 // answerOf classifies the answer of kubectl to a create: accepted, rejected
-// by the server with its reason and object, or no answer.
+// by the server with its reason and object, or no answer. A rejection is one
+// of deterministicReasons or an admission check's denial; when unsure, the
+// answer is no rejection.
 func answerOf(exit int, stderr string) clusterAnswer {
 	msg := strings.TrimSpace(stderr)
 	if exit == 0 {
@@ -410,7 +426,8 @@ func answerOf(exit int, stderr string) clusterAnswer {
 	}
 	a := clusterAnswer{Message: firstLine(msg)}
 	reason := kubectlReason(msg)
-	if exit < 0 || transportFailure(msg) || labRefusal.MatchString(msg) || reason == "" {
+	unnamed := reason == "Rejected" && !strings.Contains(msg, "denied the request") && !strings.Contains(msg, "denied request")
+	if exit < 0 || transportFailure(msg) || labRefusal.MatchString(msg) || webhookNotCalled.MatchString(msg) || passingReason(msg) || reason == "" || unnamed {
 		a.Outcome = answerError
 		return a
 	}
