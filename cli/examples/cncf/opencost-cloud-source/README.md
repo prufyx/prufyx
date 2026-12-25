@@ -26,7 +26,7 @@ chmod 600 "$opencost_tmp/source.json"
 chmod 600 "$opencost_tmp/facts.json"
 "$opencost_tmp/prufyx" check cncf --project opencost --input "$opencost_tmp/facts.json" \
   --input-digest "sha256:$(shasum -a 256 "$opencost_tmp/facts.json" | awk '{print $1}')" \
-  --now 2026-09-12T10:00:00Z --format human
+  --now 2026-12-25T00:00:00Z --format human
 opencost_exit=$?
 test "$opencost_exit" -eq 10
 ```

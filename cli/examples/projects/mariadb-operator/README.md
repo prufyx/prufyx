@@ -31,7 +31,7 @@ run_check() {
   if "$work/prufyx" check project --project mariadb-operator \
       --mariadb-resource "$input" --mariadb-resource-digest "$pin" \
       --from 26.3.0 --to 26.6.0 --resource-complete --pre-operator-update \
-      --now 2026-09-13T09:00:00Z --format json \
+      --now 2026-12-25T00:00:00Z --format json \
       > "$work/reports/$name.json" 2> "$work/reports/$name.stderr"; then
     actual_exit=0
   else
@@ -53,7 +53,7 @@ fixed_pin="sha256:$(sha256sum "$work/inputs/fixed.json" | cut -d ' ' -f 1)"
 if "$work/prufyx" check project --project mariadb-operator \
     --mariadb-resource "$work/inputs/broken.json" \
     --mariadb-resource-digest "$fixed_pin" --from 26.3.0 --to 26.6.0 \
-    --resource-complete --pre-operator-update --now 2026-09-13T09:00:00Z \
+    --resource-complete --pre-operator-update --now 2026-12-25T00:00:00Z \
     --format json > "$work/reports/pin-mismatch.json" 2> "$work/reports/pin-mismatch.stderr"; then
   pin_exit=0
 else
@@ -81,11 +81,11 @@ negative() {
 }
 sed 's/"kind": "MariaDB"/"kind": "Other"/' "$work/inputs/fixed.json" > "$work/inputs/wrong-kind.json"
 negative wrong-project 2 --project mariadb --mariadb-resource "$work/inputs/fixed.json" \
-  --from 26.3.0 --to 26.6.0 --resource-complete --pre-operator-update --now 2026-09-13T09:00:00Z
+  --from 26.3.0 --to 26.6.0 --resource-complete --pre-operator-update --now 2026-12-25T00:00:00Z
 negative wrong-pair 11 --project mariadb-operator --mariadb-resource "$work/inputs/fixed.json" \
-  --from 26.3.0 --to 26.7.0 --resource-complete --pre-operator-update --now 2026-09-13T09:00:00Z
+  --from 26.3.0 --to 26.7.0 --resource-complete --pre-operator-update --now 2026-12-25T00:00:00Z
 negative wrong-kind 11 --project mariadb-operator --mariadb-resource "$work/inputs/wrong-kind.json" \
-  --from 26.3.0 --to 26.6.0 --resource-complete --pre-operator-update --now 2026-09-13T09:00:00Z
+  --from 26.3.0 --to 26.6.0 --resource-complete --pre-operator-update --now 2026-12-25T00:00:00Z
 negative stale-evidence 11 --project mariadb-operator --mariadb-resource "$work/inputs/fixed.json" \
   --from 26.3.0 --to 26.6.0 --resource-complete --pre-operator-update --now 2027-01-01T00:00:00Z
 printf 'Inputs, hashes and reports retained in %s\n' "$work"

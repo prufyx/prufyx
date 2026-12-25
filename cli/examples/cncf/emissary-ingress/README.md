@@ -14,7 +14,7 @@ cp cli/examples/cncf/emissary-ingress/argv.json emissary-diagd-argv.json
 chmod 600 emissary-diagd-argv.json
 ./prufyx check cncf --project emissary-ingress \
   --diagd-argv emissary-diagd-argv.json --from 3.10.0 --to 4.0.1 \
-  --now 2026-09-11T18:00:00Z --format human
+  --now 2026-12-25T00:00:00Z --format human
 ```
 
 The direct check makes the scoped claim `BLOCKED` (exit `10`) because the
