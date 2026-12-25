@@ -110,7 +110,7 @@ If you forget the `chmod 600` step (for example the file is left at the
 default umask, `0644`), the check now tells you exactly that:
 
 ```
-$ prufyx check cncf --project etcd --native-resource applyset.json --from 3.5.17 --to 3.6.0 --now 2026-09-24T00:00:00Z --format json
+$ prufyx check cncf --project etcd --native-resource applyset.json --from 3.5.17 --to 3.6.0 --now 2026-12-25T00:00:00Z --format json
 prufyx: NATIVE_CNCF_RESOURCE_INPUT_INVALID: input file is readable or writable by group or others; prufyx requires owner-only permissions to protect its private contents; run `chmod 600 <file>` and retry
 ```
 

@@ -13,7 +13,7 @@ umask 077
 example_dir="$(mktemp -d)"
 trap 'rm -rf "$example_dir"' EXIT
 fixture='cli/examples/cncf/native-resources/argocd-resource-exclusions'
-review_time='2026-09-12T01:23:59Z'
+review_time='2026-12-25T00:00:00Z'
 ```
 
 The following four commands use identical route, version, completeness,

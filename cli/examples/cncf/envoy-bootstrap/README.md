@@ -17,7 +17,7 @@ cp cli/examples/cncf/envoy-bootstrap/direct-v2.json "$PREVIEW_DIR/bootstrap.json
 chmod 600 "$PREVIEW_DIR/bootstrap.json"
 "$PREVIEW_DIR/prufyx-community" check cncf --project envoy \
   --envoy-bootstrap "$PREVIEW_DIR/bootstrap.json" --envoy-bootstrap-selected \
-  --from 1.38.4 --to 1.39.1 --now 2026-09-13T00:00:00Z
+  --from 1.38.4 --to 1.39.1 --now 2026-12-25T00:00:00Z
 ```
 
 `direct-v2.json` contains the direct ADS `transport_api_version: V2` witness
