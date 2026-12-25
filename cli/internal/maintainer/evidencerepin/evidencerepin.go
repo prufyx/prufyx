@@ -2093,6 +2093,13 @@ func RunWith(ctx context.Context, args []string, stdout, stderr io.Writer, deps 
 	if worklist.ChartSources != nil {
 		fmt.Fprintf(stdout, "evidence repin: chart-sources: %d rows, %d renewed, %d not renewed\n",
 			worklist.ChartSources.TotalRows, worklist.ChartSources.RenewedRows, worklist.ChartSources.NotRenewedRows)
+		// Each row left behind is named: its end date does not move.
+		for _, row := range worklist.ChartSources.Rows {
+			if !row.Renewed {
+				fmt.Fprintf(stdout, "evidence repin: chart-source not renewed: %s %s: %s, valid until %s\n",
+					row.RepoURL, row.Chart, row.Reason, row.OldValidUntil)
+			}
+		}
 	}
 	for _, pending := range worklist.Summary.PendingRepositories {
 		fmt.Fprintf(stdout, "evidence repin: pending repository %s (%s): %d rules, %d citations\n", pending.Repo, pending.Status, pending.Rules, pending.Citations)

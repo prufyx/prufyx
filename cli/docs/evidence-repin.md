@@ -472,5 +472,7 @@ span changes.
 Every other row stays byte-identical: a withdrawn row, a project with no line in
 the pinned release lines, a span that moved, changed or is gone, a line whose
 newest release is the pinned one, a rate limit or a missing page. Each is
-recorded in `worklist.chartSources` with its reason. The fields of the rule-pack
+recorded in `worklist.chartSources` with its reason, and the command prints one
+line for it with the repository, the chart, the reason and the unchanged
+`validUntil`. The exit code does not change. The fields of the rule-pack
 worklist are unchanged by this option.
