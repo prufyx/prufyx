@@ -1,0 +1,27 @@
+{
+  "schema": "prufyx.io/operator-declared-constraint-input/v1alpha1",
+  "authority": "OPERATOR_DECLARED_MINIMIZED",
+  "current": {
+    "components": [
+      {
+        "component": "pkg:github/strimzi/strimzi-kafka-operator",
+        "version": "0.51.0",
+        "facts": []
+      }
+    ]
+  },
+  "proposed": {
+    "components": [
+      {
+        "component": "pkg:github/strimzi/strimzi-kafka-operator",
+        "version": "1.0.0",
+        "facts": [
+          {"id": "component.strimzi.distribution", "enumValue": "official_upstream", "state": "declared"},
+          {"id": "component.strimzi.execution_surface", "enumValue": "kafka_custom_resource", "state": "declared"},
+          {"id": "component.strimzi.kafka_v1beta2_api_present", "boolValue": false, "state": "declared"},
+          {"id": "component.strimzi.target_kafka_crd_admission_required", "boolValue": true, "state": "declared"}
+        ]
+      }
+    ]
+  }
+}
