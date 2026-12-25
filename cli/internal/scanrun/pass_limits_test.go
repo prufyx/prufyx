@@ -53,7 +53,6 @@ func TestScanFamilyIsNotPassWhereAFailureIsOpen(t *testing.T) {
 		{"volcano", "1.14.6", "1.15.3", "volcano-admission-init", "volcano-development.yaml#L231"},
 		{"kubemod", "0.18.1", "0.19.1", "kubemod-crt-job", "README.md#L67"},
 		{"keda", "2.17.0", "2.18.0", "cpu and memory", "cpu_memory_scaler.go#L24"},
-		{"keda", "2.16.0", "2.18.0", "cpu and memory", "cpu_memory_scaler.go#L24"},
 	} {
 		result, report := passLimitScan(t, settingsDoc, test.slug, test.from, test.to)
 		if n := familyPasses(result, test.slug); n != 0 || result.Exit != 11 {
@@ -90,12 +89,26 @@ func TestScanFamilyPassStaysBesideAnOpenFailure(t *testing.T) {
 // A jump across a limited step is never a pass of its hops.
 func TestScanJumpAcrossAnOpenFailureIsNotStepwisePass(t *testing.T) {
 	t.Parallel()
-	result, report := passLimitScan(t, settingsDoc, "volcano", "1.13.5", "1.15.3")
-	if strings.Contains(report, scanreport.JumpStepwisePass) || result.Exit != 11 {
-		t.Fatalf("exit %d: %s", result.Exit, report)
-	}
-	if !strings.Contains(report, "upgrade not confirmed: ") {
-		t.Fatalf("report names nothing open: %s", report)
+	for _, test := range []struct{ slug, from, to string }{
+		{"volcano", "1.13.5", "1.15.3"},
+		{"keda", "2.16.0", "2.18.0"},
+	} {
+		result, report := passLimitScan(t, settingsDoc, test.slug, test.from, test.to)
+		if strings.Contains(report, scanreport.JumpStepwisePass) || result.Exit != 11 {
+			t.Fatalf("%s: exit %d: %s", test.slug, result.Exit, report)
+		}
+		if !strings.Contains(report, "upgrade not confirmed: ") {
+			t.Fatalf("%s: report names nothing open: %s", test.slug, report)
+		}
+		// The hop that reaches the open matter has no family result; a hop
+		// below it may keep its own.
+		for _, path := range result.Report.Paths {
+			for i, hop := range path.Hops {
+				if i == len(path.Hops)-1 && len(hop.Families) != 0 {
+					t.Errorf("%s: last hop has a family result: %+v", test.slug, hop.Families)
+				}
+			}
+		}
 	}
 }
 
