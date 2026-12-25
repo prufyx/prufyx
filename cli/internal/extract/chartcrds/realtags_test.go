@@ -2,87 +2,220 @@
 
 //go:build realtags
 
-// Run with network access:
+// The generator of data/chart-crds.json. Run with network access:
 //
-//	go test -tags realtags -run RealTags -v ./internal/extract/chartcrds
+//	go test -tags realtags -run RealTags -timeout 40m ./internal/extract/chartcrds
+//
+// derives the table again from the inputs it names and fails unless the result
+// is the file, byte for byte. With -update it takes the releases from the two
+// chart indexes and writes the file.
 
 package chartcrds
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"flag"
 	"io"
 	"net/http"
+	"net/url"
+	"os"
+	"slices"
+	"sort"
+	"strings"
 	"testing"
 	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
-const (
-	traefikRepo = "https://traefik.github.io/charts/traefik/"
-	kpsRepo     = "https://github.com/prometheus-community/helm-charts/releases/download/"
-	gwapiRepo   = "https://github.com/kubernetes-sigs/gateway-api/releases/download/"
-)
+var update = flag.Bool("update", false, "write data/chart-crds.json from the chart indexes")
 
-func fetch(t *testing.T, url, sum string) Source {
-	t.Helper()
-	client := &http.Client{Timeout: 2 * time.Minute}
-	res, err := client.Get(url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		t.Fatalf("%s: %s", url, res.Status)
-	}
-	data, err := io.ReadAll(io.LimitReader(res.Body, MaxArchiveBytes+1))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return Source{Data: data, SHA256: "sha256:" + sum}
-}
+const gwapiRepo = "https://github.com/kubernetes-sigs/gateway-api/releases/download/"
 
-func TestRealTags(t *testing.T) {
-	t39 := fetch(t, traefikRepo+"traefik-39.0.9.tgz", "521fc2a286c066eb54b6d23dd1e5aca5401e483a26929156b6e56d9eb826629e")
-	t40 := fetch(t, traefikRepo+"traefik-40.1.0.tgz", "328e20a46bf2f0546c0761f0df3c6bd5b99c2ada180be4d3e18287d14e90d1fc")
-	t43 := fetch(t, traefikRepo+"traefik-43.4.0.tgz", "5a76c662e184b27149eb920fdefe45a1cc32f8bd564fbaa5b861f5112daa9233")
-	k92 := fetch(t, kpsRepo+"kube-prometheus-stack-92.22.0/kube-prometheus-stack-92.22.0.tgz", "5969ad38f5b3c05065374a990327ac76bfdc4283b6a76ffe9dd5c7f20f602ad7")
-	k93 := fetch(t, kpsRepo+"kube-prometheus-stack-93.0.0/kube-prometheus-stack-93.0.0.tgz", "7cd68a56ff08baf3cc16832c0cb27ca15c2638100d0ae0a9f53354aa9cfb8199")
-	gateway := Requirement{
+// recorded is what the table is built from. A release below floor is not
+// recorded, and scan says a step from it was not compared.
+var recorded = []struct {
+	chart, repo  string
+	floor        [3]int
+	requirements []TableRequirement
+}{
+	{chart: "kube-prometheus-stack", repo: "https://prometheus-community.github.io/helm-charts", floor: [3]int{70, 0, 0}},
+	{chart: "traefik", repo: "https://traefik.github.io/charts", floor: [3]int{30, 0, 0}, requirements: []TableRequirement{{
 		Name:    "gateway-api",
 		Cite:    "https://github.com/traefik/traefik/blob/v3.8.3/docs/content/migrate/v3.md",
 		AppFrom: "3.8.0",
-		Before:  fetch(t, gwapiRepo+"v1.5.1/standard-install.yaml", "751002b3b91a87f7ae3bd2517c79a47a8d7ed6702901808a1cf9bd97d284f9b8"),
-		After:   fetch(t, gwapiRepo+"v1.7.0/standard-install.yaml", "4e2602c4cbe1afbc394d86f4ac6522e1a5263b01133bba1e40a6d1a549e753a1"),
+		Before:  TableInput{URL: gwapiRepo + "v1.5.1/standard-install.yaml", SHA256: "sha256:751002b3b91a87f7ae3bd2517c79a47a8d7ed6702901808a1cf9bd97d284f9b8"},
+		After:   TableInput{URL: gwapiRepo + "v1.7.0/standard-install.yaml", SHA256: "sha256:4e2602c4cbe1afbc394d86f4ac6522e1a5263b01133bba1e40a6d1a549e753a1"},
+	}}},
+}
+
+func download(t *testing.T, from string) []byte {
+	t.Helper()
+	client := &http.Client{Timeout: 2 * time.Minute}
+	var last string
+	for attempt := range 4 {
+		time.Sleep(time.Duration(attempt) * 5 * time.Second)
+		res, err := client.Get(from)
+		if err != nil {
+			last = err.Error()
+			continue
+		}
+		data, err := io.ReadAll(io.LimitReader(res.Body, MaxArchiveBytes+1))
+		res.Body.Close()
+		if err != nil || res.StatusCode != http.StatusOK {
+			last = res.Status
+			continue
+		}
+		return data
 	}
-	show := func(title string, d SetDiff) {
-		t.Logf("%s: added %d removed %d changed %d unchanged %d", title, len(d.Added), len(d.Removed), len(d.Changed), len(d.Unchanged))
-		for _, x := range d.Added {
-			t.Logf("  added %s (%s)", x.Name, x.Ships)
-		}
-		for _, x := range d.Removed {
-			t.Logf("  removed %s (%s)", x.Name, x.Ships)
-		}
-		for _, c := range d.Changed {
-			t.Logf("  changed %s schema=%v +ver=%v -ver=%v +served=%v -served=%v storage=%v other=%v chart=%q conditional=%v",
-				c.Name, c.SchemaChanged, c.VersionsAdded, c.VersionsRemoved, c.ServedAdded, c.ServedRemoved, c.StorageChanged, c.OtherChanged, c.To.Chart, c.To.Conditional)
-		}
+	t.Fatalf("%s: %s", from, last)
+	return nil
+}
+
+func digest(data []byte) string {
+	sum := sha256.Sum256(data)
+	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
+type builder struct {
+	t     *testing.T
+	table *Table
+}
+
+func (b builder) store(s *set) string {
+	b.t.Helper()
+	names := make([]string, 0, len(s.defs))
+	for name := range s.defs {
+		names = append(names, name)
 	}
-	for _, hop := range []Hop{
-		{From: t39, To: t43, Requirements: []Requirement{gateway}},
-		{From: t40, To: t43, Requirements: []Requirement{gateway}},
-		{From: k92, To: k93},
-	} {
-		r, err := Diff(hop)
+	sort.Strings(names)
+	members := []string{}
+	for _, name := range names {
+		key, err := contentKey(s.defs[name])
+		if err != nil {
+			b.t.Fatal(err)
+		}
+		b.table.Definitions[key] = s.defs[name]
+		members = append(members, key)
+	}
+	key, err := contentKey(members)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	b.table.Sets[key] = members
+	return key
+}
+
+// releases lists the stable releases of a chart from floor on, as its index
+// names them.
+func releases(t *testing.T, repo, chart string, floor [3]int) []TableInput {
+	t.Helper()
+	var index struct {
+		Entries map[string][]struct {
+			Version string   `yaml:"version"`
+			Digest  string   `yaml:"digest"`
+			URLs    []string `yaml:"urls"`
+		} `yaml:"entries"`
+	}
+	if err := yaml.Unmarshal(download(t, repo+"/index.yaml"), &index); err != nil {
+		t.Fatal(err)
+	}
+	base, err := url.Parse(repo + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []TableInput
+	for _, e := range index.Entries[chart] {
+		at, ok := release(e.Version)
+		if !ok || strings.ContainsAny(e.Version, "-+v") || less(at, floor) {
+			continue
+		}
+		if len(e.URLs) == 0 || e.Digest == "" {
+			t.Fatalf("%s %s: the index names no archive or no digest", chart, e.Version)
+		}
+		to, err := base.Parse(e.URLs[0])
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Logf("%s %s (%s) -> %s (%s) complete=%v", r.Chart, r.From.Version, r.From.AppVersion, r.To.Version, r.To.AppVersion, r.Complete)
-		for _, g := range r.Gaps {
-			t.Logf("  gap %s", g)
+		out = append(out, TableInput{URL: to.String(), SHA256: "sha256:" + strings.TrimPrefix(e.Digest, "sha256:")})
+	}
+	if len(out) == 0 {
+		t.Fatalf("%s: no release", chart)
+	}
+	return out
+}
+
+func TestRealTags(t *testing.T) {
+	var current *Table
+	if !*update {
+		var err error
+		if current, err = parseTable(tableData); err != nil {
+			t.Fatal(err)
 		}
-		show("chart", r.SetDiff)
-		t.Logf("  unchanged %v", r.Unchanged)
-		for _, q := range r.Required {
-			t.Logf("required %s: needed %d, baseline from chart %v", q.Name, len(q.Needed), q.BaselineFromChart)
-			show("required "+q.Name, q.SetDiff)
+	}
+	b := builder{t: t, table: &Table{Schema: TableSchema, Definitions: map[string]Definition{}, Sets: map[string][]string{}}}
+	manifest := func(in TableInput) TableInput {
+		data := download(t, in.URL)
+		sum, s, err := readManifest(Source{Data: data, SHA256: in.SHA256})
+		if err != nil {
+			t.Fatalf("%s: %v", in.URL, err)
 		}
+		return TableInput{URL: in.URL, SHA256: sum, Set: b.store(s), Gaps: s.gaps}
+	}
+	for _, r := range recorded {
+		var inputs []TableInput
+		if *update {
+			inputs = releases(t, r.repo, r.chart, r.floor)
+		} else {
+			c, ok := current.Chart(r.chart)
+			if !ok || c.Repo != r.repo {
+				t.Fatalf("%s is not in the table", r.chart)
+			}
+			for _, v := range c.Versions {
+				inputs = append(inputs, v.TableInput)
+			}
+		}
+		chart := TableChart{Chart: r.chart, Repo: r.repo}
+		for _, in := range inputs {
+			side, name, s, err := readChart(Source{Data: download(t, in.URL), SHA256: in.SHA256})
+			if err != nil {
+				t.Fatalf("%s: %v", in.URL, err)
+			}
+			if name != r.chart {
+				t.Fatalf("%s holds chart %q", in.URL, name)
+			}
+			chart.Versions = append(chart.Versions, TableVersion{Version: side.Version, AppVersion: side.AppVersion,
+				TableInput: TableInput{URL: in.URL, SHA256: side.SHA256, Set: b.store(s), Gaps: s.gaps}})
+		}
+		slices.SortFunc(chart.Versions, func(x, y TableVersion) int {
+			a, _ := release(x.Version)
+			c, _ := release(y.Version)
+			return slices.Compare(a[:], c[:])
+		})
+		for _, q := range r.requirements {
+			q.Before, q.After = manifest(q.Before), manifest(q.After)
+			chart.Requirements = append(chart.Requirements, q)
+		}
+		t.Logf("%s: %d releases", r.chart, len(chart.Versions))
+		b.table.Charts = append(b.table.Charts, chart)
+	}
+	raw, err := encodeTable(b.table)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := parseTable(raw); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("table: %d bytes, %d definitions, %d sets", len(raw), len(b.table.Definitions), len(b.table.Sets))
+	if *update {
+		if err := os.WriteFile("data/chart-crds.json", raw, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	if !bytes.Equal(raw, tableData) {
+		t.Fatal("data/chart-crds.json is not what its inputs give")
 	}
 }

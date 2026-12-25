@@ -208,6 +208,13 @@ const (
 	// GapNoScanKnowledgeProjectCheck is the same for a project that has a
 	// separate `check project` route; the route is named as separate.
 	GapNoScanKnowledgeProjectCheck GapKey = ReasonComponentNotCovered + "/no-scan-knowledge-project-check"
+	// The CustomResourceDefinition step of a chart step, from the recorded
+	// chart releases. None of these says a step is safe.
+	GapChartCRDApply       GapKey = ReasonComponentNotCovered + "/chart-crd-apply"
+	GapChartCRDTemplates   GapKey = ReasonComponentNotCovered + "/chart-crd-templates"
+	GapChartCRDRemoved     GapKey = ReasonComponentNotCovered + "/chart-crd-removed"
+	GapChartCRDRequired    GapKey = ReasonComponentNotCovered + "/chart-crd-required"
+	GapChartCRDNotCompared GapKey = ReasonComponentNotCovered + "/chart-crd-not-compared"
 )
 
 // Reason is the gap reason of the key.
@@ -410,6 +417,18 @@ var gapMessages = map[GapKey]gapMessage{
 		"read the %[2]s release notes of line %[1]s by hand", 2},
 	GapChangeListJumpRecord: {"%[3]s line %[1]s change-list record unusable (%[2]s); the hop into it is not decided",
 		"use knowledge with a valid current change-list record of line %[1]s, or read the %[3]s release notes by hand", 3},
+	// The chart, its two versions, then what the key names; %[5]s of the
+	// first and the last is the chart repository.
+	GapChartCRDApply: {"%[1]s chart %[2]s -> %[3]s: helm upgrade does not apply its CustomResourceDefinitions in crds/ (%[4]s)",
+		"apply them before the upgrade: helm show crds %[1]s --repo %[5]s --version %[3]s | kubectl apply --server-side -f -", 5},
+	GapChartCRDTemplates: {"%[1]s chart %[2]s -> %[3]s changes CustomResourceDefinitions its templates install (%[4]s)",
+		"after the upgrade, check that they changed: helm installs them only if the chart is set to", 4},
+	GapChartCRDRemoved: {"%[1]s chart %[2]s -> %[3]s no longer ships CustomResourceDefinitions (%[4]s)",
+		"do not delete them while objects of those kinds exist; an upgrade keeps the ones installed from crds/", 4},
+	GapChartCRDRequired: {"%[1]s chart %[2]s -> %[3]s: %[1]s %[4]s needs newer %[5]s CustomResourceDefinitions, not in the chart (source: %[7]s)",
+		"if you use %[5]s, apply them before the upgrade: kubectl apply --server-side -f %[6]s", 7},
+	GapChartCRDNotCompared: {"CustomResourceDefinitions of %[1]s chart %[2]s -> %[3]s were not compared: %[4]s",
+		"compare them before the upgrade, for example: helm show crds %[1]s --repo %[5]s --version %[3]s | kubectl diff --server-side -f -", 5},
 	GapChartValuesOnly: {"%[1]s chart %[2]s: only its values and Kubernetes-version rules are checked, not the rest of the upgrade",
 		"verify the rest of the chart's upgrade notes and the %[1]s release notes by hand", 2},
 	GapHelmValuesNotComplete: {"%[1]s chart %[2]s: the supplied values are not declared complete, so no required key is confirmed",

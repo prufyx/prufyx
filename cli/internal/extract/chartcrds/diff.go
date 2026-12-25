@@ -274,16 +274,8 @@ func Diff(h Hop) (*Report, error) {
 	if fromName != toName {
 		return nil, refuse("the two archives are charts %q and %q", fromName, toName)
 	}
-	r := &Report{Chart: fromName, From: from, To: to, SetDiff: compare(a.defs, b.defs)}
-	for _, g := range a.gaps {
-		r.Gaps = append(r.Gaps, "from: "+g)
-	}
-	for _, g := range b.gaps {
-		r.Gaps = append(r.Gaps, "to: "+g)
-	}
-	reqs := slices.Clone(h.Requirements)
-	sort.SliceStable(reqs, func(i, j int) bool { return reqs[i].Name < reqs[j].Name })
-	for _, q := range reqs {
+	reqs := make([]readRequirement, 0, len(h.Requirements))
+	for _, q := range h.Requirements {
 		at, ok := release(q.AppFrom)
 		if !ok || q.Name == "" || q.Cite == "" {
 			return nil, refuse("requirement %q needs a name, a source and a version", q.Name)
@@ -298,6 +290,31 @@ func Diff(h Hop) (*Report, error) {
 		if err != nil {
 			return nil, err
 		}
+		reqs = append(reqs, readRequirement{Requirement: q, at: at, beforeSum: beforeSum, afterSum: afterSum, before: before, after: after})
+	}
+	return report(fromName, from, to, a, b, reqs), nil
+}
+
+// readRequirement is a requirement with its two manifests read.
+type readRequirement struct {
+	Requirement
+	at                  [3]int
+	beforeSum, afterSum string
+	before, after       *set
+}
+
+// report compares two read sides.
+func report(chart string, from, to ChartSide, a, b *set, reqs []readRequirement) *Report {
+	r := &Report{Chart: chart, From: from, To: to, SetDiff: compare(a.defs, b.defs)}
+	for _, g := range a.gaps {
+		r.Gaps = append(r.Gaps, "from: "+g)
+	}
+	for _, g := range b.gaps {
+		r.Gaps = append(r.Gaps, "to: "+g)
+	}
+	sort.SliceStable(reqs, func(i, j int) bool { return reqs[i].Name < reqs[j].Name })
+	for _, q := range reqs {
+		at, before, after := q.at, q.before, q.after
 		av, okA := release(from.AppVersion)
 		bv, okB := release(to.AppVersion)
 		if !okA || !okB {
@@ -312,9 +329,9 @@ func Diff(h Hop) (*Report, error) {
 		}
 		needed, baseline, fromChart := requirementSides(a.defs, before.defs, after.defs)
 		r.Required = append(r.Required, RequiredDiff{Name: q.Name, Cite: q.Cite, AppFrom: q.AppFrom,
-			BeforeSHA256: beforeSum, AfterSHA256: afterSum, Needed: needed, BaselineFromChart: fromChart,
+			BeforeSHA256: q.beforeSum, AfterSHA256: q.afterSum, Needed: needed, BaselineFromChart: fromChart,
 			SetDiff: compare(baseline, after.defs)})
 	}
 	r.Complete = len(r.Gaps) == 0
-	return r, nil
+	return r
 }

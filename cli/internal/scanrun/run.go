@@ -602,6 +602,9 @@ func Run(request Request, options Options) (Result, error) {
 		noKnowledgeNext(report.CustomResources, knowledge, setAside)
 	}
 	dropShadowedNotDetected(&report)
+	if err := chartCRDSteps(&report); err != nil {
+		return Result{}, err
+	}
 	if pinnedNowGap != nil {
 		report.Gaps = append(report.Gaps, *pinnedNowGap)
 	}
