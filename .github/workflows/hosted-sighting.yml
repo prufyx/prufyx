@@ -2,9 +2,10 @@ name: Hosted sighting
 
 # Observes what a released program's command line accepts, on an amd64 or an
 # arm64 hosted runner, a new machine for every run. The programs are foreign:
-# they run in containers without network or mounts, the job has no token
+# they run in containers without network or mounts, their job has no token
 # permission, no secret and no cache, and what comes out is one public artifact.
-# Nothing is concluded or published here.
+# A second job, on a machine that runs none of them, adds that artifact's bytes
+# to the branch "sighting-results". Nothing is concluded here.
 #
 # Started by hand only, and only on the branch "sighting-run", which holds a
 # commit of main. Not main itself: whatever escaped a container could write
@@ -54,12 +55,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # One job in one run. The two platforms are two runs, so that nothing one job
+  # One platform in one run. The two platforms are two runs, so that nothing one
   # holds reaches the artifact of the other.
   sight:
     name: Sighting (${{ inputs.platform }})
     runs-on: ${{ inputs.platform == 'linux/arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 120
+    permissions: {}
     steps:
       # No checkout action: the repository is public, so no token is needed.
       - name: Fetch the tools of this commit
@@ -102,3 +104,41 @@ jobs:
           path: ${{ runner.temp }}/sighting
           if-no-files-found: error
           retention-days: 14
+
+  # The only job with a permission. It runs no program and no action, takes the
+  # artifact as bytes, and runs only tools of a commit of main.
+  publish:
+    name: Publish (${{ inputs.platform }})
+    needs: sight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Fetch the tools of this commit
+        env:
+          RUN_SHA: ${{ github.sha }}
+          RUN_REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          [ "${RUN_REF}" = "refs/heads/sighting-run" ] || { echo "::error::not on the branch sighting-run"; exit 1; }
+          [[ "${RUN_SHA}" =~ ^[0-9a-f]{40}$ ]]
+          src="${RUNNER_TEMP}/src"
+          git init --quiet "${src}"
+          git -C "${src}" remote add origin https://github.com/prufyx/prufyx.git
+          git -C "${src}" fetch --quiet --no-tags --filter=blob:none origin refs/heads/main
+          git -C "${src}" merge-base --is-ancestor "${RUN_SHA}" FETCH_HEAD || { echo "::error::this commit is not on main"; exit 1; }
+          git -C "${src}" checkout --quiet --detach "${RUN_SHA}"
+          [ "$(git -C "${src}" rev-parse HEAD)" = "${RUN_SHA}" ]
+
+      - name: Add the artifact to the results branch
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SIGHTING_REQUEST: ${{ inputs.request }}
+          PLATFORM: ${{ inputs.platform }}
+          PROGRAM: ${{ inputs.program }}
+        run: |
+          set -euo pipefail
+          python3 -I "${RUNNER_TEMP}/src/tools/hosted-sighting/publish.py" --program "${PROGRAM}" --platform "${PLATFORM}" \
+            --releases "${RUNNER_TEMP}/src/tools/hosted-sighting/releases.tsv"
