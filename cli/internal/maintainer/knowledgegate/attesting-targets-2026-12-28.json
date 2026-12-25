@@ -1,0 +1,398 @@
+{
+  "schema": "prufyx.io/attesting-targets/v1",
+  "note": "The custom-resource targets that attested release lines on main before the owner signed them, each with the bytes of its target file the one signature of this list binds.",
+  "targets": [
+    {
+      "project": "antrea",
+      "repository": "github.com/antrea-io/antrea",
+      "target": "cli/internal/extract/crdversions/target-antrea.json",
+      "sha256": "7b5acaaa68fd3a166bee60d4acc6897bd0b287971e4bd9e6e8567b6875b3e2a9",
+      "pullRequest": 531,
+      "passLines": 5
+    },
+    {
+      "project": "argo-cd",
+      "repository": "github.com/argoproj/argo-cd",
+      "target": "cli/internal/extract/crdversions/target-argo-cd.json",
+      "sha256": "0554b539d827d7ff4fb79af883b8169ffbb834fd662b1fa08cb0fe6475efb5ed",
+      "pullRequest": 74,
+      "passLines": 0
+    },
+    {
+      "project": "awx-operator",
+      "repository": "github.com/ansible/awx-operator",
+      "target": "cli/internal/extract/crdversions/target-awx-operator.json",
+      "sha256": "ed4b55474160005f81b245b18a19f209a51fe0824f0ca6231881a1c8d4540524",
+      "pullRequest": 231,
+      "passLines": 5
+    },
+    {
+      "project": "burrito",
+      "repository": "github.com/padok-team/burrito",
+      "target": "cli/internal/extract/crdversions/target-burrito.json",
+      "sha256": "1719f41e17df14310aa3c1b46581f3e924f503b3f1f2cec791e7982b66f1e306",
+      "pullRequest": 485,
+      "passLines": 5
+    },
+    {
+      "project": "cert-manager",
+      "repository": "github.com/cert-manager/cert-manager",
+      "target": "cli/internal/extract/crdversions/target-cert-manager.json",
+      "sha256": "f85a864516e63dcc57c1aeef12907c9d7a6c9e386ec3a8462d7d628222b29326",
+      "pullRequest": 131,
+      "passLines": 5
+    },
+    {
+      "project": "chaosblade-operator",
+      "repository": "github.com/chaosblade-io/chaosblade-operator",
+      "target": "cli/internal/extract/crdversions/target-chaosblade-operator.json",
+      "sha256": "9a722bed22e811b912540b36998c3adaf79a609dd21794309f10d5e057e2263d",
+      "pullRequest": 485,
+      "passLines": 4
+    },
+    {
+      "project": "cilium",
+      "repository": "github.com/cilium/cilium",
+      "target": "cli/internal/extract/crdversions/target-cilium.json",
+      "sha256": "126aaf05f381bcab6619d552c12581c896d3ad7154ddaa61bed2c2c9950b17f6",
+      "pullRequest": 131,
+      "passLines": 2
+    },
+    {
+      "project": "cloudnativepg",
+      "repository": "github.com/cloudnative-pg/cloudnative-pg",
+      "target": "cli/internal/extract/crdversions/target-cloudnativepg.json",
+      "sha256": "dda49305e91ae470c1e6262da8e41cc69b754e1afda1617f698e188493347888",
+      "pullRequest": 156,
+      "passLines": 6
+    },
+    {
+      "project": "contour",
+      "repository": "github.com/projectcontour/contour",
+      "target": "cli/internal/extract/crdversions/target-contour.json",
+      "sha256": "bc53594215aba6bb1d7fc81890312bb7c54e35c4796814a6fea34de8f4b5cf58",
+      "pullRequest": 329,
+      "passLines": 5
+    },
+    {
+      "project": "crossplane",
+      "repository": "github.com/crossplane/crossplane",
+      "target": "cli/internal/extract/crdversions/target-crossplane.json",
+      "sha256": "d4afd2a3e64a661c745745a4a673fa59034dbf7979bc0241f4fb018eeb703aa9",
+      "pullRequest": 503,
+      "passLines": 2
+    },
+    {
+      "project": "cyclops",
+      "repository": "github.com/cyclops-ui/cyclops",
+      "target": "cli/internal/extract/crdversions/target-cyclops.json",
+      "sha256": "7610e369cbbbbb40fd96f5a95304db0127d6626647976e59df12f6238c81b5dd",
+      "pullRequest": 231,
+      "passLines": 2
+    },
+    {
+      "project": "dapr",
+      "repository": "github.com/dapr/dapr",
+      "target": "cli/internal/extract/crdversions/target-dapr.json",
+      "sha256": "201c079a37f1708320f414c3a72be11f05789b54919cda2c63c2939a8397deb7",
+      "pullRequest": 148,
+      "passLines": 6
+    },
+    {
+      "project": "dex",
+      "repository": "github.com/dexidp/dex",
+      "target": "cli/internal/extract/crdversions/target-dex.json",
+      "sha256": "5bd1f1403f6b07e12621a457ec1e9cb3d1355a7edc42416582e8b0529087e9c6",
+      "pullRequest": 329,
+      "passLines": 5
+    },
+    {
+      "project": "fluent-operator",
+      "repository": "github.com/fluent/fluent-operator",
+      "target": "cli/internal/extract/crdversions/target-fluent-operator.json",
+      "sha256": "418091159d616257704136a9d9e590cafea28e7705fab789d1148c9c91197d34",
+      "pullRequest": 231,
+      "passLines": 3
+    },
+    {
+      "project": "furiko",
+      "repository": "github.com/furiko-io/furiko",
+      "target": "cli/internal/extract/crdversions/target-furiko.json",
+      "sha256": "fc6378c63ee5315e8a736a4f327b3027b5753cee96d64eae1766276976fe9f22",
+      "pullRequest": 485,
+      "passLines": 3
+    },
+    {
+      "project": "gateway-api",
+      "repository": "github.com/kubernetes-sigs/gateway-api",
+      "target": "cli/internal/extract/crdversions/target-gateway-api.json",
+      "sha256": "469c71d6a781e5a20b8c2caec2d952ee1040f401c7d016681205ef6b985ecef2",
+      "pullRequest": 560,
+      "passLines": 3
+    },
+    {
+      "project": "github-actions-runner-operator",
+      "repository": "github.com/evryfs/github-actions-runner-operator",
+      "target": "cli/internal/extract/crdversions/target-github-actions-runner-operator.json",
+      "sha256": "51168cef3d59f8d4d44b3c2db2c7568c2be56051d2a69c24173a77364405b834",
+      "pullRequest": 485,
+      "passLines": 5
+    },
+    {
+      "project": "istio",
+      "repository": "github.com/istio/istio",
+      "target": "cli/internal/extract/crdversions/target-istio.json",
+      "sha256": "0051dfca48e6f42228ae8c96de94dd5411b4752e6df3010b25cfe9d96b625195",
+      "pullRequest": 74,
+      "passLines": 4
+    },
+    {
+      "project": "k8s-cleaner",
+      "repository": "github.com/gianlucam76/k8s-cleaner",
+      "target": "cli/internal/extract/crdversions/target-k8s-cleaner.json",
+      "sha256": "98441ea82c747f11b1ce6fcef3fb40c96c1ecf8c3399813e4e0a87e544fc9cb8",
+      "pullRequest": 485,
+      "passLines": 5
+    },
+    {
+      "project": "k8up",
+      "repository": "github.com/k8up-io/k8up",
+      "target": "cli/internal/extract/crdversions/target-k8up.json",
+      "sha256": "f047e7f98033d18c35972d08eb4f61b6e2167a49adfc975fe6e095d83d123935",
+      "pullRequest": 329,
+      "passLines": 5
+    },
+    {
+      "project": "keda",
+      "repository": "github.com/kedacore/keda",
+      "target": "cli/internal/extract/crdversions/target-keda.json",
+      "sha256": "5f974733b3a4d7b884a549b45ad04d956c824a176025da449cbf9b3e32b98521",
+      "pullRequest": 131,
+      "passLines": 5
+    },
+    {
+      "project": "kmesh",
+      "repository": "github.com/kmesh-net/kmesh",
+      "target": "cli/internal/extract/crdversions/target-kmesh.json",
+      "sha256": "eb4880007001fd67d93b09b331b5c399a29a3332b6e4dc73c3af14ba3936ee82",
+      "pullRequest": 485,
+      "passLines": 2
+    },
+    {
+      "project": "koordinator",
+      "repository": "github.com/koordinator-sh/koordinator",
+      "target": "cli/internal/extract/crdversions/target-koordinator.json",
+      "sha256": "f6da88bd28279f62c05f98b68415b23239b5cd2430e1dc3eaa78cda9234d6341",
+      "pullRequest": 645,
+      "passLines": 5
+    },
+    {
+      "project": "kubean",
+      "repository": "github.com/kubean-io/kubean",
+      "target": "cli/internal/extract/crdversions/target-kubean.json",
+      "sha256": "48ce23843d5285fd7084cf42eac9b31bb091af08313d7ef87a483df3d78638e0",
+      "pullRequest": 548,
+      "passLines": 7
+    },
+    {
+      "project": "kubemod",
+      "repository": "github.com/kubemod/kubemod",
+      "target": "cli/internal/extract/crdversions/target-kubemod.json",
+      "sha256": "5277f611dda315e14d92d78b4822047da2abf0133772199563b502870148ee79",
+      "pullRequest": 485,
+      "passLines": 5
+    },
+    {
+      "project": "kuberhealthy",
+      "repository": "github.com/kuberhealthy/kuberhealthy",
+      "target": "cli/internal/extract/crdversions/target-kuberhealthy.json",
+      "sha256": "e107e39748a600d99e21b7f36ff1e29c2ed17837c66baae4459dff1228266425",
+      "pullRequest": 549,
+      "passLines": 3
+    },
+    {
+      "project": "kubernetes-ingress",
+      "repository": "github.com/nginx/kubernetes-ingress",
+      "target": "cli/internal/extract/crdversions/target-kubernetes-ingress.json",
+      "sha256": "55bc8e25a1162011e6c7a4d99050d3f62fda7ef89a7cc34b983e78ca58fdc9aa",
+      "pullRequest": 231,
+      "passLines": 5
+    },
+    {
+      "project": "kubeswift",
+      "repository": "github.com/kubeswift-io/kubeswift",
+      "target": "cli/internal/extract/crdversions/target-kubeswift.json",
+      "sha256": "21d148e95c3e7cffc8bfd2059c1b7c68df48e0bed389b41672a0b6f6da74dbac",
+      "pullRequest": 228,
+      "passLines": 23
+    },
+    {
+      "project": "kuma",
+      "repository": "github.com/kumahq/kuma",
+      "target": "cli/internal/extract/crdversions/target-kuma.json",
+      "sha256": "b8531462601c5d29c87f4afccf63140ca88cde685712dbde63e4618521206ea3",
+      "pullRequest": 148,
+      "passLines": 5
+    },
+    {
+      "project": "kyverno",
+      "repository": "github.com/kyverno/kyverno",
+      "target": "cli/internal/extract/crdversions/target-kyverno.json",
+      "sha256": "eab9364f59daafe7c4c421bb0704286ebb852a762ccaaafe0f1d1ad05e4c4da9",
+      "pullRequest": 295,
+      "passLines": 0
+    },
+    {
+      "project": "longhorn",
+      "repository": "github.com/longhorn/longhorn",
+      "target": "cli/internal/extract/crdversions/target-longhorn.json",
+      "sha256": "ed5cabe16f4f5c68e4c625a4f9067d1e52cd4fc4615b15a90c31ff2527fbec85",
+      "pullRequest": 153,
+      "passLines": 3
+    },
+    {
+      "project": "mariadb-operator",
+      "repository": "github.com/mariadb-operator/mariadb-operator",
+      "target": "cli/internal/extract/crdversions/target-mariadb-operator.json",
+      "sha256": "de890d08696130b2da93f139fb025b86d36d2005acd4df8463e854acc9c28704",
+      "pullRequest": 295,
+      "passLines": 3
+    },
+    {
+      "project": "mongodb-kubernetes",
+      "repository": "github.com/mongodb/mongodb-kubernetes",
+      "target": "cli/internal/extract/crdversions/target-mongodb-kubernetes.json",
+      "sha256": "9e84662ee68b7d9f18cfe77b4daee7f321975540c5606e5b3a4535a23f103afc",
+      "pullRequest": 190,
+      "passLines": 9
+    },
+    {
+      "project": "movetokube-postgres-operator",
+      "repository": "github.com/movetokube/postgres-operator",
+      "target": "cli/internal/extract/crdversions/target-movetokube-postgres-operator.json",
+      "sha256": "9226682a0a94973efbf80a918176d7a9517891403555808d6dbb887e1305bb09",
+      "pullRequest": 485,
+      "passLines": 4
+    },
+    {
+      "project": "ollama-operator",
+      "repository": "github.com/nekomeowww/ollama-operator",
+      "target": "cli/internal/extract/crdversions/target-ollama-operator.json",
+      "sha256": "094dfcfb41eafbf19f679c5f05b38fa1b06cea3f138d8849c3631c9645de26a6",
+      "pullRequest": 485,
+      "passLines": 5
+    },
+    {
+      "project": "onepassword-operator",
+      "repository": "github.com/1password/onepassword-operator",
+      "target": "cli/internal/extract/crdversions/target-onepassword-operator.json",
+      "sha256": "a4c3ec58970dcc9c36f110e4ef9017057fa7675f07575f1c6c8433a983c78070",
+      "pullRequest": 551,
+      "passLines": 2
+    },
+    {
+      "project": "openkruise",
+      "repository": "github.com/openkruise/kruise",
+      "target": "cli/internal/extract/crdversions/target-openkruise.json",
+      "sha256": "0a003e10ca33ab865ef5a45e47b506158fc5d95669c1dc001c8027f8c45f3e19",
+      "pullRequest": 329,
+      "passLines": 5
+    },
+    {
+      "project": "openyurt",
+      "repository": "github.com/openyurtio/openyurt",
+      "target": "cli/internal/extract/crdversions/target-openyurt.json",
+      "sha256": "ed38e4fb09e11177b398e657580c57f97efaa7828ba98d6f286ea6c8cdfaf030",
+      "pullRequest": 329,
+      "passLines": 3
+    },
+    {
+      "project": "operator-lifecycle-manager",
+      "repository": "github.com/operator-framework/operator-lifecycle-manager",
+      "target": "cli/internal/extract/crdversions/target-operator-lifecycle-manager.json",
+      "sha256": "1125289c1736b81c5d1834dfc8fadbf22e3e9d51eb52ab1cb4af86845f20ac8c",
+      "pullRequest": 561,
+      "passLines": 4
+    },
+    {
+      "project": "percona-server-mysql-operator",
+      "repository": "github.com/percona/percona-server-mysql-operator",
+      "target": "cli/internal/extract/crdversions/target-percona-server-mysql-operator.json",
+      "sha256": "57172bf4456aa40306965afd5a6f3bfaaca298109ec9b1baa8531ff3e057d628",
+      "pullRequest": 349,
+      "passLines": 1
+    },
+    {
+      "project": "radius",
+      "repository": "github.com/radius-project/radius",
+      "target": "cli/internal/extract/crdversions/target-radius.json",
+      "sha256": "6c8975795017234325c31be0e9ee095dd68b27a95d6a46c2f99f136f8500b555",
+      "pullRequest": 562,
+      "passLines": 6
+    },
+    {
+      "project": "rook",
+      "repository": "github.com/rook/rook",
+      "target": "cli/internal/extract/crdversions/target-rook.json",
+      "sha256": "a35bfe25f5c47237ed10bd333d7679e96439ae3de62daa10c0d02574ea18b98e",
+      "pullRequest": 509,
+      "passLines": 1
+    },
+    {
+      "project": "strimzi",
+      "repository": "github.com/strimzi/strimzi-kafka-operator",
+      "target": "cli/internal/extract/crdversions/target-strimzi.json",
+      "sha256": "ed50ff6c928c61b113328436e0005548352432016d0740cbfd52c04bd6baefe6",
+      "pullRequest": 74,
+      "passLines": 5
+    },
+    {
+      "project": "submariner",
+      "repository": "github.com/submariner-io/submariner",
+      "target": "cli/internal/extract/crdversions/target-submariner.json",
+      "sha256": "9fcab621bc59daf722b5c082e31151fa81215a6ec396748b058ea6c405b38f80",
+      "pullRequest": 329,
+      "passLines": 3
+    },
+    {
+      "project": "tekton",
+      "repository": "github.com/tektoncd/pipeline",
+      "target": "cli/internal/extract/crdversions/target-tekton.json",
+      "sha256": "8d51d44a186e191e50b6c1ad90c4c26b3fd06a6de5c90affcb17ab21ca55dc04",
+      "pullRequest": 148,
+      "passLines": 6
+    },
+    {
+      "project": "trivy-operator",
+      "repository": "github.com/aquasecurity/trivy-operator",
+      "target": "cli/internal/extract/crdversions/target-trivy-operator.json",
+      "sha256": "2a6cd7b2af92a7210e11623ab7b6b73ece34427ed17f0dd3989eec9fc2285e01",
+      "pullRequest": 231,
+      "passLines": 6
+    },
+    {
+      "project": "vault-secrets-operator",
+      "repository": "github.com/ricoberger/vault-secrets-operator",
+      "target": "cli/internal/extract/crdversions/target-vault-secrets-operator.json",
+      "sha256": "ed36d3d72a4f9005ad671d3b52dffd4d561262716d4ced3f190bcc408b41fea3",
+      "pullRequest": 553,
+      "passLines": 5
+    },
+    {
+      "project": "velero",
+      "repository": "github.com/velero-io/velero",
+      "target": "cli/internal/extract/crdversions/target-velero.json",
+      "sha256": "341effbc77880643244470d179f42b59ab91077eb206223f081e8600ed160dc6",
+      "pullRequest": 131,
+      "passLines": 5
+    },
+    {
+      "project": "volcano",
+      "repository": "github.com/volcano-sh/volcano",
+      "target": "cli/internal/extract/crdversions/target-volcano.json",
+      "sha256": "2cf5f33009fdfef3579f3d6f7a5f3057b2ee30e45e06e1b3dff5086374eecedc",
+      "pullRequest": 329,
+      "passLines": 5
+    }
+  ]
+}
