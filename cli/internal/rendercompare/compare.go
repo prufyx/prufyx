@@ -165,6 +165,8 @@ type comparison struct {
 	found differences
 	// noValues says that no value of the object being named is shown.
 	noValues bool
+	// hideNames says that the field names of the object being named are digests.
+	hideNames bool
 	// held are the values of the Secrets of the renders.
 	held []string
 	// compared says that the fields of an object, or a definition, of one side
