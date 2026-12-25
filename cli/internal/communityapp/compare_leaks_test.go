@@ -285,22 +285,33 @@ spec:
 	if !strings.Contains(report, "qzregistry.example/qzteam/thanos") {
 		t.Errorf("control: the image is not in the unredacted report\n%s", report)
 	}
-	// compare does not take --project-image yet: until it does, these runs are
-	// refusals, and only the refusal is held against the planted words.
-	for name, extra := range map[string][]string{
-		"declared image":            {"--project-image", "thanos=qzregistry.example/qzteam/thanos"},
-		"declared and versions":     {"--project-image", "thanos=qzregistry.example/qzteam/thanos", "--from", "thanos=0.41.0", "--to", "thanos=0.42.4"},
-		"contradicting version":     {"--project-image", "thanos=qzregistry.example/qzteam/thanos", "--from", "thanos=0.30.0"},
-		"declared as prometheus":    {"--project-image", "prometheus=qzregistry.example/qzteam/thanos"},
-		"one repository, two names": {"--project-image", "thanos=qzregistry.example/qzteam/thanos", "--project-image", "cortex=qzregistry.example/qzteam/thanos"},
+	// A declared image of the private registry: a comparison is made and
+	// reported, and only the two names for one repository are refused.
+	for name, run := range map[string]struct {
+		refused bool
+		extra   []string
+	}{
+		"declared image":            {false, []string{"--project-image", "thanos=qzregistry.example/qzteam/thanos"}},
+		"declared and versions":     {false, []string{"--project-image", "thanos=qzregistry.example/qzteam/thanos", "--from", "thanos=0.41.0", "--to", "thanos=0.42.4"}},
+		"contradicting version":     {false, []string{"--project-image", "thanos=qzregistry.example/qzteam/thanos", "--from", "thanos=0.30.0"}},
+		"declared as prometheus":    {false, []string{"--project-image", "prometheus=qzregistry.example/qzteam/thanos"}},
+		"declared, not used":        {false, []string{"--project-image", "thanos=qzregistry.example/qzteam/unused"}},
+		"one repository, two names": {true, []string{"--project-image", "thanos=qzregistry.example/qzteam/thanos", "--project-image", "cortex=qzregistry.example/qzteam/thanos"}},
 	} {
-		noLeak(t, name, stepArgs(t, old, next, extra...), nil, hidden)
+		args := stepArgs(t, old, next, run.extra...)
+		code, stdout, stderr := compareRun(t, args...)
+		if run.refused != (code == ExitUsage) || run.refused != (stdout == "") {
+			t.Errorf("%s: %d %q\n%s", name, code, stderr, stdout)
+		}
+		noLeak(t, name, args, nil, hidden)
 	}
 }
 
 // A --project-image value that is not accepted is not repeated with what may be
-// a credential in it. The flag is scan's: compare does not take it yet.
+// a credential in it, by compare or by scan.
 func TestCompareLeaksProjectImageValues(t *testing.T) {
+	switchCompare(t)
+	old, next := thanosDeployment("0.41.0", "--tsdb.path=/a"), thanosDeployment("0.42.4", "--tsdb.path=/a")
 	manifests := renderFile(t, "new.yaml", thanosDeployment("0.42.4", "--tsdb.path=/a"))
 	scan := func(value string, extra ...string) (int, string, string) {
 		var stdout, stderr bytes.Buffer
@@ -325,7 +336,17 @@ func TestCompareLeaksProjectImageValues(t *testing.T) {
 		"wrong component":  "token=" + word,
 		"long":             "thanos=" + strings.Repeat("a", 600) + word,
 		"nothing after it": "thanos=",
+		// The "=" of a query puts the address before it in the place of the
+		// component, which a refusal of an unknown component would quote.
+		"user before the query":  "user:" + word + "@registry.example/thanos?x=1",
+		"query before the value": "registry.example/thanos?" + word + "=1",
+		"user before an equals":  word + "@registry.example/thanos=x",
+		"url before an equals":   "https://" + word + "/thanos=x",
 	} {
+		noLeak(t, name, stepArgs(t, old, next, "--project-image", value), []string{word}, nil)
+		if code, stdout, _ := compareRun(t, stepArgs(t, old, next, "--project-image", value)...); code != ExitUsage || stdout != "" {
+			t.Errorf("%s: compare accepts the value: %d\n%s", name, code, stdout)
+		}
 		var runs [][]string
 		for _, format := range scanreport.Formats() {
 			runs = append(runs, []string{"--format", format}, []string{"--format", format, "--redact"})
@@ -348,6 +369,13 @@ func TestCompareLeaksProjectImageValues(t *testing.T) {
 		if code, stdout, stderr := scan(value); code == ExitUsage || stdout == "" {
 			t.Errorf("control %s: refused: %d\n%s", value, code, stderr)
 		}
+		if code, stdout, stderr := compareRun(t, stepArgs(t, old, next, "--project-image", value)...); code == ExitUsage || stdout == "" {
+			t.Errorf("control %s: compare refuses: %d\n%s", value, code, stderr)
+		}
+	}
+	// A misspelt component is still named.
+	if _, _, stderr := compareRun(t, stepArgs(t, old, next, "--project-image", "Thanos_2=thanos")...); !strings.Contains(stderr, `unknown component "Thanos_2"`) {
+		t.Errorf("control: the component is not named\n%s", stderr)
 	}
 }
 

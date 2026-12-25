@@ -136,6 +136,50 @@ func TestImageAddressNeverPrintedByCompare(t *testing.T) {
 	}
 }
 
+// The same holds with a declared repository, when the program's own image and
+// the images beside it are written with such an address.
+func TestImageAddressNeverPrintedWithProjectImage(t *testing.T) {
+	switchCompare(t)
+	render := func(tag, image string) string {
+		return strings.Replace(addressRender(tag, image), "quay.io/thanos/thanos:v"+tag, image, 1)
+	}
+	declarations := []string{"thanos=registry.example/thanos/thanos", "prometheus=registry.example/a", "cortex=registry.example/cortex"}
+	old, next := addressForms("v0.41.0"), addressForms("v0.42.4")
+	var declare []string
+	for _, value := range declarations {
+		declare = append(declare, "--project-image", value)
+	}
+	compared := 0
+	for name := range old {
+		for where, extra := range map[string][]string{
+			"tags":     declare,
+			"versions": append([]string{"--from", "thanos=0.41.0", "--to", "thanos=0.42.4"}, declare...),
+		} {
+			args := stepArgs(t, render("0.41.0", old[name]), render("0.42.4", next[name]), append([]string{"--renders-include-crds"}, extra...)...)
+			if code, stdout, _ := compareRun(t, args...); code != ExitUsage && stdout != "" {
+				compared++
+			}
+			noLeak(t, name+", "+where, args, addressWords, nil)
+		}
+		file := renderFile(t, "all.yaml", render("0.42.4", next[name]))
+		for _, format := range scanreport.Formats() {
+			for _, redact := range []string{"--redact=false", "--redact=true"} {
+				var stdout, stderr bytes.Buffer
+				args := append([]string{"scan", file, "--from", "thanos=0.41.0", "--to", "thanos=0.42.4", "--format", format, redact}, declare...)
+				Run(context.Background(), args, &stdout, &stderr, "test")
+				noAddressWord(t, name+" | scan declared | "+format+" "+redact, stdout.String()+stderr.String())
+			}
+		}
+		if t.Failed() {
+			t.Fatalf("stopped at the first leaking runs of %s", name)
+		}
+	}
+	// Control: these are comparisons that were made, not refusals.
+	if compared != 2*len(old) {
+		t.Errorf("control: %d of %d runs gave a report", compared, 2*len(old))
+	}
+}
+
 // The image that disagrees with a label is still reported when its address is
 // not printed, and a clean address, digest included, is still printed.
 func TestImageAddressControls(t *testing.T) {
