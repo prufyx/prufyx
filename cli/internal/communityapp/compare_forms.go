@@ -19,7 +19,7 @@ const CompareFoldersUsage = "Usage: prufyx " + compareCommand + " --before DIR -
 
 // rendersFlags are the flags only the form over two renders has.
 var rendersFlags = []string{"old", "new", "old-again", "new-again", "plain-files", "rendered-for",
-	"renders-include-crds", "option-records", "kubernetes-not-stated"}
+	"renders-include-crds", "option-records", "kubernetes-not-stated", "project-image"}
 
 // foldersFlags are the flags only the form over two folders has.
 var foldersFlags = []string{"before", "after", "config", "repository-url", "branch"}
