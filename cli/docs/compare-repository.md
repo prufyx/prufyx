@@ -204,10 +204,10 @@ file by a pattern.
 With no target version anywhere the change is still compared, and the report
 says once: `Kubernetes version not stated: checks that need it were not done`.
 The checks of fields that may not change and of API versions are then `not done`,
-nothing is BLOCKED, and `--from` and `--distribution` are not used. No version is
-filled in; helm renders with its own default. When no other check can hold one
-side against the other, nothing was compared and the exit status is 11 under
-`blocked` too. A target that is written but cannot
+nothing is BLOCKED, and `--from` and `--distribution` are not used. Unless a
+program rule answers for what changes, nothing was compared, and the exit status
+is 11 under `blocked` too. No version is
+filled in; helm renders with its own default. A target that is written but cannot
 be read (for example `kubernetes=1.34`) still gives no comparison.
 
 ## When a CI job fails
