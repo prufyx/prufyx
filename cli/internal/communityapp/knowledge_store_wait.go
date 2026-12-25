@@ -28,5 +28,17 @@ const (
 // state that is not named here (an integrity failure, an unreadable store) is
 // not read as "nothing waits".
 func waitFromStatus(status knowledge.Status) storeWait {
+	switch status.State {
+	case "TRUST_ADVANCED":
+		return waitNewer
+	case "RECOVERY_REQUIRED":
+		// Only a store without any trust state is a first import. One with a
+		// state may clear its mark on the next run, and is not named here.
+		if status.TrustSource == "none" {
+			return waitFirstImport
+		}
+	case "READY", "EXPIRED", "NO_SELECTION":
+		return waitNone
+	}
 	return waitUnread
 }

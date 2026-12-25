@@ -360,12 +360,23 @@ func (r runtime) databaseImportRejectedForProfile(receipt knowledge.ImportReceip
 // expired, on a store that holds a state) the package is not used, but its
 // newer timestamp and snapshot signatures were recorded, and the local
 // database answers no check until a newer package is imported. Otherwise
-// nothing was recorded.
+// nothing was recorded by this run, and what the store is in depends on what
+// the command knows of it (wait): a second refusal of the same package records
+// nothing, and the database still waits.
 func expiredPackageNextAction(advanced bool, wait storeWait, what, nothing, run string) string {
+	head := "the signed metadata of the " + what + " has expired"
 	if advanced {
-		return "the signed metadata of the " + what + " has expired and the package is not used; its newer signatures were recorded, so checks against the local database wait until a newer package is imported; " + run
+		return head + " and the package is not used; its newer signatures were recorded, so checks against the local database wait until a newer package is imported; " + run
 	}
-	return "the signed metadata of the " + what + " has expired; " + nothing + "; " + run
+	switch wait {
+	case waitNewer:
+		return head + " and the package is not used; the local database already waits for a newer package, so checks against it wait until a newer package is imported; " + run
+	case waitFirstImport:
+		return head + "; " + nothing + "; the local database holds an unfinished first import, so scans and checks that use it can stay refused until a newer package is imported (--knowledge=embedded uses the knowledge built into the program); " + run
+	case waitUnread:
+		return head + "; " + nothing + " by this run, but the local database may still wait for a newer package if an earlier expired package left it waiting (`prufyx db status` shows it); " + run
+	}
+	return head + "; " + nothing + "; " + run
 }
 
 // recoveryNextAction is the advice after an import that was interrupted and
