@@ -100,10 +100,6 @@ func TestExitZeroRunsAfterTheEndOfTheKnowledge(t *testing.T) {
 	if failures, n := checkRuns(cli, program, items, list, true); len(failures) != 0 || n != 1 {
 		t.Errorf("after the end the run is logged, not compared: %q %d", failures, n)
 	}
-	list = listOf(t, "run\t10\t\tp.md\t"+items[0].command)
-	if failures, _ := checkRuns(cli, program, items, list, true); len(failures) != 1 {
-		t.Errorf("a run that promises another code is still compared: %q", failures)
-	}
 }
 
 // After the end of the knowledge a run without --now is not compared at all,
@@ -156,7 +152,8 @@ func TestTaggedOutputBlockNeedsNoNote(t *testing.T) {
 
 // After the end of the knowledge no first line is compared, but exit codes still are.
 func TestNoFirstLineAfterTheEndOfTheKnowledge(t *testing.T) {
-	cli, program, items := madeUp(t, answered, 10, "BLOCKED  1 must fix; 2 areas were not checked")
+	pinned := strings.Replace(answered, "--to 2.0.0", "--to 2.0.0 --now 2026-12-25T00:00:00Z", 1)
+	cli, program, items := madeUp(t, pinned, 10, "BLOCKED  1 must fix; 2 areas were not checked")
 	list := listOf(t, "run\t10\t\tp.md\t"+items[0].command)
 	if failures, _ := checkRuns(cli, program, items, list, false); len(failures) != 1 {
 		t.Errorf("before the end a changed first line is red: %q", failures)
@@ -164,7 +161,7 @@ func TestNoFirstLineAfterTheEndOfTheKnowledge(t *testing.T) {
 	if failures, _ := checkRuns(cli, program, items, list, true); len(failures) != 0 {
 		t.Errorf("after the end a changed first line is not red: %q", failures)
 	}
-	cli, program, items = madeUp(t, answered, 11, "UNKNOWN")
+	cli, program, items = madeUp(t, pinned, 11, "UNKNOWN")
 	if failures, _ := checkRuns(cli, program, items, list, true); len(failures) != 1 {
 		t.Errorf("after the end exit 10 turned into 11 is still red: %q", failures)
 	}

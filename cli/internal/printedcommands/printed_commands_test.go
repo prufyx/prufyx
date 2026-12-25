@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -65,13 +66,17 @@ func TestPrintedCommandsRunAsPrinted(t *testing.T) {
 	cli, _ := filepath.Abs(filepath.Join("..", ".."))
 	docs := filepath.Join(cli, "docs")
 	listPath := "printed_commands.list"
-	undo := func() {}
 	if *setPinned != "" {
-		touched, manual, u, err := rewritePinned(docs, listPath, *setPinned)
+		touched, manual, undo, err := rewritePinned(docs, listPath, *setPinned)
 		if err != nil {
 			t.Fatal(err)
 		}
-		undo = u
+		// Whatever stops the test later (build, db status, a failure): put the files back.
+		t.Cleanup(func() {
+			if t.Failed() {
+				undo()
+			}
+		})
 		t.Logf("changed the pinned time in: %s", strings.Join(touched, ", "))
 		for _, m := range manual {
 			t.Logf("for a person (not rewritten): %s", m)
@@ -88,10 +93,7 @@ func TestPrintedCommandsRunAsPrinted(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		t.Logf("new skips written: %d", newSkips)
-		if t.Failed() {
-			undo()
-		}
+		fmt.Fprintf(os.Stderr, "printed_commands.list: new skips written: %d\n", newSkips) // seen without -v
 		return
 	}
 	raw, err := os.ReadFile(listPath)
@@ -114,17 +116,17 @@ func TestPrintedCommandsRunAsPrinted(t *testing.T) {
 		t.Fatal(err)
 	}
 	failures, notCompared := checkRuns(cli, program, items, list, ended)
+	if m := checkEnd(end, string(raw)); m != "" {
+		failures = append(failures, m)
+	}
 	if ended {
-		t.Logf("the embedded knowledge ends %s and today is on or after it: %d runs that promise exit 0 are not compared and no first line is compared; exit codes still are", end, notCompared)
+		t.Logf("the embedded knowledge ends %s and today is on or after it: %d runs (exit 0, or without --now) are not compared and no first line is compared; exit codes of the others still are", end, notCompared)
 	}
 	if m := runsHeader(string(raw), list); m != "" {
 		failures = append(failures, m)
 	}
 	for _, m := range failures {
 		t.Error(m)
-	}
-	if len(failures) > 0 {
-		undo() // a pinned time that does not hold writes nothing
 	}
 }
 
@@ -162,8 +164,10 @@ func checkRuns(cli, program string, items []printed, list map[string]entry, ende
 		if !ok || e.verb != "run" {
 			continue
 		}
-		if ended && e.exit == 0 {
-			notCompared++ // a PASS is not promised past the end of the knowledge
+		if ended && (e.exit == 0 || !slices.ContainsFunc(it.args, func(a string) bool { return a == "--now" || strings.HasPrefix(a, "--now=") })) {
+			// A PASS with --now is evaluated again at today's date, and a run
+			// without --now reads today's date: neither is promised past the end.
+			notCompared++
 			continue
 		}
 		wg.Add(1)
@@ -184,8 +188,20 @@ func checkRuns(cli, program string, items []printed, list map[string]entry, ende
 	return failures, notCompared
 }
 
-// checkEnd refuses an end of the knowledge on or before the pinned date of the list.
-func checkEnd(end, listText string) string { return "" }
+// checkEnd refuses an end of the knowledge on or before the pinned date of the
+// list: a wrong early end would switch comparisons off unseen.
+func checkEnd(end, listText string) string {
+	m := pinnedLine.FindStringSubmatch(listText)
+	if m == nil {
+		return "the list has no \"# pinned: TIME\" line"
+	}
+	pinned, err := time.Parse(time.RFC3339, m[1])
+	endDay, err2 := time.Parse("2006-01-02", end)
+	if err != nil || err2 != nil || !endDay.After(pinned) {
+		return fmt.Sprintf("the knowledge ends %s, which is not after the pinned time %s of the list", end, m[1])
+	}
+	return ""
+}
 
 var knowledgeEnd = regexp.MustCompile(`earliest active rule ends (\d{4}-\d{2}-\d{2})`)
 
@@ -232,6 +248,9 @@ func compare(it printed, e entry, got outcome, ended bool) string {
 	}
 	if it.answer == "" && e.first {
 		return fmt.Sprintf("%s:%d the page prints no answer for this command: the run line needs a note written by hand (no first-line check: reason)\n  %s", it.page, it.line, it.command)
+	}
+	if it.tagged && !e.first {
+		return fmt.Sprintf("%s:%d a tagged block (json, text or console) follows this command directly: it is the output (compare it, take the note away) or another example (the note must say so)\n  %s", it.page, it.line, it.command)
 	}
 	if it.answer != "" && !e.first {
 		return fmt.Sprintf("%s:%d the page prints an answer, so the note switches off a check that can be made: take the note away\n  %s", it.page, it.line, it.command)
@@ -363,6 +382,9 @@ func parsePage(page string, lines []string) []printed {
 			}
 			it.key = page + "\t" + it.command
 			it.answer, it.short = printedAnswer(blocks, bi, li)
+			if next := bi + 1; next < len(blocks) && countCommands(b.body[li+1:]) == 0 && countCommands(blocks[next].body) == 0 {
+				it.tagged = slices.Contains([]string{"json", "text", "console"}, blocks[next].tag)
+			}
 			out = append(out, it)
 		}
 		earlier = append(earlier, b.body...)
@@ -744,9 +766,12 @@ func cannotRun(it printed) string {
 	}
 	for _, a := range it.args {
 		flag, _, _ := strings.Cut(a, "=")
+		name := strings.TrimLeft(flag, "-") // Go accepts one dash as well as two
 		switch {
-		case clusterWord.MatchString(a) || flag == "--kubeconfig" || flag == "--context" || strings.HasSuffix(flag, "exec-risk"):
+		case clusterWord.MatchString(a) || (name != flag && (strings.HasPrefix(name, "kube") || strings.HasPrefix(name, "context") || strings.HasSuffix(name, "exec-risk"))):
 			return "talks to a cluster or reads a kubeconfig, which this check never does"
+		case name != flag && netFlag.MatchString(name):
+			return "needs a network"
 		case strings.Contains(a, "://"):
 			return "needs a network"
 		case strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.Contains(a, "/"):
@@ -757,6 +782,8 @@ func cannotRun(it printed) string {
 	}
 	return ""
 }
+
+var netFlag = regexp.MustCompile(`^(server|registry|url|listen|addr|host)`)
 
 var clusterWord = regexp.MustCompile(`^(assess|collect|capture)$`)
 
