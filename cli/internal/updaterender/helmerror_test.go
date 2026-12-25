@@ -95,6 +95,14 @@ func TestHelmErrorKeepsValuesAndSecretsOut(t *testing.T) {
 	}
 }
 
+// The names of settings the values already hold stay readable.
+func TestHelmErrorKeepsSettingNames(t *testing.T) {
+	const asks = "Error: execution error at (a/templates/x.yaml:1:1): set bucketNames or storageClass"
+	if got := shownError(t, asks+"\n", "bucketNames: {}\nstorageClass: \"\"\n"); got != asks {
+		t.Errorf("%q", got)
+	}
+}
+
 // What has no known form may quote anything, so none of it is shown.
 func TestHelmErrorShowsNothingUnknown(t *testing.T) {
 	for _, stderr := range []string{
