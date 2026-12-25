@@ -143,6 +143,10 @@ func TestTaggedOutputBlockNeedsNoNote(t *testing.T) {
 	if got := checkAll(cli, program, items, list); len(got) != 1 || !strings.Contains(got[0], "tagged block") {
 		t.Errorf("want a failure naming the tagged block, got %q", got)
 	}
+	list = listOf(t, "run\t0\tno first-line check: the json block is another example\tp.md\t"+items[0].command)
+	if got := checkAll(cli, program, items, list); len(got) != 0 {
+		t.Errorf("a note that says it is another example must do, got %q", got)
+	}
 	other := "```sh\nprufyx check x --from 1.0.0 --to 2.0.0\n```\n\n```json\n{}\n```\n\n```sh\nprufyx check y --from 1.0.0 --to 2.0.0\n```\n"
 	_, _, items = madeUp(t, other, 0, "{}")
 	if items[0].tagged != true || items[1].tagged {
