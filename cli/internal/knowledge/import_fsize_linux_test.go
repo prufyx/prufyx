@@ -37,6 +37,10 @@ func TestFileSizeLimitChild(t *testing.T) {
 		t.Fatal(err)
 	}
 	signal.Ignore(syscall.SIGXFSZ)
+	var unlimited syscall.Rlimit
+	if err := syscall.Getrlimit(syscall.RLIMIT_FSIZE, &unlimited); err != nil {
+		t.Fatal(err)
+	}
 	// The limit is set when the import has refreshed the metadata (its
 	// verification writes a cache of its own, which the limit would stop
 	// first) and is about to write the first trust state. A limit of 0 is the
@@ -44,12 +48,16 @@ func TestFileSizeLimitChild(t *testing.T) {
 	stages := func(stage string, _ *storeFS) error {
 		os.Stdout.WriteString("CHILD-STAGE: " + stage + "\n")
 		if stage == "refresh-returned" && limit > 0 {
-			return syscall.Setrlimit(syscall.RLIMIT_FSIZE, &syscall.Rlimit{Cur: limit, Max: limit})
+			return syscall.Setrlimit(syscall.RLIMIT_FSIZE, &syscall.Rlimit{Cur: limit, Max: unlimited.Max})
 		}
 		return nil
 	}
 	_, importErr := importAtClock(t, store, os.Getenv("PRUFYX_FSIZE_CHILD_PACKAGE"), time.Time{}, stages)
-	// Written to a pipe, which the limit does not cover.
+	// The limit is for the import only: a run with coverage writes its data
+	// files when this process ends.
+	if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &unlimited); err != nil {
+		t.Fatal(err)
+	}
 	os.Stdout.WriteString("CHILD-IMPORT-ERROR: " + errString(importErr) + "\n")
 }
 
