@@ -196,6 +196,44 @@ func TestReductionsOfAPackWithACommunityRule(t *testing.T) {
 	if out, err := WithoutCommunity(wrong); err != nil || !bytes.Equal(out, wrong) || admit(t, out) == nil {
 		t.Fatalf("a community level without a community rule: %v", err)
 	}
+	// Nor by WithoutForeign, which removes other rules of the same pack.
+	out, err := WithoutForeign(wrong)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(out, []byte(schemaCommunity)) || admit(t, out) == nil {
+		t.Fatal("WithoutForeign repaired a community level that no community rule was removed from")
+	}
+}
+
+// Every record section loses the records of community components and keeps the
+// others, and records alone never lower the schema.
+func TestWithoutCommunityStripsEveryRecordSection(t *testing.T) {
+	const community = `{"component":"pkg:github/kubernetes-sigs/cluster-api"}`
+	const other = `{"component":"pkg:github/kubernetes/kubernetes"}`
+	free, err := WithoutCommunity(data(t, "rules.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, member := range []string{"lineAttestations", membersPolicies, membersServed} {
+		p, err := extractpack.ParsePack(free)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.Members["schema"] = json.RawMessage(`"` + schemaCommunity + `"`)
+		p.Members[member] = json.RawMessage(`[` + community + `,` + other + `]`)
+		with, err := p.Render()
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := WithoutCommunity(with)
+		if err != nil {
+			t.Fatalf("%s: %v", member, err)
+		}
+		if bytes.Contains(out, []byte("cluster-api")) || !bytes.Contains(out, []byte("pkg:github/kubernetes/kubernetes")) || !bytes.Contains(out, []byte(schemaCommunity)) {
+			t.Fatalf("%s: community record left, other record lost or schema changed", member)
+		}
+	}
 }
 
 // WithoutForeign leaves a pack without mechanical rules of other projects

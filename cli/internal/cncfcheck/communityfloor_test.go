@@ -354,11 +354,20 @@ func TestCheckCommunityTargetsForClient(t *testing.T) {
 	b := communityBundle(t)
 	index, _ := buildCommunityTargets(t, b)
 	const beta1, beta2 = "v0.1.0-beta.1", "v0.1.0-beta.2"
-	// The control package lists cluster-api and every community project with
-	// shipped data. A release below the floor accepts it only while it knows
-	// every listed community project: a project with data that a release does
-	// not know is the case the publisher leaves out, and the check names it.
-	for _, oldest := range []string{beta1, beta2} {
+	// The control package lists cluster-api, the shipped one every community
+	// project with shipped data. A release below the floor accepts either only
+	// while it knows every listed community project: a project with data that
+	// a release does not know is the case the publisher leaves out, and the
+	// check names it.
+	shippedIndex, _, err := BuildEmbeddedExternalTargets("1", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, listed := range []struct {
+		index  ExternalTarget
+		oldest string
+	}{{index, beta1}, {index, beta2}, {shippedIndex, beta1}, {shippedIndex, beta2}} {
+		index, oldest := listed.index, listed.oldest
 		unknown := ""
 		for slug, entry := range indexProjects(t, index) {
 			if entry.Catalog != CatalogCommunity {

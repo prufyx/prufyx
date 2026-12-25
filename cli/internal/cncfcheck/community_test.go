@@ -43,23 +43,13 @@ func communityEntry() Entry {
 	return Entry{Project: communitySlug, Description: "Synthetic test-only CRD version removal of a community project.", RequiredFacts: []Fact{{Side: "proposed", ID: communityFact, Component: communityComponent, Type: constraintengine.FactSet, Description: "Custom-resource versions of the Cluster API custom resources."}}, Rule: json.RawMessage(rule)}
 }
 
-// communityPack is the embedded pack plus entries under schema.
-func communityPack(t *testing.T, schema string, entries ...Entry) []byte {
-	t.Helper()
-	return packPlus(t, shippedPack(t), schema, entries...)
-}
-
-// communityFreePack is communityPack over the embedded pack without its own
-// community data, so that the entries given are the only community ones.
+// communityFreePack is the embedded pack without its own community data, plus
+// entries under schema: the entries given are the only community ones, so a
+// synthetic rule never collides with a shipped one.
 func communityFreePack(t *testing.T, schema string, entries ...Entry) []byte {
 	t.Helper()
 	pack := shippedPack(t)
 	dropCommunity(t, &pack)
-	return packPlus(t, pack, schema, entries...)
-}
-
-func packPlus(t *testing.T, pack rulePack, schema string, entries ...Entry) []byte {
-	t.Helper()
 	// The pack models community entries and attestations: the release-note
 	// crossing rules need a higher schema level and play no part here.
 	kept, err := externalEntries(pack.Entries)
@@ -81,7 +71,7 @@ func communityBundle(t *testing.T, entries ...Entry) bundle {
 	if len(entries) == 0 {
 		entries = []Entry{communityEntry()}
 	}
-	b, err := assembleWith(communityPack(t, packSchemaCommunity, entries...), compiledDefinitions())
+	b, err := assembleWith(communityFreePack(t, packSchemaCommunity, entries...), compiledDefinitions())
 	if err != nil {
 		t.Fatalf("community pack refused: %v", err)
 	}
@@ -324,9 +314,12 @@ func TestCommunityEntryNeedsItsOwnPackSchema(t *testing.T) {
 		if _, err := assembleWith(communityFreePack(t, schema, entry), compiledDefinitions()); !errors.Is(err, ErrIntegrity) {
 			t.Fatalf("community entry under %s accepted: %v", schema, err)
 		}
-		// Also beside whatever community data the embedded pack ships.
-		if _, err := assembleWith(communityPack(t, schema, entry), compiledDefinitions()); !errors.Is(err, ErrIntegrity) {
-			t.Fatalf("shipped pack with a community entry under %s accepted: %v", schema, err)
+		// The embedded pack's own community data is refused there too.
+		if shipped := shippedPack(t); communityEntryCount(shipped) != 0 {
+			shipped.Schema = schema
+			if _, err := assembleWith(mustMarshal(t, shipped), compiledDefinitions()); !errors.Is(err, ErrIntegrity) {
+				t.Fatalf("shipped community entries under %s accepted: %v", schema, err)
+			}
 		}
 	}
 	// The community schema is used only with a community entry.
@@ -389,12 +382,12 @@ func TestCommunityEntryShapeIsClosed(t *testing.T) {
 			return e
 		}(),
 	} {
-		if _, err := assembleWith(communityPack(t, packSchemaCommunity, entry), compiledDefinitions()); err == nil {
+		if _, err := assembleWith(communityFreePack(t, packSchemaCommunity, entry), compiledDefinitions()); err == nil {
 			t.Fatalf("%s admitted", name)
 		}
 	}
 	// The control: the good shape is admitted by the same helper.
-	if _, err := assembleWith(communityPack(t, packSchemaCommunity, communityEntry()), compiledDefinitions()); err != nil {
+	if _, err := assembleWith(communityFreePack(t, packSchemaCommunity, communityEntry()), compiledDefinitions()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -406,7 +399,7 @@ func TestCommunityEntryCannotClaimCNCFIdentity(t *testing.T) {
 	cncf := crdKafkaEntry()
 	cncf.Rule = json.RawMessage(strings.NewReplacer(crdStrimziComponent, communityComponent, crdStrimziFact, communityFact).Replace(string(cncf.Rule)))
 	cncf.RequiredFacts[0].ID, cncf.RequiredFacts[0].Component = communityFact, communityComponent
-	if _, err := assembleWith(communityPack(t, packSchemaCommunity, cncf, communityEntry()), compiledDefinitions()); !errors.Is(err, ErrIntegrity) {
+	if _, err := assembleWith(communityFreePack(t, packSchemaCommunity, cncf, communityEntry()), compiledDefinitions()); !errors.Is(err, ErrIntegrity) {
 		t.Fatalf("CNCF project's entry with a community component admitted: %v", err)
 	}
 	b := communityBundle(t)
@@ -422,26 +415,27 @@ func TestCommunityEntryCannotClaimCNCFIdentity(t *testing.T) {
 
 func TestCommunityStaysOutOfTheCNCFCountsAndCorpus(t *testing.T) {
 	t.Parallel()
-	base, err := load()
-	if err != nil {
-		t.Fatal(err)
-	}
+	base := plainShippedBundle(t)
+	shipped := mustLoad(t)
 	b := communityBundle(t)
-	// The catalogue is the CNCF landscape's: same projects, same counts.
+	// The catalogue is the CNCF landscape's: same projects, same counts, with
+	// the shipped community data and with the synthetic rule.
 	before, err := catalogue(base, false, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	after, err := catalogue(b, false, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if after.Catalogued != before.Catalogued || after.SourceRuleCovered != before.SourceRuleCovered || len(after.Projects) != len(before.Projects) {
-		t.Fatalf("catalogue changed: %d/%d/%d -> %d/%d/%d", before.Catalogued, before.SourceRuleCovered, len(before.Projects), after.Catalogued, after.SourceRuleCovered, len(after.Projects))
-	}
-	for _, p := range after.Projects {
-		if isCommunitySlug(p.Slug) || p.SourceRuleCount != 0 && p.Slug == communitySlug {
-			t.Fatalf("catalogue lists community project %s", p.Slug)
+	for name, pack := range map[string]bundle{"shipped": shipped, "with the synthetic rule": b} {
+		after, err := catalogue(pack, false, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if after.Catalogued != before.Catalogued || after.SourceRuleCovered != before.SourceRuleCovered || len(after.Projects) != len(before.Projects) {
+			t.Fatalf("%s: catalogue changed: %d/%d/%d -> %d/%d/%d", name, before.Catalogued, before.SourceRuleCovered, len(before.Projects), after.Catalogued, after.SourceRuleCovered, len(after.Projects))
+		}
+		for _, p := range after.Projects {
+			if isCommunitySlug(p.Slug) {
+				t.Fatalf("%s: catalogue lists community project %s", name, p.Slug)
+			}
 		}
 	}
 	if _, err := catalogue(b, false, communitySlug); !errors.Is(err, ErrInvalid) {
@@ -449,8 +443,8 @@ func TestCommunityStaysOutOfTheCNCFCountsAndCorpus(t *testing.T) {
 	}
 	// The corpus attestation never lists a community component, so a scope
 	// naming one is never called complete.
-	slugs, owned := communityTable()
-	for name, pack := range map[string]bundle{"shipped": base, "with the synthetic rule": b} {
+	_, owned := communityTable()
+	for name, pack := range map[string]bundle{"shipped": shipped, "with the synthetic rule": b} {
 		components, err := pack.corpusComponents()
 		if err != nil {
 			t.Fatal(err)
@@ -475,10 +469,6 @@ func TestCommunityStaysOutOfTheCNCFCountsAndCorpus(t *testing.T) {
 		if item.Project == communitySlug {
 			found++
 			if item.Catalog != CatalogCommunity || item.RuleID != communityRuleID {
-				t.Fatalf("identity %+v", item)
-			}
-		} else if slugs[item.Project] {
-			if item.Catalog != CatalogCommunity {
 				t.Fatalf("identity %+v", item)
 			}
 		} else if item.Catalog != "" {
@@ -745,16 +735,19 @@ func TestCommunityScanKnowledge(t *testing.T) {
 	}
 	// A community project without data stays unknown, and a CNCF project is
 	// never labelled.
+	shipped, err := newScanKnowledge(mustLoad(t))
+	if err != nil {
+		t.Fatal(err)
+	}
 	withData := shippedCommunityData(t)
 	for _, p := range customresources.CommunityProjects() {
-		if p.Slug == communitySlug {
-			continue
-		}
+		// Shipped data makes a project known, with the community label.
 		if withData[p.Slug] {
-			// Its shipped data makes it known, with the community label.
-			if _, ok := k.Component(p.Slug); !ok || k.Catalog(p.Slug) != CatalogCommunity {
+			if _, ok := shipped.Component(p.Slug); !ok || shipped.Catalog(p.Slug) != CatalogCommunity {
 				t.Fatalf("%s has shipped data but is unknown or unlabelled", p.Slug)
 			}
+		}
+		if p.Slug == communitySlug {
 			continue
 		}
 		if _, ok := k.Component(p.Slug); ok || k.Catalog(p.Slug) != "" {

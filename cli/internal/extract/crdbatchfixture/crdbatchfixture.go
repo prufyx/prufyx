@@ -143,8 +143,8 @@ func Without(pack []byte) ([]byte, error) {
 }
 
 // WithoutCommunity returns pack without the rules of community-catalog
-// projects and the line attestations of their components, rendered like the
-// shipped pack. A pack that holds neither is returned unchanged. Tests that
+// projects and the line, path and served-API records of their components,
+// rendered like the shipped pack. A pack that holds neither is returned unchanged. Tests that
 // reduce the shipped pack to a lower schema, or add a community rule of their
 // own, start from it. When the last community rule leaves a pack at the
 // community level, the pack takes the level of what remains; any other schema
@@ -170,40 +170,65 @@ func WithoutCommunity(pack []byte) ([]byte, error) {
 			kept = append(kept, raw)
 		}
 	}
-	changed := len(kept) != len(p.Entries)
+	removedRule := len(kept) != len(p.Entries)
+	changed := removedRule
 	p.Entries = kept
-	if section, has := p.Members["lineAttestations"]; has {
-		var atts, keptAtts []json.RawMessage
-		if err := json.Unmarshal(section, &atts); err != nil {
+	for _, member := range []string{"lineAttestations", membersPolicies, membersServed} {
+		section, has := p.Members[member]
+		if !has {
+			continue
+		}
+		var records, keptRecords []json.RawMessage
+		if err := json.Unmarshal(section, &records); err != nil {
 			return nil, err
 		}
-		for _, raw := range atts {
-			var a struct {
+		for _, raw := range records {
+			var r struct {
 				Component string `json:"component"`
 			}
-			if err := json.Unmarshal(raw, &a); err != nil {
+			if err := json.Unmarshal(raw, &r); err != nil {
 				return nil, err
 			}
-			if !components[a.Component] {
-				keptAtts = append(keptAtts, raw)
+			if !components[r.Component] {
+				keptRecords = append(keptRecords, raw)
 			}
 		}
-		if len(keptAtts) != len(atts) {
-			changed = true
-			if len(keptAtts) == 0 {
-				delete(p.Members, "lineAttestations")
-			} else if p.Members["lineAttestations"], err = json.Marshal(keptAtts); err != nil {
-				return nil, err
-			}
+		if len(keptRecords) == len(records) {
+			continue
+		}
+		changed = true
+		if len(keptRecords) == 0 {
+			delete(p.Members, member)
+		} else if p.Members[member], err = json.Marshal(keptRecords); err != nil {
+			return nil, err
 		}
 	}
 	if !changed {
 		return pack, nil
 	}
-	if err := lowerCommunitySchema(p); err != nil {
-		return nil, err
+	if removedRule {
+		if err := lowerCommunitySchema(p); err != nil {
+			return nil, err
+		}
 	}
 	return p.Render()
+}
+
+// communityEntries counts the entries of community projects.
+func communityEntries(entries []json.RawMessage) (int, error) {
+	n := 0
+	for _, raw := range entries {
+		var e struct {
+			Project string `json:"project"`
+		}
+		if err := json.Unmarshal(raw, &e); err != nil {
+			return 0, err
+		}
+		if customresources.IsCommunity(e.Project) {
+			n++
+		}
+	}
+	return n, nil
 }
 
 // lowerCommunitySchema states the schema of a pack at the community level that
@@ -282,10 +307,21 @@ func WithoutForeign(pack []byte) ([]byte, error) {
 			kept = append(kept, raw)
 		}
 	}
-	p.Entries = kept
-	// Removing the last community rule leaves the community pack level.
-	if err := lowerCommunitySchema(p); err != nil {
+	before, err := communityEntries(p.Entries)
+	if err != nil {
 		return nil, err
+	}
+	left, err := communityEntries(kept)
+	if err != nil {
+		return nil, err
+	}
+	p.Entries = kept
+	// Removing the last community rule leaves the community pack level. A
+	// pack that lost none keeps its level, so the loader still judges it.
+	if left < before {
+		if err := lowerCommunitySchema(p); err != nil {
+			return nil, err
+		}
 	}
 	if _, has := p.Members["lineAttestations"]; !has {
 		return p.Render()
