@@ -45,7 +45,8 @@ spec:
 func TestCompareNothingComparedFailsUnderBlocked(t *testing.T) {
 	switchCompare(t)
 	changed := strings.ReplaceAll(nothingCustom, "size: 1", "size: 2")
-	unread := nothingCustom + "---\napiVersion: v1\nkind: ConfigMap\nmetadata: {name: {{ .Name }}}\n"
+	// The items of an object that is no List are not read.
+	unread := nothingCustom + "---\napiVersion: example.io/v1\nkind: Widgets\nmetadata: {name: many, namespace: shop}\nitems: []\n"
 	renamed := strings.ReplaceAll(compareDeployment, "name: web", "name: other")
 	plain := []string{"--to", "kubernetes=1.34.0", "--plain-files"}
 	for name, tc := range map[string]struct {
