@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/prufyx/prufyx/cli/internal/customresources"
 	"github.com/prufyx/prufyx/cli/internal/extract"
 )
 
@@ -49,6 +50,8 @@ type treeRun struct {
 	tg     Target
 	derive bool
 	links  map[string]bool
+	// ix replaces the default synthetic ownership.
+	ix *customresources.Index
 }
 
 func (tr treeRun) run(t *testing.T, from, to map[string]string) (extract.PairRecord, PairProof, *extract.Output) {
@@ -60,7 +63,11 @@ func (tr treeRun) run(t *testing.T, from, to map[string]string) (extract.PairRec
 	}
 	repo, err := extract.ParseRepo(tr.tg.Repo)
 	must(t, err)
-	x := New(tr.tg).WithIndex(syntheticOwnership(tr.tg, synthGroup))
+	ix := syntheticOwnership(tr.tg, synthGroup)
+	if tr.ix != nil {
+		ix = *tr.ix
+	}
+	x := New(tr.tg).WithIndex(ix)
 	if tr.derive {
 		x = x.WithDerivedTrees()
 	}
