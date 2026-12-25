@@ -73,8 +73,8 @@ func TestReadmeCommunityLine(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"each of the 2 projects of the release-line snapshot outside the community group (3 upgrades between consecutive release lines)",
-		"of their last five minor upgrades (A, B or S below), among the projects of the release-line snapshot outside the community group | ",
+		"each of the 2 projects of the release-line snapshot that the table does not mark as community (3 upgrades between consecutive release lines)",
+		"of their last five minor upgrades (A, B or S below), among the projects of the release-line snapshot that the table does not mark as community | ",
 		"2 of 2 in the fleet; 1 of 1 in the community group, which is marked in the table and outside the release-line fleet.",
 		"| comm (community) | community, outside the release-line fleet |",
 	} {

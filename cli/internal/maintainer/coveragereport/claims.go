@@ -116,7 +116,7 @@ func RenderBasisSentence(packs ...[]byte) (string, error) {
 		return "", err
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "Of the %d active rules shipped today, %s. A `reviewed` rule was established by a person who read the cited upstream evidence. A `mechanical` rule was derived from upstream source by an extractor program that is re-run and checked before the rule is accepted; no person reviewed it rule by rule.", nRules, rc)
+	fmt.Fprintf(&b, "Of the %d active rules shipped today, %s. For a `reviewed` rule, the cited upstream source was checked in our own process, mostly by automated programs; we cannot show for each rule that a person read it. A `mechanical` rule was derived from upstream source by an extractor program that is re-run and checked before the rule is accepted; no person reviewed it rule by rule.", nRules, rc)
 	if nAtts > 0 {
 		fmt.Fprintf(&b, " The %d release-line attestations and served-API lists are separate records: %s.", nAtts, ac)
 	}

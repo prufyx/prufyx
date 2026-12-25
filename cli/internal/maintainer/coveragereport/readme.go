@@ -127,7 +127,7 @@ func RenderREADMEBlock(r Report, inventoryJSON []byte, now time.Time) (string, e
 	w("| CNCF source rules, active | %d across %d projects (%d withdrawn, not used) |\n", c["cncfSourceRules"], c["cncfRuleProjects"], c["cncfSourceRulesWithdrawn"])
 	w("| Rules for further, non-CNCF projects | %d across %d projects |\n", c["communityProjectSourceRules"], c["communityProjectRuleProjects"])
 	w("| Projects with at least one executable check (a rule, a named check or a profile; says nothing about which upgrades it decides) | %d |\n", c["executableProjects"])
-	w("| Projects with a rule or attestation that decides at least one of their last five minor upgrades (A, B or S below) | %d of %d |\n", r.withPairs, f.Projects)
+	w("| Projects with a rule or attestation that decides at least one of their last five minor upgrades (A, B or S below), among the projects of the release-line snapshot that the table does not mark as community | %d of %d |\n", r.withPairs, f.Projects)
 	w("| Projects catalogued with retained public sources | %d (%d of them source-only, no check) |\n", c["selectedSourceProjects"], c["selectedSourceOnlyProjects"])
 	w("| Projects with reviewed CRD targets (a reviewed `crd.custom_resource_versions` target) | %d |\n", r.CRDVersionProjects)
 	w("| "+readmeCRDLabel+" | %d |\n\n", r.CRDPublishedProjects)
@@ -138,7 +138,7 @@ func RenderREADMEBlock(r Report, inventoryJSON []byte, now time.Time) (string, e
 	if forms.Fleet.Pairs != f.Pairs {
 		return "", fmt.Errorf("report: the forms table has %d fleet pairs, the fleet totals %d", forms.Fleet.Pairs, f.Pairs)
 	}
-	w("Version-coverage by form, over the last five minor upgrades of each of the %d CNCF-catalog projects of the snapshot (%d upgrades between consecutive release lines). Each upgrade is counted once, under its strongest form, in this order: A/B decided, then k8s served-API, then S, then L, then G. Only A/B is called decided: a valid rule or attestation covers every version of both release lines. k8s served-API is an answer from the Kubernetes served-API family alone. S is a rule for one exact version pair only. L is listed, not judged: the change is listed, the answer is ATTENTION, never PASS. G is a gap, with its reason. There is no total over the forms.\n\n", f.Projects, f.Pairs)
+	w("Version-coverage by form, over the last five minor upgrades of each of the %d projects of the release-line snapshot that the table does not mark as community (%d upgrades between consecutive release lines). Each upgrade is counted once, under its strongest form, in this order: A/B decided, then k8s served-API, then S, then L, then G. Only A/B is called decided: a valid rule or attestation covers every version of both release lines. k8s served-API is an answer from the Kubernetes served-API family alone. S is a rule for one exact version pair only. L is listed, not judged: the change is listed, the answer is ATTENTION, never PASS. G is a gap, with its reason. There is no total over the forms.\n\n", f.Projects, f.Pairs)
 	w("%s\n\n", decidedSentence(r))
 	w("Projects with an answer of any form (A/B, k8s served-API, S or L): %d of %d in the fleet", forms.Fleet.ProjectsWithAnswer, forms.Fleet.Projects)
 	if cc := r.CommunityCatalog; cc != nil {
