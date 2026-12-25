@@ -213,7 +213,7 @@
             {
               "level": "warning",
               "message": {
-                "text": "1 document(s) contain unrendered templates - render them (for example with helm template) and scan the output"
+                "text": "1 document(s) may hold unrendered templates or unresolved variables; first: ConfigMap metadata.name (line 1) - render them (for example with helm template, after any variable substitution) and scan the output; if they are already rendered, check those documents by hand"
               },
               "descriptor": {
                 "id": "DOCUMENTS_TEMPLATED"
@@ -528,7 +528,7 @@
           "ruleIndex": 5,
           "level": "warning",
           "message": {
-            "text": "1 document(s) contain unrendered templates - render them (for example with helm template) and scan the output"
+            "text": "1 document(s) may hold unrendered templates or unresolved variables; first: ConfigMap metadata.name (line 1) - render them (for example with helm template, after any variable substitution) and scan the output; if they are already rendered, check those documents by hand"
           },
           "locations": [
             {

@@ -219,7 +219,7 @@ func (r *customResourceRun) componentGaps() {
 	counts := omissionCounts(r.workspace.Omissions)
 	for _, key := range []scanreport.GapKey{scanreport.GapDocumentsTemplated, scanreport.GapDocumentsLists, scanreport.GapDocumentsFiles, scanreport.GapDocumentsShape} {
 		if counts[key] > 0 {
-			r.rootGap(key, counts[key])
+			r.rootGap(key, omissionArgs(key, counts[key], r.workspace.Omissions)...)
 		}
 	}
 	if len(r.workspace.Documents) == 0 && len(r.workspace.Omissions) == 0 {

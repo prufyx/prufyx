@@ -297,8 +297,9 @@ var gapMessages = map[GapKey]gapMessage{
 		"add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true", 0},
 	GapDistributionNotCovered: {"the %[1]s distribution is %[2]s; only official_upstream is evaluated",
 		"check your distribution's release notes by hand", 2},
-	GapDocumentsTemplated: {"%[1]d document(s) contain unrendered templates",
-		"render them (for example with helm template) and scan the output", 1},
+	// The second argument names the field of the first one, never a value.
+	GapDocumentsTemplated: {"%[1]d document(s) may hold unrendered templates or unresolved variables; first: %[2]s",
+		"render them (for example with helm template, after any variable substitution) and scan the output; if they are already rendered, check those documents by hand", 2},
 	GapDocumentsLists: {"%[1]d document(s) are nested lists or lists that cannot be resolved",
 		"flatten the lists, or pass each object as its own document", 1},
 	GapDocumentsFiles: {"%[1]d file(s) or directories were not read (symlink, special file, hidden directory, or other name than .yaml, .yml, .json)",

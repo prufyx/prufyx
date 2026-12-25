@@ -844,6 +844,9 @@ func splitUnknown(knowledge componentCatalog, effective *scanconfig.Effective, n
 		if _, community := cncfprepare.CommunityCustomResourceProject(slug); community {
 			declared.Component, declared.Reason = slug, UnknownNotCovered
 			declared.Detail = slug + " is in the community catalog; scan reads no knowledge about community projects yet"
+		} else if slices.Contains(knowledge.Projects(), slug) {
+			declared.Component, declared.Reason = slug, UnknownNotCovered
+			declared.Detail = slug + " is in the catalog; scan reads no knowledge about it yet"
 		} else {
 			detail := slug + " is not in the catalog"
 			if near := closest(slug, knowledge.Projects(), 3); len(near) > 0 {
@@ -973,6 +976,22 @@ func omissionCounts(omissions []intake.Omission) map[scanreport.GapKey]int {
 		counts[outcome.gap]++
 	}
 	return counts
+}
+
+// omissionArgs are the arguments of the gap that counts n omissions of key:
+// the templated gap also names the field of the first templated one.
+func omissionArgs(key scanreport.GapKey, n int, omissions []intake.Omission) []any {
+	if key != scanreport.GapDocumentsTemplated {
+		return []any{n}
+	}
+	where := "a document that was not read"
+	for _, omission := range omissions {
+		if omission.Where != "" {
+			where = omission.Where
+			break
+		}
+	}
+	return []any{n, where}
 }
 
 func omitted(source intake.Source, reason string) scanreport.Omitted {

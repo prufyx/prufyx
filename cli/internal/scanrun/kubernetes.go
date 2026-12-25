@@ -250,7 +250,7 @@ func (r *kubernetesRun) componentGaps() map[scanreport.GapKey]scanreport.Gap {
 		}
 	}
 	for key, n := range omissionCounts(r.workspace.Omissions) {
-		add(key, n)
+		add(key, omissionArgs(key, n, r.workspace.Omissions)...)
 	}
 	if len(r.workspace.Documents) == 0 && len(r.workspace.Omissions) == 0 {
 		add(scanreport.GapDocumentsEmpty)
@@ -861,7 +861,7 @@ func (r *kubernetesRun) preparationGaps(prepared cncfprepare.Prepared, ruleID, c
 		}
 		switch outcome.gap {
 		case scanreport.GapDocumentsTemplated:
-			return []string{r.rootGap(outcome.gap, len(r.workspace.Omissions))}
+			return []string{r.rootGap(outcome.gap, omissionArgs(outcome.gap, len(r.workspace.Omissions), r.workspace.Omissions)...)}
 		case scanreport.GapDocumentsUnresolved, scanreport.GapDocumentsPaginated, scanreport.GapAPIVersionNotReviewed:
 			return []string{r.rootGap(outcome.gap)}
 		case scanreport.GapDeclarationScope:
