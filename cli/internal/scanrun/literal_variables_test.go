@@ -98,6 +98,18 @@ func TestScanVariablesInConfigMapConfiguration(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) { run(t, input, scanreport.ExitUnknown) })
 	}
+	// The check reads these keys of any map, data included.
+	for name, data := range map[string]string{
+		"args read from data":    "{args: 'kube-apiserver ${EXTRA}'}",
+		"command read from data": "{command: 'kube-apiserver ${EXTRA}'}",
+		"component name in data": "{name: '${C}', args: '--feature-gates=X=true'}",
+		"image in data":          "{image: '${I}', args: '--feature-gates=X=true'}",
+		"removed API in data":    "{apiVersion: '${V}', kind: PodSecurityPolicy}",
+	} {
+		t.Run(name, func(t *testing.T) {
+			run(t, "---\napiVersion: v1\nkind: ConfigMap\nmetadata: {name: c}\ndata: "+data+"\n", scanreport.ExitUnknown)
+		})
+	}
 	// Every kind the check decodes is one whose variables are not set aside.
 	for kind := range componentConfigKinds {
 		t.Run("decoded kind "+kind, func(t *testing.T) {
