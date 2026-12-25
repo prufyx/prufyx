@@ -71,7 +71,7 @@ func TestTableRefused(t *testing.T) {
 			v := c.Charts[0].Versions
 			v[0], v[1] = v[1], v[0]
 		}),
-		"twice a version":   rewrite(func(c *Table) { v := c.Charts[0].Versions; v[1].Version = v[0].Version }),
+		"twice a version":    rewrite(func(c *Table) { v := c.Charts[0].Versions; v[1].Version = v[0].Version }),
 		"missing definition": rewrite(func(c *Table) { delete(c.Definitions, c.Sets[first.Set][0]) }),
 		"unused definition": rewrite(func(c *Table) {
 			extra := def
