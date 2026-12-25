@@ -327,8 +327,8 @@ func (r chartRun) labelNotes(labels []string, setAside []UnknownComponent) {
 	}
 }
 
-// chartLabels are the helm.sh/chart labels of the workloads.
-func chartLabels(documents []intake.Document) []string {
+// workloadChartLabels are the helm.sh/chart labels of the workloads.
+func workloadChartLabels(documents []intake.Document) []string {
 	var out []string
 	for _, document := range documents {
 		for _, labels := range labelSets(document) {

@@ -436,9 +436,9 @@ var gapMessages = map[GapKey]gapMessage{
 		"give the cluster's target version with --to kubernetes=X.Y.Z and scan again", 1},
 	// The second argument of the next two is the span, as for a component
 	// with no scan knowledge.
-	GapChartNotComponent: {"%[1]s is a Helm chart, not a component: its versions are chart versions, so nothing about this upgrade%[2]s was checked",
+	GapChartNotComponent: {"%[1]s is a Helm chart, not a component: these are chart versions, so the upgrade%[2]s was not checked",
 		"give the versions of what it installs, read from their images; see the other gaps", 2},
-	GapChartNoRules: {"chart %[2]s has no reviewed chart source; these are chart versions, so nothing about this upgrade%[3]s was checked",
+	GapChartNoRules: {"chart %[2]s has no reviewed chart source; these are chart versions, so the upgrade%[3]s was not checked",
 		"give the own versions of %[1]s with --from and --to, without --chart", 3},
 	GapChartInstalls: {"chart %[1]s installs %[2]s; a chart version is not its version, so it was not checked",
 		"give --from %[2]s=VERSION with its own version (see its image), the same for --to, without --chart", 2},
