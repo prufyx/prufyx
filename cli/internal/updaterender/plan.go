@@ -209,6 +209,8 @@ type planner struct {
 	// step is the changed line; dependency the name of the chart dependency.
 	step       bump
 	dependency string
+	// What nobody declared, set by declarations.
+	noTarget, noCurrent, noDistribution bool
 	// What is used of the bounds of the plan, see budget.go.
 	spent int
 	over  bool
@@ -1209,6 +1211,9 @@ func (p *planner) finish(plan Plan, note []string) Plan {
 	if !p.o.ClusterMatchesOld {
 		note = append(note, "not declared that the cluster holds the old render: a changed fixed field is not BLOCKED")
 	}
+	if missing := p.missing(); len(missing) > 0 {
+		note = append(note, "not declared, give in one run each that you know: "+strings.Join(missing, ", "))
+	}
 	if plan.Skipped = p.skippedLine(); plan.Skipped != "" {
 		note = append(note, plan.Skipped)
 	}
@@ -1278,6 +1283,24 @@ func (p *planner) image(h hit, b bump) (target, []string, string, error) {
 	return t, args, expect, err
 }
 
+// missing are the flags of all declarations nobody gave.
+func (p *planner) missing() []string {
+	var out []string
+	if p.noTarget {
+		out = append(out, "--to kubernetes=X.Y.Z")
+	}
+	if !p.o.ClusterMatchesOld {
+		out = append(out, "--cluster-matches-old (only if the cluster runs what the old side renders)")
+	}
+	if p.noCurrent {
+		out = append(out, "--from kubernetes=X.Y.Z")
+	}
+	if p.noDistribution {
+		out = append(out, "--distribution NAME")
+	}
+	return out
+}
+
 // declarations are the target Kubernetes, its minor release, and what compare
 // is told about the cluster.
 func (p *planner) declarations() (string, string, []string, error) {
@@ -1325,6 +1348,7 @@ func (p *planner) declarations() (string, string, []string, error) {
 	if declared := config.Declarations.Kubernetes; distribution == "" && declared != nil && declared.Distribution != nil {
 		distribution = *declared.Distribution
 	}
+	p.noTarget, p.noCurrent, p.noDistribution = absent, current == "", distribution == ""
 	var extra []string
 	if current != "" {
 		running := kubeRE.FindStringSubmatch(current)
