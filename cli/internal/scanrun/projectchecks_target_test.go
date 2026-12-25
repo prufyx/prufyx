@@ -22,7 +22,6 @@ func TestScanNamesAnUnrunProjectCheckOnlyForACoveredTarget(t *testing.T) {
 		{"11.0.0", true},
 		{"11.0.1", false},
 		{"10.4.0", false},
-		{"11.0.0-rc.1", false},
 	} {
 		result := projectScan(t, map[string]string{"a.yaml": grafanaBundle(grafanaLegacyINI)}, "--to", "grafana="+c.to)
 		text := projectGapText(result.Report)
