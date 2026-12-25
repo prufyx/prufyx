@@ -242,6 +242,64 @@ func TestScanLokiCheckDoesNotBlockWhatItCannotShowIsRead(t *testing.T) {
 	}
 }
 
+// lokiImageBundle mounts the ConfigMap where the image's default command reads
+// its file.
+func lokiImageBundle(args, config string) string {
+	container := "image: grafana/loki:2.9.8\n" + args + "volumeMounts:\n- {name: config, mountPath: /etc/loki}\n"
+	return workloadYAML("StatefulSet", "loki", "logging", container, "- name: config\n  configMap: {name: loki}\n") + "---\n" + configMapYAML("loki", "logging", "local-config.yaml", config)
+}
+
+// The image's default file is read only when the image's default command and
+// arguments run: any argument replaces them.
+func TestScanLokiImageDefaultFileNeedsTheDefaultArguments(t *testing.T) {
+	t.Parallel()
+	config := lokiConfig("filesystem", "true")
+	for _, args := range []string{"", "args: []\n"} {
+		requireBlocked(t, projectScan(t, map[string]string{"a.yaml": lokiImageBundle(args, config)}, lokiUpgrade...), lokiSharedRule, lokiSchemaRule)
+	}
+	for _, args := range []string{"args: [\"-target=all\"]\n", "args: [\"-config.expand-env=true\"]\n"} {
+		requireUnread(t, projectScan(t, map[string]string{"a.yaml": lokiImageBundle(args, config)}, lokiUpgrade...), "command or arguments")
+	}
+}
+
+// knownKnowledge is knowledge that lists a component for which it has no
+// custom-resource run, as a knowledge database can.
+type knownKnowledge struct{ Knowledge }
+
+func (k knownKnowledge) Component(slug string) (string, bool) {
+	if slug == "grafana" {
+		return "pkg:github/grafana/grafana", true
+	}
+	return k.Knowledge.Component(slug)
+}
+
+func TestScanRunsProjectChecksOfAComponentTheKnowledgeLists(t *testing.T) {
+	t.Parallel()
+	_, paths := files(t, map[string]string{"a.yaml": grafanaBundle(grafanaLegacyINI)})
+	result, err := scan(t, knownKnowledge{embeddedKnowledge(t)}, append(append(append([]string{}, paths...), "--now", projectCheckNow), grafanaUpgrade...)...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkInvariants(t, result.Report)
+	requireBlocked(t, result, grafanaBlockRule)
+	if len(result.Report.Inventory) != 1 || result.Report.Inventory[0].Covered {
+		t.Fatalf("inventory: %+v", result.Report.Inventory)
+	}
+}
+
+// An argo-server Deployment that cannot be read is named beside one that is.
+func TestScanNamesTheArgoServerItCannotRead(t *testing.T) {
+	t.Parallel()
+	upgrade := []string{"--from", "argo-workflows=3.5.0", "--to", "argo-workflows=3.6.0"}
+	read := argoServer("quay.io/argoproj/argocli:v3.6.0", "[server, --basehref=/argo/]")
+	other := strings.Replace(read, "namespace: argo}", "namespace: b}", 1) + "        env:\n        - {name: A, value: b}\n"
+	result := projectScan(t, map[string]string{"a.yaml": read, "b.yaml": other}, upgrade...)
+	requireBlocked(t, result, argoBaseHrefRule)
+	if text := projectGapText(result.Report); !strings.Contains(text, "cannot read it exactly") {
+		t.Fatalf("the unread server is not named:\n%s", text)
+	}
+}
+
 func argoServer(image, args string) string {
 	return "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: argo-server, namespace: argo}\nspec:\n  template:\n    spec:\n      containers:\n      - name: argo-server\n        image: " + image + "\n        args: " + args + "\n"
 }
