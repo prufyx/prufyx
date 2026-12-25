@@ -121,7 +121,9 @@ It can be a blocked or undecided scan; the report headline shows which.
     a version that earlier releases stored.
   - KEDA into 2.18: the `type` setting of the cpu and memory scaler triggers is
     refused from 2.18.0 (use `metricType`), and no check reads the triggers. It
-    is said for every such step, also where no trigger uses the setting.
+    is said for every such step, also where no trigger uses the setting. A step
+    of the `keda` chart from `https://kedacore.github.io/charts` is read by the
+    chart versions, whose minor line is that of KEDA.
 
   This is a short list of what was seen, not a check of every project.
 - **Does not mean:** the upgrade is fine, and does not mean it is broken. It

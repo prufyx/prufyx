@@ -52,6 +52,42 @@ func TestUpgradePassLimit(t *testing.T) {
 	}
 }
 
+// A chart pair is read as a release pair only for the component's own release
+// chart on both sides; every other chart declaration reaches the matter.
+func TestPassLimitOnChartClaims(t *testing.T) {
+	t.Parallel()
+	const keda, strimzi = "pkg:github/kedacore/keda", "pkg:github/strimzi/strimzi-kafka-operator"
+	own := &ChartRef{Source: "https://kedacore.github.io/charts", Name: "keda"}
+	mirror := &ChartRef{Source: "https://charts.example.com", Name: "keda"}
+	other := &ChartRef{Source: "https://kedacore.github.io/charts", Name: "keda-add-ons-http"}
+	for name, test := range map[string]struct {
+		component         string
+		from, to          string
+		current, proposed *ChartRef
+		want              string
+	}{
+		"below the release":   {keda, "2.15.0", "2.16.0", own, own, "PASS"},
+		"into the release":    {keda, "2.17.0", "2.18.0", own, own, "UNKNOWN"},
+		"past the release":    {keda, "2.16.0", "2.19.0", own, own, "UNKNOWN"},
+		"unread version":      {keda, "two", "2.16.0", own, own, "UNKNOWN"},
+		"mirror":              {keda, "2.15.0", "2.16.0", mirror, mirror, "UNKNOWN"},
+		"other chart":         {keda, "2.15.0", "2.16.0", other, other, "UNKNOWN"},
+		"chart on one side":   {keda, "2.15.0", "2.16.0", own, nil, "UNKNOWN"},
+		"chart changes":       {keda, "2.15.0", "2.16.0", mirror, own, "UNKNOWN"},
+		"no release chart":    {strimzi, "0.50.0", "0.51.0", own, own, "UNKNOWN"},
+		"no chart, below":     {keda, "2.16.0", "2.17.0", nil, nil, "PASS"},
+		"no chart, into 2.18": {keda, "2.17.0", "2.18.0", nil, nil, "UNKNOWN"},
+	} {
+		input := inputDocument{
+			Current:  inputSide{Components: []inputComponent{{Component: test.component, Version: test.from, Chart: test.current}}},
+			Proposed: inputSide{Components: []inputComponent{{Component: test.component, Version: test.to, Chart: test.proposed}}},
+		}
+		if got := withholdUnconfirmed(input, test.component, Claim{Status: "PASS"}); got.Status != test.want {
+			t.Errorf("%s: %s %q, want %s", name, got.Status, got.NextAction, test.want)
+		}
+	}
+}
+
 // Every entry's sentence is whole: it names its source and fits the engine.
 func TestPassLimitSentences(t *testing.T) {
 	t.Parallel()

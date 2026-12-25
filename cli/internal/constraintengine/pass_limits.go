@@ -49,6 +49,20 @@ var passLimits = []passLimit{
 		"https://github.com/strimzi/strimzi-kafka-operator/blob/4836c7dd74ce/CHANGELOG.md#L7"},
 }
 
+// releaseCharts names, per component, the one chart whose every published 2.x
+// version carries an application of the same minor line, so a chart pair is
+// read as a release pair. Only a matter at a minor release may rest on it.
+// Source: https://github.com/kedacore/charts/blob/386805ed9b26/docs/index.yaml
+var releaseCharts = map[string]ChartRef{
+	"pkg:github/kedacore/keda": {Source: "https://kedacore.github.io/charts", Name: "keda"},
+}
+
+// releaseChart reports whether both sides declare the component's release chart.
+func releaseChart(component string, current, proposed *ChartRef) bool {
+	want, listed := releaseCharts[component]
+	return listed && current != nil && proposed != nil && *current == want && *proposed == want
+}
+
 // UpgradePassLimit reports whether the pair of component versions reaches an
 // open matter of the component, and if so says which one and where upstream
 // shows it. Several reached matters are reported one at a time, the latest
@@ -100,7 +114,7 @@ func withholdUnconfirmed(input inputDocument, component string, claim Claim) Cla
 	}
 	var why string
 	var open bool
-	if current.Chart != nil || proposed.Chart != nil {
+	if (current.Chart != nil || proposed.Chart != nil) && !releaseChart(component, current.Chart, proposed.Chart) {
 		// A chart version is not the release the matter is about.
 		why, open = UpgradePassLimit(component, "", "")
 	} else {
