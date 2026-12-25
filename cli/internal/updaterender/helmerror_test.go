@@ -47,6 +47,24 @@ func TestHelmReasonNamesTheClassOfTheError(t *testing.T) {
 	}
 }
 
+// The messages arrive in pieces of any size.
+func TestHelmSaidReadsPieces(t *testing.T) {
+	stderr := []byte(strings.Repeat("warning: x\n", 10<<10) + "Error: execution error at (a:1:1): x\nError\n")
+	for _, size := range []int{1, 3, 7, 4096, len(stderr)} {
+		var said HelmSaid
+		for rest := stderr; len(rest) > 0; {
+			n := min(size, len(rest))
+			if written, err := said.Write(rest[:n]); written != n || err != nil {
+				t.Fatal(written, err)
+			}
+			rest = rest[n:]
+		}
+		if got := said.Reason(); got != helmOwnCheck || len(said.tail) > helmSaidKept {
+			t.Errorf("pieces of %d: got %q, kept %d", size, got, len(said.tail))
+		}
+	}
+}
+
 // The words of two classes say no more than helm's message tells.
 func TestHelmReasonWordsClaimNoMoreThanIsKnown(t *testing.T) {
 	for stderr, want := range map[string]string{

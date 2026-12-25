@@ -46,7 +46,6 @@ const (
 
 const (
 	maxRenderBytes = 8 << 20
-	maxSaidBytes   = 32 << 10
 	helmLimit      = 120 * time.Second
 )
 
@@ -103,7 +102,7 @@ type Report struct {
 	// SourcesNotRead are the other sources of the application of the step,
 	// which were not rendered.
 	SourcesNotRead []string `json:"sourcesNotRead,omitempty"`
-	// HelmReason is the class of helm's error, see updaterender.HelmReason.
+	// HelmReason is the class of helm's error, see updaterender.HelmSaid.
 	HelmReason string `json:"helmReason,omitempty"`
 	// notServed: the new side uses an API version the target does not serve.
 	notServed bool
@@ -495,7 +494,7 @@ func (b *bounded) Write(p []byte) (int, error) {
 // renders runs the user's helm: each side twice. It
 // gets the arguments of the plan, an empty kubeconfig and an empty environment
 // but PATH. Its messages can quote values, so none is kept: of the one that made
-// a render fail only the class is, see updaterender.HelmReason.
+// a render fail only the class is, see updaterender.HelmSaid.
 func renders(ctx context.Context, plan updaterender.Plan, dirs map[string]string) (string, [4][]byte, error) {
 	var out [4][]byte
 	// The chart of an image step is a folder of the repository, which helm reads
@@ -523,19 +522,31 @@ func renders(ctx context.Context, plan updaterender.Plan, dirs map[string]string
 		return "", out, errWork
 	}
 	home := dirs["home"]
-	said := &bounded{limit: maxSaidBytes}
+	said := &updaterender.HelmSaid{}
 	run := runner(ctx, helm, "helm", dirs["cwd"], said, []string{
 		"PATH=" + os.Getenv("PATH"), "HOME=" + home, "TMPDIR=" + home, "KUBECONFIG=" + kubeconfig,
 		"HELM_CACHE_HOME=" + home + "/cache", "HELM_CONFIG_HOME=" + home + "/config", "HELM_DATA_HOME=" + home + "/data",
 		"HELM_PLUGINS=" + home + "/plugins", "HELM_REPOSITORY_CACHE=" + home + "/cache/repository",
 		"HELM_REPOSITORY_CONFIG=" + home + "/config/repositories.yaml", "HELM_REGISTRY_CONFIG=" + home + "/config/registry.json",
 	})
-	out, err = twice(run, [4][]string{plan.Old, plan.Old, plan.New, plan.New}, func(side string) *refusal {
+	// exited: the last run ended by itself with the status of a helm error. A
+	// signal, a time or a size limit leaves it false, and then no class is named.
+	exited := false
+	watched := func(limit int, args []string) ([]byte, bool, error) {
+		raw, over, err := run(limit, args)
+		var status *exec.ExitError
+		exited = !over && errors.As(err, &status) && status.ExitCode() == 1
+		return raw, over, err
+	}
+	out, err = twice(watched, [4][]string{plan.Old, plan.Old, plan.New, plan.New}, func(side string) *refusal {
 		return &refusal{"helm could not render the chart of the " + side + " side (a private or unreachable repository, a missing dependency or a values error)",
 			"run helm template yourself on that version to see its message"}
 	})
 	if err != nil {
-		return "", out, withReason{err, updaterender.HelmReason(said.kept.Bytes())}
+		if exited {
+			err = withReason{err, said.Reason()}
+		}
+		return "", out, err
 	}
 	return "helm " + versionOf(run, "version", "--short"), out, nil
 }
@@ -646,7 +657,7 @@ type program func(limit int, args []string) ([]byte, bool, error)
 
 // runner runs one program with exactly this environment, in an empty folder.
 // said, when given, holds the standard error of the last run.
-func runner(ctx context.Context, path, name, dir string, said *bounded, environment []string) program {
+func runner(ctx context.Context, path, name, dir string, said *updaterender.HelmSaid, environment []string) program {
 	return func(limit int, args []string) ([]byte, bool, error) {
 		limited, cancel := context.WithTimeout(ctx, helmLimit)
 		defer cancel()
@@ -655,8 +666,7 @@ func runner(ctx context.Context, path, name, dir string, said *bounded, environm
 		stdout := &bounded{limit: limit}
 		cmd.Stdout = stdout
 		if said != nil {
-			said.kept.Reset()
-			said.over = false
+			*said = updaterender.HelmSaid{}
 			cmd.Stderr = said
 		}
 		err := cmd.Run()
