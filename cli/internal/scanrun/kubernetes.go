@@ -678,7 +678,7 @@ func containsFact(facts []string, fact string) bool {
 // evaluateTransition prepares the engine input for one concrete transition
 // exactly as the single-file route does and evaluates it.
 func (r *kubernetesRun) evaluateTransition(from, to string) (evaluation, error) {
-	scan, err := cncfprepare.PrepareKubernetesScan(r.apply, from, to,r.declarations.distribution, r.declarations.applyRequired, r.declarations.scopeComplete, r.declarations.kubelet)
+	scan, err := cncfprepare.PrepareKubernetesScan(r.apply, from, to, r.declarations.distribution, r.declarations.applyRequired, r.declarations.scopeComplete, r.declarations.kubelet)
 	if err != nil {
 		return evaluation{}, ErrIntegrity
 	}
