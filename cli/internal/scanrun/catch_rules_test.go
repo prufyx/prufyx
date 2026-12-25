@@ -36,6 +36,16 @@ func packWithCandidate(t *testing.T, ruleID string) []byte {
 	if err := json.Unmarshal(pack["entries"], &entries); err != nil {
 		t.Fatal(err)
 	}
+	// A pack with an entry of a community project states its own schema level.
+	var owner struct {
+		Project string `json:"project"`
+	}
+	if err := json.Unmarshal(candidate, &owner); err != nil {
+		t.Fatal(err)
+	}
+	if isCommunity(owner.Project) {
+		pack["schema"] = json.RawMessage(`"prufyx.io/cncf-source-rule-pack/v1alpha12"`)
+	}
 	// The pack holds its entries in rule id order.
 	at, replaced := len(entries), false
 	for i, entry := range entries {
