@@ -380,12 +380,15 @@ class Documented(unittest.TestCase):
         for s in valued.values():
             self.assertIn("https://", s["valuesFrom"])
         self.assertEqual(json.loads(valued["renovate"]["values"]["renovate"]["config"]), {"token": "..."})
-        self.assertEqual(sorted(s["chart"] for s in doc["steps"] if "definitionsApply" in s),
-                         ["kube-prometheus-stack", "ps-operator"])
-        said = {s["chart"]: requests().definitions_said(requests().chart_of(s)) for s in doc["steps"]
-                if "definitionsApply" in s}
-        self.assertIn("README.md#upgrading-chart does not list these files", said["kube-prometheus-stack"])
-        self.assertIn("update-crd-helm.html lists these files", said["ps-operator"])
+        by_hand = [s for s in doc["steps"] if "definitionsApply" in s]
+        self.assertEqual(sorted({s["chart"] for s in by_hand}), ["kube-prometheus-stack", "ps-operator"])
+        # the percona page names the files of one release, so only a step to that release may say it lists them
+        for s in by_hand:
+            self.assertEqual(s["definitionsApply"]["listed"], (s["chart"], s["to"]) == ("ps-operator", "1.3.1"))
+        said = {(s["chart"], s["definitionsApply"]["listed"]): requests().definitions_said(requests().chart_of(s))
+                for s in by_hand}
+        self.assertIn("README.md#upgrading-chart does not list these files", said["kube-prometheus-stack", False])
+        self.assertIn("update-crd-helm.html lists these files", said["ps-operator", True])
 
 
 class Verify(base.Base):
