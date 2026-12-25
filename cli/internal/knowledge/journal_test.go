@@ -262,14 +262,17 @@ func TestImportSIGKILLRecoveryMatrix(t *testing.T) {
 				// anything. Here it does not, and the stopped import is still
 				// there to be resumed exactly.
 				wrongReceipt, err := Import(wrong, journalAdmission)
-				// The answer each case gives: an older revision on a store that
-				// holds one is a rollback; a stop right after the first state was
-				// accepted still asks for the exact retry; every other first
-				// import fails the pins of the request.
+				// The answer each case gives. Before the stopped import accepted a
+				// state, the different package fails the pins of the request
+				// (integrity). Once a state was accepted and the store already
+				// holds a revision, that state is the floor and the older
+				// package is a rollback. A first import stopped right after its
+				// first state was accepted still asks for the exact retry.
 				wantErr := ErrIntegrity
-				if established {
+				acceptedBefore := stage != "pending-published" && stage != "refresh-timestamp-fetch" && stage != "refresh-returned" && stage != "metadata-state-published"
+				if established && acceptedBefore {
 					wantErr = ErrRollback
-				} else if stage == "metadata-pending-accepted" {
+				} else if !established && stage == "metadata-pending-accepted" {
 					wantErr = ErrRecoveryRequired
 				}
 				if !errors.Is(err, wantErr) || wrongReceipt.Status == "IMPORTED" {
