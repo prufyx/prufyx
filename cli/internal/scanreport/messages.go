@@ -868,8 +868,8 @@ const (
 	labelRemovedDistributionFlagSeen = "seen %s on %s: %s %s accepted the option, %s refused it: %s"
 	labelRemovedDistributionGateSeen = "seen %s on %s: %s %s took the gate, %s did not start: %s"
 	// Arguments: option or gate, component, release, upstream source.
-	labelRemovedSettingFix      = "remove the option %s from the %s settings in this file before upgrading to Kubernetes %s; upstream: %s"
-	labelRemovedSettingGateFix  = "remove the feature gate %s from the %s settings in this file before upgrading to Kubernetes %s; upstream: %s"
+	labelRemovedSettingFix     = "remove the option %s from the %s settings in this file before upgrading to Kubernetes %s; upstream: %s"
+	labelRemovedSettingGateFix = "remove the feature gate %s from the %s settings in this file before upgrading to Kubernetes %s; upstream: %s"
 	// Short, so that the longest option name and source still fit MaxText.
 
 	labelRemovedKubeadmKubeletFix     = "remove %s here and from /var/lib/kubelet/kubeadm-flags.env on each node before Kubernetes %s; upstream: %s"
