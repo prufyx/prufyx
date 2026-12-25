@@ -184,7 +184,7 @@ func TestOCIFlowRef(t *testing.T) {
 	bad("digest only", "{digest: sha256:abc}", "{digest: sha256:abd}", ReasonNoVersion)
 	bad("semver only", `{semver: "0.3.6"}`, `{semver: "0.3.7"}`, ReasonNoVersion)
 	bad("key added", "{tag: 0.3.6}", "{tag: 0.3.7, semver: x}", ReasonNoVersion)
-	bad("tag twice", "{tag: 0.3.6, tag: 0.3.6}", "{tag: 0.3.7, tag: 0.3.7}", reasonYAML)
+	bad("tag twice", "{tag: 0.3.6, tag: 0.3.6}", "{tag: 0.3.7, tag: 0.3.7}", ReasonNoVersion)
 	bad("trailing comma", "{tag: 0.3.6,}", "{tag: 0.3.7,}", ReasonNoVersion)
 	bad("no space", "{tag:0.3.6}", "{tag:0.3.7}", ReasonNoVersion)
 	bad("nested", "{tag: {a: 0.3.6}}", "{tag: {a: 0.3.7}}", ReasonNoVersion)

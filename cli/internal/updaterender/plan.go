@@ -168,10 +168,25 @@ var (
 
 var versionKeys = []string{"version", "chartVersion", "targetRevision", "tag", "image"}
 
-// bump is the one changed version line.
+// bump is the one changed version line. flow is set when the line is a ref
+// written inside braces; only the ref of an OCI source is read so.
 type bump struct {
 	file, key, old, new, oldText string
 	line                         int
+	flow                         bool
+}
+
+// flowTagRE is a mapping written inside braces whose one entry is a tag, plain
+// or in matching quotes. Anything else inside braces is not read.
+var flowTagRE = regexp.MustCompile(`^\{[ \t]*tag:[ \t]+(?:([0-9A-Za-z_.+-]+)|"([0-9A-Za-z_.+-]+)"|'([0-9A-Za-z_.+-]+)')[ \t]*\}$`)
+
+// flowTag is the tag of such a mapping, or "".
+func flowTag(value string) string {
+	m := flowTagRE.FindStringSubmatch(value)
+	if m == nil {
+		return ""
+	}
+	return m[1] + m[2] + m[3]
 }
 
 // changes splits the diff into the version lines and the files that change
@@ -205,6 +220,8 @@ func changes(diff []byte, kustomize bool) ([]bump, map[string]bool, error) {
 				case base == "Chart.lock" || base == "Chart.yaml" && a.Indent == 0 && !a.Item && (a.Key == "version" || a.Key == "appVersion"):
 				case slices.Contains(versionKeys, a.Key) || kustomize && a.Key == "newTag" && slices.Contains(kustomizationNames, base):
 					bumps = append(bumps, bump{file: file, key: a.Key, old: a.Value, new: b.Value, oldText: a.Text, line: a.Num})
+				case a.Key == "ref" && flowTag(a.Value) != "" && flowTag(b.Value) != "" && flowTag(a.Value) != flowTag(b.Value):
+					bumps = append(bumps, bump{file: file, key: "tag", old: flowTag(a.Value), new: flowTag(b.Value), oldText: a.Text, line: a.Num, flow: true})
 				default:
 					other[file] = true
 				}
@@ -1511,14 +1528,19 @@ func (p *planner) plan(diff []byte) (Plan, error) {
 	var t target
 	var override []string
 	var expect, shape string
+	ociRelease := kind == "HelmRelease" && strings.HasPrefix(api, "helm.toolkit.fluxcd.io/") && keys == "spec.chart.spec.ref.tag" && text(h.doc, "spec", "chart", "kind") == "OCIRepository"
+	ociSource := kind == "OCIRepository" && strings.HasPrefix(api, "source.toolkit.fluxcd.io/") && keys == "spec.ref.tag"
+	if b.flow && !ociRelease && !ociSource {
+		return Plan{}, unknown(reasonNotAStep)
+	}
 	switch {
 	case kind == "HelmRelease" && strings.HasPrefix(api, "helm.toolkit.fluxcd.io/") && keys == "spec.chart.spec.version":
 		shape = "Flux HelmRelease"
 		t, err = p.flux(h, b.file)
-	case kind == "HelmRelease" && strings.HasPrefix(api, "helm.toolkit.fluxcd.io/") && keys == "spec.chart.spec.ref.tag" && text(h.doc, "spec", "chart", "kind") == "OCIRepository":
+	case ociRelease:
 		shape = "Flux HelmRelease with its OCI source"
 		t, err = p.ociInline(h, b.file)
-	case kind == "OCIRepository" && strings.HasPrefix(api, "source.toolkit.fluxcd.io/") && keys == "spec.ref.tag":
+	case ociSource:
 		shape = "Flux OCIRepository"
 		t, err = p.ociObject(h, b.file)
 	case kind == "Application" && strings.HasPrefix(api, "argoproj.io/") && b.key == "targetRevision" &&

@@ -235,8 +235,9 @@ One version step per change, in files of the before folder:
 | `images` `newTag` of a kustomization | that folder and what it names, built with kustomize |
 | image of a manifest a kustomization builds | the same |
 
-A version is read from a line of its own. `tag: 6.6.0` under `ref:` is read;
-`ref: {tag: 6.6.0}` written on one line is not, and nothing is compared.
+A version is read from a line of its own. The `ref.tag` of an `OCIRepository`
+is also read as `ref: {tag: 6.6.0}` on one line, when `tag` is the only entry
+inside the braces.
 
 Not handled, and answered UNKNOWN: an `ApplicationSet` other than described
 below, a version held in a Flux
