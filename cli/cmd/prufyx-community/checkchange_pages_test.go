@@ -199,11 +199,12 @@ func TestGitHubPageWorkflow(t *testing.T) {
 		strings.Contains(check.report, notStated) {
 		t.Fatalf("change check: exit %d\n%s", check.code, check.log)
 	}
-	// Without the one line to change, the check still says what changes.
+	// Without the one line to change, the check still says what changes. No
+	// check holds it without the version, so the job fails.
 	delete(given, "to")
 	check = c.github(t, repo, base, head, variables("Check the change")...)
-	if check.code != 0 || !strings.Contains(check.report, "6.5.0 -> 6.6.0") || !strings.Contains(check.report, "Checks done:") ||
-		!strings.Contains(check.report, notStated) {
+	if check.code != 1 || !strings.Contains(check.report, "6.5.0 -> 6.6.0") || !strings.Contains(check.report, "Checks done:") ||
+		!strings.Contains(check.report, notStated) || !strings.Contains(check.report, "nothing was compared") {
 		t.Fatalf("without a version: exit %d\n%s", check.code, check.log)
 	}
 	t.Run("with helm", func(t *testing.T) {
@@ -288,12 +289,14 @@ func TestGitLabPageInclude(t *testing.T) {
 		t.Fatalf("exit %d\n%s", run.code, run.log)
 	}
 	// Without the line `to` the component's own default is used and the check
-	// still says what changes.
+	// still says what changes. No check holds it without the version, so the job
+	// fails.
 	if declared["to"].Default != "" {
 		t.Fatalf("the component's to default is %v", declared["to"].Default)
 	}
 	run = c.gitlab(t, repo, base, head, map[string]string{"image": inputs["image"], "to": ""})
-	if run.code != 0 || !strings.Contains(run.report, "6.5.0 -> 6.6.0") || !strings.Contains(run.report, notStated) {
+	if run.code != 11 || !strings.Contains(run.report, "6.5.0 -> 6.6.0") || !strings.Contains(run.report, notStated) ||
+		!strings.Contains(run.report, "nothing was compared") {
 		t.Fatalf("without a version: exit %d\n%s", run.code, run.log)
 	}
 	t.Run("with helm", func(t *testing.T) {

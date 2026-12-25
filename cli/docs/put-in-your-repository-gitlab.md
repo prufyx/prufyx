@@ -128,7 +128,8 @@ Both are from GitLab's documentation, and neither was tried here:
   keep it blocking, run that job in merge request pipelines too.
 
 You can also delete the `to` line. The check still says what changes, and says
-`Kubernetes version not stated: checks that need it were not done`. The job is in the
+`Kubernetes version not stated: checks that need it were not done`. Unless a program
+rule answers for what changes, nothing is then compared and the job fails. The job is in the
 stage `test`; if your pipeline has no such stage, add the input `stage` with one of
 yours.
 
