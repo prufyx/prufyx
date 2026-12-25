@@ -350,7 +350,7 @@ This tree is prepared as the beta pre-release `v0.1.0-beta.4`; published builds
 are on the [releases page](https://github.com/prufyx/prufyx/releases). Read the
 [beta tester guide](cli/docs/beta-tester-guide.md) for install and
 verification, the main commands and how to report a wrong answer, and the
-[release notes](cli/docs/release-notes-v0.1.0-beta.3.md) for what a build
+[release notes](cli/docs/release-notes-v0.1.0-beta.4.md) for what a build
 contains and its known limits. The coverage figures live in the generated block
 below, not in the guide. A beta result is a scoped finding, never a whole-upgrade
 certificate.
