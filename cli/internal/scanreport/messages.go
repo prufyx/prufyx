@@ -117,6 +117,9 @@ const (
 	// GapConfigUnread: a ConfigMap holds a component configuration as text
 	// that could not be read.
 	GapConfigUnread GapKey = ReasonRuleNotDecided + "/config-unread"
+	// GapKubeadmSettingUnread: a kubeadm configuration sets a field that no
+	// rule reads. The field is named; nothing under it is.
+	GapKubeadmSettingUnread GapKey = ReasonRuleNotDecided + "/kubeadm-setting-unread"
 	// GapVersionPreRelease: an end of the hop is a pre-release, which no
 	// reviewed rule covers; the hop is never passed.
 	GapVersionPreRelease GapKey = ReasonLineNotAttested + "/pre-release"
@@ -342,6 +345,9 @@ var gapMessages = map[GapKey]gapMessage{
 		"check each gate for every release crossed: %[2]s", 2},
 	GapConfigUnread: {"component configuration that could not be read: %[1]s",
 		"check it by hand for removed fields and feature gates", 1},
+	// Arguments: where the field is, the program it configures.
+	GapKubeadmSettingUnread: {"kubeadm setting that no rule reads: %[1]s",
+		"check these %[2]s settings against the %[2]s release notes for your target", 2},
 	GapStepNotDecided: {"step %[2]s -> %[3]s (enters %[1]s) decided nothing: %[4]s",
 		"check the Kubernetes %[1]s release notes for the removed APIs by hand, or scan with knowledge that reviews this line", 4},
 	GapLineNoScanRules: {"Kubernetes %[1]s removed API versions that scan has no removal rules for",

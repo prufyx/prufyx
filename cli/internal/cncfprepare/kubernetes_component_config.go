@@ -399,7 +399,14 @@ func PrepareKubernetesComponentConfig(selection KubernetesComponentSelection, co
 	if err != nil {
 		return Prepared{}, ErrInvalid
 	}
+	var unread []KubeadmUnreadSetting
+	for _, field := range kubeadmUnreadFields {
+		if model.unread[field.Field] {
+			unread = append(unread, field)
+		}
+	}
 	return Prepared{
+		UnreadSettings:     unread,
 		CanonicalInputJSON: canonical,
 		SourceDigest:       KubernetesComponentSourceDigest(selection.selection, contents),
 		InputDigest:        digestBytes(canonical),
@@ -428,6 +435,8 @@ type k8sComponentModel struct {
 	complete map[string]bool
 	cgroupV1 *bool
 	kubeadm  []map[string]any
+	// unread holds the kubeadm fields that are set and that no rule reads.
+	unread map[string]bool
 
 	// minKubelet is the declared minimum kubelet version and target the
 	// control plane version of the transition, both as major, minor, patch.
@@ -464,7 +473,7 @@ func (m *k8sComponentModel) allComplete(scopes []string) bool {
 }
 
 func buildK8sComponentModel(selection KubernetesComponentSelection, contents [][]byte) *k8sComponentModel {
-	model := &k8sComponentModel{scopes: map[string]*k8sScopeEvidence{}, complete: selection.Complete, cgroupV1: selection.CgroupV1,
+	model := &k8sComponentModel{scopes: map[string]*k8sScopeEvidence{}, complete: selection.Complete, cgroupV1: selection.CgroupV1, unread: map[string]bool{},
 		kubeletNoConfigFile: selection.KubeletNoConfigFile, kubeletNoConfigDir: selection.KubeletNoConfigDir}
 	for name := range k8sScopeFormats {
 		model.scope(name)
@@ -489,6 +498,15 @@ func (m *k8sComponentModel) addSource(source KubernetesComponentSource, raw []by
 	unresolved := func() {
 		for _, evidence := range affected {
 			evidence.unresolved = true
+		}
+	}
+	// Named before any refusal below, so that an unresolved file still says
+	// which of its settings no rule reads.
+	if source.Format == K8sFormatKubeadmConfig {
+		if documents, err := intake.DecodeDocuments(raw); err == nil {
+			for _, field := range kubeadmUnreadIn(documents) {
+				m.unread[field.Field] = true
+			}
 		}
 	}
 	if len(raw) == 0 || argvRenderingUnresolved(raw) {
