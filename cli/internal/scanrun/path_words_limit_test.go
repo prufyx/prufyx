@@ -9,27 +9,21 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/scanreport"
 )
 
-// The step of KEDA 2.18 that drops the `type` setting of the cpu scaler: the
-// family line is about custom-resource versions only, and says so.
-func TestScanKedaScalerStepSaysThePathIsNotChecked(t *testing.T) {
+// The step of KEDA 2.18 that drops the `type` setting of the cpu scaler: no
+// line says PASS, and the report says why.
+func TestScanKedaScalerStepIsNotPass(t *testing.T) {
 	t.Parallel()
 	const doc = "apiVersion: keda.sh/v1alpha1\nkind: ScaledObject\nmetadata:\n  name: worker\n  namespace: apps\nspec:\n  scaleTargetRef:\n    name: worker\n  triggers:\n    - type: cpu\n      metadata:\n        type: Utilization\n        value: \"50\"\n"
-	result, _ := passLimitScan(t, doc, "keda", "2.17.0", "2.18.0")
-	if result.Exit != 11 || result.Report.Verdict != scanreport.VerdictUnknown {
-		t.Fatalf("verdict %s exit %d", result.Report.Verdict, result.Exit)
+	result, report := passLimitScan(t, doc, "keda", "2.17.0", "2.18.0")
+	if result.Exit != 11 || result.Report.Verdict != scanreport.VerdictUnknown || familyPasses(result, "keda") != 0 {
+		t.Fatalf("verdict %s exit %d: %s", result.Report.Verdict, result.Exit, report)
 	}
 	for surface, rendered := range map[string]string{
 		"text":     string(scanreport.Human(result.Report, scanreport.HumanOptions{})),
 		"markdown": string(scanreport.Markdown(result.Report, scanreport.MarkdownOptions{})),
 	} {
-		lines := summaryLines(rendered)
-		if len(lines) == 0 {
-			t.Fatalf("%s has no summary line:\n%s", surface, rendered)
-		}
-		for _, line := range lines {
-			if !strings.Contains(line, scanreport.PathNotChecked) {
-				t.Errorf("%s line lacks the words: %s", surface, line)
-			}
+		if strings.Contains(rendered, "PASS within") || !strings.Contains(rendered, "upgrade not confirmed: ") {
+			t.Errorf("%s:\n%s", surface, rendered)
 		}
 	}
 }

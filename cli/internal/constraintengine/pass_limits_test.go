@@ -15,6 +15,7 @@ import (
 func TestUpgradePassLimit(t *testing.T) {
 	t.Parallel()
 	const volcano, kubemod, strimzi = "pkg:github/volcano-sh/volcano", "pkg:github/kubemod/kubemod", "pkg:github/strimzi/strimzi-kafka-operator"
+	const keda = "pkg:github/kedacore/keda"
 	for _, test := range []struct {
 		component, from, to string
 		want                string // part of the sentence, "" for no limit
@@ -37,6 +38,11 @@ func TestUpgradePassLimit(t *testing.T) {
 		{strimzi, "0.45.0", "1.1.0", "status.storedVersions"},
 		{strimzi, "1.0.0", "1.1.0", ""},
 		{strimzi, "0.50.0", "0.51.0", ""},
+		{keda, "2.17.0", "2.18.0", "cpu_memory_scaler.go#L24"},
+		{keda, "2.16.1", "2.19.0", "cpu_memory_scaler.go#L24"},
+		{keda, "2.18.0-rc.1", "2.18.0", "cpu_memory_scaler.go#L24"},
+		{keda, "2.16.0", "2.17.2", ""},
+		{keda, "2.18.0", "2.19.0", ""},
 		{"pkg:github/dapr/dapr", "0.1.0", "9.0.0", ""},
 	} {
 		why, open := UpgradePassLimit(test.component, test.from, test.to)
