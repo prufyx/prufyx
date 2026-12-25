@@ -34,7 +34,9 @@ const (
 var (
 	groupRE   = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)+$`)
 	pluralRE  = regexp.MustCompile(`^[a-z]([-a-z0-9]*[a-z0-9])?$`)
-	kindRE    = regexp.MustCompile(`^[A-Z][A-Za-z0-9]{0,62}$`)
+	// The API server checks a kind lower-cased, so the first letter may be
+	// lower case ("postgresql"). The kind is kept and matched as written.
+	kindRE    = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]{0,62}$`)
 	versionRE = regexp.MustCompile(`^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$`)
 )
 

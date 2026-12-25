@@ -1,6 +1,6 @@
 # Extractor `crd.version-removal`
 
-Version 2.21.0. Derives `forbid_set_member` rules for custom-resource
+Version 2.22.0. Derives `forbid_set_member` rules for custom-resource
 versions that a project's release line no longer serves, from the
 CustomResourceDefinition manifests the project ships in its repository. It is
 deterministic, reads only upstream source pinned by full commit SHA, and
@@ -1129,6 +1129,17 @@ version must come from a full run of that project's id with this build (which
 then carries the id's own digest), not from an edit of a record that carries
 the old shared digest. From then on, a change to one target only requires
 re-deriving the records of that target's id.
+
+## Changes from version 2.21.0
+
+Version 2.22.0 reads a definition whose `spec.names.kind` starts with a
+lower-case letter (`postgresql`), which the API server accepts: it checks the
+kind lower-cased. Letters and digits only, at most 63, as before. The kind is
+written into set members as the definition states it.
+
+The scan of a user's manifests still reads only kinds that start with an upper-case
+letter. A manifest set that holds an object of a lower-case kind is not
+complete, so a rule of such a kind reports `UNKNOWN` for it, never a pass.
 
 ## Changes from version 2.19.0
 

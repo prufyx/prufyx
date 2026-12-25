@@ -31,20 +31,20 @@ func TestLowerCaseKindIsRead(t *testing.T) {
 // check of a listed document that is not read.
 func TestKindStaysBounded(t *testing.T) {
 	for name, kind := range map[string]string{
-		"leading digit":      `"9lives"`,
-		"leading hyphen":     `"-post"`,
-		"hyphen":             `"post-gresql"`,
-		"underscore":         `"post_gresql"`,
-		"dot":                `"post.gresql"`,
-		"slash":              `"post/gresql"`,
-		"space":              `"post gresql"`,
-		"trailing newline":   `"postgresql\n"`,
-		"non-ASCII first":    "\"\u017fql\"",
-		"non-ASCII inside":   "\"po\u212ata\"",
-		"empty":              `""`,
-		"sixty-four bytes":   `"p` + strings.Repeat("a", 63) + `"`,
-		"not a string":       "7",
-		"absent kind value":  "null",
+		"leading digit":     `"9lives"`,
+		"leading hyphen":    `"-post"`,
+		"hyphen":            `"post-gresql"`,
+		"underscore":        `"post_gresql"`,
+		"dot":               `"post.gresql"`,
+		"slash":             `"post/gresql"`,
+		"space":             `"post gresql"`,
+		"trailing newline":  `"postgresql\n"`,
+		"non-ASCII first":   "\"\u017fql\"",
+		"non-ASCII inside":  "\"po\u212ata\"",
+		"empty":             `""`,
+		"sixty-four bytes":  `"p` + strings.Repeat("a", 63) + `"`,
+		"not a string":      "7",
+		"absent kind value": "null",
 	} {
 		t.Run(name, func(t *testing.T) {
 			sub := func(text string) []byte {
