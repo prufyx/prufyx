@@ -1137,9 +1137,10 @@ lower-case letter (`postgresql`), which the API server accepts: it checks the
 kind lower-cased. Letters and digits only, at most 63, as before. The kind is
 written into set members as the definition states it.
 
-The scan of a user's manifests still reads only kinds that start with an upper-case
-letter. A manifest set that holds an object of a lower-case kind is not
-complete, so a rule of such a kind reports `UNKNOWN` for it, never a pass.
+Known limit: the reader of a user's manifests still reads only objects whose
+kind starts with an upper-case letter. A manifest set that holds an object of
+a lower-case kind is not complete: a rule about such a kind cannot report
+`BLOCKED` for that object, and reports `UNKNOWN`, never a pass.
 
 ## Changes from version 2.19.0
 
