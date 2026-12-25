@@ -65,7 +65,7 @@ not, because no check ran.
 
 The same holds when both versions were rendered and no check could hold one side
 against the other, for example when the chart renders custom resources only,
-without their definitions: the report says `nothing was compared`, and its JSON
+without their definitions, and they differ: the report says `nothing was compared`, and its JSON
 holds `"compared": true` and, under `comparison`, `"nothingCompared": true`.
 [render-compare.md](render-compare.md) says which renders these are.
 
