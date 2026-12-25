@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -473,6 +474,7 @@ func exampleLine(l string, folders []string, literals map[string]string) string 
 			l = strings.ReplaceAll(l, `"`+p+`"`, `"."`)
 		}
 	}
+	l = captureStart.ReplaceAllString(l, "${1}prufyx${2}")
 	t := strings.TrimLeft(l, " \t")
 	for _, w := range []string{`"$PRUFYX_BIN" `, `"prufyx-community" `, `"prufyx" `} {
 		if strings.HasPrefix(t, w) {
@@ -481,6 +483,9 @@ func exampleLine(l string, folders []string, literals map[string]string) string 
 	}
 	return l
 }
+
+// captureStart is "name=$(" in front of the program: the page keeps the output.
+var captureStart = regexp.MustCompile(`^(\s*)[A-Za-z_][A-Za-z0-9_]*=\$\((?:"\$PRUFYX_BIN"|"prufyx-community"|"prufyx"|prufyx)(\s)`)
 
 var (
 	captureExit = regexp.MustCompile(`\s+\|\|\s+[A-Za-z_][A-Za-z0-9_]*=\$\?$`)
@@ -492,6 +497,10 @@ var (
 // redirection of the output into a file of the run folder.
 func exampleTail(joined string) string {
 	joined = captureExit.ReplaceAllString(joined, "")
+	if strings.Count(joined, ")") > strings.Count(joined, "(") {
+		// the end of "name=$(prufyx ...)": the page keeps the output in a variable
+		joined = strings.TrimSpace(strings.TrimSuffix(joined, ")"))
+	}
 	return redirectOut.ReplaceAllString(joined, "")
 }
 
@@ -1137,6 +1146,9 @@ func prepare(cli, dir string, it printed) error {
 				umask = os.FileMode(v)
 			case len(f) >= 3 && f[0] == "chmod" && f[1] == "600" && !(example && strings.Contains(l, "*")):
 				for _, name := range f[2:] {
+					if example {
+						name = strings.Trim(name, `"'`)
+					}
 					if !strict && strings.ContainsAny(name, "$`") {
 						continue // a shell variable folder of an earlier block
 					}
@@ -1150,6 +1162,10 @@ func prepare(cli, dir string, it printed) error {
 				}
 			case len(f) == 3 && f[0] == "cp":
 				src := strings.TrimPrefix(strings.Trim(f[1], `"'`), "cli/")
+				if example && !strings.HasPrefix(src, "examples/") && !strings.HasPrefix(src, "/") && !strings.Contains(src, "..") {
+					// a file that lies next to the page
+					src = "examples/" + path.Join(path.Dir(strings.TrimPrefix(it.page, "../examples/")), src)
+				}
 				if !strings.HasPrefix(src, "examples/") || strings.Contains(src, "..") {
 					if strict {
 						return fmt.Errorf("copy from %s: only files of examples/ are copied", f[1])
@@ -1206,6 +1222,8 @@ func prepare(cli, dir string, it printed) error {
 						}
 					}
 				}
+			case example && shellOnly(l):
+				// A line of a script that makes no file: a version test, an if around the build.
 			case strings.HasPrefix(l, "export PATH="):
 			case strings.HasPrefix(l, "v=v0.") && strings.Contains(l, "/releases/download") && strings.Contains(l, "sha256sum -c"):
 				// The install of the released build: the program under check stands for it.
@@ -1227,6 +1245,21 @@ func prepare(cli, dir string, it printed) error {
 		return os.WriteFile(filepath.Join(dir, cwdMarker), []byte(cwd), 0o600)
 	}
 	return nil
+}
+
+// shellOnly names the lines of the example scripts that only test, branch or
+// build and never make or change a file of the run folder.
+func shellOnly(l string) bool {
+	switch l {
+	case "else", "fi":
+		return true
+	}
+	for _, p := range []string{`repo_root=$(git rev-parse --show-toplevel)`, `cd "$repo_root"`, "test ", "if [ ", "(cd cli && ", "grep ", "jq ", "printf "} {
+		if strings.HasPrefix(l, p) {
+			return true
+		}
+	}
+	return false
 }
 
 // zeroVar is the start of a counter of an example page ("blocked_result=0").
