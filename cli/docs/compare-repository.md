@@ -225,7 +225,7 @@ serve, when both sides are one commit, and on any error. A change with no
 upgrade step passes under every value. When nothing was compared the report says so. A job
 that does not fail is not a pass.
 
-Of your values the report prints only those of the closed list in [render-compare.md](render-compare.md): image references, apiVersion and kind, and numbers, switches, quantities and fixed words in fields the Kubernetes API defines. `--redact` leaves changed values out.
+Of your values the report prints only those of the closed list in [render-compare.md](render-compare.md): the image references of containers, apiVersion and kind, and numbers, switches, quantities and fixed words in fields the Kubernetes API defines. `--redact` leaves changed values out.
 Flag names and environment variable names can be printed.
 
 ## What it reads
