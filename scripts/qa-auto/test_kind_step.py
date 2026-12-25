@@ -117,6 +117,7 @@ class Run:
         self.log = self.dir / "calls.log"
         self.steps = self.dir / "steps.json"
         self.env = {}
+        self.script = RUN
         self.outcome, self.reason, self.removed, self.crds = "confirmed", "", [], True
         self.bin.mkdir()
         (self.dir / "tmp").mkdir()
@@ -147,7 +148,7 @@ class Run:
         (self.dir / "results.json").write_text(json.dumps({"schema": "prufyx.io/kind-val-results/v4", "claims": claims}))
         env = {"PATH": str(self.bin), "HOME": str(self.dir), "TMPDIR": str(self.dir / "tmp"), "KUBECONFIG": INHERITED,
                "FAKE_LOG": str(self.log), "FAKE_DIR": str(self.dir), **self.env}
-        r = subprocess.run([str(self.bin / "bash"), str(RUN), "--step", step_id, "--out", str(self.dir / "out"),
+        r = subprocess.run([str(self.bin / "bash"), str(self.script), "--step", step_id, "--out", str(self.dir / "out"),
                             "--steps", str(self.steps), *extra], env=env, capture_output=True, text=True, timeout=120,
                            stdin=subprocess.DEVNULL)
         return r.returncode, r.stdout + r.stderr
@@ -530,7 +531,7 @@ class Observe(Base):
         self.observe(5, "observed-ok (no object tested; ", seed=False)
         self.observe(6, "observed-failed (objects kept 1 of 1; no controller in the release, no pod scheduled; served "
                         "versions removed: widgets.demo.io v1beta1)", FAKE_REMOVE="1")
-        self.observe(6, "observed-failed (objects not all kept: 0 of 1 unchanged, lost Widget.v1.demo.io/w; ", FAKE_LOSE="1")
+        self.observe(6, "observed-failed (objects kept 0 of 1, lost Widget.v1.demo.io/w; ", FAKE_LOSE="1")
         _, out = self.observe(6, "observed-failed (objects kept 1 of 1; ", FAKE_UPGRADE_ERR="boom")
         self.assertIn("upgrade refused: boom", out.strip().splitlines()[-1])
 

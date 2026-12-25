@@ -22,8 +22,20 @@ def examples():
     return kind_examples
 
 
-def custom(kind, name, **more):
-    return dict({"apiVersion": "demo.io/v1", "kind": kind, "metadata": {"name": name}, "spec": {"size": 1}}, **more)
+def custom(kind, name, api="demo.io/v1", **more):
+    return dict({"apiVersion": api, "kind": kind, "metadata": {"name": name}, "spec": {"size": 1}}, **more)
+
+
+ALLOWED = "kind_example_kinds.json"
+
+
+def listed(*kinds):
+    return {"schema": "prufyx.io/kind-example-kinds/v1",
+            "kinds": [{"group": g, "kind": k, "why": "a test kind"} for g, k in kinds]}
+
+
+# the kinds of the made-up chart; Gizmo is defined by it and is not on the list
+DEMO = listed(*(("demo.io", k) for k in ("Widget", "Fleet", "Workflow", "Runner")))
 
 
 # a cluster that keeps what is created in it
@@ -36,9 +48,13 @@ with open(os.environ["FAKE_LOG"], "a") as f:
     f.write("kubectl KUBECONFIG=%s %s\\n" % (kc, " ".join(a)))
 upgraded = os.path.exists(root + "/upgraded")
 store = json.load(open(root + "/store")) if os.path.exists(root + "/store") else {}
-KINDS = ("Widget", "Fleet", "Workflow", "Runner")
+KINDS = os.environ.get("FAKE_KINDS", "demo.io/Widget demo.io/Fleet demo.io/Workflow demo.io/Runner demo.io/Gizmo")
+KINDS = [k.split("/") for k in KINDS.split()]
 def name_of(o):
-    return "%s.v1.demo.io/%s" % (o["kind"], o["metadata"]["name"])
+    group, version = o["apiVersion"].split("/")
+    return "%s.%s.%s/%s" % (o["kind"], version, group, o["metadata"]["name"])
+def plural(group, kind):
+    return "%ss.%s" % (kind.lower(), group)
 def read(path):
     # what kubectl reads from a file: any object with an items array is a list, flattened by one level
     text = open(path, "rb").read()
@@ -70,18 +86,23 @@ elif "create" in a and "-f" in a and "--dry-run=client" not in a:
             sys.exit("admission denied: " + json.dumps(o))
         with open(root + "/created", "a") as f:
             f.write(json.dumps(o) + "\\n")
+        o["metadata"]["uid"] = "uid-1"
+        if os.environ.get("FAKE_GOING"):
+            o["metadata"]["deletionTimestamp"] = "then"
         store[name_of(o)] = o
     json.dump(store, open(root + "/store", "w"))
 elif "--dry-run=client" in a:
     print(json.dumps({"kind": "List", "items": [
-        {"kind": "CustomResourceDefinition", "metadata": {"name": k.lower() + "s.demo.io"}} for k in KINDS]}))
+        {"kind": "CustomResourceDefinition", "metadata": {"name": plural(*k)}} for k in KINDS]}))
 elif "current-context" in a:
     print(open(kc).read())
 elif "get" in a and "crd" in a:
-    def crd(kind, scope):
-        return {"metadata": {"name": kind.lower() + "s.demo.io"}, "spec": {
-            "group": "demo.io", "names": {"kind": kind}, "scope": scope, "versions": [{"name": "v1", "served": True}]}}
-    print(json.dumps({"items": [crd(k, "Cluster" if k == "Fleet" else "Namespaced") for k in KINDS]}))
+    def crd(group, kind):
+        return {"metadata": {"name": plural(group, kind)}, "spec": {
+            "group": group, "names": {"kind": kind}, "scope": "Cluster" if kind == "Fleet" else "Namespaced",
+            "versions": [{"name": v, "served": True} for v in (("v1",) if group == "demo.io" else
+                                                               ("v1", "v1beta1", "v1alpha1"))]}}
+    print(json.dumps({"items": [crd(*k) for k in KINDS]}))
 elif any(w.startswith("deployments,") for w in a):
     def deployment(name, ready, owner=None):
         meta = {"namespace": "demo", "name": name}
@@ -124,6 +145,10 @@ elif "get" in a and a[a.index("get") + 1] in store or "get" in a and "/" in a[a.
     if upgraded and os.environ.get("FAKE_CHANGE") and key.endswith("/w1"):
         o = dict(o, spec=dict(o["spec"], size=2, password="@OTHER@", token={"a": "@OTHER@"}, added=True)
                  if "password" in o["spec"] else o["spec"], status={"a": 1})
+    if upgraded and os.environ.get("FAKE_DELETING"):
+        o = dict(o, metadata=dict(o["metadata"], deletionTimestamp="now"))
+    if upgraded and os.environ.get("FAKE_REMADE"):
+        o = dict(o, metadata=dict(o["metadata"], uid="uid-2"))
     print(json.dumps(o))
 elif "get" in a:
     print(json.dumps({"items": []}))
@@ -140,8 +165,16 @@ cp "$FAKE_DIR/files/${url##*/}" "$out"
 
 
 class Step(steps_test.Base):
-    def prepare(self, files, answer="observe", change=None, **env):
+    def prepare(self, files, answer="observe", change=None, allowed=DEMO, **env):
+        """allowed: the list of kinds beside the step script, a text written as it is, "committed" or None for no file."""
         run = self.new_run()
+        (run.dir / "tree").mkdir()
+        run.script = run.dir / "tree" / "kind_step.sh"
+        shutil.copy(HERE / "kind_step.sh", run.script)
+        if allowed == "committed":
+            shutil.copy(HERE / ALLOWED, run.dir / "tree" / ALLOWED)
+        elif allowed is not None:
+            (run.dir / "tree" / ALLOWED).write_text(allowed if isinstance(allowed, str) else json.dumps(allowed))
         (run.dir / "files").mkdir()
         pinned = []
         for name, content in files.items():
@@ -211,6 +244,82 @@ class Step(steps_test.Base):
         run = self.prepare({"a.yaml": [custom("Widget", "w1"), custom("Fleet", "f1")]}, FAKE_LOSE="1")
         self.said(run, 6, "observed-failed (objects not all kept: 1 of 2 unchanged, lost "
                           "Widget.v1.demo.io/w1; objects=2; ")
+
+    def test_an_object_being_deleted_or_made_again_is_lost(self):
+        for env in ("FAKE_DELETING", "FAKE_REMADE"):
+            run = self.prepare({"a.yaml": [custom("Widget", "w1")]}, **{env: "1"})
+            self.said(run, 6, "observed-failed (objects not all kept: 0 of 1 unchanged, lost Widget.v1.demo.io/w1; ")
+        run = self.prepare({"a.yaml": [custom("Widget", "w1")]}, FAKE_GOING="1")
+        self.said(run, 5, "observed-ok (no object tested; ")
+        self.assertEqual(self.count(run), "0")
+
+    def test_without_an_example_object_the_reason_keeps_its_words(self):
+        def seeded(s):
+            s["seed"] = [custom("Widget", "w")]
+        run = self.prepare({"a.yaml": [custom("Gizmo", "g")]}, change=seeded, FAKE_LOSE="all")
+        self.said(run, 6, "observed-failed (objects kept 0 of 1, lost Widget.v1.demo.io/w; ")
+
+    def test_a_kind_that_is_not_listed_is_left_out(self):
+        files = {"a.yaml": [custom("Gizmo", "g"), custom("Widget", "w1")]}
+        run = self.prepare(files)
+        self.said(run, 5, "observed-ok (objects kept 1 of 1; objects=1; ")
+        self.only_made(run, "w1")
+        run = self.prepare(files, allowed=listed(("other.io", "Widget")))
+        self.said(run, 5, "observed-ok (no object tested; ")
+        self.only_made(run)
+
+    def test_a_list_of_kinds_that_cannot_be_read_creates_nothing(self):
+        odd = [None, "", "{", dict(DEMO, more=1), dict(DEMO, schema="x"), dict(DEMO, kinds=[]),
+               dict(DEMO, kinds=[{"group": "demo.io", "kind": "Widget"}]),
+               dict(DEMO, kinds=[dict(DEMO["kinds"][0], unknown=[])]),
+               dict(DEMO, kinds=[dict(DEMO["kinds"][0], refuse="url")])]
+        for allowed in odd:
+            run = self.prepare({"a.yaml": [custom("Widget", "w1")]}, allowed=allowed)
+            self.said(run, 3, "could not run (the list of allowed kinds cannot be read)")
+            self.only_made(run)
+
+    def committed(self, objects, *made):
+        kinds = sorted({"%s/%s" % (o["apiVersion"].split("/")[0], o["kind"]) for o in objects})
+        run = self.prepare({"a.yaml": objects}, allowed="committed", FAKE_KINDS=" ".join(kinds))
+        self.said(run, 5, "observed-ok (")
+        self.only_made(run, *made)
+
+    def test_the_committed_list_creates_nothing_that_runs_or_reaches(self):
+        def one(api, kind, name, **spec):
+            return custom(kind, name, api=api, spec=spec)
+        monitoring = "monitoring.coreos.com/v1"
+        self.committed([
+            one("cassandra.datastax.com/v1beta1", "CassandraDatacenter", "dc", size=3),
+            one("k8up.io/v1", "Backup", "b", backend={"s3": {}}),
+            *(one(monitoring, k, k.lower()) for k in ("Prometheus", "Alertmanager", "ThanosRuler", "PrometheusAgent",
+                                                      "ScrapeConfig", "Probe", "AlertmanagerConfig")),
+            one("chaos-mesh.org/v1alpha1", "PodChaos", "chaos"), one("kyverno.io/v1", "ClusterPolicy", "policy"),
+            one("external-secrets.io/v1", "SecretStore", "store"),
+            one("external-secrets.io/v1alpha1", "PushSecret", "push"),
+            one("generators.external-secrets.io/v1alpha1", "Password", "pw", length=10)], "pw")
+
+    def test_an_allowed_kind_that_points_outside_is_left_out(self):
+        def issuer(name, **spec):
+            return custom("Issuer", name, api="cert-manager.io/v1", spec=spec)
+
+        def certificate(name, group):
+            return custom("Certificate", name, api="cert-manager.io/v1",
+                          spec={"secretName": "s", "issuerRef": {"name": "i", "group": group}})
+
+        def monitor(name, **endpoint):
+            return custom("ServiceMonitor", name, api="monitoring.coreos.com/v1", spec={"endpoints": [endpoint]})
+
+        def board(name, **spec):
+            return custom("GrafanaDashboard", name, api="grafana.integreatly.org/v1beta1", spec=spec)
+        self.committed([issuer("acme", acme={"server": "acme.example.org"}), issuer("self", selfSigned={}),
+                        issuer("ocsp", ca={"secretName": "s", "ocspServers": ["http://ocsp.example.org"]})], "self")
+        self.committed([certificate("external", "awspca.cert-manager.io"), certificate("own", "cert-manager.io")],
+                       "own")
+        self.committed([monitor("moved", relabelings=[{"targetLabel": "__address__"}]),
+                        monitor("proxied", proxyUrl="proxy.example.org:8080"), monitor("plain", port="web")], "plain")
+        self.committed([board("fetched", url="dashboards.example.org/x.json"), board("catalog", grafanaCom={"id": 1}),
+                        board("linked", json='{"links": ["https://example.org"]}'), board("inline", json="{}")],
+                       "inline")
 
     def test_a_change_is_named_by_place_and_no_value_is_said(self):
         widget = custom("Widget", "w1", spec={"size": 1, "password": HIDDEN, "token": {"a": HIDDEN}})
@@ -378,7 +487,36 @@ class File(unittest.TestCase):
         self.assertEqual([path for path, _ in chosen], ["examples/w0.yaml", "docs/z.yaml", "examples/w1.yaml"])
 
 
+class Allowed(unittest.TestCase):
+    """The committed list itself: what is on it was read by a person, and some things may never be."""
+
+    def test_every_kind_has_its_reason_and_none_that_runs_reaches_or_enforces(self):
+        doc = json.loads((HERE / ALLOWED).read_text())
+        names = {(one["group"], one["kind"]) for one in doc["kinds"]}
+        self.assertEqual(len(names), len(doc["kinds"]))
+        for one in doc["kinds"]:
+            self.assertGreater(len(one["why"]), 20, one)
+        kinds = {kind for _, kind in names}
+        for kind in ("Prometheus", "Alertmanager", "ThanosRuler", "PrometheusAgent", "ScrapeConfig", "Probe",
+                     "AlertmanagerConfig", "CassandraDatacenter", "Backup", "Workflow", "CronWorkflow", "PushSecret",
+                     "SecretStore", "ClusterSecretStore", "ExternalSecret", "NetworkPolicy", "ClusterPolicy",
+                     "ServiceEntry", "EnvoyFilter", "TerraformRepository", "ScaledObject", "ScaledJob"):
+            self.assertNotIn(kind, kinds)
+        for group in ("chaos-mesh.org", "kyverno.io", "policies.kyverno.io", "constraints.gatekeeper.sh",
+                      "templates.gatekeeper.sh", "cilium.io", "k8up.io", "rbac.authorization.k8s.io"):
+            self.assertNotIn(group, {g for g, _ in names})
+
+
 class Due(unittest.TestCase):
+    """The changed step script makes no finished step without example objects due again."""
+
+    def test_a_changed_list_of_kinds_makes_only_steps_with_example_objects_due(self):
+        import kind_lane as kl
+        step, entry = lanes.step(), {"line": "1.30", "examples": [{"url": "u", "sha256": "s"}]}
+        self.assertNotEqual(kl.key_of(step, entry, ("a", "b"), "d", "one"),
+                            kl.key_of(step, entry, ("a", "b"), "d", "two"))
+        self.assertEqual(kl.key_of(step, {"line": "1.30"}, ("a", "b"), "d", "one"),
+                         kl.key_of(step, {"line": "1.30"}, ("a", "b"), "d", "two"))
     """The changed step script makes no finished step without example objects due again."""
 
     def test_only_a_step_with_example_objects_has_a_new_key(self):
@@ -457,7 +595,7 @@ class Lane(lanes.Lane):
 def load_tests(loader, tests, pattern):
     """Of the two borrowed classes only the tests written here."""
     suite = unittest.TestSuite()
-    for case in (Step, File, Due, Queue):
+    for case in (Step, File, Allowed, Due, Queue):
         suite.addTests(loader.loadTestsFromTestCase(case))
     suite.addTest(Lane("test_a_step_with_example_objects_runs_before_other_new_work"))
     return suite
