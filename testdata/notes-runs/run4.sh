@@ -5,17 +5,21 @@
 #   B. KEDA into 2.18, Volcano into 1.14, Strimzi into 1.0 on the newest head
 #   C. Harbor and etcd steps through scan on a tree holding both upstream-limit
 #      branches
-# usage: run4.sh PROGDIR
-# PROGDIR holds one built program per name: old, projchecks, family, join.
-# Every scan case runs with --fail-on unknown, blocked and none; the line shows
-# the three exit codes in that order. Every check case runs with and without
-# --strict-exit. No network, embedded knowledge only.
+# usage: run4.sh PROGDIR [main|all]   (default all; see lib.sh)
+# PROGDIR holds one built program per name: old and, for mode all, projchecks,
+# family and join (builds of the branches the cases are about; build4.sh builds
+# them). Every scan case runs with --fail-on unknown, blocked and none; the
+# line shows the three exit codes in that order. Every check case runs with and
+# without --strict-exit. No network, embedded knowledge only.
+# Ends red when a program is missing or a case did not run.
 set -u
 
-PROGDIR=${1:?usage: run4.sh PROGDIR}
+PROGDIR=${1:?usage: run4.sh PROGDIR [main|all]}
 HERE=$(cd "$(dirname "$0")" && pwd)
 IN=$HERE/in
 NOW=2026-12-25T08:00:00Z
+# shellcheck source=lib.sh
+. "$HERE/lib.sh"
 TMP=$(mktemp -d)
 export XDG_DATA_HOME=$TMP/data XDG_CONFIG_HOME=$TMP/config XDG_CACHE_HOME=$TMP/cache
 trap 'rm -rf "$TMP"' EXIT
@@ -24,11 +28,14 @@ trap 'rm -rf "$TMP"' EXIT
 scan_case() {
 	local name=$1 now=$2 input=$3 new=$4 prog policy code codes first
 	shift 4
-	for prog in old "$new"; do
+	rm -f "$TMP"/o.* "$TMP"/e.*
+	for prog in $(progs "$new"); do
+		runnable "$prog" "$name" || continue
 		codes=""
 		for policy in unknown blocked none; do
 			"$PROGDIR/$prog" scan "$input" "$@" --knowledge=embedded --now "$now" --fail-on "$policy" >"$TMP/o.$prog.$policy" 2>"$TMP/e.$prog.$policy"
 			code=$?
+			counted "$code" "$name"
 			codes="$codes${codes:+/}$code"
 		done
 		first=$(head -n 1 "$TMP/o.$prog.unknown")
@@ -39,6 +46,7 @@ scan_case() {
 			"$name" "$prog" "$now" "$codes" "$first" \
 			"$(grep -c 'PASS' "$TMP/o.$prog.unknown")" "$(grep -c 'upgrade order limit' "$TMP/o.$prog.unknown")"
 	done
+	[ -f "$TMP/o.$new.unknown" ] || return 0
 	local diffed
 	diffed=$(diff "$TMP/o.old.unknown" "$TMP/o.$new.unknown" | grep '^[<>]' | cut -c1-200 | head -n 8)
 	if [ -z "$diffed" ]; then
@@ -56,10 +64,12 @@ scan_case() {
 check_case() {
 	local name=$1 now=$2 new=$3 prog strict code first
 	shift 3
-	for prog in old "$new"; do
+	for prog in $(progs "$new"); do
+		runnable "$prog" "$name" || continue
 		for strict in "" "--strict-exit"; do
 			"$PROGDIR/$prog" check "$@" --knowledge=embedded --now "$now" $strict >"$TMP/o.txt" 2>"$TMP/e.txt"
 			code=$?
+			counted "$code" "$name"
 			first=$(head -n 1 "$TMP/o.txt")
 			if [ -z "$first" ]; then
 				first="(stderr) $(head -n 1 "$TMP/e.txt")"
@@ -123,7 +133,7 @@ for now in 2026-12-25T00:00:00Z 2026-12-24T12:00:00Z; do
 done
 
 # ---- B: KEDA, Volcano, Strimzi on the newest head of the family branch -------
-# Inputs the programs only accept private to the owner.
+# The programs only accept inputs that no other user can write.
 for kind in with-type without-type; do
 	cp "$IN/keda/$kind.yaml" "$TMP/keda-$kind.yaml"
 	chmod 600 "$TMP/keda-$kind.yaml"
@@ -168,3 +178,5 @@ scan_case c-harbor-control-2.14.4-2.16.0 "$NOW" "$S" join --resource-scope-compl
 scan_case c-etcd-3.5.33-3.7.1 "$NOW" "$S" join --resource-scope-complete --from etcd=3.5.33 --to etcd=3.7.1
 scan_case c-etcd-3.5.28-3.6.0 "$NOW" "$S" join --resource-scope-complete --from etcd=3.5.28 --to etcd=3.6.0
 scan_case c-etcd-control-3.6.14-3.7.1 "$NOW" "$S" join --resource-scope-complete --from etcd=3.6.14 --to etcd=3.7.1
+
+finish

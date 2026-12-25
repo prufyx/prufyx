@@ -10,6 +10,11 @@ USAGE="usage: HELM=PATH KUSTOMIZE=PATH CHARTS=DIR bash run.sh PROGRAM OUTDIR   (
 [ -n "${HELM:-}" ] && [ -n "${KUSTOMIZE:-}" ] && [ -n "${CHARTS:-}" ] || { echo "$USAGE" >&2; exit 2; }
 HERE="$(cd "$(dirname "$0")" && pwd)"
 PROG="$(readlink -f "$1")"
+for tool in "$PROG" "$HELM" "$KUSTOMIZE"; do
+  [ -f "$tool" ] && [ -x "$tool" ] || { echo "not an executable file: $tool" >&2; exit 2; }
+done
+[ -d "$CHARTS" ] || { echo "CHARTS is not a folder: $CHARTS" >&2; exit 2; }
+"$PROG" compare --help >/dev/null 2>&1 || { echo "this program has no 'compare' command (it is not on main yet): $PROG" >&2; exit 2; }
 if [ -e "$2" ]; then
   [ -d "$2" ] && [ -z "$(ls -A "$2")" ] || { echo "OUTDIR $2 exists and is not empty; give a new one" >&2; exit 2; }
 fi

@@ -1,19 +1,25 @@
 #!/usr/bin/env bash
-# Runs every case of testdata/notes-runs with the beta.3 program and with the
-# program of the branch each case is about. No network, embedded knowledge only.
+# SPDX-License-Identifier: AGPL-3.0-only
+# Runs the scan and check cases of testdata/notes-runs with a reference
+# program ("old") and, in mode all, with the program of the branch each case is
+# about. No network, embedded knowledge only.
 #
-# usage: run.sh PROGDIR
-# PROGDIR holds one built program per name: old, removed-things-blocked,
-# scan-nothing-read, asked-flags, upstream-limits-etcd, scan-limit-named,
-# family-pass-limits.
+# usage: run.sh PROGDIR [main|all]      (default all; see lib.sh)
+# PROGDIR holds one built program per name: old (release or main build) and,
+# for mode all, the builds of the branches removed-things-blocked,
+# scan-nothing-read, asked-flags, upstream-limits-etcd, scan-limit-named and
+# family-pass-limits (name = branch name without its prefix).
 # One line per run: case | program | policy | exit | first line of the answer
 # | number of lines with PASS | number of lines with "upgrade order limit".
+# Ends red when a program is missing or a case did not run.
 set -u
 
-PROGDIR=${1:?usage: run.sh PROGDIR}
+PROGDIR=${1:?usage: run.sh PROGDIR [main|all]}
 HERE=$(cd "$(dirname "$0")" && pwd)
 IN=$HERE/in
 NOW=2026-12-25T00:00:00Z
+# shellcheck source=lib.sh
+. "$HERE/lib.sh"
 TMP=$(mktemp -d)
 export XDG_DATA_HOME=$TMP/data XDG_CONFIG_HOME=$TMP/config XDG_CACHE_HOME=$TMP/cache
 trap 'rm -rf "$TMP"' EXIT
@@ -25,6 +31,7 @@ emit() { # case program policy command...
 	shift 3
 	"$@" >"$TMP/out.txt" 2>"$TMP/err.txt"
 	local code=$?
+	counted "$code" "$name"
 	local first
 	first=$(head -n 1 "$TMP/out.txt")
 	if [ -z "$first" ]; then
@@ -39,7 +46,8 @@ emit() { # case program policy command...
 scan_case() {
 	local name=$1 news=$2 prog policy
 	shift 2
-	for prog in old $news; do
+	for prog in $(progs $news); do
+		runnable "$prog" "$name" || continue
 		for policy in unknown blocked none; do
 			emit "$name" "$prog" "$policy" "$PROGDIR/$prog" scan "$@" --knowledge=embedded --now "$NOW" --fail-on "$policy"
 		done
@@ -50,7 +58,8 @@ scan_case() {
 check_case() {
 	local name=$1 news=$2 prog
 	shift 2
-	for prog in old $news; do
+	for prog in $(progs $news); do
+		runnable "$prog" "$name" || continue
 		emit "$name" "$prog" default "$PROGDIR/$prog" check "$@" --knowledge=embedded --now "$NOW"
 	done
 }
@@ -129,7 +138,7 @@ check_case c-etcd-3.5.33-3.7.1 "$LIM" cncf --project etcd --native-resource "$E"
 check_case c-etcd-control-3.6.14-3.7.1 "$LIM" cncf --project etcd --native-resource "$E" --from 3.6.14 --to 3.7.1
 check_case c-etcd-3.5.28-3.6.0 "$LIM" cncf --project etcd --native-resource "$E" --from 3.5.28 --to 3.6.0
 
-# Bullet: Volcano, KubeMod, Strimzi (shelf/family-pass-limits; head not proved by its owner).
+# Bullet: Volcano, KubeMod, Strimzi (shelf/family-pass-limits).
 FAM=family-pass-limits
 scan_case f-volcano-1.13.5-1.14.6 "$FAM" "$S" --resource-scope-complete --from volcano=1.13.5 --to volcano=1.14.6
 scan_case f-volcano-1.14.6-1.15.3 "$FAM" "$S" --resource-scope-complete --from volcano=1.14.6 --to volcano=1.15.3
@@ -140,3 +149,5 @@ scan_case f-kubemod-control-0.17.0-0.18.0 "$FAM" "$S" --resource-scope-complete 
 scan_case f-kubemod-control-0.19.1-0.20.0 "$FAM" "$S" --resource-scope-complete --from kubemod=0.19.1 --to kubemod=0.20.0
 scan_case f-strimzi-v1-0.51.0-1.0.0 "$FAM" "$IN/kafka-v1/kafka.yaml" --resource-scope-complete --from strimzi=0.51.0 --to strimzi=1.0.0
 scan_case f-strimzi-control-v1-0.50.1-0.51.0 "$FAM" "$IN/kafka-v1/kafka.yaml" --resource-scope-complete --from strimzi=0.50.1 --to strimzi=0.51.0
+
+finish
