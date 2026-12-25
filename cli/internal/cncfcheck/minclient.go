@@ -9,8 +9,10 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/buildidentity"
 )
 
-// The minimum client version of a publication, for a reason other than the
-// listed attestation family (which names ListedFamilyFloor by itself).
+// A stated minimum client version of a publication, on top of the one every
+// publication already carries: a publication names its oldest supported client
+// as minClientVersion (never below PublicationClientFloor), and a package with
+// the listed attestation family names at least ListedFamilyFloor.
 //
 // A package whose old clients would read a fact, a family, a range, an operator
 // or a custom-resource row with a changed meaning, and so can end in a wrong
@@ -18,12 +20,16 @@ import (
 // below the version out: it refuses the package before it reads anything else
 // (exit 15, "the package requires prufyx X or newer"). The reason is for the
 // reviewer of the change, and is required: a version without one is refused.
-// The oldest supported client is shut out like any other below the version; the
-// oldest-supported-client gate accepts that only as exit 15 with the too-new
-// text.
 //
-// Both empty (the state today) states nothing: the index carries a minimum only
-// when the listed family needs it, and the bytes of the package do not change.
+// A minimum above the oldest supported client is NOT accepted by the publish
+// workflow: the oldest-client gate there refuses a package that the pinned
+// client turns away with "upgrade prufyx to >=" (knowledge-publish.yml, both
+// the capability and the state mode), so nothing is published until the pin
+// moves to a release at or above the minimum. That fails safe; it is not a way
+// to shut out the oldest supported client.
+//
+// Both empty (the state today) adds nothing: the index carries the oldest
+// supported client as its minimum, and nothing else changes.
 const (
 	PublicationMinClientVersion = ""
 	PublicationMinClientReason  = ""

@@ -231,11 +231,12 @@ and makes all its keys `human`. See [Batch evidence re-attestation](evidence-rea
 
 **Where the public part is pinned.** The trust root file is meant to live at
 `cli/knowledge/reattestation/trust-root.json`, and its digest in the repository
-variable `REATTEST_TRUST_ROOT_DIGEST`, which the knowledge gate reads. Neither
-is present in this repository: the code deliberately leaves
-`ProductionTrustRootPath` unset and no trust root file is committed. The gate
-accepts no statement unless that variable is set to the root's digest. The gate
-reads the trust root from the base branch only.
+variable `REATTEST_TRUST_ROOT_DIGEST`, which the knowledge gate reads. The file
+is committed at that path (the code owner reviews every change to it); the
+variable is not part of the repository. The code deliberately leaves
+`ProductionTrustRootPath` unset and callers pass the path and the digest. The
+gate accepts no statement unless that variable is set to the root's digest. The
+gate reads the trust root from the base branch only.
 
 **Creating keys.** This repository has no command that generates a `human` or
 `automation` key. Any Ed25519 key in the encrypted PEM format the other signers

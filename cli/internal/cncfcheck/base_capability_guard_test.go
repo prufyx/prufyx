@@ -16,7 +16,7 @@ import (
 )
 
 // pinnedBaseCapability is the base capability the released programs carry
-// (v0.1.0-beta.1 and v0.1.0-beta.2). A package whose index carries another
+// (v0.1.0-beta.1, v0.1.0-beta.2 and v0.1.0-beta.3). A package whose index carries another
 // mark is refused by them. The test of the pinned client in
 // internal/maintainer/knowledgerelease compares this tree with the source tree
 // of the oldest supported client.
@@ -38,8 +38,8 @@ func TestBaseCapabilityIsThePinnedOne(t *testing.T) {
 // is added or removed turns the test red, and the person who changes it has to
 // decide, for the new kind, one of three things.
 //
-// Both ways out below work for released programs (v0.1.0-beta.1 and
-// v0.1.0-beta.2, which are the same in this respect):
+// Both ways out below work for released programs (v0.1.0-beta.1, v0.1.0-beta.2
+// and v0.1.0-beta.3, which are the same in this respect):
 //   - a minimum client version: set cncfcheck.PublicationMinClientVersion and
 //     PublicationMinClientReason (minclient.go) together. A program below it
 //     refuses the package before it reads anything else, exit 15, "the package
@@ -50,7 +50,10 @@ func TestBaseCapabilityIsThePinnedOne(t *testing.T) {
 //     reports the index as unreadable, exit 15, "too new for this prufyx:
 //     upgrade prufyx". If the engine capability differs too, it reports the
 //     capability mismatch, exit 15. This tree reads such a live package as a
-//     capability mismatch, which the publish run goes on from.
+//     capability mismatch, which the publish run goes on from. Changing the
+//     base capability alone therefore stops the feed for the oldest supported
+//     client at the next state run, until the pin moves to a release that
+//     reports the mismatch.
 const closedListQuestion = `
 does the oldest supported client read this correctly (a wrong PASS is the worst case),
 does it need a minimum client version in the index (as the listed attestation family has;
