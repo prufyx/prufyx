@@ -16,10 +16,12 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/relnotes"
 )
 
-// These tests run the whole gate (Verify), not the helpers: a release notes
-// record is decided by git alone. A statement, an owner approval or a batch
-// never admits one, and a record in the same change as other records neither
-// helps them nor is helped by them.
+// These tests run the whole gate (Verify), not the helpers: git decides every
+// release notes record first. A new or changed one also needs an owner
+// approval of subject releaseNotes (notes_approval_test.go); a statement or a
+// batch never admits one, an approval never admits one git refuses, and a
+// record in the same change as other records neither helps them nor is helped
+// by them.
 
 const notesVerifyComponent = "pkg:github/aeraki-mesh/aeraki"
 
@@ -63,18 +65,27 @@ func gitTags(commitOfSecond string) *servedFake {
 	return &servedFake{tags: tags}
 }
 
-func TestGateReleaseNotesDecidedByGitAlone(t *testing.T) {
+func TestGateReleaseNotesGitDecidesFirst(t *testing.T) {
 	t.Parallel()
 	id := NotesRecordID(notesVerifyComponent)
 	run := func(t *testing.T, head, base Tree, src Source) *Report {
 		return runGate(t, Options{Base: base, Head: head, Source: src, Author: DefaultBotLogin})
 	}
 
-	t.Run("git matches: admitted by the tags", func(t *testing.T) {
+	t.Run("git matches: the tags alone no longer admit a new record", func(t *testing.T) {
 		base, head := trees(t)
 		withNotes(t, head, notesVerifyRecord())
 		c := notesChangeOf(t, run(t, head, base, gitTags("")))
-		if !c.OK || c.Proof != ProofGitTags || c.RuleID != id {
+		if c.OK || c.Proof != "" || c.RuleID != id || !strings.Contains(c.Detail, "owner approval") {
+			t.Fatalf("change %+v", c)
+		}
+	})
+
+	t.Run("git matches: admitted with the owner approval", func(t *testing.T) {
+		g := newNotesGate(t, nil, notesVerifyRecord())
+		g.approve(t, notesVerifyRecord(), nil, nil)
+		c := notesChangeOf(t, g.run(t, gitTags("")))
+		if !c.OK || c.Proof != ProofApproval || c.RuleID != id {
 			t.Fatalf("change %+v", c)
 		}
 	})
@@ -149,8 +160,9 @@ func TestGateReleaseNotesDecidedByGitAlone(t *testing.T) {
 		if c := notesChangeOf(t, r); c.OK || c.Proof == ProofBatchApproval {
 			t.Fatalf("a batch admitted a record git does not match: %+v", c)
 		}
-		// The same batch beside matching tags changes nothing: git admits it.
-		if c := notesChangeOf(t, run(t, f.head, f.base, gitTags(""))); !c.OK || c.Proof != ProofGitTags {
+		// The same batch beside matching tags changes nothing: the record
+		// still needs its own owner approval.
+		if c := notesChangeOf(t, run(t, f.head, f.base, gitTags(""))); c.OK || c.Proof == ProofBatchApproval {
 			t.Fatalf("matching tags beside a batch: %+v", c)
 		}
 	})
@@ -194,11 +206,16 @@ func TestGateReleaseNotesDecidedByGitAlone(t *testing.T) {
 		if n := change(r, sectionNotes); n.OK {
 			t.Fatalf("the approved policy admitted the notes: %+v", n)
 		}
-		// The notes match git; the policy has no approval. The notes are
-		// admitted, the policy is not.
+		// The notes match git and have their own approval; the policy has
+		// none. The notes are admitted, the policy is not.
 		base, head = setup(t)
+		nid, err := NotesApprovalID(notesVerifyComponent)
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, approvalPath(head, nid), notesApprovalFile(t, key, notesVerifyRecord(), nil, nil))
 		r = run(t, head, base, gitTags(""))
-		if n := change(r, sectionNotes); !n.OK || n.Proof != ProofGitTags {
+		if n := change(r, sectionNotes); !n.OK || n.Proof != ProofApproval {
 			t.Fatalf("the notes were held back by the policy: %+v", n)
 		}
 		if p := change(r, "pathPolicies"); p.OK {
