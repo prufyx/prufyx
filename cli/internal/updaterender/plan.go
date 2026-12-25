@@ -94,6 +94,12 @@ func (u *Unknown) Error() string { return u.Reason }
 
 func unknown(reason string) error { return &Unknown{Reason: reason} }
 
+// configMapReason says which ConfigMap the values come from and where it was
+// looked for.
+func configMapReason(name, dir string) string {
+	return reasonConfigMap + name + ", expected as a manifest in the folder " + dir + " of the release, and it is not there (a repository folder elsewhere or a cluster object is not read)"
+}
+
 const (
 	ReasonNoVersion  = "no version update the renderer knows is in the diff"
 	reasonSteps      = "the pull request updates more than one component or step"
@@ -766,7 +772,7 @@ func (p *planner) fromManifest(dir, namespace, name, key string, kustomization *
 		}
 	}
 	if len(found) == 0 && name != "" && kustomization == nil {
-		return nil, unknown(reasonConfigMap + name + ", expected as a manifest in the folder " + dir + " of the release, and it is not there (a repository folder elsewhere or a cluster object is not read)")
+		return nil, unknown(configMapReason(name, dir))
 	}
 	if len(found) != 1 || child(at(found[0], "metadata", "annotations"), "kustomize.toolkit.fluxcd.io/substitute") != nil {
 		return nil, refused
