@@ -140,7 +140,11 @@ func givenValues(args []string) ([]string, bool) {
 	var out []string
 	var walk func(node *yaml.Node)
 	walk = func(node *yaml.Node) {
-		for _, child := range node.Content {
+		for i, child := range node.Content {
+			// A key names a setting and is what a message asks for.
+			if node.Kind == yaml.MappingNode && i%2 == 0 {
+				continue
+			}
 			walk(child)
 		}
 		if node.Kind != yaml.ScalarNode || node.Tag == "!!bool" || node.Tag == "!!null" {
@@ -217,7 +221,7 @@ func safeWord(word string, values []string, labelled bool) string {
 	if strings.HasPrefix(bare, "/") && strings.Count(bare, "/") > 1 {
 		return "[path]"
 	}
-	if name, value, pair := strings.Cut(word, "="); pair && secretRE.MatchString(name) && strings.Trim(value, "=\"'.,") != "" {
+	if name, value, pair := strings.Cut(word, "="); pair && (secretRE.MatchString(name) || strings.Contains(name, hidden)) &&strings.Trim(value, "=\"'.,") != "" {
 		return name + "=" + hidden
 	}
 	// A user and a password without a scheme before them.
