@@ -361,7 +361,7 @@ func (r runtime) databaseImportRejectedForProfile(receipt knowledge.ImportReceip
 // newer timestamp and snapshot signatures were recorded, and the local
 // database answers no check until a newer package is imported. Otherwise
 // nothing was recorded.
-func expiredPackageNextAction(advanced bool, what, nothing, run string) string {
+func expiredPackageNextAction(advanced bool, wait storeWait, what, nothing, run string) string {
 	if advanced {
 		return "the signed metadata of the " + what + " has expired and the package is not used; its newer signatures were recorded, so checks against the local database wait until a newer package is imported; " + run
 	}
@@ -395,7 +395,7 @@ func rejectedKnowledgeImport(receipt knowledge.ImportReceipt, err error, profile
 		nextAction = recoveryNextAction(errors.Is(err, knowledge.ErrExpired))
 	} else if errors.Is(err, knowledge.ErrExpired) {
 		reason = "KNOWLEDGE_TRUST_METADATA_EXPIRED"
-		nextAction = expiredPackageNextAction(receipt.TrustStateAdvanced, "package", "nothing was accepted", "import a current signed package")
+		nextAction = expiredPackageNextAction(receipt.TrustStateAdvanced, waitUnread, "package", "nothing was accepted", "import a current signed package")
 	} else if errors.Is(err, knowledge.ErrUnsupportedKnowledge) {
 		reason, nextAction = unsupportedAdvice(err)
 	}
