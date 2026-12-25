@@ -32,16 +32,16 @@ const (
 // kubernetesRun evaluates the planned upgrade of Kubernetes for the removed
 // served API versions of the manifests.
 type kubernetesRun struct {
-	knowledge    Knowledge
-	now          time.Time
-	report       *scanreport.Report
-	workspace    intake.Workspace
+	knowledge Knowledge
+	now       time.Time
+	report    *scanreport.Report
+	workspace intake.Workspace
 	// apply is workspace with the partly read documents added: what the
 	// removed-API check reads. partly holds the dropped documents it reads in
 	// full. Nothing else is evaluated from a dropped document.
-	apply     intake.Workspace
-	partly    map[intake.Source]bool
-	component string
+	apply        intake.Workspace
+	partly       map[intake.Source]bool
+	component    string
 	declarations declarations
 	policy       cncfcheck.TrustPolicy
 	// redact hides file paths in the gaps that name one.
@@ -678,7 +678,7 @@ func containsFact(facts []string, fact string) bool {
 // evaluateTransition prepares the engine input for one concrete transition
 // exactly as the single-file route does and evaluates it.
 func (r *kubernetesRun) evaluateTransition(from, to string) (evaluation, error) {
-	scan, err := cncfprepare.PrepareKubernetesScan(r.apply,from, to, r.declarations.distribution, r.declarations.applyRequired, r.declarations.scopeComplete, r.declarations.kubelet)
+	scan, err := cncfprepare.PrepareKubernetesScan(r.apply, from,to, r.declarations.distribution, r.declarations.applyRequired, r.declarations.scopeComplete, r.declarations.kubelet)
 	if err != nil {
 		return evaluation{}, ErrIntegrity
 	}

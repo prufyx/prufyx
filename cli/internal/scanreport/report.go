@@ -117,9 +117,9 @@ type Summary struct {
 	// syntax that no check read. Any of them keeps the verdict from PASS and
 	// keeps exit 11 under --fail-on blocked.
 	UnrenderedDocuments int `json:"unrenderedDocuments,omitempty"`
-	Notices                  int `json:"notices"`
-	Leads                     int `json:"leads"`
-	Unsupported               int `json:"unsupported"`
+	Notices             int `json:"notices"`
+	Leads               int `json:"leads"`
+	Unsupported         int `json:"unsupported"`
 	// NothingChecked is true on an UNKNOWN report when nothing of the input
 	// was read or checked; --fail-on blocked then keeps exit 11. The caller
 	// sets it before Finalize, which clears it on any other verdict.
