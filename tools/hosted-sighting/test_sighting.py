@@ -30,13 +30,13 @@ def fake(change=None, status=0, document=None):
     """measure.py with a registry and a measuring that only write files."""
     def main(argv):
         given = dict(zip(argv[::2], argv[1::2]))
-        report = []
+        report, program = [], given["--only"]
         for release in INDEX:
-            observed = {"program": "external-secrets", "release": release,
+            observed = {"program": program, "release": release,
                         "image": {"platform": given["--platform"], "digest": CHILD[given["--platform"]]}}
-            with open(os.path.join(given["--out"], "external-secrets@%s.json" % release), "w") as handle:
+            with open(os.path.join(given["--out"], "%s@%s.json" % (program, release)), "w") as handle:
                 json.dump(observed, handle)
-            report.append({"program": "external-secrets", "release": release, "observed": True})
+            report.append({"program": program, "release": release, "observed": True})
         if change:
             change(given["--out"], report)
         with open(given["--report"], "w") as handle:
@@ -64,8 +64,9 @@ class Sighting(unittest.TestCase):
             handle.write(text)
         return path
 
-    def sight(self, measure=None, rows=ROWS, environment=ENVIRONMENT, platform=AMD, machine="x86_64"):
-        s.sight(measure or fake(), platform, self.releases(rows), self.out, environment, machine,
+    def sight(self, measure=None, rows=ROWS, environment=ENVIRONMENT, platform=AMD, machine="x86_64",
+              program="external-secrets"):
+        s.sight(measure or fake(), program, platform, self.releases(rows), self.out, environment, machine,
                 runner_path=s.RUNNER)
 
     def refuses(self, **given):
@@ -175,8 +176,34 @@ class Sighting(unittest.TestCase):
             measure.checked_image(dict(found, Config={"Volumes": {"/data": {}}}), digest)
 
     def test_the_listed_releases(self):
-        rows = s.listed(M, os.path.join(s.HERE, "releases.tsv"))
-        self.assertGreaterEqual(len(rows), s.MIN_RELEASES)
+        for program in s.PROGRAMS:
+            with self.subTest(program):
+                rows = s.listed(M, os.path.join(s.HERE, "releases.tsv"), program)
+                self.assertGreaterEqual(len(rows), s.MIN_RELEASES)
+
+    def test_the_step_that_refuses_an_option_is_listed(self):
+        rows = s.listed(M, os.path.join(s.HERE, "releases.tsv"), "external-secrets")
+        releases = sorted((release for release, _ in rows), key=M.version_key)
+        self.assertEqual(releases[releases.index("v1.3.1") + 1], "v1.3.2")
+
+    def test_only_a_named_program_is_measured(self):
+        for program in ("", "thanos", "external-secrets,loki", None):
+            with self.subTest(program=program):
+                self.refuses(program=program)
+
+    def test_one_program_of_a_file_that_lists_several(self):
+        # Two programs of one image share their digests.
+        rows = ROWS.replace("external-secrets", "argocd-server") + ROWS.replace("external-secrets",
+                                                                                "argocd-repo-server")
+        self.sight(rows=rows, program="argocd-repo-server")
+        with open(os.path.join(self.out, "sighting.json"), "rb") as handle:
+            said = json.load(handle)
+        self.assertEqual(said["program"], "argocd-repo-server")
+        self.assertEqual([item["file"] for item in said["releases"]],
+                         ["observations/argocd-repo-server@%s.json" % release for release in INDEX])
+
+    def test_a_program_without_rows(self):
+        self.refuses(program="traefik")
 
 
 class Workflow(unittest.TestCase):
@@ -190,6 +217,13 @@ class Workflow(unittest.TestCase):
     def test_only_started_by_hand(self):
         block = re.search(r"^on:\n((?:  .*\n|\n)+)", self.text, re.M).group(1)
         self.assertEqual(re.findall(r"^  (\S+):", block, re.M), ["workflow_dispatch"])
+
+    def test_the_programs_that_can_be_asked_for(self):
+        block = re.search(r"^      program:\n((?:        .*\n)+)", self.text, re.M).group(1)
+        self.assertIn("type: choice", block)
+        self.assertEqual(re.findall(r"^          - (\S+)$", block, re.M), list(s.PROGRAMS))
+        self.assertIn('--program "${PROGRAM}"', self.text)
+        self.assertIn("group: hosted-sighting-${{ inputs.platform }}-${{ inputs.program }}", self.text)
 
     def test_one_job_in_one_run(self):
         jobs = self.text.partition("\njobs:\n")[2]
