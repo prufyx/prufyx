@@ -27,14 +27,6 @@
       "validUntil": "2027-03-25T09:00:00Z",
       "sources": [
         {
-          "id": "kueue-0-20-changelog-v1beta1",
-          "url": "https://github.com/kubernetes-sigs/kueue/blob/f850823bead72095aaba55025a7efadfdfe3782a/CHANGELOG/CHANGELOG-0.20.md",
-          "revision": "f850823bead72095aaba55025a7efadfdfe3782a",
-          "contentDigest": "sha256:fd9e657ecb58d4a6ad8f7f629949167296fb06ebd4e7a5e412cf5c947401856e",
-          "startLine": 14,
-          "endLine": 16
-        },
-        {
           "id": "kueue-0-20-11-clusterqueue-served-false",
           "url": "https://github.com/kubernetes-sigs/kueue/blob/14e77940851e13bed256185ec57628e8c1a065de/config/components/crd/bases/kueue.x-k8s.io_clusterqueues.yaml",
           "revision": "14e77940851e13bed256185ec57628e8c1a065de",
@@ -49,6 +41,14 @@
           "contentDigest": "sha256:b48958ae90ad6c6ebd999269bfc1e1eed6a5c5c030897bb0efb8ef97293dcfb6",
           "startLine": 425,
           "endLine": 425
+        },
+        {
+          "id": "kueue-0-20-changelog-v1beta1",
+          "url": "https://github.com/kubernetes-sigs/kueue/blob/f850823bead72095aaba55025a7efadfdfe3782a/CHANGELOG/CHANGELOG-0.20.md",
+          "revision": "f850823bead72095aaba55025a7efadfdfe3782a",
+          "contentDigest": "sha256:fd9e657ecb58d4a6ad8f7f629949167296fb06ebd4e7a5e412cf5c947401856e",
+          "startLine": 14,
+          "endLine": 16
         }
       ]
     },
