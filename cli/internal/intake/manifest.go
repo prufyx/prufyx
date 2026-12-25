@@ -194,7 +194,7 @@ func decodeFile(display string, raw []byte, bounds decodeOptions) (Workspace, er
 		}
 		workspace.add(source, value, nil, "", "", itemLines)
 	}
-	workspace.CommentAction = commentActionRE.Match(raw) || commentMayEmit(raw)
+	workspace.CommentAction = commentMayEmit(raw)
 	return workspace, nil
 }
 
@@ -202,9 +202,14 @@ func decodeFile(display string, raw []byte, bounds decodeOptions) (Workspace, er
 // itemLines holds the apiVersion line of each item when value is a List.
 func (w *Workspace) add(source Source, value any, listMetadata any, listAPI, itemKind string, itemLines []int) {
 	open := valueHasOpenAction(value)
+	// Judged before any Secret payload is removed; only the boolean is kept.
+	emits := valueMayEmit(value)
 	omit := func(reason Reason) {
 		omission := Omission{Source: source, Reason: reason, OpenAction: open, Templated: mayDeclare(value)}
-		omission.Declares, omission.DeclaresAll = declaredObjects(value)
+		// An action that can write YAML may declare more than the document does.
+		if !emits {
+			omission.Declares, omission.DeclaresAll = declaredObjects(value)
+		}
 		w.Omissions = append(w.Omissions, omission)
 	}
 	object, ok := value.(map[string]any)
@@ -225,6 +230,16 @@ func (w *Workspace) add(source Source, value any, listMetadata any, listAPI, ite
 	templated := objectHasTemplateSyntax(object, api, kind)
 	if kind == "Secret" {
 		stripSecret(object)
+	}
+	// A templated list is dropped whole, so its Secret items are stripped here.
+	if templated && strings.HasSuffix(kind, "List") {
+		items, _ := object["items"].([]any)
+		for _, value := range items {
+			item, _ := value.(map[string]any)
+			if itemKind, set := item["kind"]; itemKind == "Secret" || !set && kind == "SecretList" {
+				stripSecret(item)
+			}
+		}
 	}
 	if !apiOK || !kindOK || api == "" || kind == "" {
 		omit(ReasonNotKubernetesShaped)
@@ -294,7 +309,7 @@ func hasTemplateSyntax(text string) bool {
 
 // commentActionRE matches a template control action inside a comment. A
 // renderer acts on it, but the decoder does not see it, so the file holding it
-// may hold documents that are never rendered.
+// may hold documents that are never rendered. It is applied to comments only.
 var commentActionRE = regexp.MustCompile(`#[^\n]*\{\{-?\s*(if|range|with|define|block|else|end)\b`)
 
 // templateActionRE matches the start of a template control action.

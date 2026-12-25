@@ -215,7 +215,9 @@ comment that can write YAML is among the inputs: pass rendered manifests. A
 document that was not read for its template syntax holds a blocker back only
 when it could change what was read: it has the kind and name of a read object
 (in that namespace or without one), it is a workload of the same program, or
-what it declares is not known. A Secret is never read, and no configuration value is
+what it declares is not known. That includes any document with a template action
+that can write YAML: every action other than a bare word, the variables of an
+alert rule or notification, and the release or chart name. A Secret is never read, and no configuration value is
 written to the report. `airflow`, `ceph`, `fluent-bit`, `kibana`, `mariadb`
 and `opensearch` checks, and the MariaDB Operator prerequisite of 26.6, are not
 read from manifests; the gap names the command.

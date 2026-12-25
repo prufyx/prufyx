@@ -2,10 +2,7 @@
 
 package intake
 
-import (
-	"regexp"
-	"strings"
-)
+import "strings"
 
 // Declared is one object an omitted document declares: its literal kind,
 // namespace and name, and the container images it names. Nothing else of an
@@ -160,31 +157,4 @@ func declaredObject(object map[string]any, kind string) (Declared, bool) {
 		declared.ImagesUnknown = true
 	}
 	return declared, true
-}
-
-// commentStartRE takes the rest of a line from a comment mark. bareActionRE
-// matches the actions that do not write YAML of their own: one bare word (a
-// dashboard legend) or the name of the release or chart.
-var (
-	commentStartRE = regexp.MustCompile(`#[^\n]*`)
-	bareActionRE   = regexp.MustCompile(`^\{\{-?\s*([A-Za-z_][\w-]*|\.(Release|Chart)\.(Name|Namespace|Version))\s*-?\}\}`)
-)
-
-// commentMayEmit reports a template action in a comment that can write YAML: a
-// renderer runs it, and what it writes is not seen.
-func commentMayEmit(raw []byte) bool {
-	for _, comment := range commentStartRE.FindAll(raw, -1) {
-		for text := string(comment); ; {
-			at := strings.Index(text, "{{")
-			if at < 0 {
-				break
-			}
-			text = text[at:]
-			if !bareActionRE.MatchString(text) {
-				return true
-			}
-			text = text[2:]
-		}
-	}
-	return false
 }
