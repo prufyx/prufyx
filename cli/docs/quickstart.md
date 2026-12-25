@@ -62,6 +62,10 @@ and provenance are behind `-v`.
   bug.** Prufyx never claims a scoped PASS from missing evidence, and it never
   claims a whole-upgrade PASS from a set of scoped PASS results.
 
+The word `reviewed` in this output and on these pages is the name of an evidence
+basis: the cited source of the rule was checked in our own process, mostly by
+automated programs. It does not say that a person read the rule.
+
 [verdicts.md](verdicts.md) has the full page: what each answer means, what it
 does not mean, and what to do.
 

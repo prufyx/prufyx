@@ -456,7 +456,7 @@ func hasRelease(list []Release, version string) bool {
 }
 
 // Evidence is an attestation's provenance and validity window. Basis is
-// required: "reviewed" (a maintainer read the cited sources) or "mechanical"
+// required: "reviewed" (the cited sources were checked in our own process) or "mechanical"
 // (a versioned extractor derived it from pinned bytes, in which case
 // extractor and derivedAt are required and reviewedAt equals derivedAt).
 type Evidence struct {

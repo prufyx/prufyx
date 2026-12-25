@@ -146,7 +146,7 @@ func TestPinnedBucket(t *testing.T) {
 	if Line(got, base, true) != "" {
 		t.Fatalf("a pinned rule produced an expiry line: %q", Line(got, base, true))
 	}
-	want := "note: 3 knowledge rules hold a pinned lease and have no end date; they are checked against their release line in our review process, the earliest last checked on 2026-11-18"
+	want := "note: 3 knowledge rules hold a pinned lease and have no end date; they are checked against their release line in our own process; the oldest check was on 2026-11-18"
 	if line := PinnedLine(got); line != want {
 		t.Fatalf("%q", line)
 	}

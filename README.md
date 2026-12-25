@@ -15,6 +15,8 @@ for the project. See [How rules are checked](#how-rules-are-checked).
 Of the 308 active rules shipped today, 262 with basis `reviewed`, 46 with basis `mechanical`. A `reviewed` rule was established by a person who read the cited upstream evidence. A `mechanical` rule was derived from upstream source by an extractor program that is re-run and checked before the rule is accepted; no person reviewed it rule by rule. The 409 release-line attestations and served-API lists are separate records: 409 with basis `mechanical`.
 <!-- basis-counts:end -->
 
+For rules marked `reviewed`, the cited source was checked in our own process, mostly by automated programs. We cannot show for each rule that a person read it. Where the paragraph above says otherwise, this sentence is right.
+
 Only `mechanical` rules record how they were established; a rule that records
 nothing counts as `reviewed`. You can limit a `scan` to one basis (by default `scan` uses every
 basis except `lead`; `--require-basis reviewed` keeps only rules with the mark
@@ -976,7 +978,7 @@ that proves it.
   [upstream contribution guide](cli/docs/upstream-contributions.md).
 - Propose a rule with the [rule contribution guide](cli/docs/contributing-rules.md).
 
-Every contribution is reviewed by a maintainer before it becomes a rule. Never include customer
+Every contribution is checked in our own process, mostly by automated programs, and a maintainer decides whether it becomes a rule. Never include customer
 configuration, cluster snapshots, or credentials. See
 [CONTRIBUTING.md](CONTRIBUTING.md) for build and test requirements.
 Contributors sign the [Contributor License Agreement](CLA.md) once; the CLA

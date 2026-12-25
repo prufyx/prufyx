@@ -86,7 +86,10 @@ The exit code is `10`. The three dots at the end of the output stand for
 the digest of the knowledge built into your program; it changes with that
 knowledge.
 The built-in knowledge attests the removed-API rules of
-every Kubernetes line from 1.20 to 1.37 as complete. Its reviewed lists of
+every Kubernetes line from 1.20 to 1.37 as complete. (Here and below,
+`reviewed` names an evidence basis: the cited source was checked in our own
+process, mostly by automated programs; it does not say that a person read it.)
+Its reviewed lists of
 served API versions name stable (GA) versions only, so the answer also names
 `API_VERSION_NOT_REVIEWED`: it can be `BLOCKED` or "not every area checked",
 but not a pass on that basis. The knowledge built into a binary has a first and
