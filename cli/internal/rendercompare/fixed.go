@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/prufyx/prufyx/cli/internal/chartstep/fixedfields"
@@ -39,6 +40,36 @@ func (c *comparison) shown(o fixedfields.Object) Object {
 // an entry of a map or a bracketed key, is a name the user chose.
 var namedByUser = regexp.MustCompile(`(?:^|\.)(?:data|binaryData|stringData|labels|annotations|matchLabels|nodeSelector|parameters|selector)(?:\.|\[)|\[\D`)
 
+// keyedByUser starts an entry of a further map whose keys the user or a driver
+// chooses. An index ("options[0]") is no such entry.
+var keyedByUser = regexp.MustCompile(`(?:^|\.)(?:volumeAttributes|options|limits|requests|overhead|capacity|hard)\.`)
+
+// apiResources are the resource names the API itself gives.
+var apiResources = []string{"cpu", "memory", "storage", "ephemeral-storage", "pods"}
+
+// customPath shows a field path of a custom resource. Which of its names the
+// API gives is not known, so under --redact only "spec" or "status" in front
+// and the image field at the end are written; the rest is one digest.
+func (c *comparison) customPath(path string) string {
+	if !c.in.Redact {
+		return c.fieldPath(path)
+	}
+	if !readsAsName(path) {
+		return withheld
+	}
+	names := strings.Split(path, ".")
+	last := names[len(names)-1]
+	names = names[:len(names)-1]
+	var shown []string
+	if len(names) > 0 && (names[0] == "spec" || names[0] == "status") {
+		shown, names = append(shown, names[0]), names[1:]
+	}
+	if len(names) > 0 {
+		shown = append(shown, c.private(strings.Join(names, ".")))
+	}
+	return strings.Join(append(shown, clean(last)), ".")
+}
+
 // readsAsName reports that a path reads as names alone; a quoted key counts by
 // what is between the quotes.
 func readsAsName(path string) bool { return isFieldName(strings.ReplaceAll(path, `"`, "")) }
@@ -67,6 +98,8 @@ func (c *comparison) fieldPath(path string) string {
 		if c.in.Redact {
 			return clean(path[:cut-1]) + "." + c.private(name)
 		}
+	} else if at := keyedByUser.FindStringIndex(path); at != nil && c.in.Redact && !slices.Contains(apiResources, path[at[1]:]) {
+		return clean(path[:at[1]-1]) + "." + c.private(path[at[1]:])
 	}
 	return clean(path)
 }
@@ -98,6 +131,7 @@ func fixedFields(c *comparison) (Check, error) {
 	case err != nil:
 		return Check{}, ErrInput
 	}
+	c.compared = c.compared || len(result.Checked) > 0
 	for _, f := range result.Findings {
 		finding := Finding{
 			Object: c.shown(f.Object), Field: c.fieldPath(f.Path), path: f.Path,
