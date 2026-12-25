@@ -95,9 +95,20 @@ func (u *Unknown) Error() string { return u.Reason }
 func unknown(reason string) error { return &Unknown{Reason: reason} }
 
 // configMapReason says which ConfigMap the values come from and where it was
-// looked for.
+// looked for. Both come from files of the pull request and go into a log, so
+// they are named only when they are a plain object name and a plain folder;
+// anything else keeps the old words.
 func configMapReason(name, dir string) string {
-	return reasonConfigMap + name + ", expected as a manifest in the folder " + dir + " of the release, and it is not there (a repository folder elsewhere or a cluster object is not read)"
+	if len(name) > 253 || !configMapNameRE.MatchString(name) {
+		return reasonCluster
+	}
+	place := "the folder " + dir
+	if dir == "" || dir == "." {
+		place = "the top folder"
+	} else if !pathRE.MatchString(dir) || !filepath.IsLocal(dir) {
+		return reasonCluster
+	}
+	return reasonConfigMap + name + "; no manifest of it that prufyx can read is in " + place + " of the release (other folders and the cluster are not read)"
 }
 
 const (
@@ -118,6 +129,7 @@ const (
 	// reasonConfigMap starts a reason that names the ConfigMap; the caller adds
 	// its name and the place it was expected.
 	reasonConfigMap = "values come from the ConfigMap "
+
 	reasonSubstitute = "values or names use substitution"
 	reasonPost       = "the release changes the objects after rendering (postRenderers, not applied here)"
 	reasonChartFiles = "the release takes values files from inside the chart"
@@ -141,6 +153,9 @@ const (
 var (
 	versionRE   = regexp.MustCompile(`^v?(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})(-[0-9A-Za-z][0-9A-Za-z.-]{0,63})?(\+[0-9A-Za-z][0-9A-Za-z.-]{0,63})?$`)
 	chartRE     = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,127}$`)
+	// configMapNameRE is a plain object name: lower-case letters, digits, '-'
+	// and '.'; the length of at most 253 is held apart.
+	configMapNameRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$`)
 	releaseRE   = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]{0,51}[a-z0-9])?$`)
 	namespaceRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 	tagRE       = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}(@sha256:[0-9a-f]{64})?$`)
