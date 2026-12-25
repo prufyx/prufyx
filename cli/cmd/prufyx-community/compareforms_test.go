@@ -132,7 +132,7 @@ func TestCompareHelpSaysBothForms(t *testing.T) {
 				t.Errorf("the renders form lacks %q:\n%s", want, renders)
 			}
 		}
-		for _, want := range []string{"This form RUNS helm and kustomize", "[--fail-on blocked|unknown|none]", "--fail-on means what it means for scan and defaults to unknown.", "What was there to compare and was not: only none gives exit 0.", "A change with no upgrade step in it exits 0; its report says so."} {
+		for _, want := range []string{"This form RUNS helm and kustomize", "[--fail-on blocked|unknown|none]", "--fail-on means what it means for scan and defaults to unknown.", "What was there to compare and was not: only none gives exit 0.", "A change with no upgrade step in it exits 0; its report says so.", "exits 10 or 11 under every --fail-on", "more than 200 changed manifests exits 11 under blocked and unknown"} {
 			if !strings.Contains(folders, want) {
 				t.Errorf("the folder form lacks %q:\n%s", want, folders)
 			}
@@ -153,7 +153,9 @@ func TestPagesSayWhatEachFormRuns(t *testing.T) {
 			"`prufyx compare --old FILE --new FILE`, on renders you made yourself, runs no program.",
 			"Both forms take `--fail-on blocked|unknown|none`, with the meaning it has for `scan`; it defaults to `unknown`.",
 			"When something was there to compare and was not compared, the job fails under `blocked` and `unknown`; only `none` lets it pass.",
-			"A change with no upgrade step passes and its report starts `no upgrade step in this change; nothing was compared`, unless `--to` is given and a manifest in it uses an API version the target does not serve: then it ends with 10 or 11 under every `--fail-on`.",
+			"A change with no upgrade step passes and its report starts `no upgrade step in this change; nothing was compared`, unless `--to` is given",
+			"then it ends with 10 or 11 under every `--fail-on`.",
+			"With `--to` and more than 200 changed manifests, a change that cannot be held against the target ends with 11 under `blocked` and `unknown`, and 0 under `none`.",
 		} {
 			if !strings.Contains(text, want) {
 				t.Errorf("%s lacks %q", one.page, want)

@@ -186,7 +186,7 @@ func TestNoStepOnARemovedAPI(t *testing.T) {
 	c.sides(t, "m/a.yaml", budget("policy/v1beta1", "1"), budget("policy/v1beta1", "2"))
 	for _, failOn := range []string{"blocked", "unknown", "none"} {
 		report, note, code := c.compareFolders(t, failOn)
-		if code == 0 || !strings.Contains(report, "not served by the target, m/a.yaml") || strings.Contains(report, noStepLine) {
+		if (code != 10 && code != 11) || !strings.Contains(report, "not served by the target, m/a.yaml") || strings.Contains(report, noStepLine) {
 			t.Errorf("%s: exit %d\n%s\n%s", failOn, code, report, note)
 		}
 	}
