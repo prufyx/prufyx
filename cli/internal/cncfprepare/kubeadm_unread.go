@@ -2,7 +2,11 @@
 
 package cncfprepare
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/prufyx/prufyx/cli/internal/intake"
+)
 
 // This file names the fields of a kubeadm ClusterConfiguration that carry
 // settings and that no rule reads. A field is only ever named: nothing under it
@@ -36,7 +40,8 @@ func KubeadmUnreadSettings(clusterConfiguration map[string]any) []KubeadmUnreadS
 
 // kubeadmFieldSet reports whether value holds something at the path. It fails
 // closed: a key is matched in any letter case, and something other than an
-// object on the way counts as set. Only a null, empty or absent value does not.
+// object on the way counts as set. A null, an absent key, and an empty object,
+// list or text do not.
 func kubeadmFieldSet(value any, path []string) bool {
 	switch typed := value.(type) {
 	case nil:
@@ -52,34 +57,50 @@ func kubeadmFieldSet(value any, path []string) bool {
 		}
 		return false
 	case []any:
-		return len(path) > 0 || len(typed) > 0
+		return len(typed) > 0
 	case string:
-		return len(path) > 0 || typed != ""
+		return typed != ""
 	default:
 		return true
 	}
 }
 
-// kubeadmUnreadIn returns the unread fields of the ClusterConfiguration
-// documents, including one held in a ConfigMap. It reads every document, so a
-// document that cannot be routed never hides a later one.
+// kubeadmUnreadIn returns the unread fields of every ClusterConfiguration in
+// the documents, at any depth: a document of its own, an item of a list, the
+// clusterConfiguration of a Cluster API object, or the text a ConfigMap holds
+// (a "${" variable in it does not hide the field). It reads whatever the
+// routing refuses, so a refusal never hides a name. A field may be returned
+// more than once.
 func kubeadmUnreadIn(documents []any) []KubeadmUnreadSetting {
 	var set []KubeadmUnreadSetting
-	for _, document := range documents {
-		object, ok := document.(map[string]any)
-		if !ok {
-			continue
-		}
-		api, kind, ok := kubernetesGVK(object)
-		if ok && api == "v1" && kind == "ConfigMap" {
-			if object, ok = k8sConfigMapDocument(object, "ClusterConfiguration"); !ok {
-				continue
+	var walk func(value any)
+	walk = func(value any) {
+		switch typed := value.(type) {
+		case []any:
+			for _, child := range typed {
+				walk(child)
 			}
-			api, kind, ok = kubernetesGVK(object)
-		}
-		if group, _, _ := strings.Cut(api, "/"); ok && group == "kubeadm.k8s.io" && kind == "ClusterConfiguration" {
-			set = append(set, KubeadmUnreadSettings(object)...)
+		case map[string]any:
+			api, kind, ok := kubernetesGVK(typed)
+			if group, _, _ := strings.Cut(api, "/"); ok && group == "kubeadm.k8s.io" && kind == "ClusterConfiguration" {
+				set = append(set, KubeadmUnreadSettings(typed)...)
+			}
+			if ok && kind == "ConfigMap" {
+				data, _ := typed["data"].(map[string]any)
+				if text, isText := data["ClusterConfiguration"].(string); isText {
+					if embedded, err := intake.DecodeDocuments([]byte(text)); err == nil {
+						walk(embedded)
+					}
+				}
+			}
+			for key, child := range typed {
+				if section, isMap := child.(map[string]any); isMap && key == "clusterConfiguration" {
+					set = append(set, KubeadmUnreadSettings(section)...)
+				}
+				walk(child)
+			}
 		}
 	}
+	walk(documents)
 	return set
 }
