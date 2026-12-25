@@ -1,0 +1,799 @@
+{
+ "schema": "prufyx.io/qa-upstream-limits/v1",
+ "derivation": "Read from the cited upstream texts only; not copied from any program list.",
+ "sources": {
+  "etcd-36": {
+   "url": "https://github.com/etcd-io/website/blob/d9d123fa7a4fb356e453f317f498d17bf22634f5/content/en/docs/v3.6/upgrades/upgrade_3_6.md",
+   "sha256": "4a00c6df573001ff0dbd8c5988e38b4930759020a425bc0164e06328201489f2",
+   "retrieved": "2026-12-24"
+  },
+  "etcd-37": {
+   "url": "https://github.com/etcd-io/website/blob/d9d123fa7a4fb356e453f317f498d17bf22634f5/content/en/docs/v3.7/upgrades/upgrade_3_7.md",
+   "sha256": "17ecc58bc7df937cad0c16192fa04d39b264de567c1154532568936fd864f62e",
+   "retrieved": "2026-12-24"
+  },
+  "etcd-policy": {
+   "url": "https://github.com/etcd-io/website/blob/d9d123fa7a4fb356e453f317f498d17bf22634f5/content/en/docs/v3.7/upgrades/upgrading-etcd.md",
+   "sha256": "9d9f5845a1a391873fc10a10686595aa3de62a0e6342bf546dd85c9572886418",
+   "retrieved": "2026-12-24"
+  },
+  "harbor-2.9": {
+   "url": "https://github.com/goharbor/website/blob/d6c89e4d995d6d95a1e6409be2bb3d98457f52f2/docs/administration/upgrade/_index.md",
+   "sha256": "e98feb4114a32223a6e2adf7b90839f4dbf2e5023cf607ebfdfab77e81de8c3a",
+   "retrieved": "2026-12-24"
+  },
+  "harbor-2.10": {
+   "url": "https://github.com/goharbor/website/blob/97ea20133083724e4469759481feed4fffb8feba/docs/administration/upgrade/_index.md",
+   "sha256": "c5ff137083b79163c72e2f4cc6115c87739b027fc56e4734ef8fa9f01a28309b",
+   "retrieved": "2026-12-24"
+  },
+  "harbor-2.11": {
+   "url": "https://github.com/goharbor/website/blob/b020a6cf3d0bd169d10e9c25a55dc35bd452fec9/docs/administration/upgrade/_index.md",
+   "sha256": "e34e10d7c587e3abf87d998b890fcffae8df06152709543ebc7204c2e5f5e03a",
+   "retrieved": "2026-12-24"
+  },
+  "harbor-2.12": {
+   "url": "https://github.com/goharbor/website/blob/f8c6fc17aae99027a4e4021ec9b0993b783e86bf/docs/administration/upgrade/_index.md",
+   "sha256": "3e5678658fc90b42b28547a0e7014f22252004ff0c5b77a3ad2d5a114624defb",
+   "retrieved": "2026-12-24"
+  },
+  "harbor-2.13": {
+   "url": "https://github.com/goharbor/website/blob/acd19a4d3e38b64585860e3540d014bcac17305f/docs/administration/upgrade/_index.md",
+   "sha256": "7e43e9113f2612175c366a7b45efa090050156576ca47452707d9e1d2fef1dca",
+   "retrieved": "2026-12-24"
+  },
+  "harbor-2.14": {
+   "url": "https://github.com/goharbor/website/blob/2c4470e29e9bdb4064c796ffec062cc1002ad359/docs/administration/upgrade/_index.md",
+   "sha256": "52e6a1be8634be90b161eb6657ad10f485e66547448fcfa6b0c2c17d7dae021a",
+   "retrieved": "2026-12-24"
+  },
+  "harbor-2.15": {
+   "url": "https://github.com/goharbor/website/blob/d863416c7997cbd36ca2f7052f42e9a0d94ad4c5/docs/administration/upgrade/_index.md",
+   "sha256": "903f74709a936581ce398ad3534ad63d4e885c826528573391c5fc96180e82ac",
+   "retrieved": "2026-12-24"
+  },
+  "harbor-2.16": {
+   "url": "https://github.com/goharbor/website/blob/d649bf7a99b33f4495b60a3a2a03a8d89feb1d82/docs/administration/upgrade/_index.md",
+   "sha256": "3ce37d498c84c7348497da65df2ed2556b245c41685d8af6a206015a1b77c5d8",
+   "retrieved": "2026-12-24"
+  },
+  "cilium": {
+   "url": "https://github.com/cilium/cilium/blob/7fd225f729ef079cc26a3eaf95c0da867edb0ab3/Documentation/operations/upgrade-warning.rst",
+   "sha256": "a0fcd92896140ee0ae2494e163089b5b702186ccea6d44b6043da857f5001adf",
+   "retrieved": "2026-12-24"
+  },
+  "contour": {
+   "url": "https://github.com/projectcontour/contour/blob/bca224743583241c39ab03aa252b03c107477df6/site/content/resources/upgrading.md",
+   "sha256": "56d77dd9cad5cf414c1570d624f6c7aef16622b892d2bb87762b4f89e4a9454e",
+   "retrieved": "2026-12-24"
+  },
+  "ceph-pacific": {
+   "url": "https://github.com/ceph/ceph/blob/95c0b26c378635df3fa308071382a73335e4fd2c/doc/releases/pacific.rst",
+   "sha256": "0e57aec35b65e15cbec0c64b32019cc393b96d3133fd96419fcffed4613aba99",
+   "retrieved": "2026-12-24"
+  },
+  "ceph-quincy": {
+   "url": "https://github.com/ceph/ceph/blob/95c0b26c378635df3fa308071382a73335e4fd2c/doc/releases/quincy.rst",
+   "sha256": "44cd649ee1439d62526666df7a0cf2094601ed5b11eeae80f65e0d0870950766",
+   "retrieved": "2026-12-24"
+  },
+  "ceph-reef": {
+   "url": "https://github.com/ceph/ceph/blob/95c0b26c378635df3fa308071382a73335e4fd2c/doc/releases/reef.rst",
+   "sha256": "22a9d40e0d8d6130af00edc34df09ee5acb0706c44f70bb1acfe0d7d5136476b",
+   "retrieved": "2026-12-24"
+  },
+  "ceph-squid": {
+   "url": "https://github.com/ceph/ceph/blob/95c0b26c378635df3fa308071382a73335e4fd2c/doc/releases/squid.rst",
+   "sha256": "c8cdad6c3b3b5d111c6cf84293a14463490c7b15db3f7e439df04e537058237c",
+   "retrieved": "2026-12-24"
+  },
+  "ceph-tentacle": {
+   "url": "https://github.com/ceph/ceph/blob/95c0b26c378635df3fa308071382a73335e4fd2c/doc/releases/tentacle.rst",
+   "sha256": "389f24a93945bba076f033dfa121eda52028ab8f227932d650b194366fb29e53",
+   "retrieved": "2026-12-24"
+  },
+  "ceph-index": {
+   "url": "https://github.com/ceph/ceph/blob/95c0b26c378635df3fa308071382a73335e4fd2c/doc/releases/index.rst",
+   "sha256": "a63346dd9eb8aacd079b5dffdf386beb6e83ceb3ccebca05f06ef30cef1d72f9",
+   "retrieved": "2026-12-24"
+  },
+  "ceph-releases": {
+   "url": "https://github.com/ceph/ceph/blob/95c0b26c378635df3fa308071382a73335e4fd2c/doc/releases/releases.yml",
+   "sha256": "a4543658d8d30d1c3cfb8aa7fdfa7ff513a3e76f12968e906a03182d6f803413",
+   "retrieved": "2026-12-24"
+  },
+  "mdb-readme": {
+   "url": "https://github.com/mariadb-operator/mariadb-operator/blob/e4ba2782fbaf6cec8a4dce126d83d9070ec2d8cd/README.md",
+   "sha256": "926408497aee1d7f41d689f9ff997f15535bf0794a2057d47129bedaaf8775e6",
+   "retrieved": "2026-12-24"
+  },
+  "mdb-0.35.1": {
+   "url": "https://github.com/mariadb-operator/mariadb-operator/blob/e4ba2782fbaf6cec8a4dce126d83d9070ec2d8cd/docs/releases/UPGRADE_0.35.1.md",
+   "sha256": "dad068e679af1cc016fb4198f65c8919aa6765dce28620a9371a1caef14fc1a6",
+   "retrieved": "2026-12-24"
+  },
+  "mdb-26.10.0": {
+   "url": "https://github.com/mariadb-operator/mariadb-operator/blob/e4ba2782fbaf6cec8a4dce126d83d9070ec2d8cd/docs/releases/UPGRADE_26.10.0.md",
+   "sha256": "d07f95f6745e8d31d5d81b5dbf565dab4683d2b25c95c6c88576d443078c72ea",
+   "retrieved": "2026-12-24"
+  },
+  "kubernetes": {
+   "url": "https://github.com/kubernetes/website/blob/7420e6bb42351bac86b577b41cf0aa54e28a4e1a/content/en/releases/version-skew-policy.md",
+   "sha256": "ab10c2fdfefd106fa5eb0d3d21c059bc7d3747696dd0ae458cafc24000eca594",
+   "retrieved": "2026-12-24"
+  },
+  "longhorn": {
+   "url": "https://github.com/longhorn/website/blob/8883028578bd10a877eb0e6a66829cfa61a9d9a0/content/docs/1.11.0/deploy/upgrade/_index.md",
+   "sha256": "ec95a45b0d8cccb92331364a69e1ae46e16662dd20dac15caff4e7ab0132a81e",
+   "retrieved": "2026-12-24"
+  },
+  "kubevirt": {
+   "url": "https://github.com/kubevirt/user-guide/blob/15e95c258fb1cd95208bef233928a997985f27a6/docs/cluster_admin/updating_and_deletion.md",
+   "sha256": "085ce7e0f48c5ed3283e9ad1ed3128294d621e892c990e5a24bb26e8f8f74949",
+   "retrieved": "2026-12-24"
+  },
+  "rook": {
+   "url": "https://github.com/rook/rook/blob/0625b6429ccc5efe05985582f8c1a210c67cfe71/Documentation/Upgrade/rook-upgrade.md",
+   "sha256": "457cd52bac92c68749fc35fea88ebdea318a0aebd1fa278ecc5e4b57410ff85c",
+   "retrieved": "2026-12-24"
+  },
+  "istio": {
+   "url": "https://github.com/istio/istio.io/blob/118e97b2d4718e36722c9e07063f13162d9e190c/content/en/docs/setup/upgrade/canary/index.md",
+   "sha256": "89d29ba102c66b31b4c284026f899249878c3a4ea7449b3e93ae3202d8e6e7e8",
+   "retrieved": "2026-12-24"
+  },
+  "kuma": {
+   "url": "https://github.com/kumahq/kuma-website/blob/3b7b2e4c6ecf21d9d23995a2b24ec1c64e5c6b01/app/_src/production/upgrades-tuning/upgrades.md",
+   "sha256": "926e041c207cddcffd8b86f4ef703a9496bb11594168d86ae59c5227323b3e8a",
+   "retrieved": "2026-12-24"
+  }
+ },
+ "safeEnums": {
+  "component.harbor.installer_config_format": "yml"
+ },
+ "projects": [
+  {
+   "project": "etcd",
+   "component": "pkg:github/etcd-io/etcd",
+   "limits": [
+    {
+     "id": "etcd-3.6",
+     "kind": "min-source",
+     "target": "3.6.0",
+     "minimum": "3.5.32",
+     "source": "etcd-36",
+     "quote": "make sure that [all of your 3.5 members are updated to 3.5.32 or later]"
+    },
+    {
+     "id": "etcd-3.7",
+     "kind": "min-source",
+     "target": "3.7.0",
+     "minimum": "3.6.11",
+     "source": "etcd-37",
+     "quote": "make sure that all of your 3.6 members are updated to 3.6.11 or later."
+    },
+    {
+     "id": "etcd-one-minor",
+     "kind": "line-step",
+     "lines": [
+      "3.0",
+      "3.1",
+      "3.2",
+      "3.3",
+      "3.4",
+      "3.5",
+      "3.6",
+      "3.7"
+     ],
+     "source": "etcd-policy",
+     "quote": "Upgrades that skip a minor version are not supported and will likely fail."
+    }
+   ]
+  },
+  {
+   "project": "harbor",
+   "component": "pkg:github/goharbor/harbor",
+   "limits": [
+    {
+     "id": "harbor-2.9",
+     "kind": "min-source",
+     "target": "2.9.0",
+     "minimum": "2.7.0",
+     "source": "harbor-2.9",
+     "quote": "This guide only covers migration from v2.7.0 and later to the current version."
+    },
+    {
+     "id": "harbor-2.10",
+     "kind": "min-source",
+     "target": "2.10.0",
+     "minimum": "2.8.0",
+     "source": "harbor-2.10",
+     "quote": "This guide only covers migration from v2.8.0 and later to the current version."
+    },
+    {
+     "id": "harbor-2.11",
+     "kind": "min-source",
+     "target": "2.11.0",
+     "minimum": "2.9.0",
+     "source": "harbor-2.11",
+     "quote": "This guide only covers migration from v2.9.0 and later to the current version."
+    },
+    {
+     "id": "harbor-2.12",
+     "kind": "min-source",
+     "target": "2.12.0",
+     "minimum": "2.10.0",
+     "source": "harbor-2.12",
+     "quote": "This guide only covers migration from v2.10.0 and later to the current version."
+    },
+    {
+     "id": "harbor-2.13",
+     "kind": "min-source",
+     "target": "2.13.0",
+     "minimum": "2.11.0",
+     "source": "harbor-2.13",
+     "quote": "This guide only covers migration from v2.11.0 and later to the current version."
+    },
+    {
+     "id": "harbor-2.14",
+     "kind": "min-source",
+     "target": "2.14.0",
+     "minimum": "2.11.0",
+     "source": "harbor-2.14",
+     "quote": "This guide only covers migration from v2.11.0 and later to the current version."
+    },
+    {
+     "id": "harbor-2.15",
+     "kind": "min-source",
+     "target": "2.15.0",
+     "minimum": "2.12.0",
+     "source": "harbor-2.15",
+     "quote": "This guide only covers migration from v2.12.0 and later to the current version."
+    },
+    {
+     "id": "harbor-2.16",
+     "kind": "min-source",
+     "target": "2.16.0",
+     "minimum": "2.14.0",
+     "source": "harbor-2.16",
+     "quote": "This guide only covers migration from v2.14.0 and later to the current version."
+    }
+   ]
+  },
+  {
+   "project": "cilium",
+   "component": "pkg:github/cilium/cilium",
+   "limits": [
+    {
+     "id": "cilium-one-minor",
+     "kind": "line-step",
+     "lines": [
+      "1.0",
+      "1.1",
+      "1.2",
+      "1.3",
+      "1.4",
+      "1.5",
+      "1.6",
+      "1.7",
+      "1.8",
+      "1.9",
+      "1.10",
+      "1.11",
+      "1.12",
+      "1.13",
+      "1.14",
+      "1.15",
+      "1.16",
+      "1.17",
+      "1.18",
+      "1.19",
+      "1.20"
+     ],
+     "source": "cilium",
+     "quote": "The only tested rollback and upgrade path is between consecutive minor releases."
+    }
+   ]
+  },
+  {
+   "project": "contour",
+   "component": "pkg:github/projectcontour/contour",
+   "limits": [
+    {
+     "id": "contour-1.24.0",
+     "kind": "min-source",
+     "target": "1.24.0",
+     "minimum": "1.23.2",
+     "source": "contour",
+     "quote": "If your version of Contour is older than v1.23.2, please upgrade to v1.23.2 first, then upgrade to v1.24.0."
+    },
+    {
+     "id": "contour-1.23.2",
+     "kind": "min-source",
+     "target": "1.23.2",
+     "minimum": "1.23.1",
+     "source": "contour",
+     "quote": "If your version of Contour is older than v1.23.1, please upgrade to v1.23.1 first, then upgrade to v1.23.2."
+    },
+    {
+     "id": "contour-1.23.1",
+     "kind": "min-source",
+     "target": "1.23.1",
+     "minimum": "1.23.0",
+     "source": "contour",
+     "quote": "If your version of Contour is older than v1.23.0, please upgrade to v1.23.0 first, then upgrade to v1.23.1."
+    },
+    {
+     "id": "contour-1.23.0",
+     "kind": "min-source",
+     "target": "1.23.0",
+     "minimum": "1.22.3",
+     "source": "contour",
+     "quote": "If your version of Contour is older than v1.22.3, please upgrade to v1.22.3 first, then upgrade to v1.23.0."
+    },
+    {
+     "id": "contour-1.22.3",
+     "kind": "min-source",
+     "target": "1.22.3",
+     "minimum": "1.22.2",
+     "source": "contour",
+     "quote": "If your version of Contour is older than v1.22.2, please upgrade to v1.22.2 first, then upgrade to v1.22.3."
+    },
+    {
+     "id": "contour-1.22.2",
+     "kind": "min-source",
+     "target": "1.22.2",
+     "minimum": "1.22.1",
+     "source": "contour",
+     "quote": "If your version of Contour is older than v1.22.1, please upgrade to v1.22.1 first, then upgrade to v1.22.2."
+    },
+    {
+     "id": "contour-1.22.1",
+     "kind": "min-source",
+     "target": "1.22.1",
+     "minimum": "1.22.0",
+     "source": "contour",
+     "quote": "If your version of Contour is older than v1.22.0, please upgrade to v1.22.0 first, then upgrade to v1.22.1."
+    },
+    {
+     "id": "contour-1.22.0",
+     "kind": "min-source",
+     "target": "1.22.0",
+     "minimum": "1.21.3",
+     "source": "contour",
+     "quote": "If your version of Contour is older than v1.21.3, please upgrade to v1.21.3 first, then upgrade to v1.22.0."
+    },
+    {
+     "id": "contour-1.21.3",
+     "kind": "min-source",
+     "target": "1.21.3",
+     "minimum": "1.21.2",
+     "source": "contour",
+     "quote": "If your version of Contour is older than v1.21.2, please upgrade to v1.21.2 first, then upgrade to v1.21.3."
+    },
+    {
+     "id": "contour-1.21.2",
+     "kind": "min-source",
+     "target": "1.21.2",
+     "minimum": "1.21.1",
+     "source": "contour",
+     "quote": "If your version of Contour is older than v1.21.1, please upgrade to v1.21.1 first, then upgrade to v1.21.2."
+    },
+    {
+     "id": "contour-1.21.1",
+     "kind": "min-source",
+     "target": "1.21.1",
+     "minimum": "1.21.0",
+     "source": "contour",
+     "quote": "If your version of Contour is older than v1.21.0, please upgrade to v1.21.0 first, then upgrade to v1.21.1."
+    },
+    {
+     "id": "contour-1.21.0",
+     "kind": "min-source",
+     "target": "1.21.0",
+     "minimum": "1.20.2",
+     "source": "contour",
+     "quote": "If your version of Contour is older than v1.20.2, please upgrade to v1.20.2 first, then upgrade to v1.21.0."
+    },
+    {
+     "id": "contour-1.20.2",
+     "kind": "min-source",
+     "target": "1.20.2",
+     "minimum": "1.20.1",
+     "source": "contour",
+     "quote": "If your version of Contour is older than v1.20.1, please upgrade to v1.20.1 first, then upgrade to v1.20.2."
+    },
+    {
+     "id": "contour-1.20.1",
+     "kind": "min-source",
+     "target": "1.20.1",
+     "minimum": "1.20.0",
+     "source": "contour",
+     "quote": "If your version of Contour is older than v1.20.0, please upgrade to v1.20.0 first, then upgrade to v1.20.1."
+    },
+    {
+     "id": "contour-1.20.0",
+     "kind": "min-source",
+     "target": "1.20.0",
+     "minimum": "1.19.1",
+     "source": "contour",
+     "quote": "If your version of Contour is older than v1.19.1, please upgrade to v1.19.1 first, then upgrade to v1.20.0."
+    },
+    {
+     "id": "contour-1.19.1",
+     "kind": "min-source",
+     "target": "1.19.1",
+     "minimum": "1.19.0",
+     "source": "contour",
+     "quote": "If your version of Contour is older than v1.19.0, please upgrade to v1.19.0 first, then upgrade to v1.19.1."
+    },
+    {
+     "id": "contour-1.19.0",
+     "kind": "min-source",
+     "target": "1.19.0",
+     "minimum": "1.18.3",
+     "source": "contour",
+     "quote": "If your version of Contour is older than v1.18.3, please upgrade to v1.18.3 first, then upgrade to v1.19.0."
+    },
+    {
+     "id": "contour-1.18.3",
+     "kind": "min-source",
+     "target": "1.18.3",
+     "minimum": "1.18.2",
+     "source": "contour",
+     "quote": "If your version of Contour is older than v1.18.2, please upgrade to v1.18.2 first, then upgrade to v1.18.3."
+    },
+    {
+     "id": "contour-1.18.2",
+     "kind": "min-source",
+     "target": "1.18.2",
+     "minimum": "1.18.1",
+     "source": "contour",
+     "quote": "If your version of Contour is older than v1.18.1, please upgrade to v1.18.1 first, then upgrade to v1.18.2."
+    },
+    {
+     "id": "contour-1.18.1",
+     "kind": "min-source",
+     "target": "1.18.1",
+     "minimum": "1.18.0",
+     "source": "contour",
+     "quote": "If your version of Contour is older than v1.18.0, please upgrade to v1.18.0 first, then upgrade to v1.18.1."
+    },
+    {
+     "id": "contour-1.18.0",
+     "kind": "min-source",
+     "target": "1.18.0",
+     "minimum": "1.17.1",
+     "source": "contour",
+     "quote": "If your version of Contour is older than v1.17.1, please upgrade to v1.17.1 first, then upgrade to v1.18.0."
+    },
+    {
+     "id": "contour-1.17.1",
+     "kind": "min-source",
+     "target": "1.17.1",
+     "minimum": "1.17.0",
+     "source": "contour",
+     "quote": "If your version of Contour is older than v1.17.0, please upgrade to v1.17.0 first, then upgrade to v1.17.1."
+    },
+    {
+     "id": "contour-1.17.0",
+     "kind": "min-source",
+     "target": "1.17.0",
+     "minimum": "1.16.0",
+     "source": "contour",
+     "quote": "If your version of Contour is older than v1.16.0, please upgrade to v1.16.0 first, then upgrade to v1.17.0."
+    },
+    {
+     "id": "contour-1.16.0",
+     "kind": "min-source",
+     "target": "1.16.0",
+     "minimum": "1.15.1",
+     "source": "contour",
+     "quote": "If your version of Contour is older than v1.15.1, please upgrade to v1.15.1 first, then upgrade to v1.16.0."
+    },
+    {
+     "id": "contour-1.15.1",
+     "kind": "min-source",
+     "target": "1.15.1",
+     "minimum": "1.15.0",
+     "source": "contour",
+     "quote": "If your version of Contour is older than v1.15.0, please upgrade to v1.15.0 first, then upgrade to v1.15.1."
+    },
+    {
+     "id": "contour-1.15.0",
+     "kind": "min-source",
+     "target": "1.15.0",
+     "minimum": "1.14.0",
+     "source": "contour",
+     "quote": "If your version of Contour is older than v1.14, please upgrade to v1.14 first, then upgrade to v1.15.0."
+    },
+    {
+     "id": "contour-1.14.1",
+     "kind": "min-source",
+     "target": "1.14.1",
+     "minimum": "1.14.0",
+     "source": "contour",
+     "quote": "If your version of Contour is older than v1.14, please upgrade to v1.14 first, then upgrade to v1.14.1."
+    },
+    {
+     "id": "contour-1.14.0",
+     "kind": "min-source",
+     "target": "1.14.0",
+     "minimum": "1.13.0",
+     "source": "contour",
+     "quote": "If your version of Contour is older than v1.13, please upgrade to v1.13 first, then upgrade to v1.14.0."
+    },
+    {
+     "id": "contour-1.13.1",
+     "kind": "min-source",
+     "target": "1.13.1",
+     "minimum": "1.12.0",
+     "source": "contour",
+     "quote": "If your version of Contour is older than v1.12, please upgrade to v1.12 first, then upgrade to v1.13.1."
+    },
+    {
+     "id": "contour-1.12.0",
+     "kind": "min-source",
+     "target": "1.12.0",
+     "minimum": "1.11.0",
+     "source": "contour",
+     "quote": "If your version of Contour is older than v1.11, please upgrade to v1.11 first, then upgrade to v1.12."
+    },
+    {
+     "id": "contour-1.11.0",
+     "kind": "min-source",
+     "target": "1.11.0",
+     "minimum": "1.10.0",
+     "source": "contour",
+     "quote": "If your version of Contour is older than v1.10, please upgrade to v1.10 first, then upgrade to v1.11."
+    }
+   ]
+  },
+  {
+   "project": "ceph",
+   "component": "pkg:github/ceph/ceph",
+   "limits": [
+    {
+     "id": "ceph-16",
+     "kind": "min-source",
+     "target": "16.0.0",
+     "minimum": "14.2.0",
+     "source": "ceph-pacific",
+     "quote": "You must first upgrade to Nautilus (14.2.z) or Octopus (15.2.z) before"
+    },
+    {
+     "id": "ceph-17",
+     "kind": "min-source",
+     "target": "17.0.0",
+     "minimum": "15.2.0",
+     "source": "ceph-quincy",
+     "quote": "You *must* first upgrade to Octopus (15.2.z) or Pacific (16.2.z) before upgrading to Quincy."
+    },
+    {
+     "id": "ceph-18",
+     "kind": "min-source",
+     "target": "18.0.0",
+     "minimum": "16.2.0",
+     "source": "ceph-reef",
+     "quote": "You **must** first upgrade to Pacific (16.2.z) or Quincy (17.2.z) before upgrading to Reef."
+    },
+    {
+     "id": "ceph-19",
+     "kind": "min-source",
+     "target": "19.0.0",
+     "minimum": "17.2.0",
+     "source": "ceph-squid",
+     "quote": "You **must** first upgrade to Quincy (17.2.z) or Reef (18.2.z) before upgrading to Squid."
+    },
+    {
+     "id": "ceph-20",
+     "kind": "min-source",
+     "target": "20.0.0",
+     "minimum": "18.2.0",
+     "source": "ceph-tentacle",
+     "quote": "You **must** first upgrade to Reef (18.2.z) or Squid (19.2.z) before upgrading to Tentacle."
+    },
+    {
+     "id": "ceph-21",
+     "kind": "min-source",
+     "target": "21.0.0",
+     "minimum": "19.2.0",
+     "source": "ceph-index",
+     "quote": "Online, rolling upgrade support and testing from the last two stable releases."
+    },
+    {
+     "id": "ceph-release-date",
+     "kind": "release-date",
+     "releases": {
+      "21.2.2": "2026-12-21",
+      "21.2.1": "2026-12-16",
+      "21.2.0": "2026-10-28",
+      "20.2.6": "2026-12-21",
+      "20.2.5": "2026-11-02",
+      "20.2.4": "2026-08-19",
+      "20.2.3": "2026-08-05",
+      "20.2.2": "2026-06-16",
+      "20.2.1": "2026-04-06",
+      "20.2.0": "2025-11-18",
+      "19.2.8": "2026-12-21",
+      "19.2.7": "2026-10-12",
+      "19.2.6": "2026-08-19",
+      "19.2.5": "2026-07-14",
+      "19.2.4": "2026-06-01",
+      "19.2.3": "2025-07-28",
+      "19.2.2": "2025-04-10",
+      "19.2.1": "2025-02-06",
+      "19.2.0": "2024-09-26",
+      "18.2.8": "2026-03-20",
+      "18.2.7": "2025-05-08",
+      "18.2.6": "2025-04-21",
+      "18.2.5": "2025-04-10",
+      "18.2.4": "2024-07-24",
+      "18.2.2": "2024-03-11",
+      "18.2.1": "2023-12-18",
+      "18.2.0": "2023-08-07",
+      "17.2.9": "2025-05-27",
+      "17.2.8": "2024-11-25",
+      "17.2.7": "2023-10-30",
+      "17.2.6": "2023-04-10",
+      "17.2.5": "2022-10-19",
+      "17.2.4": "2022-09-30",
+      "17.2.3": "2022-07-29",
+      "17.2.2": "2022-07-21",
+      "17.2.1": "2022-06-23",
+      "17.2.0": "2022-04-19",
+      "16.2.15": "2024-03-04",
+      "16.2.14": "2023-08-30",
+      "16.2.13": "2023-05-09",
+      "16.2.12": "2023-04-14",
+      "16.2.11": "2023-01-26",
+      "16.2.10": "2022-07-21",
+      "16.2.9": "2022-05-19",
+      "16.2.8": "2022-05-16",
+      "16.2.7": "2021-12-14",
+      "16.2.6": "2021-09-16",
+      "16.2.5": "2021-07-08",
+      "16.2.4": "2021-05-13",
+      "16.2.3": "2021-05-06",
+      "16.2.2": "2021-05-05",
+      "16.2.1": "2021-04-19",
+      "16.2.0": "2021-03-31",
+      "15.2.17": "2022-08-09",
+      "15.2.16": "2022-03-01",
+      "15.2.15": "2021-10-20",
+      "15.2.14": "2021-08-05",
+      "15.2.13": "2021-05-26",
+      "15.2.12": "2021-05-13",
+      "15.2.11": "2021-04-19",
+      "15.2.10": "2021-03-18",
+      "15.2.9": "2021-02-23",
+      "15.2.8": "2020-12-16",
+      "15.2.7": "2020-11-30",
+      "15.2.6": "2020-11-18",
+      "15.2.5": "2020-09-16",
+      "15.2.4": "2020-06-30",
+      "15.2.3": "2020-05-29",
+      "15.2.2": "2020-05-18",
+      "15.2.1": "2020-04-09",
+      "15.2.0": "2020-03-23",
+      "14.2.22": "2021-06-30",
+      "14.2.21": "2021-05-13",
+      "14.2.20": "2021-04-19",
+      "14.2.19": "2021-03-30",
+      "14.2.18": "2021-03-15",
+      "14.2.17": "2021-03-11",
+      "14.2.16": "2020-12-16",
+      "14.2.15": "2020-11-23",
+      "14.2.14": "2020-11-18",
+      "14.2.13": "2020-11-02",
+      "14.2.12": "2020-09-21",
+      "14.2.11": "2020-08-11",
+      "14.2.10": "2020-06-26",
+      "14.2.9": "2020-04-15",
+      "14.2.8": "2020-03-03",
+      "14.2.7": "2020-01-31",
+      "14.2.6": "2020-01-09",
+      "14.2.5": "2019-12-10",
+      "14.2.4": "2019-09-17",
+      "14.2.3": "2019-09-04",
+      "14.2.2": "2019-07-17",
+      "14.2.1": "2019-04-29",
+      "14.2.0": "2019-03-19"
+     },
+     "source": "ceph-tentacle",
+     "quote": "A release cannot be tested against releases that did not exist when it shipped"
+    }
+   ]
+  },
+  {
+   "project": "mariadb-operator",
+   "component": "pkg:github/mariadb-operator/mariadb-operator",
+   "limits": [
+    {
+     "id": "mariadb-operator-steps",
+     "kind": "release-step",
+     "releases": [
+      "0.34.0",
+      "0.35.0",
+      "0.35.1",
+      "0.36.0",
+      "0.37.0",
+      "0.37.1",
+      "0.38.0",
+      "0.38.1",
+      "25.8.0",
+      "25.8.1",
+      "25.8.2",
+      "25.8.3",
+      "25.8.4",
+      "25.10.0",
+      "25.10.1",
+      "25.10.2",
+      "25.10.3",
+      "25.10.4",
+      "26.3.0",
+      "26.6.0",
+      "26.10.0",
+      "26.10.1",
+      "26.10.2"
+     ],
+     "directWithinLineFrom": "26.0.0",
+     "source": "mdb-readme",
+     "quote": "Do not attempt to skip intermediate version upgrades. Upgrade progressively through each version to the next."
+    }
+   ]
+  }
+ ],
+ "notEnforced": [
+  {
+   "project": "contour",
+   "source": "contour",
+   "quote": "Contour currently only tests sequential upgrades, i.e. without skipping any minor or patch versions.",
+   "why": "says what is tested, not what is forbidden; binding only up to 1.24.0, where each guide names the step"
+  },
+  {
+   "project": "ceph",
+   "source": "ceph-tentacle",
+   "quote": "release of the target series is the only supported and tested path from an older release.",
+   "why": "the latest release of a series changes with every release; only the release date part is enforced"
+  }
+ ],
+ "proposed": [
+  {
+   "project": "kubernetes",
+   "source": "kubernetes",
+   "quote": "require `kube-apiserver` to not skip minor versions when upgrading, even in single-instance clusters.",
+   "why": "one minor"
+  },
+  {
+   "project": "longhorn",
+   "source": "longhorn",
+   "quote": "Starting with v1.5.0, Longhorn only supports upgrades from one minor version to the next.",
+   "why": "one minor"
+  },
+  {
+   "project": "kubevirt",
+   "source": "kubevirt",
+   "quote": "Updating is only supported from N-1 to N release:",
+   "why": "one minor, from the latest patch of the previous one"
+  },
+  {
+   "project": "rook",
+   "source": "rook",
+   "quote": "This guide is for upgrading from **Rook v1.20.x to Rook v1.21.x**.",
+   "why": "each guide covers one minor step"
+  },
+  {
+   "project": "istio",
+   "source": "istio",
+   "quote": "in-place upgrades where it is required to upgrade to each intermediate minor release.",
+   "why": "one minor in place; revision-based upgrades may jump two"
+  },
+  {
+   "project": "kuma",
+   "source": "kuma",
+   "quote": "upgrades can be performed up to two minor versions.",
+   "why": "at most two minors"
+  }
+ ]
+}

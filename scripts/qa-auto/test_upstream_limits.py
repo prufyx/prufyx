@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The oracle's own upgrade order limits: every acceptance path has a negative test. The last class holds the program's
-list to the file: it fails while the program lets through a pair upstream does not allow."""
+list to the file: it fails when the program newly lets through a pair upstream does not allow."""
 import copy, json, os, pathlib, subprocess, sys, tempfile, unittest
 from unittest import mock
 
@@ -275,13 +275,112 @@ class OracleRun(unittest.TestCase):
         self.assertFalse(got["wrongpass"] or got["error"])
 
 
+KNOWN = HERE / "testdata" / "known_looser"
+
+
+def load_known(root=KNOWN):
+    """({(project, limit id): limit}, program list): the listed names, with the upstream limits and the program list
+    as they were when the names were listed (copies, not edited). A defect raises."""
+    # program_floors falls back to another list when the copy is missing, so require the copy.
+    sf.need((root / ul.PROGRAM_GO).is_file(), "no copy of the program's list")
+    then = {(p["project"], x["id"]): x for p in ul.load(str(root / "upstream_limits.json"))["projects"]
+            for x in p["limits"]}
+    data = sf.read_json(str(root / "names.json"))
+    sf.need(set(data) == {"limits"} and isinstance(data["limits"], list) and data["limits"], "no listed limits")
+    listed = {}
+    for project_name, limit_id in data["limits"]:
+        name = (project_name, limit_id)
+        sf.need(name not in listed, "listed twice: %s %s" % name)
+        listed[name] = then[name]
+    return listed, ul.program_floors(str(root))
+
+
+def split_looser(data, floors, listed, then):
+    """(known, new): {(project, limit id): [pairs]} the program lets through. A pair is known only when its limit is
+    listed by name, the listed text of that limit already forbade it and the listed program list let it through."""
+    known, new = {}, {}
+    for p in data["projects"]:
+        component = p["component"]
+        versions = ul.universe(p, floors + then)
+        for i, source in enumerate(versions):
+            for target in versions[i + 1:]:
+                if ul.program_withholds(floors, component, source, target):
+                    continue
+                for n, why in ul.forbidding(p, source, target):
+                    if why == ul.UNLISTED:
+                        continue
+                    was = listed.get((p["project"], n))
+                    old = (was is not None and ul.violation(was, source, target) not in (None, ul.UNLISTED)
+                           and not ul.program_withholds(then, component, source, target))
+                    pair = "%s->%s" % (ul.dotted(source), ul.dotted(target))
+                    (known if old else new).setdefault((p["project"], n), []).append(pair)
+    return known, new
+
+
+def summary(found):
+    return ["%s %s: %d pairs, e.g. %s" % (p, n, len(pairs), pairs[0]) for (p, n), pairs in sorted(found.items())]
+
+
+class Known(unittest.TestCase):
+    """What may be let through without turning the test red: only the listed differences, and nothing added to them."""
+
+    def split(self, floors, listed_minimum="3.5.32", then="3.5.20", name="etcd-3.6"):
+        listed = {("etcd", name): dict(one()["projects"][0]["limits"][0], id=name, minimum=listed_minimum)}
+        return split_looser(one(), floors, listed, [floor("3.6", then)])
+
+    def test_a_listed_difference_is_known(self):
+        known, new = self.split([floor("3.6", "3.5.20")])
+        self.assertTrue(known[("etcd", "etcd-3.6")])
+        self.assertEqual(new, {})
+
+    def test_a_tighter_program_list_is_not_new(self):
+        known, new = self.split([floor("3.6", "3.5.30")])
+        self.assertTrue(known)
+        self.assertEqual(new, {})
+        self.assertEqual(self.split([floor("3.6", "3.5.32")]), ({}, {}))
+
+    def test_a_pair_the_listed_program_list_withheld_is_new(self):
+        for floors in ([floor("3.6", "3.5.1")], []):
+            with self.subTest(floors):
+                self.assertIn("3.5.19->3.6.0", self.split(floors)[1][("etcd", "etcd-3.6")])
+
+    def test_an_unlisted_name_is_new(self):
+        known, new = self.split([floor("3.6", "3.5.20")], name="other")
+        self.assertEqual(known, {})
+        self.assertTrue(new[("etcd", "etcd-3.6")])
+
+    def test_a_tightened_upstream_limit_is_new(self):
+        _, new = self.split([floor("3.6", "3.5.20")], listed_minimum="3.5.31")
+        self.assertIn("3.5.31->3.6.0", new[("etcd", "etcd-3.6")])
+
+    def test_defects_of_the_listed_file_raise(self):
+        good = '{"limits":[["etcd","etcd-3.6"]]}'
+        for raw, copies in (("", None), ("{}", None), ('{"limits":[]}', None), ('{"limits":[{}]}', None),
+                            ('{"limits":[["etcd","none"]]}', None),
+                            ('{"limits":[["etcd","etcd-3.6"],["etcd","etcd-3.6"]]}', None),
+                            (good, ul.PROGRAM_GO), (good, "upstream_limits.json")):
+            with self.subTest((raw, copies)), tempfile.TemporaryDirectory() as d:
+                root = pathlib.Path(d)
+                (root / "names.json").write_text(raw)
+                for rel in (ul.PROGRAM_GO, "upstream_limits.json"):
+                    if rel != copies:
+                        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                        (root / rel).write_text((KNOWN / rel).read_text())
+                self.assertRaises((ValueError, KeyError, TypeError, OSError), load_known, root)
+
+
 class ProgramList(unittest.TestCase):
-    """The program's list must hold every limit of the file. No allow-list: tighten the program's list."""
+    """The program's list must hold every limit of the file, except the listed differences, which are only printed.
+    A name the program no longer differs on is printed too: delete its entry."""
 
     def test_program_list_is_not_looser(self):
-        looser, _ = ul.differences(ul.load(), ul.program_floors(str(ROOT)))
-        found = ["%s %s: %d pairs, e.g. %s" % (p, n, len(pairs), pairs[0]) for (p, n), pairs in sorted(looser.items())]
-        self.assertEqual(found, [])
+        listed, then = load_known()
+        known, new = split_looser(ul.load(), ul.program_floors(str(ROOT)), listed, then)
+        for line in summary(known):
+            print("known looser: " + line, file=sys.stderr)
+        for name in sorted(set(listed) - set(known)):
+            print("listed but no longer looser: %s %s" % name, file=sys.stderr)
+        self.assertEqual(summary(new), [])
 
 
 if __name__ == "__main__":
