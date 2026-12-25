@@ -27,7 +27,7 @@ func TestConfigMapReasonWords(t *testing.T) {
 		"too long":        {long, "apps/podinfo", false, nil},
 		"leading dash":    {"-a", "apps/podinfo", false, nil},
 		"folder break":    {"podinfo-values", "apps/a\nb", false, nil},
-		"folder dots":     {"podinfo-values", "apps/../x", false, nil},
+		"folder dots":     {"podinfo-values", "apps/../x", true, []string{"folder apps/../x of the release"}},
 		"folder space":    {"podinfo-values", "apps/a b", false, nil},
 		"folder variable": {"podinfo-values", "apps/${x}", false, nil},
 	} {
@@ -47,7 +47,7 @@ func TestConfigMapReasonWords(t *testing.T) {
 					t.Errorf("%q lacks %q", got, w)
 				}
 			}
-			if !strings.Contains(got, "no manifest of it that prufyx can read is in the folder") || !strings.Contains(got, "other folders and the cluster are not read") || strings.Contains(got, "it is not there") {
+			if !strings.Contains(got, "no manifest of it that prufyx can read is in the ") || !strings.Contains(got, "other folders and the cluster are not read") || strings.Contains(got, "it is not there") {
 				t.Errorf("words: %q", got)
 			}
 		})
