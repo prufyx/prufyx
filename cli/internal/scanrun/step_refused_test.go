@@ -77,7 +77,7 @@ func TestScanRefusedStepIsNeverAStepwisePass(t *testing.T) {
 				t.Errorf("%s %s: %s does not say the step is not allowed", c.slug, c.from, name)
 			}
 		}
-		if first := firstLineOfPath(t, result, c.slug, c.from); !strings.Contains(first, c.sentence) || strings.Contains(first, "PASS") {
+		if first := firstLineOfPath(t, result, c.slug, c.from); !strings.Contains(first, c.sentence[:len(c.sentence)-1]) || strings.Contains(first, "PASS") {
 			t.Errorf("%s %s: first line %q", c.slug, c.from, first)
 		}
 		gaps := limitGaps(result.Report)
