@@ -140,11 +140,11 @@ func withoutStep(ctx context.Context, o Options, sides [2]folder) (out step, _ e
 		}
 		if !yamlName(name) {
 			out.notRead = append(out.notRead, name)
-			deploys, err := files.deploys(name)
+			harmless, err := files.harmless(name)
 			if err != nil {
 				return step{}, err
 			}
-			if deploys {
+			if !harmless {
 				out.doubts = append(out.doubts, name)
 			}
 			continue
