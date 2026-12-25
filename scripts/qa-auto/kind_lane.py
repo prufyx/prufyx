@@ -84,6 +84,7 @@ import time
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import kind_queue as kq  # noqa: E402  (the program beside this one, also under python -I)
+import kind_examples  # noqa: E402
 import kind_fed  # noqa: E402
 import kind_found  # noqa: E402
 import kind_requests  # noqa: E402
@@ -98,6 +99,7 @@ RELEASE = 0.25  # the rank of a step of a new chart release that is new work: be
 REQUESTED = 0.5  # the rank of a requested step that is new work: behind those two
 IN_DOUBT_RANK = 0.6  # a step whose result is in doubt: behind what has no result yet of releases and requests
 SECOND = 0.7  # the second run of a requested step: behind those, before all other work
+EXAMPLES = 0.55  # a step not yet run with its project's example objects: behind releases and requested steps
 FED = 0.8  # a step of the fed queue that is new work: behind those, before the rest; among themselves in use order
 SECOND_AFTER = 3600  # seconds between the first result of a requested step and its second run, at least
 # what a second run's record and the requests table say of it
@@ -114,14 +116,19 @@ PULL_PAUSE = 6 * 3600  # no second run and no repeat starts this long after a ra
 RATE_LIMIT = re.compile(r"toomanyrequests|too many requests|pull rate limit|rate limit exceeded|"
                         r"(?:HTTP(?:/[\d.]+)?|status(?: code)?:?) *429\b", re.I)
 # what is read when the program starts: a pin that changes one of these starts the pinned program
-CODE = ("kind_lane.py", "kind_queue.py", "kind_fed.py", "kind_found.py", "kind_requests.py", "kind_watch.py",
+CODE = ("kind_lane.py", "kind_queue.py", "kind_examples.py", "kind_fed.py", "kind_found.py", "kind_requests.py", "kind_watch.py",
         "kind_no_definitions.json")
 RUNNING = {name: (HERE / name).read_bytes() for name in CODE}  # as started: a checkout may change the files
 PIN_SUPPORT = b"kind-lane-pin-1"  # a commit whose program lacks this mark would follow a branch again: never pinned
 COMMIT = re.compile(r"[0-9a-f]{40}\Z")
 ADDRESS = ("chartRepository", "chartName", "chartVersion", "chartArchive", "manifestUrl")
 VALUES = ("release", "namespace", "values", "seed", "conditions", "nodePackages", "definitionsBy", "definitionsApply",
-          "beforeUpgrade")
+          "beforeUpgrade", "examples")
+# A step script that does for a step without example objects just what an earlier one did: the digest of the new one to
+# that of the earlier one, which stays in such a step's key, so that its result stands and it is not due again. A later
+# change of the script is not in this table and makes every step due, as any change does.
+SAME_WITHOUT_EXAMPLES = {"fe9a653440beb331ed160a2bb9af6f8e8b9a790c32474bd8a47e18bcf533b1f3":
+                         "1ca489c6dd4e7de62713823717f180ca2734d88453407c07fd902cb961d4e750"}
 UNFETCHABLE = "unfetchable"
 FRESH, FRESH_FAILED = 24 * 3600, 3600  # seconds a source digest is believed, and a failed fetch
 KEEP_LOGS = 7 * 24 * 3600
@@ -148,6 +155,8 @@ def reason_type(reason):
 def key_of(step, entry, digests, lane):
     releases, covered = kq.versions(step, entry)
     entry = entry or {}
+    if "examples" not in entry:
+        lane = SAME_WITHOUT_EXAMPLES.get(lane, lane)
     parts = {"project": step["project"], "versions": releases, "covered": covered, "answer": step["answer"],
              "sources": [{k: entry[side][k] for k in ADDRESS if k in entry[side]} if side in entry else {}
                          for side in ("from", "to")],
@@ -686,6 +695,8 @@ class Plan:
         if requests != "none":
             settings = Path(requests or tree / "kind_requests.json").with_name(kind_requests.SETTINGS)
             kind_requests.apply_settings(kind_requests.read_settings(settings), self.steps, self.entries)
+        if (tree / "kind_examples.json").exists():
+            kind_examples.add_to(kind_examples.read(tree / "kind_examples.json"), self.steps, self.entries)
         self.watched = kind_watch.addresses(
             None if requests == "none" else requests or tree / "kind_requests.json",
             None if self.args.public_inputs == "none" else self.args.public_inputs, self.steps,
@@ -920,6 +931,8 @@ class Lane:
                     rank, order = RELEASE, (-seen, number)
                 elif asked and 0 < rank < REPEAT:
                     rank, order = REQUESTED, (-asked, number)
+                elif "examples" in (entry or {}) and not any(r["key"] == key for r in past) and 0 < rank < REPEAT:
+                    rank = EXAMPLES
                 elif step_id in self.plan.fed and 0 < rank < REPEAT:
                     rank, order = FED, (*self.plan.fed[step_id], number)
                 ranked.append((rank, order, step, entry))
