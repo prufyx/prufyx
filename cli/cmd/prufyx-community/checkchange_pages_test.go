@@ -251,7 +251,7 @@ func pageExample(t *testing.T) change {
 
 // The include of the GitLab page gives the component only inputs it declares,
 // and the job runs with them. The page's own file repeats the rules of the job:
-// GitLab does not start merge request pipelines for rules in an included file.
+// so that the job does not depend on the rule of an included file.
 func TestGitLabPageInclude(t *testing.T) {
 	var pipeline struct {
 		Include []struct {

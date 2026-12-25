@@ -88,7 +88,7 @@ Both forms of `prufyx compare` answer `BLOCKED` or `UNKNOWN`, never a pass.
 
 | Exit | `compare` |
 | --- | --- |
-| `0` | a verdict that `--fail-on` lowered, or (`--before`/`--after` only) a change with no upgrade step |
+| `0` | a verdict that `--fail-on` lowered, or (`--before`/`--after` only) a change with no upgrade step, unless `--to` finds a manifest the target does not serve (10 or 11 under every `--fail-on`) or more than 200 manifests changed (11 under `blocked` and `unknown`) |
 | `10` | `BLOCKED` |
 | `11` | `UNKNOWN`, also when something was not compared |
 | `2` | command line or input not accepted |

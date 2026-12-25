@@ -6,9 +6,10 @@
 # written to the merge request. The options and the report are those of the
 # GitHub step.
 #
-# GitLab's documentation says that rules in an included file do not make merge
-# request pipelines start. The project's own .gitlab-ci.yml must hold the rule of
-# this job too; cli/docs/put-in-your-repository-gitlab.md gives the lines.
+# The job below has its own rule for merge request pipelines. The project's own
+# .gitlab-ci.yml should hold the same rule for this job too, so that the job does
+# not depend on the rule of an included file; cli/docs/put-in-your-repository-gitlab.md
+# gives the lines. A pipeline with only the rule of this file was not tried.
 spec:
   inputs:
     image:
@@ -44,7 +45,8 @@ spec:
         When the job fails: blocked (on BLOCKED), unknown (on UNKNOWN too) or
         none. When something was there to compare and was not, it fails under
         blocked and unknown; a change with no upgrade step passes, unless to is
-        set and a manifest in it uses an API version the target does not serve.
+        set and a manifest in it uses an API version the target does not serve,
+        or more than 200 manifests changed.
         The words mean what --fail-on means for the command, whose own default
         is unknown; this job passes blocked. It always fails on an API version
         the target does not serve. A green job is not a pass.

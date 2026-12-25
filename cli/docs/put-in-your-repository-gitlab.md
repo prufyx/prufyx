@@ -44,7 +44,9 @@ When something was there to compare and was not compared, the job fails under
 step passes and its report starts
 `no upgrade step in this change; nothing was compared`, unless `--to` is given
 and a manifest in it uses an API version the target does not serve: then it ends
-with 10 or 11 under every `--fail-on`. The flags of the two
+with 10 or 11 under every `--fail-on`. With `--to` and more than 200 changed
+manifests, a change that cannot be held against the target ends with 11 under
+`blocked` and `unknown`, and 0 under `none`. The flags of the two
 forms cannot be mixed otherwise.
 
 ```sh
@@ -116,8 +118,9 @@ prufyx-compare:
 ```
 
 **Do not leave out the `prufyx-compare` lines.** The job file holds the same
-rule, but GitLab's documentation says that rules in an included file do not make
-merge request pipelines start: they must be in `.gitlab-ci.yml` itself
+rule, but the rule is repeated in `.gitlab-ci.yml` itself so that the job does
+not depend on the rule of an included file. A pipeline with only the rule of the
+job file was not tried here
 ([merge request pipelines](https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/#configure-merge-request-pipelines)).
 
 Before you merge this into a project that already has pipelines, check two

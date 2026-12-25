@@ -41,7 +41,9 @@ When something was there to compare and was not compared, the job fails under
 step passes and its report starts
 `no upgrade step in this change; nothing was compared`, unless `--to` is given
 and a manifest in it uses an API version the target does not serve: then it ends
-with 10 or 11 under every `--fail-on`. The flags of the two
+with 10 or 11 under every `--fail-on`. With `--to` and more than 200 changed
+manifests, a change that cannot be held against the target ends with 11 under
+`blocked` and `unknown`, and 0 under `none`. The flags of the two
 forms cannot be mixed otherwise.
 
 ```sh

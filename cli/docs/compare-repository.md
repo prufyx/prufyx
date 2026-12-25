@@ -66,7 +66,10 @@ not, because no check ran.
 **The change holds no upgrade step.** The exit status is 0 under every
 `--fail-on`, unless `--to` is given and a manifest of the change uses an API
 version the target does not serve: then it is 10 or 11 under every `--fail-on`,
-and the report does not start with the line below. Otherwise the report starts
+and the report does not start with the line below. It is also 11 under `blocked`
+and `unknown` (0 under `none`) when `--to` is given and more than 200 manifests
+changed, because they cannot all be held against the target. Otherwise the
+report starts
 
 ```text
 no upgrade step in this change; nothing was compared
@@ -113,8 +116,9 @@ the following.
 
 With `--to`, the changed manifests of a change with no upgrade step are also
 held against the API versions the target serves. One that uses another, or that
-cannot be held against them, fails the check; no `--fail-on` value lowers an API
-version that is not served.
+cannot be held against them (more than 200 changed manifests), fails the check.
+No `--fail-on` value lowers an API version that is not served; only `none`
+lowers a manifest that could not be held against the target.
 
 A chart takes up its own version when a template, or another file of the chart,
 uses `.Chart` for anything but `.Chart.Name`, the `helm.sh/chart` label (also
@@ -391,9 +395,10 @@ prufyx-compare:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
 ```
 
-Do not leave out the `prufyx-compare` lines. GitLab's documentation says that
-rules in an included file do not make merge request pipelines start, so the
-rule must be in `.gitlab-ci.yml` itself.
+Do not leave out the `prufyx-compare` lines. The job file holds the same rule;
+it is repeated in `.gitlab-ci.yml` itself so that the job does not depend on the
+rule of an included file. A pipeline with only the rule of the job file was not
+tried here.
 
 The component has to be in a project of your GitLab. The job runs in merge
 request pipelines. The two folders are the merge base and the source of the

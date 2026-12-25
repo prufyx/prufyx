@@ -133,7 +133,10 @@ func (o Options) check() error {
 // check in which something changed and was not compared: only none does. A
 // source of an application that is not read is named; what the change touched of
 // what it can read is in NotCompared.
-// A change with no upgrade step returns 0 and its report says so.
+// A change with no upgrade step returns 0 and its report says so, unless --to
+// finds a manifest that is not served or that cannot be held against the
+// target (more than maxServed changed manifests): then it is not a no-step
+// report and the rules above apply.
 func Run(ctx context.Context, o Options, stdout, stderr io.Writer) int {
 	report, err := answer(ctx, o, stderr)
 	if err != nil {
