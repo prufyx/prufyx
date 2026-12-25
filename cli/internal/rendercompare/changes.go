@@ -506,6 +506,8 @@ func (c *comparison) differences() differences {
 		// in both is left out of what was not seen.
 		if key.group == "" && key.kind == "Secret" && !intake.SameSecretPayload(c.old.raw, c.next.raw, key.namespace, key.name) {
 			out.secrets++
+			// The object changes, though no copy of it shows that.
+			out.changed[key] = true
 		}
 		was, is := c.stable(key, old, next)
 		// Before images are taken out of the two copies below.
