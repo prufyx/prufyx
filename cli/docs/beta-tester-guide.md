@@ -223,9 +223,12 @@ expired rule, a missing declaration. Read the reason lines. Full tables:
 - Embedded rules are time-limited. After a rule expires, the answer for it is
   `UNKNOWN` by design.
 - If `prufyx db update` exits `15` ("too new for this prufyx"), the published
-  knowledge needs a newer prufyx. Nothing was changed and your current database
-  and the embedded knowledge keep working; upgrade prufyx, then run `db update`
-  again. Upgrade soon: until you do, you get no renewals or withdrawals, and an
+  knowledge needs a newer prufyx. Nothing was installed, and `scan` and `check`
+  use what they used before; upgrade prufyx, then run `db update` again. The
+  one exception is a first import that was stopped (`prufyx db status` says
+  `RECOVERY_REQUIRED` and `trust source: none`): `scan` and `check` that use it
+  are refused (exit `3`) until `db update` can import a package your build
+  reads. Pass `--knowledge=embedded` meanwhile. Upgrade soon: until you do, you get no renewals or withdrawals, and an
   older answer, including a `PASS`, may be wrong until its rule expires (up to
   90 days from its review; a pinned lease rule has no such end, see
   [knowledge-updates.md](knowledge-updates.md)). Do not remove the store for
@@ -237,16 +240,20 @@ expired rule, a missing declaration. Read the reason lines. Full tables:
   for the same feed; upgrade those as well).
   This beta only follows feed updates while the feed matches its own capability;
   the embedded knowledge keeps working. After upgrading with an old database
-  installed, run `prufyx db update` before `scan`. `scan` and `check` with such a
-  database, or with one an older prufyx left unadvanceable, use the embedded
-  knowledge with a warning instead of failing (see `knowledge-updates.md`).
+  installed, run `prufyx db update` before `scan`. `scan` and `check` with a
+  database that a newer prufyx wrote, or whose trust state is ahead of its
+  selection (an older prufyx left it so, or a package with expired signed
+  metadata was refused), use the embedded knowledge with a warning instead of
+  failing. A database with a stopped update, or a stopped first import, is
+  refused with exit `3` until `prufyx db update` finishes it. The table in
+  `knowledge-updates.md` lists every state.
 - `prufyx db update` downloads a complete signed package and verifies it with
   TUF. With no arguments it targets the official `cncf-projects` feed and
   needs the trust root pinned in the build. This build pins the official
   root, so a no-argument `db update` fetches the signed package from the
   official feed and refuses anything not signed from that root. If the feed cannot be
-  reached, the download fails (`KNOWLEDGE_DOWNLOAD_FAILED`) and the
-  embedded knowledge stays in use. The manual path is `prufyx db update --profile cncf --source URL
+  reached, the download fails (`KNOWLEDGE_DOWNLOAD_FAILED`) and nothing is
+  changed. The manual path is `prufyx db update --profile cncf --source URL
   --package-out FILE --db-root DIR --bootstrap-root root.json
   --bootstrap-root-digest sha256:...`: you need a package source you operate
   and a root you verified independently.
@@ -293,12 +300,15 @@ expired rule, a missing declaration. Read the reason lines. Full tables:
   compared per project and standard error names both dates and the one used; a
   store that is older for any asked project is not used. If the store's
   signed metadata has expired, the embedded knowledge is used with a warning
-  (run `db update`). If the store is invalid, rolled back or not private, the
-  command stops with exit `3` and does not fall back silently; run `db update`
-  (it replaces a database made by another prufyx version, and refuses a
-  damaged one), remove the store directory named in the message (this also
-  resets the protection against older knowledge) and run `db update`, or pass
-  `--knowledge=embedded`.
+  (run `db update`). If the store is invalid, rolled back, not private, or has a
+  stopped update or first import, the command stops with exit `3` and does not
+  fall back silently. Run `db update` first: it finishes a stopped update,
+  replaces a database made by another prufyx version, and refuses a damaged
+  one. Or pass `--knowledge=embedded`. Only if `db update` cannot repair it,
+  remove the store directory named in the message. That deletes the database
+  and the protection against older knowledge, so an older signed package is
+  accepted again: do it only for a database you made yourself with `db update`
+  on this machine, and keep a copy first if you are unsure where it came from.
 - `scan` and `check cncf` never refresh anything on their own. Details and
   exact flags: [knowledge updates](knowledge-updates.md).
 

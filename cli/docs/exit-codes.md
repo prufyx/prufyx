@@ -52,13 +52,25 @@ so it answers `11` where its rules pass, and names `prufyx scan` with
 
 Exit `15` means the signed knowledge cannot be used by this prufyx: it is too new, or
 (reason `KNOWLEDGE_CAPABILITY_MISMATCH`) it was built for a different engine
-capability than this prufyx. For `prufyx db update`, `prufyx db import` and
-`prufyx db verify` nothing was changed; the current database and the embedded
-knowledge stay in use. For `scan` and `check cncf` with an explicit
-`--knowledge-db` holding a too-new database, nothing was evaluated and the
-embedded knowledge was not used (an invalid or tampered database is still exit
-`3`). Upgrade prufyx, drop `--knowledge-db`, or wait for the feed to be republished
-if this prufyx is the newer side.
+capability than this prufyx. Upgrade prufyx, or wait for the feed to be
+republished if this prufyx is the newer side.
+
+- `prufyx db update` and `prufyx db import`: the package was not installed, and
+  `scan` and `check` use what they used before. The exception is a database
+  whose first import was stopped (`prufyx db status` says `RECOVERY_REQUIRED`
+  and `trust source: none`): `scan` and `check` that use it are refused (exit
+  `3`) until a package this build can read is imported with `prufyx db update`.
+  `--knowledge=embedded` uses the knowledge built into the program meanwhile.
+- `prufyx db verify` reads no database and changes nothing.
+- `scan` and `check cncf` with an explicit `--knowledge-db` holding a too-new
+  database: nothing was evaluated and the embedded knowledge was not used (an
+  invalid or tampered database is still exit `3`). Upgrade prufyx or drop
+  `--knowledge-db`.
+
+Without `--knowledge-db`, a too-new database in the default store is not used:
+`scan` and `check cncf` answer from the embedded knowledge, with a warning. The
+table in [knowledge-updates.md](knowledge-updates.md#automatic-use-of-the-local-database)
+shows what each state of the database does.
 
 While a too-new refusal lasts you get no renewals or withdrawals, so an older
 answer, including a `PASS`, may be wrong: see "What you miss while refused" in
