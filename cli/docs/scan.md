@@ -79,10 +79,13 @@ NOT CHECKED (2)
 Read 2 documents over 1 hop; 1 of 1 component has rules (partially evaluated). 6 checks passed (--show-passes).
 Scope limits: node and kubelet version skew not evaluated; Kubernetes: only API versions in the supplied manifests are evaluated; live cluster objects, CRDs, stored versions, admission and component configuration are not.
 Evidence: every finding cites pinned upstream source (--verbose). No network used.
-evaluated at 2026-12-25T00:00:00Z; input sha256:706abd92d4968558d52e272d3f490af7280ce84a6011ae824a9fa9ae7b4c47f7; knowledge embedded cncf-2026-09-13.8 sha256:cccb9d895f315f25396d081e0ce718ac5ebbf063e6fe5ad887070924b3f8928e
+evaluated at 2026-12-25T00:00:00Z; input sha256:706abd92d4968558d52e272d3f490af7280ce84a6011ae824a9fa9ae7b4c47f7; knowledge embedded cncf-2026-09-13.8 sha256:...
 ```
 
-The exit code is `10`. The built-in knowledge attests the removed-API rules of
+The exit code is `10`. The three dots at the end of the output stand for
+the digest of the knowledge built into your program; it changes with that
+knowledge.
+The built-in knowledge attests the removed-API rules of
 every Kubernetes line from 1.20 to 1.37 as complete. Its reviewed lists of
 served API versions name stable (GA) versions only, so the answer also names
 `API_VERSION_NOT_REVIEWED`: it can be `BLOCKED` or "not every area checked",
