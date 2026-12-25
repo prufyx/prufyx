@@ -12,6 +12,7 @@ import sys
 import tempfile
 import types
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import measure as m  # noqa: E402
@@ -351,6 +352,85 @@ class Observations(unittest.TestCase):
                 self.assertEqual(handle.read(), m.canonical(document))
             with self.assertRaises(FileExistsError):
                 m.write(out, document)
+
+
+def found_image(volumes=None):
+    config = {} if volumes is None else {"Volumes": volumes}
+    return {"Os": "linux", "Architecture": "amd64", "RepoDigests": ["x@" + DIGEST], "Size": 1, "Config": config}
+
+
+class Volumes(unittest.TestCase):
+    def test_only_the_listed_paths_may_be_declared(self):
+        for declared in (None, {}, {"/tmp": {}}):
+            with self.subTest(declared=declared):
+                m.checked_image(found_image(declared), DIGEST, volumes=("/tmp",))
+        for declared in ({"/data": {}}, {"/tmp": {}, "/data": {}}, {"/tmp/": {}}, ["/tmp"]):
+            with self.subTest(declared=declared), self.assertRaises(m.NoObservation):
+                m.checked_image(found_image(declared), DIGEST, volumes=("/tmp",))
+        with self.assertRaises(m.NoObservation):
+            m.checked_image(found_image({"/tmp": {}}), DIGEST)
+
+    def test_which_programs_may_declare_which_path(self):
+        self.assertEqual({name: spec["volumes"] for name, spec in m.PROGRAMS.items() if spec["volumes"]},
+                         {"traefik": ("/tmp",), "prometheus": ("/prometheus",), "alertmanager": ("/alertmanager",)})
+
+
+class OneImageAtATime(unittest.TestCase):
+    """measure() with nothing real: which images are here, and when."""
+
+    def run_measure(self, keep, name="thanos", volumes=None, here=()):
+        rows = [(name, "v%d" % n, "sha256:%064x" % n) for n in (1, 2, 3)]
+        present, pulls, peak, report = set(here), [], [0], []
+
+        def pull(ref):
+            if ref in present:
+                return False
+            present.add(ref)
+            pulls.append(ref)
+            peak[0] = max(peak[0], len(present))
+            return True
+
+        def inspected(ref):
+            found = found_image(volumes)
+            found["RepoDigests"] = [ref]
+            return found
+
+        def helped(runner, run, words, help):
+            return {"help": [], "names": {"port": {"dash": "--"}}}
+
+        def seen(ref, *rest):
+            present.discard(ref)
+
+        def observed(runner, run, spec, helps, candidates, leaving=None, dashes=None):
+            self.assertIn(run.ref, present)
+            return {}
+
+        with mock.patch.multiple(m, resolved_digest=lambda runner, repository, reference, *rest: reference,
+                                 inspect=inspected, read_help=helped, observe=observed, remove_unused=seen,
+                                 hold=lambda ref: io.StringIO(), write=lambda out, document: None), \
+                mock.patch("sys.stdout", new_callable=io.StringIO):
+            m.measure(types.SimpleNamespace(pull=pull), rows, "out", report, [], held=[], keep=keep)
+        return report, present, pulls, peak[0]
+
+    def test_an_image_is_removed_before_the_next_and_pulled_again_to_be_started(self):
+        report, present, pulls, peak = self.run_measure(keep=False)
+        self.assertEqual([item["observed"] for item in report], [True] * 3)
+        self.assertEqual((present, len(pulls), peak), (set(), 6, 1))
+
+    def test_images_the_caller_keeps_stay(self):
+        report, present, pulls, peak = self.run_measure(keep=True)
+        self.assertEqual((len(present), len(pulls), peak), (3, 3, 3))
+
+    def test_an_image_that_was_here_before_stays(self):
+        mine = "quay.io/thanos/thanos@sha256:%064x" % 1
+        report, present, pulls, peak = self.run_measure(keep=False, here=[mine])
+        self.assertEqual(present, {mine})
+
+    def test_the_program_decides_which_volume_is_let_through(self):
+        report = self.run_measure(keep=False, name="traefik", volumes={"/tmp": {}})[0]
+        self.assertEqual([item["observed"] for item in report], [True] * 3)
+        report, present = self.run_measure(keep=False, name="thanos", volumes={"/tmp": {}})[:2]
+        self.assertEqual(([item["observed"] for item in report], present), ([False] * 3, set()))
 
 
 class Removal(unittest.TestCase):
