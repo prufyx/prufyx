@@ -304,8 +304,10 @@ expired rule, a missing declaration. Read the reason lines. Full tables:
 
 ## 7. Limits
 
-- `scan` does not read a live cluster, stored versions, admission or component
-  configuration, or node version skew (unless you declare kubelet versions).
+- `scan` does not read a live cluster, stored versions or admission behaviour.
+  It reads component configuration only in the places that
+  [removed things](scan.md#removed-things-other-than-api-versions) lists. It
+  does not observe node version skew (unless you declare kubelet versions).
   It evaluates custom resources only for the projects whose reviewed
   custom-resource version knowledge covers the upgrade; a custom resource of
   any other group is not evaluated.

@@ -141,7 +141,7 @@ cp cli/examples/projects/mariadb/broken.cnf "$PREVIEW_DIR/mariadb.cnf"
   --effective-config-complete --precedence-resolved \
   --upstream-distribution \
   --require-innodb-defragmentation true \
-  --now 2026-09-12T12:00:00Z
+  --now 2026-12-25T00:00:00Z
 ```
 
 `broken.cnf` is BLOCKED only with the explicit `true` behavior requirement.
@@ -161,6 +161,7 @@ The Fluent Bit example files are native classic configuration snippets. Copy
 one to a private file and declare the current default and preservation intent:
 
 ```sh
+umask 077
 cp cli/examples/projects/fluent-bit/broken.conf "$PREVIEW_DIR/fluent-bit.conf"
 "$PREVIEW_DIR/prufyx-community" check project \
   --project fluent-bit \
@@ -168,7 +169,7 @@ cp cli/examples/projects/fluent-bit/broken.conf "$PREVIEW_DIR/fluent-bit.conf"
   --from 3.2.0 --to 4.0.0 \
   --effective-config-complete --current-default-was-used \
   --preserve-http2-enabled \
-  --now 2026-09-12T00:00:00Z
+  --now 2026-12-25T00:00:00Z
 ```
 
 The bounded parser admits one `[OUTPUT]` section with an exact `Name
@@ -199,7 +200,7 @@ cp cli/examples/projects/loki/fixed.yml "$PREVIEW_DIR/loki-proposed.yml"
   --effective-config "$PREVIEW_DIR/loki-proposed.yml" \
   --from 2.9.8 --to 3.0.0 \
   --effective-config-complete --precedence-resolved \
-  --now 2026-09-12T00:00:00Z
+  --now 2026-12-25T00:00:00Z
 ```
 
 The Loki parser accepts one plain YAML document with one selected top-level
@@ -237,7 +238,7 @@ cp cli/examples/projects/loki/schema-structured-fixed.yml "$PREVIEW_DIR/loki-sch
   --loki-schema-config "$PREVIEW_DIR/loki-schema.yml" \
   --from 2.9.8 --to 3.0.0 \
   --effective-config-complete --precedence-resolved \
-  --now 2026-09-12T02:00:00Z
+  --now 2026-12-25T00:00:00Z
 ```
 
 Use `schema-structured-broken.yml` for a scoped BLOCKED result and
@@ -281,7 +282,7 @@ cp cli/examples/projects/grafana/broken.ini "$PREVIEW_DIR/grafana-proposed.ini"
   --effective-config "$PREVIEW_DIR/grafana-proposed.ini" \
   --from 10.4.0 --to 11.0.0 \
   --effective-config-complete --precedence-resolved \
-  --now 2026-09-11T20:00:00Z
+  --now 2026-12-25T00:00:00Z
 ```
 
 Input must be a regular file with an owner-only mode (`0600` or stricter, for example `0400`) without symlinks. The completeness and
@@ -300,7 +301,7 @@ cp cli/examples/projects/argo-workflows/broken.json "$PREVIEW_DIR/argo-server-pr
   --workload "$PREVIEW_DIR/argo-server-proposed.json" \
   --from 3.5.0 --to 3.6.0 \
   --workload-complete \
-  --now 2026-09-11T21:00:00Z
+  --now 2026-12-25T00:00:00Z
 ```
 
 The workload parser accepts only an `apps/v1` Deployment, the exact reviewed
@@ -323,7 +324,7 @@ cp cli/examples/projects/argo-workflows/latest-broken.json "$PREVIEW_DIR/argo-se
   --project argo-workflows \
   --workload "$PREVIEW_DIR/argo-server-4.1.3.json" \
   --from 4.0.11 --to 4.1.3 --workload-complete \
-  --now 2026-09-12T11:30:00Z
+  --now 2026-12-25T00:00:00Z
 ```
 
 For the Ceph preflight, copy one selected metadata object to a private file and
@@ -339,7 +340,7 @@ cp cli/examples/projects/ceph/filestore.json "$PREVIEW_DIR/ceph-osd-7-current.js
   --selected-osd-id 7 \
   --from 17.2.7 --to 18.2.0 \
   --selected-osd-metadata-complete \
-  --now 2026-09-11T21:00:00Z
+  --now 2026-12-25T00:00:00Z
 ```
 
 The completeness flag declares only that this selected per-OSD output contains
@@ -404,12 +405,13 @@ behavior was introduced in 13.2.1, validate plugin or alert migration, or
 prove a direct multi-major upgrade safe.
 
 ```sh
+umask 077
 cp cli/examples/projects/grafana/latest-broken.ini "$PREVIEW_DIR/grafana-13-proposed.ini"
 "$PREVIEW_DIR/prufyx-community" check project \
   --project grafana --effective-config "$PREVIEW_DIR/grafana-13-proposed.ini" \
   --from 13.1.5 --to 13.2.1 \
   --effective-config-complete --precedence-resolved \
-  --now 2026-09-12T09:24:22Z
+  --now 2026-12-25T00:00:00Z
 ```
 
 Kibana has five exact origins (`9.0.8`, `9.1.10`, `9.2.8`, `9.3.8`, and
@@ -428,12 +430,13 @@ configuration, a custom client/auth model, or another endpoint pair, the result
 is UNKNOWN.
 
 ```sh
+umask 077
 cp cli/examples/projects/kibana/latest-fixed.yml "$PREVIEW_DIR/kibana-9-proposed.yml"
 "$PREVIEW_DIR/prufyx-community" check project \
   --project kibana --effective-config "$PREVIEW_DIR/kibana-9-proposed.yml" \
   --from 9.4.6 --to 9.5.3 \
   --effective-config-complete --precedence-resolved \
-  --full-status-without-monitor-required --now 2026-09-12T09:24:22Z
+  --full-status-without-monitor-required --now 2026-12-25T00:00:00Z
 ```
 
 The bypass is not a universal remediation. An operator can instead grant the
@@ -450,11 +453,13 @@ that the selected resource is complete and the check is being made before the
 operator update is planned:
 
 ```sh
+umask 077
+cp cli/examples/projects/mariadb-operator/fixed.json mariadb-resource.json
 prufyx check project \
   --project mariadb-operator --mariadb-resource ./mariadb-resource.json \
   --from 26.3.0 --to 26.6.0 \
   --resource-complete --pre-operator-update \
-  --now 2026-09-13T09:00:00Z
+  --now 2026-12-25T00:00:00Z
 ```
 
 `spec.updateStrategy.autoUpdateDataPlane: true` is a scoped PASS; explicit
