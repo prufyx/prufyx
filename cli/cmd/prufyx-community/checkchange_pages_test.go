@@ -139,12 +139,17 @@ func TestGitHubPageWorkflow(t *testing.T) {
 	for _, step := range workflow.Jobs["compare"].Steps {
 		if strings.HasPrefix(step.Uses, "prufyx/prufyx@") {
 			given = step.With
+			// The commit is looked up by the reader; no hash and no movable tag.
+			if step.Uses != "prufyx/prufyx@<full commit SHA of v0.1.0-beta.4>" {
+				t.Errorf("uses: %q", step.Uses)
+			}
 		}
 	}
 	action := readAction(t)
-	// The file is copied as it is: the one value to change is the Kubernetes
-	// version in `to`.
-	if len(given) != 3 || given["compare"] != "true" || given["version"] != "source" || given["to"] != "kubernetes=1.34.0" {
+	// The file is copied with two values changed: the Kubernetes version in `to`
+	// and the commit of the release after `prufyx/prufyx@`. The program is the
+	// release the page is for, not a build from source.
+	if len(given) != 3 || given["compare"] != "true" || given["version"] != "v0.1.0-beta.4" || given["to"] != "kubernetes=1.34.0" {
 		t.Fatalf("with: %v", given)
 	}
 	for _, placeholder := range []string{"OWNER", "REPO", "GROUP", "PROJECT", "example.com"} {
