@@ -79,7 +79,7 @@ func TestPartlyReadRemovedAPIBlocks(t *testing.T) {
 func TestPartlyReadCleanAddsNoUnknown(t *testing.T) {
 	base, _ := partlyScan(t, map[string]string{"cm.yaml": partlyConfigMap})
 	result, request := partlyScan(t, map[string]string{"cm.yaml": partlyConfigMap, "web.yaml": partlyDeployment}, "--fail-on", "blocked")
-	if got, want := joinedGaps(result.Report), joinedGaps(base.Report);got != want || result.Report.Verdict != base.Report.Verdict {
+	if got, want := joinedGaps(result.Report), joinedGaps(base.Report); got != want || result.Report.Verdict != base.Report.Verdict {
 		t.Fatalf("gaps %q verdict %s, without the document %q %s", got, result.Report.Verdict, want, base.Report.Verdict)
 	}
 	summary := result.Report.Summary
