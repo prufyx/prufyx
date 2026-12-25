@@ -39,7 +39,7 @@ const usage = `usage:
                                   [--head-sha SHA] [--commits FILE] [--max-loosening N]
                                   [--trust-root-digest sha256:...] [--approval-keys-digest sha256:...]
                                   [--rerun-worklist FILE]
-                                  [--rederive-all [--shard all|i/n|day/n|least/n] [--shard-state FILE]] [--rest-budget N] [--cache-dir DIR] [--concurrency N] --now RFC3339
+                                  [--rederive-all [--shard all|i/n|day/n|least/n] [--shard-state FILE] [--git-objects]] [--rest-budget N] [--cache-dir DIR] [--concurrency N] --now RFC3339
                                   [--max-withdraw-percent N] [--max-withdraw-project N]
                                   [--daily-loosening-count N] [--max-daily-loosening N] [--shadow]
                                   [--report FILE] [--summary FILE]
@@ -283,7 +283,7 @@ func cmdVerify(args []string, layout Layout, getenv func(string) string, stdout 
 	var contentPauseRead bool
 	var max, concurrency int
 	var citeTimeout time.Duration
-	var all, shadow, botPaused bool
+	var all, shadow, botPaused, gitObjects bool
 	var shardSpec, cacheDir, shardState string
 	var restBudget int64
 	var metricsFile, alarmsFile, alarmsMD string
@@ -322,6 +322,7 @@ func cmdVerify(args []string, layout Layout, getenv func(string) string, stdout 
 	f.StringVar(&digest, "trust-root-digest", "", "pinned digest of the reattestation trust root")
 	f.StringVar(&rerun, "rerun-worklist", "", "worklist from this job's own evidence repin run")
 	f.BoolVar(&all, "rederive-all", false, "re-derive every active mechanical rule and mechanical line attestation")
+	f.BoolVar(&gitObjects, "git-objects", false, "with --rederive-all and --source github: read upstream commits and trees over anonymous git instead of the REST API")
 	f.StringVar(&shardSpec, "shard", "", "with --rederive-all: re-derive only one deterministic slice of the extractors: all, i/n (0 <= i < n) or day/n (slice = UTC day number mod n)")
 	f.StringVar(&shardState, "shard-state", "", "with --shard: file that records the last attempt and last success of each shard (read before, rewritten after the run); needed for least/n and for the shard-stale alarm")
 	f.Int64Var(&restBudget, "rest-budget", 0, "cap on api.github.com requests for this run (0: GitHub's own limit only); when it runs out the gate reports \"could not run\" and fails")
@@ -421,6 +422,11 @@ func cmdVerify(args []string, layout Layout, getenv func(string) string, stdout 
 	if gh, ok := opts.Source.(*GitHubSource); ok {
 		gh.MaxRESTRequests, gh.CacheDir = restBudget, cacheDir
 		defer gh.Close()
+	}
+	if gitObjects {
+		if err := useGitObjects(opts.Source, all); err != nil {
+			return 2, err
+		}
 	}
 	if rerun != "" {
 		if opts.RerunWorklist, err = readBoundedFile(rerun, MaxFileBytes); err != nil {

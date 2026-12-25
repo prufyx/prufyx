@@ -412,6 +412,21 @@ func TestWorkflowTimeoutIsLongerOnlyForScheduledRuns(t *testing.T) {
 	}
 }
 
+// Only the scheduled and manual runs read commits and trees over anonymous
+// git, together with the pass over unchanged records.
+func TestWorkflowReadsGitObjectsOnlyOnScheduledRuns(t *testing.T) {
+	t.Parallel()
+	raw, err := os.ReadFile(workflowPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = "          if [ \"${GITHUB_EVENT_NAME}\" = \"schedule\" ] || [ \"${GITHUB_EVENT_NAME}\" = \"workflow_dispatch\" ]; then\n            args+=(--rederive-all --shard \"${SHARD}\" --git-objects)\n          fi\n"
+	code := yamlComment.ReplaceAllString(string(raw), "")
+	if strings.Count(code, want) != 1 || strings.Count(code, "--git-objects") != 1 {
+		t.Fatal("--git-objects must be passed once, with --rederive-all, on schedule and manual runs only")
+	}
+}
+
 // TestWorkflowMergeGroup pins the merge queue mode: the trigger exists, the
 // queue entry is read and verified before the gate runs, the gate is still
 // built from the group base, and no step can be skipped or turned into a
