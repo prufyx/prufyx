@@ -57,6 +57,15 @@ func versions(d intake.Document) (map[string]bool, bool) {
 	return out, true
 }
 
+// definedVersion is the name of a version of a definition as the report writes
+// it.
+func (c *comparison) definedVersion(d intake.Document, version string) string {
+	if !c.allowed(apiKind{d.APIVersion, d.Kind}, []string{"spec", "versions", "name"}, version) {
+		return withheld
+	}
+	return version
+}
+
 // definitions is the check of the custom resource definitions the renders
 // hold. It says only what the renders show.
 func definitions(c *comparison) (Check, error) {
@@ -162,7 +171,7 @@ func definitions(c *comparison) (Check, error) {
 			}
 			for version, served := range newVersions {
 				if served {
-					kept = append(kept, clean(version))
+					kept = append(kept, c.definedVersion(next, version))
 				}
 			}
 			slices.Sort(lost)
@@ -173,10 +182,11 @@ func definitions(c *comparison) (Check, error) {
 			}
 			for _, version := range lost {
 				each := finding
-				each.Field = "spec.versions[" + clean(version) + "]"
-				each.Message = "version " + clean(version) + " is served by the old definition and not by the new one"
+				said := c.definedVersion(old, version)
+				each.Field = "spec.versions[" + said + "]"
+				each.Message = "version " + said + " is served by the old definition and not by the new one"
 				each.Action = "first see which versions objects are stored at (reads only): kubectl get crd " + argument + " -o jsonpath='{.status.storedVersions}'\n" +
-					"if " + clean(version) + " is listed, STOP and follow the project's migration guide before the upgrade\n"
+					"if " + said + " is listed, STOP and follow the project's migration guide before the upgrade\n"
 				if len(kept) > 0 {
 					each.Action += "write your own objects at a version the new definition serves (" + strings.Join(kept, ", ") + ")\n"
 				}

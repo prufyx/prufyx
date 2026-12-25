@@ -1031,7 +1031,7 @@ func (c *comparison) sameConfiguration(was, is podContainer, to string) string {
 		if !inOld && !inNew {
 			// Only the ConfigMap that holds the file is named.
 			if slices.Contains(holding, name) {
-				return fmt.Sprintf("ConfigMap %s is mounted and is in neither render, so it is not seen whether it holds what the reader judges", c.private(name))
+				return "a ConfigMap that holds the configuration file is mounted and is in neither render, so it is not seen whether it holds what the reader judges"
 			}
 			unnamed = "one of the mounted ConfigMaps is in neither render, so the configuration file is not judged"
 			continue
