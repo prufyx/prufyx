@@ -382,7 +382,7 @@ func FallbackWarning(reason, minVersion, storeDir string) string {
 		if storeDir != "" {
 			dir = storeDir
 		}
-		return "the local database's trust state is ahead of or differs from its selection. Most often a package with expired signed metadata was imported: it is not used, so run `prufyx db update` later, when a newer package is published. The same state also appears when it was written by a newer prufyx, or when the selection was modified: if you saw no expired-package message from `prufyx db update` and ran no other prufyx on this store, treat this as tampering. To continue otherwise: upgrade prufyx, or remove " + dir + " and run `prufyx db update` (removing the store also resets its rollback protection: only do it if you trust where the store came from)"
+		return "the local database's trust state is ahead of or differs from its selection. An ordinary cause is a package with expired signed metadata: it is not used, so run `prufyx db update` later, when a newer package is published. The same state also appears when it was written by a newer prufyx, or when the selection was modified: if you saw no expired-package message from `prufyx db update` and ran no other prufyx on this store, treat this as tampering. To continue otherwise: upgrade prufyx, or remove " + dir + " and run `prufyx db update` (removing the store also resets its rollback protection: only do it if you trust where the store came from)"
 	}
 	return "the local database cannot be used; run `prufyx db update`"
 }

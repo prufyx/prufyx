@@ -381,10 +381,12 @@ func expiredPackageNextAction(advanced bool, wait storeWait, what, nothing, run 
 
 // recoveryNextAction is the advice after an import that was interrupted and
 // must be resumed. The same package finishes it, unless that package has
-// expired: an expired package can never pass, so only a newer one can.
+// expired: an expired package can never pass, so a newer one is the way on. A
+// first import stopped after its first accepted state refuses a different
+// package; this text cannot see that case and points to `db status`.
 func recoveryNextAction(expired bool) string {
 	if expired {
-		return "an earlier import was interrupted and this package has expired, so the same package cannot finish it; import a newer signed package (`prufyx db update` later, when the feed has one), with the original bootstrap arguments, if any"
+		return "an earlier import was interrupted and this package has expired, so the same package cannot finish it; import a newer signed package (`prufyx db update` later, when the feed has one), with the original bootstrap arguments, if any; if that package is refused the same way, `prufyx db status` says what is left"
 	}
 	return "retry the exact original signed package with the same expected revision, bundle digest, and original bootstrap arguments, if any"
 }
