@@ -105,7 +105,7 @@ func requireBlocked(t *testing.T, result Result, rules ...string) {
 	t.Helper()
 	slices.Sort(rules)
 	if result.Exit != scanreport.ExitBlocked || result.Report.Verdict != scanreport.VerdictBlocked || !slices.Equal(findingIDs(result.Report), rules) {
-		t.Fatalf("exit %d findings %v, want BLOCKED %v\n%s", result.Exit, findingIDs(result.Report), rules, gapText(result.Report))
+		t.Fatalf("exit %d findings %v, want BLOCKED %v\n%s", result.Exit, findingIDs(result.Report), rules, projectGapText(result.Report))
 	}
 	for _, finding := range result.Report.Findings {
 		if len(finding.Locations) == 0 || finding.Title == "" || finding.Fix == "" || len(finding.Citations) == 0 || finding.RuleDigest == "" {
@@ -120,7 +120,7 @@ func requireUnread(t *testing.T, result Result, want ...string) {
 	if result.Exit != scanreport.ExitUnknown || len(result.Report.Findings) != 0 {
 		t.Fatalf("exit %d findings %v, want UNKNOWN", result.Exit, findingIDs(result.Report))
 	}
-	text := gapText(result.Report)
+	text := projectGapText(result.Report)
 	for _, part := range want {
 		if !strings.Contains(text, part) {
 			t.Fatalf("the gaps do not say %q:\n%s", part, text)
@@ -145,8 +145,8 @@ func TestScanRunsTheGrafanaCheckOnTheMountedConfig(t *testing.T) {
 				t.Fatalf("component %q", result.Report.Findings[0].Component)
 			}
 			// The rest of the upgrade stays open beside the blocker.
-			if !strings.Contains(gapText(result.Report), "only the project checks of grafana") {
-				t.Fatalf("gaps:\n%s", gapText(result.Report))
+			if !strings.Contains(projectGapText(result.Report), "only the project checks of grafana") {
+				t.Fatalf("gaps:\n%s", projectGapText(result.Report))
 			}
 		})
 	}
@@ -305,8 +305,8 @@ func TestScanProjectCheckOutsideItsReviewWindowBlocksNothing(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if result.Exit != scanreport.ExitUnknown || len(result.Report.Findings) != 0 || !strings.Contains(gapText(result.Report), grafanaBlockRule) {
-			t.Fatalf("%s: exit %d\n%s", at, result.Exit, gapText(result.Report))
+		if result.Exit != scanreport.ExitUnknown || len(result.Report.Findings) != 0 || !strings.Contains(projectGapText(result.Report), grafanaBlockRule) {
+			t.Fatalf("%s: exit %d\n%s", at, result.Exit, projectGapText(result.Report))
 		}
 	}
 }
