@@ -216,6 +216,33 @@ func TestExampleReadmeIsAPage(t *testing.T) {
 	}
 }
 
+// An old --now on an example page is red also where the command is not run, and
+// a --now behind a variable is read from the fixed text of the page.
+func TestOldNowOnAnExamplePageIsRed(t *testing.T) {
+	cli, _, _ := madeUp(t, "no command here\n", 0, "x")
+	dir := filepath.Join(cli, "examples", "e")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	page := "```sh\nat='2026-09-12T01:00:00Z'\n\"$BIN\" check x --now 2026-09-11T00:00:00Z \\\n  --now \"$at\" || r=$?\nprufyx check y --now 2026-12-25T00:00:00Z\nprufyx check z --now 2027-01-01T00:00:00Z\n```\n"
+	if err := os.WriteFile(filepath.Join(dir, "README.md"), []byte(page), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := staleExampleDates(filepath.Join(cli, "docs"), "# pinned: 2026-12-25T00:00:00Z\n")
+	if len(got) != 2 || !strings.Contains(got[0], "README.md:3 pins --now 2026-09-11") || !strings.Contains(got[1], "README.md:4 pins --now 2026-09-12") {
+		t.Errorf("want the two old times, got %q", got)
+	}
+	if tail := exampleTail("prufyx check x --format json >blocked.json || code=$?"); tail != "prufyx check x --format json" {
+		t.Errorf("tail: %q", tail)
+	}
+	if tail := exampleTail("prufyx check x > a.json 2> b.txt"); tail != "prufyx check x" {
+		t.Errorf("tail: %q", tail)
+	}
+	if tail := exampleTail("prufyx check x 2>&1"); tail != "prufyx check x 2>&1" {
+		t.Errorf("a form that needs a shell must stay: %q", tail)
+	}
+}
+
 // A note "prints no output" is wrong when a json, text or console block follows directly.
 func TestTaggedOutputBlockNeedsNoNote(t *testing.T) {
 	page := "```sh\nprufyx check x --from 1.0.0 --to 2.0.0\n```\n\n```json\n{\"a\": 1}\n```\n"
