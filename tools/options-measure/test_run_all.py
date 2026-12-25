@@ -42,7 +42,22 @@ class Ledger(unittest.TestCase):
     def test_observed_releases(self):
         with tempfile.TemporaryDirectory() as temporary:
             open(os.path.join(temporary, "loki@3.7.1.json"), "w").close()
-            self.assertEqual(r.observed([temporary, temporary + "-none"]), {"3.7.1"})
+            self.assertEqual(r.observed([temporary, temporary + "-none"]), {("loki", "3.7.1")})
+
+    def test_several_programs_run_until_all_are_observed(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            run = r.Run(types.SimpleNamespace(out=temporary))
+            rows = [[program, "1", "d"] for program in ("argocd-server", "argocd-repo-server")]
+            asked = []
+
+            def job(name, rows, only, missing, out):
+                asked.append(list(only))
+                os.mkdir(out)
+                open(os.path.join(out, "%s@1.json" % only[0]), "w").close()
+
+            run.job = job
+            run.jobs("argo-cd", rows, ["argocd-server", "argocd-repo-server"], ["1"], [])
+            self.assertEqual(asked, [["argocd-server", "argocd-repo-server"], ["argocd-repo-server"]])
 
 
 class Resolved(unittest.TestCase):
@@ -80,7 +95,7 @@ class Probe(unittest.TestCase):
 
             run.job = job
             directories = [probe]
-            run.jobs("loki", [], ["loki"], ["1", "2"], directories, 1)
+            run.jobs("loki", [["loki", "1", "d"], ["loki", "2", "d"]], ["loki"], ["1", "2"], directories, 1)
             self.assertEqual(asked, [["1", "2"]])
             self.assertEqual(len(directories), 2)
 

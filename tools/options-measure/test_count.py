@@ -109,6 +109,48 @@ class Steps(unittest.TestCase):
         self.assertEqual(self.step(control(REFUSED), OLD_STARTS[:-1])["why"], {"older-release-not-shown-to-take-it": 1})
         self.assertEqual(self.step(control(REFUSED[:1]))["why"], {"newer-release-answer": 1})
 
+    def mixed(self, dash_tried):
+        """--kept and -old-one in the help; old-one is started with `dash_tried`."""
+        def said_of(spelled):
+            return "unknown flag: " + spelled
+
+        invented = [(d + "prufyx-no-such-option" + v, 1, [said_of(d + "prufyx-no-such-option")])
+                    for d in ("-", "--") for v in ("", "=" + m.BAD)]
+        answers = [dash_tried + "old-one" + v for v in ("", "=" + m.BAD)]
+        old = observed("v1.0.0", [], invented + [("--kept", 1, [])] + [(a, 1, []) for a in answers])
+        old["subcommands"][""]["help"] = [{"code": 0, "output": "Usage:\n  x [flags]\n\nFlags:\n"
+                                           "      --kept string   text\n      -old-one string   text\n"}] * 2
+        new = observed("v1.1.0", ["kept"], invented + [("--kept", 1, [])] +
+                       [(a, 1, [said_of(dash_tried + "old-one")]) for a in answers])
+        return c.steps(self.runner, [old, new])[0]["gone"][0][1]
+
+    def test_each_name_with_the_dash_its_help_line_shows(self):
+        self.assertEqual(self.mixed("-"), "refused")
+        self.assertEqual(self.mixed("--"), "unknown")
+
+    def test_the_older_release_says_the_option_has_been_removed(self):
+        removed = both("old-one", 1, ["flag --old-one has been removed"])
+        self.assertEqual(self.state(control(REFUSED), OLD_STARTS[:-2] + removed), "unknown")
+
+    def test_no_pair_across_a_missing_release(self):
+        docs = [observed("v1.0.0", ["kept", "old-one"], OLD_STARTS), observed("v1.2.0", ["kept"], control(REFUSED))]
+        expected = {"loki": ["v1.0.0", "v1.1.0", "v1.2.0"]}
+        self.assertEqual(c.steps(self.runner, docs, expected), [])
+        self.assertEqual(c.hints(self.runner, [docs], expected), {})
+        self.assertEqual(c.missing(docs, expected), [("loki", "v1.1.0")])
+
+    def test_across_parts_refused_wins_over_accepted_over_unknown(self):
+        def pair(*more):
+            old = observed("v1.0.0", ["added", "old-one"], INVENTED + [("--added", 1, [])] + both("old-one", 1, []))
+            new = observed("v1.1.0", ["added", "old-one"], control(*more))
+            return [old, new]
+
+        silent = pair([("--old-one", 1, [said("old-one")])])
+        accepted = pair(both("old-one", 1, []))
+        for groups in ([silent, accepted], [accepted, silent]):
+            found = c.hints(self.runner, groups)[("loki", "", "v1.0.0", "v1.1.0")]
+            self.assertEqual(found["old-one"][0], "accepted")
+
     def test_help_that_differs_is_left_out(self):
         bad = observed("v1.1.0", ["kept"], control())
         bad["subcommands"][""]["help"] = [bad["subcommands"][""]["help"][0], {"code": 0, "output": "other"}]
