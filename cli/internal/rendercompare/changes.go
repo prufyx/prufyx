@@ -247,6 +247,28 @@ func unsteadyNames(found *differences, number int, old, next, again map[string]a
 	}
 }
 
+// steadyChecksum reports a checksum annotation that differs between old and new
+// and is not made anew on each render. Each path is judged by itself: it is made
+// anew only where it is there in old, again and new, and old and again write it
+// differently.
+func steadyChecksum(old, next, again map[string]any) bool {
+	before, after, second := namedPart(old, checksumAnnotation), namedPart(next, checksumAnnotation), namedPart(again, checksumAnnotation)
+	paths := maps.Clone(before)
+	maps.Copy(paths, after)
+	for path := range paths {
+		was, inOld := before[path]
+		is, inNew := after[path]
+		if inOld && inNew && reflect.DeepEqual(was, is) {
+			continue
+		}
+		other, inAgain := second[path]
+		if !inOld || !inNew || !inAgain || reflect.DeepEqual(was, other) {
+			return true
+		}
+	}
+	return false
+}
+
 // How an object differs in more than its images and the names above.
 const (
 	objectNew     = "new"
@@ -271,6 +293,9 @@ type differences struct {
 	unsteady [namedKinds][]int
 	// entries are the labels and annotations of named that differ.
 	entries []namedEntry
+	// checksums says that a checksum annotation differs that is not made anew on
+	// each render.
+	checksums bool
 	// moving are the images written the same way whose tag can move.
 	moving []string
 	// secrets counts the Secrets of both sides whose data may differ.
@@ -417,11 +442,12 @@ func (c *comparison) differences() differences {
 		}
 		out.entries = append(out.entries, differingEntries(number, c.objectOf(next), oldTaken, newTaken)...)
 		// An object the second render lacks shows nothing about its names.
+		taken := map[string]any{}
 		if second, found := again[key]; found {
-			taken := map[string]any{}
 			withoutNamed(second.Value, "", "", "", taken)
 			unsteadyNames(&out, number, oldTaken, newTaken, taken)
 		}
+		out.checksums = out.checksums || steadyChecksum(oldTaken, newTaken, taken)
 		if !reflect.DeepEqual(was, is) {
 			out.others = append(out.others, objectChange{c.objectOf(next), objectChanged})
 			if change, named := c.fieldChange(next, was, is); named {
