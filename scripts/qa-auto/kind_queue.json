@@ -1327,6 +1327,9 @@
   {"id": "zot.1.4-to-2.0", "project": "zot", "repo": "github.com/project-zot/zot", "group": "unknown", "answer": "unknown", "answerSource": "", "from": {"line": "1.4"}, "to": {"line": "2.0"}, "source": ""},
   {"id": "zot.1.3-to-1.4", "project": "zot", "repo": "github.com/project-zot/zot", "group": "unknown", "answer": "unknown", "answerSource": "", "from": {"line": "1.3"}, "to": {"line": "1.4"}, "source": ""},
   {"id": "zot.1.2-to-1.3", "project": "zot", "repo": "github.com/project-zot/zot", "group": "unknown", "answer": "unknown", "answerSource": "", "from": {"line": "1.2"}, "to": {"line": "1.3"}, "source": ""},
-  {"id": "zot.1.1-to-1.2", "project": "zot", "repo": "github.com/project-zot/zot", "group": "unknown", "answer": "unknown", "answerSource": "", "from": {"line": "1.1"}, "to": {"line": "1.2"}, "source": ""}
+  {"id": "zot.1.1-to-1.2", "project": "zot", "repo": "github.com/project-zot/zot", "group": "unknown", "answer": "unknown", "answerSource": "", "from": {"line": "1.1"}, "to": {"line": "1.2"}, "source": ""},
+  {"id": "prometheus-operator.0.95-to-0.96", "project": "prometheus-operator", "repo": "github.com/prometheus-operator/prometheus-operator", "group": "unknown", "answer": "unknown", "answerSource": "", "from": {"line": "0.95", "releases": ["0.95.0", "0.95.1", "0.95.2"]}, "to": {"line": "0.96", "releases": ["0.96.0"]}, "source": ""},
+  {"id": "hermes-operator.0.1-to-0.2", "project": "hermes-operator", "repo": "github.com/stubbi/hermes-operator", "group": "unknown", "answer": "unknown", "answerSource": "", "from": {"line": "0.1", "releases": ["0.1.20"]}, "to": {"line": "0.2", "releases": ["0.2.0"]}, "source": ""},
+  {"id": "lbconfig-operator.0.6-to-0.7", "project": "lbconfig-operator", "repo": "github.com/carlosedp/lbconfig-operator", "group": "unknown", "answer": "unknown", "answerSource": "", "from": {"line": "0.6", "releases": ["0.6.0"]}, "to": {"line": "0.7", "releases": ["0.7.0"]}, "source": ""}
  ]
 }
