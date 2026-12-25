@@ -139,6 +139,46 @@ func TestPartlyReadNotReadIsUnknown(t *testing.T) {
 	}
 }
 
+// A file that does not parse at all (a raw template) is not read: alone or
+// beside a read document it keeps exit 11 under blocked, with the next step.
+func TestPartlyReadUnparseableFile(t *testing.T) {
+	raw := "{{- if .Values.cron }}\n" + partlyCronJob + "{{- end }}\n"
+	for name, manifests := range map[string]map[string]string{
+		"alone":       {"cron.yaml": raw},
+		"beside read": {"cron.yaml": raw, "cm.yaml": partlyConfigMap},
+	} {
+		result, request := partlyScan(t, manifests, "--fail-on", "blocked")
+		if code := request.ExitCode(result.Report, result.Exit); result.Report.Verdict != scanreport.VerdictUnknown || code != scanreport.ExitUnknown {
+			t.Errorf("%s: verdict %s, exit %d", name, result.Report.Verdict, code)
+		}
+		if human := string(scanreport.Human(result.Report, scanreport.HumanOptions{})); !strings.Contains(human, "not read (UNPARSEABLE): render it") {
+			t.Errorf("%s: human:\n%s", name, human)
+		}
+	}
+}
+
+// A version removed at or before the current line is no rule finding of this
+// upgrade: it is UNKNOWN with exit 11 under blocked, not BLOCKED, exactly as
+// for a document that is read in full.
+func TestPartlyReadRemovedBeforeCurrentLine(t *testing.T) {
+	for name, content := range map[string]string{
+		"partly read": partlyCronJob,
+		"read":        strings.Replace(partlyCronJob, "echo ${DATE}", "date", 1),
+	} {
+		_, paths := files(t, map[string]string{"cron.yaml": content, "cm.yaml": partlyConfigMap})
+		args := append(append(append([]string{}, paths...), declared...), "--now", testNow, "--from", "kubernetes=1.34.0", "--to", "kubernetes=1.35.0", "--fail-on", "blocked")
+		request, err := ParseArgs(args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		result := mustScan(t, nil, args...)
+		code := request.ExitCode(result.Report, result.Exit)
+		if result.Report.Verdict != scanreport.VerdictUnknown || code != scanreport.ExitUnknown || !strings.Contains(joinedGaps(result.Report), scanreport.ReasonAPIVersionNotServed) {
+			t.Errorf("%s: verdict %s, exit %d, gaps %s", name, result.Report.Verdict, code, joinedGaps(result.Report))
+		}
+	}
+}
+
 // Without a Kubernetes upgrade nothing reads the document.
 func TestPartlyReadNeedsTheCheck(t *testing.T) {
 	_, paths := files(t, map[string]string{"web.yaml": partlyDeployment, "cm.yaml": partlyConfigMap})
