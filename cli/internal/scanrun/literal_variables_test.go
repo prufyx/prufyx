@@ -102,9 +102,9 @@ func TestScanVariablesInConfigMapConfiguration(t *testing.T) {
 	for name, data := range map[string]string{
 		"args read from data":    "{args: 'kube-apiserver ${EXTRA}'}",
 		"command read from data": "{command: 'kube-apiserver ${EXTRA}'}",
-		"component name in data": "{name: '${C}', args: '--feature-gates=X=true'}",
-		"image in data":          "{image: '${I}', args: '--feature-gates=X=true'}",
-		"removed API in data":    "{apiVersion: '${V}', kind: PodSecurityPolicy}",
+		"component name in data": "{name: 'kube-${C}', args: '--feature-gates=X=true'}",
+		"image in data":          "{image: 'reg/${I}', args: '--feature-gates=X=true'}",
+		"removed API in data":    "{apiVersion: 'policy/${V}', kind: PodSecurityPolicy}",
 	} {
 		t.Run(name, func(t *testing.T) {
 			run(t, "---\napiVersion: v1\nkind: ConfigMap\nmetadata: {name: c}\ndata: "+data+"\n", scanreport.ExitUnknown)
