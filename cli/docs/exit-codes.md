@@ -149,7 +149,7 @@ Both forms of `prufyx compare` answer `BLOCKED` or `UNKNOWN`, never a pass.
 
 | Exit | `compare` |
 | --- | --- |
-| `0` | a verdict that `--fail-on` lowered, or (`--before`/`--after` only) a change with no upgrade step |
+| `0` | a verdict that `--fail-on` lowered, or (`--before`/`--after` only) a change with no upgrade step and no API version the target does not serve |
 | `10` | `BLOCKED` |
 | `11` | `UNKNOWN`, also when something was not compared |
 | `2` | command line or input not accepted |
