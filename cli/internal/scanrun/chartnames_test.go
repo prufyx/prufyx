@@ -102,8 +102,8 @@ func requireUnchecked(t *testing.T, result Result, names ...string) {
 	}
 }
 
-// gapText joins the gaps of one component.
-func gapText(report scanreport.Report, component string) string {
+// componentGapText joins the gaps of one component.
+func componentGapText(report scanreport.Report, component string) string {
 	var out []string
 	for _, gap := range report.Gaps {
 		if gap.Component == component {
@@ -118,7 +118,7 @@ var stackNames = []string{"prometheus-operator", "prometheus", "alertmanager", "
 func requireStackGaps(t *testing.T, result Result, except ...string) {
 	t.Helper()
 	for _, name := range stackNames {
-		text := gapText(result.Report, name)
+		text := componentGapText(result.Report, name)
 		listed := false
 		for _, left := range except {
 			listed = listed || left == name
@@ -141,12 +141,12 @@ func TestScanChartNameAsComponentNamesWhatItInstalls(t *testing.T) {
 	result := mustChartScan(t, stubContents(), args(paths, "--from", "kube-prometheus-stack=92.22.0", "--to", "kube-prometheus-stack=96.9.5")...)
 	requireUnchecked(t, result, append([]string{"kube-prometheus-stack"}, stackNames...)...)
 	requireStackGaps(t, result)
-	text := gapText(result.Report, "kube-prometheus-stack")
+	text := componentGapText(result.Report, "kube-prometheus-stack")
 	if !strings.Contains(text, "is a Helm chart, not a component") || !strings.Contains(text, "from 92.22.0 to 96.9.5") {
 		t.Fatalf("chart gap %q", text)
 	}
-	if !strings.Contains(gapText(result.Report, "prometheus-operator"), "--from prometheus-operator=VERSION") {
-		t.Fatalf("no flag named: %q", gapText(result.Report, "prometheus-operator"))
+	if !strings.Contains(componentGapText(result.Report, "prometheus-operator"), "--from prometheus-operator=VERSION") {
+		t.Fatalf("no flag named: %q", componentGapText(result.Report, "prometheus-operator"))
 	}
 }
 
@@ -184,7 +184,7 @@ func TestScanChartDeclarationOfInstalledComponent(t *testing.T) {
 	result := mustChartScan(t, stubContents(), args(paths, "--chart", "prometheus=kube-prometheus-stack", "--from", "prometheus=92.22.0", "--to", "prometheus=96.9.5")...)
 	requireUnchecked(t, result, stackNames...)
 	requireStackGaps(t, result)
-	if text := gapText(result.Report, "prometheus"); !strings.Contains(text, "no reviewed chart source") || !strings.Contains(text, "chart versions") {
+	if text := componentGapText(result.Report, "prometheus"); !strings.Contains(text, "no reviewed chart source") || !strings.Contains(text, "chart versions") {
 		t.Fatalf("chart gap %q", text)
 	}
 }
@@ -194,12 +194,12 @@ func TestScanTraefikChartNamesTheComponent(t *testing.T) {
 	_, paths := files(t, map[string]string{"a.yaml": listedConfigMap})
 	result := mustChartScan(t, stubContents(), args(paths, "--chart", "traefik=traefik", "--from", "traefik=39.0.9", "--to", "traefik=43.4.0")...)
 	requireUnchecked(t, result, "traefik")
-	if text := gapText(result.Report, "traefik"); !strings.Contains(text, "chart traefik installs traefik") || !strings.Contains(text, "a chart version is not its version") {
+	if text := componentGapText(result.Report, "traefik"); !strings.Contains(text, "chart traefik installs traefik") || !strings.Contains(text, "a chart version is not its version") {
 		t.Fatalf("gap %q", text)
 	}
 	// An application version given without --chart is not read as a chart version.
 	plain := mustChartScan(t, stubContents(), args(paths, "--to", "traefik=3.8.2")...)
-	if text := gapText(plain.Report, "traefik"); strings.Contains(text, "chart") {
+	if text := componentGapText(plain.Report, "traefik"); strings.Contains(text, "chart") {
 		t.Fatalf("app version read as chart version: %q", text)
 	}
 }
@@ -209,10 +209,10 @@ func TestScanChartVersionNotRecorded(t *testing.T) {
 	_, paths := files(t, map[string]string{"a.yaml": listedConfigMap})
 	result := mustChartScan(t, stubContents(), args(paths, "--to", "kube-prometheus-stack=97.0.0")...)
 	requireUnchecked(t, result, stackNames...)
-	if text := gapText(result.Report, "kube-prometheus-stack"); !strings.Contains(text, "version 97.0.0: what it installs is not recorded") {
+	if text := componentGapText(result.Report, "kube-prometheus-stack"); !strings.Contains(text, "version 97.0.0: what it installs is not recorded") {
 		t.Fatalf("gap %q", text)
 	}
-	if text := gapText(result.Report, "grafana"); text != "" {
+	if text := componentGapText(result.Report, "grafana"); text != "" {
 		t.Fatalf("components taken from another version: %q", text)
 	}
 }
@@ -224,7 +224,7 @@ func TestScanChartNameOfSeveralRepositories(t *testing.T) {
 	_, paths := files(t, map[string]string{"a.yaml": listedConfigMap})
 	result := mustChartScan(t, charts, args(paths, "--to", "kube-prometheus-stack=96.9.5")...)
 	requireUnchecked(t, result, "kube-prometheus-stack")
-	if text := gapText(result.Report, "kube-prometheus-stack"); !strings.Contains(text, "several repositories") || gapText(result.Report, "keda")+gapText(result.Report, "grafana") != "" {
+	if text := componentGapText(result.Report, "kube-prometheus-stack"); !strings.Contains(text, "several repositories") || componentGapText(result.Report, "keda")+componentGapText(result.Report, "grafana") != "" {
 		t.Fatalf("gaps %v", result.Report.Gaps)
 	}
 	named := mustChartScan(t, charts, args(paths, "--chart", "kube-prometheus-stack=kube-prometheus-stack@"+stubStackRepo, "--to", "kube-prometheus-stack=96.9.5")...)
