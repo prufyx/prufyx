@@ -20,6 +20,7 @@ const (
 	// partly_read_test.go.)
 	templatedConfigMap  = "apiVersion: v1\nkind: '{{ .Values.settingsKind }}'\nmetadata: {name: settings}\ndata: {mode: nightly}\n"
 	unparseableTemplate = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: {{ .Release.Name }}\n"
+	literalTemplated    = "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: '{{ .Release.Name }}-settings'}\n"
 	valuesFile          = "replicas: 2\nimage: report:1.0\n"
 	nestedList          = "apiVersion: v1\nkind: List\nitems:\n- {apiVersion: v1, kind: List, items: [{apiVersion: v1, kind: Service, metadata: {name: s}}]}\n"
 	removedCronJobOnly  = "apiVersion: batch/v1beta1\nkind: CronJob\nmetadata:\n  name: nightly-report\n  namespace: default\nspec:\n  schedule: \"0 2 * * *\"\n"
@@ -308,7 +309,7 @@ func TestScanCustomResourceBlockerNotHidden(t *testing.T) {
 	}
 	// The partly read route is Kubernetes only: a custom-resource project
 	// still counts such a document as not read.
-	partly := run(map[string]string{"kafka.yaml": kafkaV1Doc, "chart.yaml": partlyConfigMap})
+	partly := run(map[string]string{"kafka.yaml": kafkaV1Doc, "chart.yaml": literalTemplated})
 	if partly.Exit != scanreport.ExitUnknown || len(partly.Report.Passes) != 0 || !hasComponentGap(partly.Report, "strimzi", scanreport.ReasonDocumentsTemplated, "unrendered templates") {
 		t.Fatalf("partly read: exit %d passes %+v gaps %v", partly.Exit, partly.Report.Passes, gapReasons(partly.Report))
 	}
@@ -537,7 +538,7 @@ func TestScanWitnessMustBeRenderedUnconditionally(t *testing.T) {
 			"Chart.yaml":                           "apiVersion: v2\nname: app\nversion: 1.0.0\ndependencies:\n- name: legacy\n  version: 1.0.0\n  condition: legacy.enabled\n",
 			"charts/legacy/Chart.yaml":             "apiVersion: v2\nname: legacy\nversion: 1.0.0\n",
 			"charts/legacy/templates/cronjob.yaml": cron,
-			"templates/configmap.yaml":             partlyConfigMap,
+			"templates/configmap.yaml":             literalTemplated,
 		}, false},
 		"partly read document in a conditional subchart": {map[string]string{
 			"Chart.yaml":                           "apiVersion: v2\nname: app\nversion: 1.0.0\ndependencies:\n- name: legacy\n  version: 1.0.0\n  condition: legacy.enabled\n",
