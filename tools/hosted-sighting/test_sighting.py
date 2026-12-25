@@ -198,7 +198,7 @@ class Workflow(unittest.TestCase):
             self.assertNotIn(word, self.text)
 
     def test_no_permission_no_secret_no_cache(self):
-        self.assertEqual(re.findall(r"^\s*permissions:.*$", self.text, re.M), ["permissions: {}"])
+        self.assertEqual(re.findall(r"^[ \t]*permissions:.*$", self.text, re.M), ["permissions: {}"])
         for word in ("secrets", "github.token", "GITHUB_TOKEN", "cache", "self-hosted", "vars.", "write",
                      "docker run", "--privileged"):
             self.assertNotIn(word, self.text)
