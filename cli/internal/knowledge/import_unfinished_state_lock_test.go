@@ -16,7 +16,7 @@ import (
 // directory is written (so that an unfinished directory is left), and then an
 // import that does NOT complete that directory but clears the mark of the
 // stopped import. The wanted behaviour: the store is not locked; the next good
-// package imports. These tests state it and are red on today's code.
+// package imports.
 
 // importAtClock imports with a fixed clock (zero is the real one) and a hook.
 func importAtClock(t *testing.T, store, pkg string, at time.Time, hook importTestHook) (ImportReceipt, error) {
@@ -128,7 +128,7 @@ func unfinishedDirectory(t *testing.T, f *projectsFixture, pkg string, at time.T
 	return dir
 }
 
-// D1 (a): the same package is tried by a build that cannot read it (the user
+// Case one: the same package is tried by a build that cannot read it (the user
 // goes back to the older program and runs the update). That import clears the
 // mark without writing a state. The build that can read the package must not
 // be locked out afterwards.
@@ -159,7 +159,7 @@ func TestUnfinishedDirectoryNotLockedByABuildThatCannotReadThePackage(t *testing
 	}
 }
 
-// D1 (b): at the retry the targets role of the package has expired while
+// Case two: at the retry the targets role of the package has expired while
 // timestamp and snapshot have not. The retry must not lock the store; a later
 // good package imports.
 func TestUnfinishedDirectoryNotLockedWhenTargetsExpiredAtTheRetry(t *testing.T) {
