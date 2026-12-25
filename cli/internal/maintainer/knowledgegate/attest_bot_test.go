@@ -5,13 +5,16 @@ package knowledgegate
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
 )
 
-// A bot approval of an attesting target has its own switch, off unless the run
-// says otherwise, and its own cap, beside every control of a core change.
+// A bot approval of an attesting target is always refused, whatever else the
+// run has in order.
+
+const attestRefusal = "never admits an attesting target"
 
 // attestRun is a bot approval, complete in every core control, of a change
 // that turns attestation on for the projects (acme when none is named);
@@ -36,26 +39,22 @@ func attestRun(t *testing.T, withCore bool, slugs ...string) *coreRun {
 	})
 }
 
-func switchedOn(o *Options) { o.BotAttest = true }
-
-// No bot approval admits an attesting target, and nothing can switch that: not
-// the workflow, not a flag of the command.
+// No bot approval admits an attesting target, alone or beside a core file, and
+// nothing can switch that: not the workflow, not a flag of the command.
 func TestBotApprovalNeverAdmitsAnAttestingTarget(t *testing.T) {
 	t.Parallel()
 	for name, withCore := range map[string]bool{"the target alone": false, "beside a core file": true} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			attestRun(t, withCore).refused(t, "never admits an attesting target", nil)
+			attestRun(t, withCore).refused(t, attestRefusal, nil)
 		})
 	}
 	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", ".github", "workflows", "knowledge-gate.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range []string{"BOT_ATTEST", "--bot-attest"} {
-		if strings.Contains(string(raw), s) {
-			t.Errorf("the workflow still carries %s", s)
-		}
+	if found := regexp.MustCompile(`(?i)bot[-_]attest`).Find(raw); found != nil {
+		t.Errorf("the workflow still carries %s", found)
 	}
 	var out strings.Builder
 	if _, err := cmdVerify([]string{"--bot-attest", "on"}, DefaultLayout(), os.Getenv, &out); err == nil || !strings.Contains(err.Error(), "not defined") {
@@ -63,28 +62,30 @@ func TestBotApprovalNeverAdmitsAnAttestingTarget(t *testing.T) {
 	}
 }
 
-// Without the switch no bot approval admits an attesting target, alone or
-// beside a core file.
-func TestBotApprovalOfAnAttestingTargetIsOffByDefault(t *testing.T) {
-	t.Parallel()
-	for name, withCore := range map[string]bool{"the target alone": false, "beside a core file": true} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			attestRun(t, withCore).refused(t, "KNOWLEDGE_BOT_ATTEST", nil)
-		})
-	}
-}
-
-func TestBotAttestApprovalAdmitted(t *testing.T) {
+// The run that is complete in every core control is refused all the same, and
+// the hosted job still announces the file.
+func TestBotAttestApprovalNotAdmitted(t *testing.T) {
 	t.Parallel()
 	c := attestRun(t, false)
-	chk, r := c.run(t, switchedOn)
-	requirePass(t, r)
-	if !strings.Contains(chk.Detail, "bot approval of core files verified") {
-		t.Fatalf("detail %q", chk.Detail)
+	chk, r := c.run(t, nil)
+	if chk.OK || r.Passed() || !strings.Contains(chk.Detail, attestRefusal) || !strings.Contains(chk.Detail, attestTargetPath("acme")) {
+		t.Fatalf("gate-paths ok=%v detail %q", chk.OK, chk.Detail)
 	}
 	if !strings.Contains(r.CoreAnnouncement, attestTargetPath("acme")) {
 		t.Fatalf("the announcement does not name the target: %q", r.CoreAnnouncement)
+	}
+}
+
+// The owner's approval of the same change passes, with the bot path for core
+// files switched on.
+func TestOwnerApprovalOfAnAttestingTargetPasses(t *testing.T) {
+	t.Parallel()
+	f := attestChange(t, attestTarget("acme", ""), attestTarget("acme", attestOn))
+	f.sign(t, "pr-42")
+	r := runGate(t, Options{Base: f.base, Head: f.head, ApprovalKeysDigest: f.keysDigest, CandidateID: "pr-42",
+		EventName: "pull_request_target", BotCore: true, BotReaderLogin: testReader})
+	if chk := gatePathsCheckOf(t, r); !chk.OK || !strings.Contains(chk.Detail, "owner approval verified") {
+		t.Fatalf("gate-paths ok=%v detail %q", chk.OK, chk.Detail)
 	}
 }
 
@@ -96,16 +97,16 @@ func TestBotAttestApprovalRefused(t *testing.T) {
 		break_     func(c *coreRun)
 		opts       func(o *Options)
 	}{
-		{name: "switched off", want: "KNOWLEDGE_BOT_ATTEST", opts: func(o *Options) { o.BotAttest = false }},
+		{name: "nothing else wrong", want: attestRefusal},
 		{name: "the gate kind is paused", want: "paused", opts: func(o *Options) { o.BotSignerPausedKinds = "gatePaths" }},
 		{name: "the bot signer is paused", want: "paused", opts: func(o *Options) { o.BotSignerPaused = true }},
-		{name: "inside the waiting time", want: "has stood for 12h0m0s", break_: func(c *coreRun) {
+		{name: "inside the waiting time", want: attestRefusal, break_: func(c *coreRun) {
 			c.evidence.Comments[0] = c.announcementAt(gateNow.Add(-11 * time.Hour))
 		}},
-		{name: "no announcement", want: "announce", break_: func(c *coreRun) { c.evidence.Comments = c.evidence.Comments[1:] }},
-		{name: "one reading", want: "reading", break_: func(c *coreRun) { c.evidence.Comments = c.evidence.Comments[:2] }},
+		{name: "no announcement", want: attestRefusal, break_: func(c *coreRun) { c.evidence.Comments = c.evidence.Comments[1:] }},
+		{name: "one reading", want: attestRefusal, break_: func(c *coreRun) { c.evidence.Comments = c.evidence.Comments[:2] }},
 		{name: "a merge queue run", want: "pull_request_target", opts: func(o *Options) { o.EventName = "merge_group" }},
-		{name: "over the attest cap", want: "at most 5", slugs: []string{"a1", "a2", "a3", "a4", "a5", "a6"}},
+		{name: "six targets", want: attestRefusal, slugs: []string{"a1", "a2", "a3", "a4", "a5", "a6"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -113,31 +114,20 @@ func TestBotAttestApprovalRefused(t *testing.T) {
 			if tc.break_ != nil {
 				tc.break_(c)
 			}
-			c.refused(t, tc.want, func(o *Options) {
-				switchedOn(o)
-				if tc.opts != nil {
-					tc.opts(o)
-				}
-			})
+			c.refused(t, tc.want, tc.opts)
 		})
 	}
 }
 
-func TestBotAttestCapIsInclusive(t *testing.T) {
+// No number of targets is small enough.
+func TestBotAttestRefusedForFiveTargets(t *testing.T) {
 	t.Parallel()
-	_, r := attestRun(t, false, "a1", "a2", "a3", "a4", "a5").run(t, switchedOn)
-	requirePass(t, r)
+	attestRun(t, false, "a1", "a2", "a3", "a4", "a5").refused(t, attestRefusal, nil)
 }
 
-// The switch does not loosen a core change that attests nothing, and only the
-// word "on" turns it on.
-func TestBotAttestSwitch(t *testing.T) {
+// The refusal does not touch a core change that attests nothing.
+func TestBotCoreWithoutAnAttestingTargetStillAdmitted(t *testing.T) {
 	t.Parallel()
 	_, r := newCoreRun(t).run(t, nil)
 	requirePass(t, r)
-	for value, want := range map[string]bool{"on": true, "": false, "ON": false, "true": false, "1": false, " on": false, "off": false} {
-		if got := botAttestOn(value); got != want {
-			t.Errorf("botAttestOn(%q) = %v", value, got)
-		}
-	}
 }

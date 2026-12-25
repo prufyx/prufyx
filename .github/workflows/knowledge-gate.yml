@@ -103,8 +103,6 @@ jobs:
       # Comma-separated bot kinds to pause; a value the gate cannot read pauses
       # every bot kind. Unset pauses none.
       BOT_SIGNER_PAUSED_KINDS: ${{ vars.KNOWLEDGE_BOT_SIGNER_PAUSED_KINDS }}
-      # Only the word "on" admits a bot approval of an attesting target.
-      BOT_ATTEST: ${{ vars.KNOWLEDGE_BOT_ATTEST }}
       # Only the word "on" admits a bot approval of a core gate file.
       BOT_CORE: ${{ vars.KNOWLEDGE_BOT_CORE }}
       # The account the two readings of such an approval come from: not the
@@ -519,9 +517,6 @@ jobs:
           fi
           if [ -n "${BOT_SIGNER_PAUSED_KINDS}" ]; then
             args+=(--bot-signer-paused-kinds "${BOT_SIGNER_PAUSED_KINDS}")
-          fi
-          if [ "${BOT_ATTEST}" = on ]; then
-            args+=(--bot-attest on)
           fi
           # bot-core:begin
           if [ "${BOT_CORE}" = on ]; then
