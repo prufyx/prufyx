@@ -51,9 +51,9 @@ func TestCompareWritesNoWordThatMayBeAValue(t *testing.T) {
 			t.Errorf("%s: %d\n%s", name, code, stdout)
 		}
 	}
-	// A flag that holds its value is still written.
+	// Nor is the value a flag holds: no value of args is written.
 	_, stdout, _ := opening(t, workload(`args: ["--level=low"]`), workload(`args: ["--level=high"]`))
-	if !strings.Contains(stdout, "--level=high") {
+	if !strings.Contains(stdout, "args changed") || strings.Contains(stdout, "--level=high") {
 		t.Errorf("joined:\n%s", stdout)
 	}
 }
