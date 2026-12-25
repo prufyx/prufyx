@@ -34,6 +34,9 @@ func (p ProjectImages) Tied(reference string) bool {
 // count with nothing reading it, so such a name is refused.
 var projectImageComponents = []string{"cortex", "prometheus", "thanos"}
 
+// componentText are the characters a component name is written with.
+var componentText = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+
 // repositoryText are the characters a repository is written with.
 var repositoryText = regexp.MustCompile(`^[A-Za-z0-9._:/\[\]-]+$`)
 
@@ -56,6 +59,11 @@ func addProjectImage(target *ProjectImages, value string) error {
 		return refused
 	}
 	if !slices.Contains(projectImageComponents, component) {
+		// Only a name is quoted. The "=" of a query can put a whole image
+		// address here, with its user part.
+		if !componentText.MatchString(component) {
+			return refused
+		}
 		return usage(usageProjectImageComponent, quote(component), strings.Join(projectImageComponents, ", "))
 	}
 	// A colon after the last slash is a tag.
