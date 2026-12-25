@@ -52,6 +52,8 @@ func TestScanFamilyIsNotPassWhereAFailureIsOpen(t *testing.T) {
 		{"volcano", "1.13.5", "1.14.6", "volcano-admission-init", "volcano-development.yaml#L231"},
 		{"volcano", "1.14.6", "1.15.3", "volcano-admission-init", "volcano-development.yaml#L231"},
 		{"kubemod", "0.18.1", "0.19.1", "kubemod-crt-job", "README.md#L67"},
+		{"keda", "2.17.0", "2.18.0", "cpu and memory", "cpu_memory_scaler.go#L24"},
+		{"keda", "2.16.0", "2.18.0", "cpu and memory", "cpu_memory_scaler.go#L24"},
 	} {
 		result, report := passLimitScan(t, settingsDoc, test.slug, test.from, test.to)
 		if n := familyPasses(result, test.slug); n != 0 || result.Exit != 11 {
@@ -76,6 +78,7 @@ func TestScanFamilyPassStaysBesideAnOpenFailure(t *testing.T) {
 		{"volcano", "1.12.0", "1.13.0"},
 		{"kubemod", "0.17.0", "0.18.0"},
 		{"kubemod", "0.19.1", "0.20.0"},
+		{"keda", "2.16.0", "2.17.0"},
 	} {
 		result, report := passLimitScan(t, settingsDoc, test.slug, test.from, test.to)
 		if n := familyPasses(result, test.slug); n != 1 || strings.Contains(report, "upgrade not confirmed: ") {
