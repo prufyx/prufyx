@@ -483,6 +483,8 @@ func (r *helmChartRun) hop(hop upgradepath.Hop, chart *scanreport.PathChart, onl
 
 	blocked, applicable := false, 0
 	overlapping := map[string]bool{}
+	// named holds the sentences of withheld passes already given as a gap.
+	named := map[string]bool{}
 	for _, rule := range r.rules {
 		if rule.Chart == nil || *rule.Chart != r.decl.chart || rule.Scope.Component != r.component || !hop.Overlaps(rule.Scope.Transition) {
 			continue
@@ -529,14 +531,15 @@ func (r *helmChartRun) hop(hop upgradepath.Hop, chart *scanreport.PathChart, onl
 		case "PASS":
 			r.report.Passes = append(r.report.Passes, scanreport.Pass{RuleID: rule.Scope.ID, Component: r.slug, Hop: ref})
 		case "UNKNOWN":
-			if constraintengine.OrderLimitWithheld(claim) {
-				key := scanreport.GapUpgradeOrderLimit
-				if constraintengine.PassLimitText(claim.NextAction) {
-					key = scanreport.GapUpgradeNotConfirmed
-				}
-				result.Reasons = append(result.Reasons, r.gap(&ref, key, claim.NextAction))
+			if !constraintengine.OrderLimitWithheld(claim) {
+				result.Reasons = append(result.Reasons, r.unknown(rule, claim, prepared, ref)...)
+				break
 			}
-			result.Reasons = append(result.Reasons, r.unknown(rule, claim, prepared, ref)...)
+			// The rule would pass: the limit or open matter is what is said.
+			if !named[claim.NextAction] {
+				named[claim.NextAction] = true
+				result.Reasons = append(result.Reasons, r.gap(&ref, withheldGap(claim.NextAction), claim.NextAction))
+			}
 		case constraintengine.StatusNoKnownIssue:
 			result.Reasons = append(result.Reasons, r.gap(&ref, scanreport.GapRuleNoKnownIssue, rule.Scope.ID, rule.Basis))
 		default:
