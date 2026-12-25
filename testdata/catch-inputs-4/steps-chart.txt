@@ -1,0 +1,4 @@
+# The chart route for the same steps as steps.txt.
+# step | failure row | input file | command | expected real failure
+traefik-chart-39.0.9-43.4.0 | traefik | traefik-gateway.yaml | scan {input} --chart traefik=traefik --from traefik=39.0.9 --to traefik=43.4.0 --distribution official_upstream --resource-scope-complete --target-api-apply-required | the chart stops shipping the Gateway API definitions
+kube-prometheus-stack-chart-92.22.0-96.9.5 | kube-prometheus-stack | kube-prometheus-stack.yaml | scan {input} --chart prometheus=kube-prometheus-stack --from prometheus=92.22.0 --to prometheus=96.9.5 --distribution official_upstream --resource-scope-complete --target-api-apply-required | the definitions must be applied by hand before the upgrade

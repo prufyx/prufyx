@@ -1,0 +1,9 @@
+# Upgrade steps that broke in our cluster tests or in their definitions, checked
+# against the sources at tags. Traefik versions are chart versions.
+# step | failure row | input file | command | expected real failure
+traefik-36.3.0-43.4.0 | traefik | traefik-gateway.yaml | scan {input} --from traefik=36.3.0 --to traefik=43.4.0 --distribution official_upstream --resource-scope-complete --target-api-apply-required | the chart stops shipping the Gateway API definitions
+traefik-37.4.0-43.4.0 | traefik | traefik-gateway.yaml | scan {input} --from traefik=37.4.0 --to traefik=43.4.0 --distribution official_upstream --resource-scope-complete --target-api-apply-required | the chart stops shipping the Gateway API definitions
+traefik-38.0.2-43.4.0 | traefik | traefik-gateway.yaml | scan {input} --from traefik=38.0.2 --to traefik=43.4.0 --distribution official_upstream --resource-scope-complete --target-api-apply-required | the chart stops shipping the Gateway API definitions
+traefik-39.0.9-43.4.0 | traefik | traefik-gateway.yaml | scan {input} --from traefik=39.0.9 --to traefik=43.4.0 --distribution official_upstream --resource-scope-complete --target-api-apply-required | the chart stops shipping the Gateway API definitions
+kube-prometheus-stack-92.22.0-96.9.5 | kube-prometheus-stack | kube-prometheus-stack.yaml | scan {input} --from kube-prometheus-stack=92.22.0 --to kube-prometheus-stack=96.9.5 --distribution official_upstream --resource-scope-complete --target-api-apply-required | the definitions must be applied by hand before the upgrade
+lbconfig-operator-0.6.0-0.7.0 | lbconfig-operator | lbconfig-operator.yaml | scan {input} --from lbconfig-operator=0.6.0 --to lbconfig-operator=0.7.0 --distribution official_upstream --resource-scope-complete --target-api-apply-required | the Deployment selector changes and cannot be updated in place
