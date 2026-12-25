@@ -115,9 +115,19 @@ func fixedFields(c *comparison) (Check, error) {
 	var order []fixedfields.Reason
 	count := map[fixedfields.Reason]int{}
 	examples := map[fixedfields.Reason][]string{}
+	free, freeAt := 0, []string{}
 	for _, gap := range result.NotChecked {
 		// Over plain files the second old side is the old side itself.
 		if c.in.PlainFiles && gap.Side == "old-again" {
+			continue
+		}
+		// A difference of the old renders where nothing is read is said, and
+		// leaves nothing undone.
+		if gap.MayChange {
+			free++
+			if len(freeAt) < maxExamples {
+				freeAt = append(freeAt, c.shown(gap.Object).String()+" "+c.fieldPath(strings.ReplaceAll(gap.Path, `"`, "")))
+			}
 			continue
 		}
 		if count[gap.Reason] == 0 {
@@ -152,6 +162,13 @@ func fixedFields(c *comparison) (Check, error) {
 			text += " (" + list + ")"
 		}
 		check.notDone(c.gapStep(reason), "%s", text)
+	}
+	if free > 0 {
+		list := strings.Join(freeAt, "; ")
+		if free > len(freeAt) {
+			list += "; and others"
+		}
+		check.Notes = append(check.Notes, fmt.Sprintf("annotations that may change and that no check reads are written differently by the two renders of the installed version, and are not compared: %d (%s)", free, list))
 	}
 	// A kind the tables do not know leaves the other objects checked: it is
 	// counted and named, and the check is never counted as done.
