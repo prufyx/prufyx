@@ -132,12 +132,11 @@ func TestFluxOCIRefTagWithoutValuesFromIsCompared(t *testing.T) {
 	c := twoFolders(t, "flux", nil)
 	c.sides(t, webSource, ociSource("web", "4.0.0"), ociSource("web", "4.1.0"))
 	c.sides(t, webRelease, chartRefRelease("web", ""), chartRefRelease("web", ""))
-	report := c.compares(t)
 	for _, policy := range []string{"unknown", "blocked", "none"} {
 		_, _, code := c.check(t, append(declared(), "--fail-on", policy)...)
 		t.Logf("--fail-on %s: exit %d", policy, code)
 	}
-	t.Logf("report:\n%s", report)
+	report := c.compares(t)
 	if !strings.Contains(report, "4.0.0 -> 4.1.0") {
 		t.Errorf("the step is not named\n%s", report)
 	}
