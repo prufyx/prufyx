@@ -254,7 +254,7 @@ func JumpLines(component, from, to string, j Jump) []string {
 		out = append(out, "  "+j.StepNotAllowed)
 	}
 	for _, hop := range j.Hops {
-		text := fmt.Sprintf(labelJumpHop,hop.Index, hop.From, hop.To, hop.Status)
+		text := fmt.Sprintf(labelJumpHop, hop.Index, hop.From, hop.To, hop.Status)
 		switch {
 		case len(hop.RuleIDs) > 0:
 			text += " " + strings.Join(hop.RuleIDs, ", ")
