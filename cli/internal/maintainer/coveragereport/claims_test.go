@@ -25,10 +25,14 @@ func TestRenderBasisSentence(t *testing.T) {
 		"Of the 3 active rules shipped today, 2 with basis `reviewed`, 1 with basis `mechanical`.",
 		"The 2 release-line attestations and served-API lists are separate records: 2 with basis `mechanical`.",
 		"no person reviewed it rule by rule",
+		"the cited upstream source was checked in our own process, mostly by automated programs; we cannot show for each rule that a person read it",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in %q", want, got)
 		}
+	}
+	if strings.Contains(got, "a person who read") {
+		t.Errorf("claims a person read each reviewed rule: %q", got)
 	}
 	if strings.Contains(got, "every rule") || strings.Contains(got, "Every rule") {
 		t.Errorf("claims every rule is reviewed: %q", got)
