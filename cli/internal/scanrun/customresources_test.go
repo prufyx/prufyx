@@ -300,11 +300,13 @@ func TestScanCustomResourceNeverPasses(t *testing.T) {
 	}
 	hop := strimziHop(t, report)
 	// The hop changes the major line: it names the major gap and the missing
-	// line review besides the component one.
-	if hop.Status != scanreport.HopPartial || !reflect.DeepEqual(hop.Reasons, []string{scanreport.ReasonComponentNotCovered, scanreport.ReasonLinesNotListed, scanreport.ReasonLineNotAttested, scanreport.ReasonMajorHopNotCovered}) {
+	// line review besides the component one. The step into 1.0.0 also has an
+	// open matter, which is named.
+	if hop.Status != scanreport.HopPartial || !reflect.DeepEqual(hop.Reasons, []string{scanreport.ReasonComponentNotCovered, scanreport.ReasonLinesNotListed, scanreport.ReasonLineNotAttested, scanreport.ReasonMajorHopNotCovered, scanreport.ReasonRuleNotDecided}) {
 		t.Fatalf("hop %+v", hop)
 	}
-	if len(report.Gaps) != 4 || !hasComponentGap(report, "strimzi", scanreport.ReasonComponentNotCovered, "only for custom-resource versions") {
+	if len(report.Gaps) != 5 || !hasComponentGap(report, "strimzi", scanreport.ReasonComponentNotCovered, "only for custom-resource versions") ||
+		!hasComponentGap(report, "strimzi", scanreport.ReasonRuleNotDecided, "status.storedVersions is not checked") {
 		t.Fatalf("gaps %v", gapReasons(report))
 	}
 	for _, component := range report.Inventory {
