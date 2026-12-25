@@ -95,6 +95,7 @@ func definitions(c *comparison) (Check, error) {
 			check.notDone(c.compareOld()+", fix the value that is made anew and render again",
 				"two renders of the old version write %s differently", shownObject)
 		}
+		c.compared = c.compared || inOld && inNew
 		if inOld && inNew && reflect.DeepEqual(spec(old.Value), spec(next.Value)) {
 			continue
 		}

@@ -1491,7 +1491,7 @@ func (c *comparison) operatorImages() []string {
 				if was[path] == "" {
 					change = "added"
 				}
-				field := c.fieldPath(strings.TrimPrefix(path, "."))
+				field := c.customPath(strings.TrimPrefix(path, "."))
 				if !isFieldName(path) {
 					field = withheld
 				}

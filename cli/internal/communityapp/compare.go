@@ -42,6 +42,8 @@ const compareHelp = compareUsage + "\n" +
 	"The flags of the two forms cannot be mixed.\n" +
 	"The answer is BLOCKED or UNKNOWN. A finding covers only what its check read.\n" +
 	"Exit status: 10 BLOCKED, 11 otherwise, 2 input not accepted, 3 knowledge integrity failure.\n" +
+	"--fail-on blocked turns the UNKNOWN of a comparison into 0; when nothing was compared,\n" +
+	"only none does.\n" +
 	"Guides: " + docsURL + "/render-compare.md\n" +
 	"        " + docsURL + "/compare-repository.md"
 
@@ -218,9 +220,13 @@ func (r runtime) compare(args []string) int {
 	if result.Report.Blocked() {
 		verdict = ExitBlocked
 	}
-	// The policy of --fail-on is the one of scan.
-	lowered := failOn == scanrun.FailOnNone || (failOn == scanrun.FailOnBlocked && verdict == ExitUnknown)
+	// The policy of --fail-on is the one of scan, but blocked lowers the UNKNOWN
+	// of a comparison only: where nothing was compared, no check ran.
+	lowered := failOn == scanrun.FailOnNone || (failOn == scanrun.FailOnBlocked && verdict == ExitUnknown && !result.NothingCompared)
 	if result.NotServed || !lowered {
+		if result.NothingCompared && verdict == ExitUnknown {
+			fmt.Fprintf(r.stderr, "prufyx: nothing was compared (see the note and Checks in the report): exit %d; this is not a PASS\n", verdict)
+		}
 		return verdict
 	}
 	fmt.Fprintf(r.stderr, "prufyx: note: verdict %s (exit %d) reported as exit %d by --fail-on %s; this is not a PASS\n", result.Report.Verdict, verdict, ExitOK, failOn)
