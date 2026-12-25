@@ -443,7 +443,7 @@ var gapMessages = map[GapKey]gapMessage{
 	GapChartInstalls: {"chart %[1]s installs %[2]s; a chart version is not its version, so it was not checked",
 		"give --from %[2]s=VERSION with its own version (see its image), the same for --to, without --chart", 2},
 	GapChartInstallsCondition: {"chart %[1]s installs %[2]s; a chart version is not its version, so it was not checked",
-		"give --from and --to %[2]s=VERSION; if %[3]s is false, give --chart, the values and --helm-values-complete", 3},
+		"give --from/--to %[2]s=VERSION; if a values file sets %[3]s false, add --helm-values-complete", 3},
 	GapChartInstallsUnknown: {"chart %[1]s installs %[2]s, which scan does not know; it was not checked",
 		"read the release notes of %[2]s by hand", 2},
 	GapChartUnrecorded: {"chart %[1]s version %[2]s: what it installs is not recorded, so nothing it installs was checked",

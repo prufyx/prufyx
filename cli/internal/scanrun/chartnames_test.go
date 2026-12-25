@@ -231,14 +231,16 @@ func TestScanChartNameOfSeveralRepositories(t *testing.T) {
 	requireStackGaps(t, named)
 }
 
-// A sub-chart switched off by values declared complete is left out; without
-// that declaration, or with any other value, it stays a gap.
+// A sub-chart switched off by values files declared complete is left out;
+// without that declaration, or with any other value, it stays a gap. Scan does
+// not read the value of an assignment, so a key an assignment sets switches
+// nothing off.
 func TestScanChartSubChartSwitchedOff(t *testing.T) {
 	t.Parallel()
 	_, paths := files(t, map[string]string{"a.yaml": listedConfigMap})
-	_, values := files(t, map[string]string{"values.yaml": "grafana:\n  enabled: false\nalertmanager:\n  enabled: \"false\"\nnodeExporter:\n  enabled: null\n"})
+	_, values := files(t, map[string]string{"values.yaml": "grafana:\n  enabled: false\nkubeStateMetrics:\n  enabled: false\nalertmanager:\n  enabled: \"false\"\nnodeExporter:\n  enabled: null\n"})
 	base := []string{"--chart", "prometheus=kube-prometheus-stack", "--to", "prometheus=96.9.5", "--helm-values", values[0]}
-	complete := mustChartScan(t, stubContents(), args(paths, append(base, "--helm-set", "kubeStateMetrics.enabled=false", "--helm-values-complete")...)...)
+	complete := mustChartScan(t, stubContents(), args(paths, append(base, "--helm-values-complete")...)...)
 	requireUnchecked(t, complete, stackNames...)
 	requireStackGaps(t, complete, "grafana", "kube-state-metrics")
 	notes := strings.Join(complete.Report.Notes, "\n")
@@ -252,6 +254,8 @@ func TestScanChartSubChartSwitchedOff(t *testing.T) {
 	}
 	partial := mustChartScan(t, stubContents(), args(paths, base...)...)
 	requireStackGaps(t, partial)
+	assigned := mustChartScan(t, stubContents(), args(paths, append(base, "--helm-set", "grafana.enabled=false", "--helm-values-complete")...)...)
+	requireStackGaps(t, assigned, "kube-state-metrics")
 }
 
 const stackWorkload = "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: operator\n  namespace: monitoring\n  labels:\n    helm.sh/chart: kube-prometheus-stack-96.9.5\nspec:\n  template:\n    spec:\n      containers:\n      - name: operator\n        image: registry.example.test/operator:v0.1.0\n"
