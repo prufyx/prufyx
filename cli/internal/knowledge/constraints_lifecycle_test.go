@@ -133,10 +133,12 @@ func TestConstraintsInterruptedImportsRequireExactRetry(t *testing.T) {
 				}
 				// Refused by its own checks before it writes anything; the
 				// stopped import stays.
-				// An older package on a store that holds a revision is a
-				// rollback; a first import fails the pins of the request.
+				// Before the stopped import accepted a state the different
+				// package fails the pins of the request (integrity); after
+				// that the accepted state is the floor and the older package
+				// is a rollback.
 				wantErr := ErrIntegrity
-				if established {
+				if established && stage != "pending-published" {
 					wantErr = ErrRollback
 				}
 				if done, err := ImportConstraints(wrongPackage); !errors.Is(err, wantErr) || done.Status == "IMPORTED" {
