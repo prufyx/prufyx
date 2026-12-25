@@ -65,6 +65,37 @@ func TestCompareLeaksDriverAttributeKey(t *testing.T) {
 	}
 }
 
+// The field names of a definition's schema are the user's.
+func TestCompareLeaksDefinitionFieldName(t *testing.T) {
+	switchCompare(t)
+	definition := func(kind string) string {
+		return `apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata: {name: widgets.example.io}
+spec:
+  group: example.io
+  names: {kind: Widget, plural: widgets}
+  scope: Namespaced
+  versions:
+  - name: v1
+    served: true
+    storage: true
+    schema:
+      openAPIV3Schema:
+        type: object
+        properties:
+          qzschemaword: {type: ` + kind + `}
+`
+	}
+	args := []string{"--old", renderFile(t, "old.yaml", definition("string")), "--old-again", renderFile(t, "again.yaml", definition("integer")),
+		"--new", renderFile(t, "new.yaml", definition("boolean")), "--to", "kubernetes=1.34.0", "--rendered-for", "1.34",
+		"--cluster-matches-old", "--renders-include-crds"}
+	report := noLeak(t, "schema field", args, nil, []string{"qzschemaword"})
+	if !strings.Contains(report, "properties.qzschemaword") {
+		t.Errorf("the path is not printed without --redact:\n%s", report)
+	}
+}
+
 func TestCompareLeaksUserNames(t *testing.T) {
 	switchCompare(t)
 	old, next := renderFile(t, "old.yaml", namesRender("1.0.0")), renderFile(t, "new.yaml", namesRender("2.0.0"))

@@ -30,6 +30,17 @@ metadata: {name: web, namespace: shop}
 data: {level: info}
 `
 
+const nothingDefinition = `apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata: {name: widgets.example.io}
+spec:
+  group: example.io
+  names: {kind: Widget, plural: widgets}
+  scope: Namespaced
+  versions:
+  - {name: v1, served: true, storage: true, schema: {openAPIV3Schema: {type: object}}}
+`
+
 // A run that compared nothing is not lowered by --fail-on blocked, and says why.
 func TestCompareNothingComparedFailsUnderBlocked(t *testing.T) {
 	switchCompare(t)
@@ -48,7 +59,9 @@ func TestCompareNothingComparedFailsUnderBlocked(t *testing.T) {
 		"documents not read":        {unread, unread + "# new\n", compareDeclared},
 		"built-in on one side only": {nothingCustom + "---\n" + compareDeployment, changed, compareDeclared},
 		"no object on both sides":   {compareDeployment, renamed, compareDeclared},
-		"kind the tables lack":      {nothingPolicy, nothingPolicy + "# new\n", compareDeclared},
+		"kind the tables lack":      {nothingPolicy, strings.ReplaceAll(nothingPolicy, "{}", "{matchLabels: {app: web}}"), compareDeclared},
+		"a new definition alone":    {nothingCustom, nothingCustom + "---\n" + nothingDefinition, plain},
+		"definition then resource":  {nothingDefinition, nothingCustom, plain},
 		"rendered for another":      {compareDeployment, compareChanged(), []string{"--to", "kubernetes=1.34.0", "--rendered-for", "1.33"}},
 	} {
 		old, next := renderFile(t, "old.yaml", tc.old), renderFile(t, "new.yaml", tc.next)
@@ -82,6 +95,8 @@ func TestCompareSomethingComparedKeepsItsExit(t *testing.T) {
 	for name, tc := range map[string]struct{ old, next string }{
 		"one config map beside custom resources": {nothingCustom + "---\n" + nothingConfig, nothingCustom + "---\n" + strings.ReplaceAll(nothingConfig, "info", "debug")},
 		"a workload":                             {compareDeployment, compareChanged()},
+		"custom resources, nothing differs":      {nothingCustom, nothingCustom + "# new\n"},
+		"kind the tables lack, nothing differs":  {nothingPolicy, nothingPolicy + "# new\n"},
 	} {
 		code, stdout, stderr := compareRun(t, "--old", renderFile(t, "old.yaml", tc.old), "--new", renderFile(t, "new.yaml", tc.next),
 			"--to", "kubernetes=1.34.0", "--fail-on", "blocked")
