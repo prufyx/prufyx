@@ -24,4 +24,8 @@
 // further blocks after the command at line 195) and one-command-flow.md (one
 // further block after the command at line 71). None of the three looks like the
 // output of that command (they are format templates and a sketch).
+//
+// Known gap: when every printed line stands inside an indented group, between
+// two lines of three dots, the common margin is that of the group, so a wrong
+// level of the whole group is not seen.
 package printedcommands
