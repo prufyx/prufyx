@@ -64,7 +64,7 @@ func TestCompareRefusesAnotherProgramsRepository(t *testing.T) {
 		"short name":            {"prometheus=thanosio/thanos", "thanos"},
 		"prometheus as thanos":  {"thanos=quay.io/prometheus/prometheus", "prometheus"},
 		"cortex as thanos":      {"thanos=quay.io/cortexproject/cortex", "cortex"},
-		"a project of no rules": {"thanos=quay.io/argoproj/argocd", "argo-cd"},
+		"a project of no rules": {"thanos=ghcr.io/kedacore/keda", "keda"},
 	} {
 		for _, extra := range [][]string{nil, {"--redact"}, {"--fail-on", "blocked"}} {
 			code, stdout, stderr := compareRun(t, stepArgs(t, old, next, append([]string{"--project-image", one.value}, extra...)...)...)
