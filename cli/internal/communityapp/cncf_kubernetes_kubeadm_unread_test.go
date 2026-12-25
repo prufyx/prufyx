@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/prufyx/prufyx/cli/internal/cncfprepare"
 )
 
 // kubeadmCheck runs the component check over one kubeadm configuration and one
@@ -56,6 +58,15 @@ func TestKubernetesComponentConfigCheckNamesUnreadKubeadmSettings(t *testing.T) 
 			if all := stdout + stderr; strings.Contains(all, "SENTINELVALUE") || strings.Contains(all, "peer-key-file") {
 				t.Errorf("%s %s: a setting crossed the output: %s", name, format, all)
 			}
+		}
+	}
+	unread := []cncfprepare.KubeadmUnreadSetting{{Field: "etcd.local.extraArgs", Component: "etcd"}}
+	for _, c := range []struct {
+		unread   []cncfprepare.KubeadmUnreadSetting
+		in, want int
+	}{{unread, ExitOK, ExitUnknown}, {unread, ExitBlocked, ExitBlocked}, {unread, ExitIntegrity, ExitIntegrity}, {nil, ExitOK, ExitOK}} {
+		if _, got := kubeadmUnreadNote(c.unread, c.in); got != c.want {
+			t.Errorf("exit %d with %d unread: %d, want %d", c.in, len(c.unread), got, c.want)
 		}
 	}
 	code, stdout, _ := kubeadmCheck(t, plain+"apiServer:\n  extraEnvs: [{name: A, value: SENTINELVALUE}]\n")

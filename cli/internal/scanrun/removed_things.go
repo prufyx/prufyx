@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/prufyx/prufyx/cli/internal/cncfprepare"
 	"github.com/prufyx/prufyx/cli/internal/intake"
 	"github.com/prufyx/prufyx/cli/internal/scanreport"
 )
@@ -96,6 +97,8 @@ type removedUse struct {
 	verb        string
 	source      string
 	minor       uint64
+	// component is the program an unread kubeadm field configures.
+	component string
 	// crossingOnly: a cluster already at or past the release runs with the
 	// replacement (a CSI driver, another Docker provider), so only the upgrade
 	// that crosses the release asks about it. Otherwise any target at or past
@@ -136,6 +139,9 @@ func (r *kubernetesRun) removedThingGaps(path *scanreport.Path, from, to string,
 	}
 	fromMajor, fromMinor, fromOK := majorMinor(from)
 	applies := func(use removedUse) bool {
+		if use.key == scanreport.GapKubeadmSettingUnread {
+			return true // no rule reads it for any step, a patch step included
+		}
 		if use.key == scanreport.GapFeatureGates || use.key == scanreport.GapConfigUnread {
 			// Any step to another release line.
 			return !fromOK || toMajor != fromMajor || toMinor > fromMinor
@@ -285,6 +291,8 @@ func removedGap(use removedUse, kind string, source intake.Source, more string, 
 		return scanreport.NewGap(kubernetesSlug, nil, use.key, found, use.source)
 	case scanreport.GapConfigUnread:
 		return scanreport.NewGap(kubernetesSlug, nil, use.key, found)
+	case scanreport.GapKubeadmSettingUnread:
+		return scanreport.NewGap(kubernetesSlug, nil, use.key, found, use.component)
 	}
 	release := "Kubernetes 1." + strconv.FormatUint(use.minor, 10)
 	fact := use.what + ", " + use.verb + " " + release
@@ -584,6 +592,9 @@ func (c *collector) kubeadm(kind, apiVersion string, document map[string]any) {
 	switch kind {
 	case "ClusterConfiguration":
 		c.images.add(clusterImages(document))
+		for _, setting := range cncfprepare.KubeadmUnreadSettings(document) {
+			c.uses = append(c.uses, removedUse{what: setting.Field, field: setting.Field, component: setting.Component, key: scanreport.GapKubeadmSettingUnread})
+		}
 		for key, component := range map[string]string{"apiServer": "kube-apiserver", "controllerManager": "kube-controller-manager", "scheduler": "kube-scheduler"} {
 			section, _ := document[key].(map[string]any)
 			c.kubeadmSection(component, apiVersion, section["extraArgs"], key+".extraArgs")

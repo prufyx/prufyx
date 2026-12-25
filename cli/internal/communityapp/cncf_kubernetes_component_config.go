@@ -106,6 +106,8 @@ func (r runtime) cncfKubernetesComponentConfig(path, pin, from, to, distribution
 		exit = ExitUnknown
 		aheadNote += "the kubelet version skew of this step is not checked: the lowest kubelet version is not declared\nnext action: add minimumKubeletVersion to the declarations of the component config selection; declare only what is true\n"
 	}
+	unreadNote, exit := kubeadmUnreadNote(prepared.UnreadSettings, exit)
+	aheadNote += unreadNote
 	if format == "json" {
 		// The report schema has no place for the sentence, so it goes to
 		// standard error beside the report.
@@ -135,6 +137,20 @@ func (r runtime) cncfKubernetesComponentConfig(path, pin, from, to, distribution
 		return ExitIntegrity
 	}
 	return exit
+}
+
+// kubeadmUnreadNote names each kubeadm field that is set and that no rule
+// reads. With one, the check never exits 0; every other exit stays as it is.
+func kubeadmUnreadNote(unread []cncfprepare.KubeadmUnreadSetting, exit int) (string, int) {
+	note := ""
+	for _, setting := range unread {
+		gap := scanreport.NewGap("kubernetes", nil, scanreport.GapKubeadmSettingUnread, "ClusterConfiguration "+setting.Field, setting.Component)
+		note += gap.Detail + "\nnext action: " + gap.Action + "\n"
+	}
+	if len(unread) > 0 && exit == ExitOK {
+		exit = ExitUnknown
+	}
+	return note, exit
 }
 
 // writeKubernetesComponentResult prints the "no reviewed rule" line when no
