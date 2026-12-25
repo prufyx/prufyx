@@ -59,6 +59,31 @@ class CommandCheck(unittest.TestCase):
         self.refuses(command(), container="other")
 
 
+class ChartPrograms(unittest.TestCase):
+    """The programs a monitoring chart ships besides the servers."""
+
+    SHIPPED = {
+        "node-exporter": ("quay.io/prometheus/node-exporter", "/bin/node_exporter", "--version"),
+        "kube-state-metrics": ("registry.k8s.io/kube-state-metrics/kube-state-metrics", "/kube-state-metrics",
+                               "version"),
+        "prometheus-config-reloader": ("quay.io/prometheus-operator/prometheus-config-reloader",
+                                       "/bin/prometheus-config-reloader", "--version"),
+    }
+
+    def test_each_may_be_started_by_digest_and_by_its_own_path_only(self):
+        for name, (repository, path, version) in self.SHIPPED.items():
+            with self.subTest(name):
+                ref = repository + "@" + DIGEST
+                for args in (["--help"], [version], ["--port"], ["--port=prufyx-bad-value"]):
+                    m.check_command(command(args, path=path, ref=ref), NAME)
+                for built in (command(["--help"], path="/bin/sh", ref=ref),
+                              command(["--help"], path=path, ref=repository + ":v1.0.0"),
+                              command(["positional"], path=path, ref=ref)):
+                    with self.assertRaises(m.Refuse):
+                        m.check_command(built, NAME)
+                self.assertEqual(m.PROGRAMS[name]["subs"], ("",))
+
+
 class Images(unittest.TestCase):
     def found(self, **changes):
         out = {"Os": "linux", "Architecture": "amd64", "RepoDigests": [REF], "Size": 100,
