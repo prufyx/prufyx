@@ -160,6 +160,16 @@ func Markdown(report Report, options MarkdownOptions) []byte {
 			line("| %s | %s | %s |", mdText(gapScope(gap)), mdText(gap.Detail), mdText(gap.Action))
 		}
 	}
+	if dropped := droppedDocuments(report); len(dropped) > 0 {
+		line("")
+		line("## "+labelDroppedDocuments, len(dropped))
+		line("")
+		line("| %s | %s | %s |", labelMDWhereHeader, labelMDObjectHeader, labelMDDetailHeader)
+		line("| --- | --- | --- |")
+		for _, d := range dropped {
+			line("| %s | %s | %s |", mdText(d.place), mdText(d.object), mdText(d.status))
+		}
+	}
 	writeCustomResourceTable(line, report.CustomResources)
 	if len(report.Notices) > 0 {
 		line("")
