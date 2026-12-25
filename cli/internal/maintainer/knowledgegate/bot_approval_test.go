@@ -411,8 +411,11 @@ func TestBotGatePathsAllowList(t *testing.T) {
 	t.Run("one core file touched", func(t *testing.T) {
 		for _, file := range []string{".github/workflows/ci.yml", "scripts/merge-policy-queue.sh", "cli/internal/maintainer/knowledgegate/gate.go", "cli/go.mod", ".github/CODEOWNERS", "cli/internal/cncfcheck/subprojects.go", "cli/internal/maintainer/coveragereport/render.go", "cli/internal/maintainer/knowledgepacket/classify.go"} {
 			want := coreRefusal
-			if strings.HasPrefix(file, ".github/") {
+			switch {
+			case strings.HasPrefix(file, ".github/"):
 				want = ownChecksRefusal
+			case strings.HasPrefix(file, "scripts/"):
+				want = "touches scripts/"
 			}
 			requireFail(t, gateRun(t, file, nil), want)
 		}
