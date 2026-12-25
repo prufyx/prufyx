@@ -38,6 +38,13 @@
 | kubernetes 1.28 -> 1.29 | the kubelet version skew of this step is not checked: the lowest kubelet version is not declared | add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true |
 | kubernetes 1.29 -> 1.30.4 | the kubelet version skew of this step is not checked: the lowest kubelet version is not declared | add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true |
 
+## DOCUMENTS NOT READ IN FULL (2)
+
+| Where | Object | What |
+| --- | --- | --- |
+| chart/service.yaml |  | not read (UNPARSEABLE): render it (for example with helm template) and scan the output |
+| chart/settings.yaml:1 |  | not read (TEMPLATED): render it (for example with helm template) and scan the output |
+
 ## SOURCES
 
 | Rules | Source | Lines | Revision |
@@ -57,7 +64,7 @@ Evidence: every finding cites pinned upstream source (--verbose). No network use
 
 ```
 evaluated at: 2001-01-01T00:00:00Z
-input: sha256:b98fcd349edbc6da86b0c9d4b792af158ac5c7558db0015339077cc23daec186
+input: sha256:67d791fe88ec2d479df427c75e6e7d359245fe39e500b8ee972b941fe5c0750d
 knowledge: embedded cncf-0000-00-00.0 sha256:0000000000000000000000000000000000000000000000000000000000000000
 engine contract: sha256:0d46478e7a818c192fa57367bf17bf5a066ec7e414d0b745e0f900fd319fd463
 build: development

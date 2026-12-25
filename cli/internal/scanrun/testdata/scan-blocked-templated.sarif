@@ -87,6 +87,32 @@
             {
               "level": "warning",
               "message": {
+                "text": "chart/settings.yaml:1: not read (TEMPLATED): render it (for example with helm template) and scan the output"
+              },
+              "descriptor": {
+                "id": "TEMPLATED"
+              },
+              "properties": {
+                "kind": "dropped-document",
+                "component": ""
+              }
+            },
+            {
+              "level": "warning",
+              "message": {
+                "text": "chart/service.yaml: not read (UNPARSEABLE): render it (for example with helm template) and scan the output"
+              },
+              "descriptor": {
+                "id": "UNPARSEABLE"
+              },
+              "properties": {
+                "kind": "dropped-document",
+                "component": ""
+              }
+            },
+            {
+              "level": "warning",
+              "message": {
                 "text": "1 manifest(s) use API versions that the review of Kubernetes 1.30 does not list as served - check those API versions against the Kubernetes 1.30 API reference by hand"
               },
               "descriptor": {
@@ -489,12 +515,13 @@
           "hops": 6,
           "documentsRead": 2,
           "documentsOmitted": 2,
+          "unrenderedDocuments": 2,
           "notices": 0,
           "leads": 0,
           "unsupported": 0
         },
         "evaluatedAt": "2001-01-01T00:00:00Z",
-        "inputDigest": "sha256:b98fcd349edbc6da86b0c9d4b792af158ac5c7558db0015339077cc23daec186",
+        "inputDigest": "sha256:67d791fe88ec2d479df427c75e6e7d359245fe39e500b8ee972b941fe5c0750d",
         "knowledgeOrigin": "embedded",
         "knowledgeRevision": "cncf-0000-00-00.0",
         "knowledgeDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",

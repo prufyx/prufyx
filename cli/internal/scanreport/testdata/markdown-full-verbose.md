@@ -33,6 +33,12 @@
 | kubernetes | the kubernetes manifests are not declared to be the complete set you apply | if they are, add resourceScopeComplete: true to prufyx.yaml or pass --resource-scope-complete |
 | kubernetes 1.25 -> 1.26 | rule kubernetes.x could not be decided (STALE) | check by hand what that rule describes |
 
+## DOCUMENTS NOT READ IN FULL (1)
+
+| Where | Object | What |
+| --- | --- | --- |
+| t.yaml#0 |  | not read (TEMPLATED): render it (for example with helm template) and scan the output |
+
 ## ONE-WAY CHANGES (2)
 
 | Area | Rule | What |
