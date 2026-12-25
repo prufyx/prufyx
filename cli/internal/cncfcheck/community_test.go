@@ -901,7 +901,6 @@ func TestCommunityScanKnowledge(t *testing.T) {
 // and an empty envelope is no data.
 func TestCommunityStoreScanKnowledge(t *testing.T) {
 	t.Parallel()
-	b := communityBundle(t)
 	_, targets := communityFullTargets(t)
 	opened := map[string]ExternalBundle{}
 	for _, target := range targets {

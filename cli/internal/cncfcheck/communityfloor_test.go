@@ -351,7 +351,6 @@ func TestCommunityKnownRowsAreWellFormed(t *testing.T) {
 // project is listed.
 func TestCheckCommunityTargetsForClient(t *testing.T) {
 	t.Parallel()
-	b := communityBundle(t)
 	index, _ := communityFullTargets(t)
 	const beta1, beta2 = "v0.1.0-beta.1", "v0.1.0-beta.2"
 	// The control package lists cluster-api and every community project with

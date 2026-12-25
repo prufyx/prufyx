@@ -103,8 +103,11 @@ func TestPublicationRefusesARecordWithoutAnEndDate(t *testing.T) {
 
 	// Control: the same bundle with its end dates is published for each client,
 	// so a refusal below is the end date and nothing else.
+	// The control bundle is assembled once; every build below gets its own
+	// deep copy (the mutations replace sections and entries of the copy).
+	control := recordsBase(t, allRecords(t))
 	for _, oldest := range clients {
-		b := recordsBase(t, allRecords(t))
+		b := control.clone()
 		index, targets, err := buildWith(t, b, publicationPolicy(oldest))
 		if err != nil || len(index.Bytes) == 0 || len(targets) == 0 {
 			t.Fatalf("control, oldest %s: %v", oldest, err)
@@ -117,7 +120,7 @@ func TestPublicationRefusesARecordWithoutAnEndDate(t *testing.T) {
 	for kind, change := range mutate {
 		for name, how := range hows {
 			for _, oldest := range clients {
-				b := recordsBase(t, allRecords(t))
+				b := control.clone()
 				change(t, &b, how)
 				index, targets, err := buildWith(t, b, publicationPolicy(oldest))
 				// A refusal is an integrity or an invalid-request error; which one
