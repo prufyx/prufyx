@@ -7,10 +7,12 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/prufyx/prufyx/cli/internal/cncfcheck"
 	"github.com/prufyx/prufyx/cli/internal/extract/crdbatchids"
+	"github.com/prufyx/prufyx/cli/internal/extract/extractpack"
 )
 
 func data(t *testing.T, name string) []byte {
@@ -116,6 +118,83 @@ func TestWithout(t *testing.T) {
 	}
 	if _, err := cncfcheck.CheckPackFiles(data(t, "landscape-projects.json"), data(t, "priority-portfolio.json"), without); err != nil {
 		t.Fatalf("the rebuilt pack is refused: %v", err)
+	}
+}
+
+// withCommunityRule is the shipped pack without its community data plus one
+// synthetic community rule (never published), under schema.
+func withCommunityRule(t *testing.T, schema string) (free, with []byte) {
+	t.Helper()
+	free, err := WithoutCommunity(data(t, "rules.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const component = "pkg:github/kubernetes-sigs/cluster-api"
+	const fact = "component.cluster_api.custom_resource_versions_set"
+	revision := strings.Repeat("a", 40)
+	entry := `{"project":"cluster-api","description":"Synthetic community rule.",` +
+		`"requiredFacts":[{"side":"proposed","id":"` + fact + `","component":"` + component + `","type":"set","description":"Custom-resource versions."}],` +
+		`"rule":{"id":"cluster-api.crd-version-removal.synthetic.1-1-0-to-1-2-0","operator":"forbid_set_member","subject":{"component":"` + component + `","from":"1.1.0","to":"1.2.0"},` +
+		`"setCondition":{"side":"proposed","component":"` + component + `","factId":"` + fact + `","members":["cluster.x-k8s.io/v1beta1/Cluster"]},` +
+		`"evidence":{"state":"active","reviewedAt":"2026-09-20T00:00:00Z","validUntil":"2026-12-19T00:00:00Z","sources":[{"id":"crd-1-2-0","url":"https://github.com/kubernetes-sigs/cluster-api/blob/` + revision + `/a.yaml","revision":"` + revision + `","contentDigest":"sha256:` + strings.Repeat("0", 64) + `","startLine":1,"endLine":2}]},` +
+		`"reasonCode":"CRD_VERSION_NOT_SERVED","nextAction":"change apiVersion"}}`
+	p, err := extractpack.ParsePack(free)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Entries = append(p.Entries, json.RawMessage(entry))
+	p.Members["schema"] = json.RawMessage(`"` + schema + `"`)
+	if with, err = p.Render(); err != nil {
+		t.Fatal(err)
+	}
+	return free, with
+}
+
+func admit(t *testing.T, pack []byte) error {
+	t.Helper()
+	_, err := cncfcheck.CheckPackFiles(data(t, "landscape-projects.json"), data(t, "priority-portfolio.json"), pack)
+	return err
+}
+
+// A community rule is admitted at the community level only, and each
+// reduction that removes it yields a pack the loader admits.
+func TestReductionsOfAPackWithACommunityRule(t *testing.T) {
+	free, with := withCommunityRule(t, schemaCommunity)
+	if err := admit(t, free); err != nil {
+		t.Fatalf("the pack without community data is refused: %v", err)
+	}
+	if err := admit(t, with); err != nil {
+		t.Fatalf("control: %v", err)
+	}
+	for _, schema := range []string{schemaRanged, schemaAttested, schemaServed, schemaCrossing} {
+		if _, lower := withCommunityRule(t, schema); admit(t, lower) == nil {
+			t.Fatalf("a community rule under %s admitted", schema)
+		}
+	}
+	for name, reduce := range map[string]func([]byte) ([]byte, error){"community": WithoutCommunity, "foreign": WithoutForeign} {
+		out, err := reduce(with)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if bytes.Contains(out, []byte("cluster-api")) || bytes.Contains(out, []byte(schemaCommunity)) {
+			t.Fatalf("%s: the community rule or its level is left", name)
+		}
+		if err := admit(t, out); err != nil {
+			t.Fatalf("%s: the reduced pack is refused: %v", name, err)
+		}
+	}
+	// A community level that no rule asks for is not repaired silently.
+	p, err := extractpack.ParsePack(free)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Members["schema"] = json.RawMessage(`"` + schemaCommunity + `"`)
+	wrong, err := p.Render()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err := WithoutCommunity(wrong); err != nil || !bytes.Equal(out, wrong) || admit(t, out) == nil {
+		t.Fatalf("a community level without a community rule: %v", err)
 	}
 }
 

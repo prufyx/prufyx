@@ -14,6 +14,8 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/prufyx/prufyx/cli/internal/constraintengine"
+	"github.com/prufyx/prufyx/cli/internal/customresources"
 	"github.com/prufyx/prufyx/cli/internal/extract/crdbatchids"
 	"github.com/prufyx/prufyx/cli/internal/extract/extractpack"
 )
@@ -21,6 +23,11 @@ import (
 const (
 	schemaRanged   = "prufyx.io/cncf-source-rule-pack/v1alpha2"
 	schemaAttested = "prufyx.io/cncf-source-rule-pack/v1alpha4"
+	// The levels of the served-API lists, of a crossing rule and of a
+	// community rule.
+	schemaServed    = "prufyx.io/cncf-source-rule-pack/v1alpha10"
+	schemaCrossing  = "prufyx.io/cncf-source-rule-pack/v1alpha11"
+	schemaCommunity = "prufyx.io/cncf-source-rule-pack/v1alpha12"
 	// membersServed is the pack member of the served-API lists.
 	membersServed = "servedAPIs"
 	// membersPolicies is the pack member of the upgrade-path policies.
@@ -135,6 +142,112 @@ func Without(pack []byte) ([]byte, error) {
 	return p.Render()
 }
 
+// WithoutCommunity returns pack without the rules of community-catalog
+// projects and the line attestations of their components, rendered like the
+// shipped pack. A pack that holds neither is returned unchanged. Tests that
+// reduce the shipped pack to a lower schema, or add a community rule of their
+// own, start from it. When the last community rule leaves a pack at the
+// community level, the pack takes the level of what remains; any other schema
+// stays, so the loader still judges it.
+func WithoutCommunity(pack []byte) ([]byte, error) {
+	p, err := extractpack.ParsePack(pack)
+	if err != nil {
+		return nil, err
+	}
+	components := map[string]bool{}
+	for _, project := range customresources.CommunityProjects() {
+		components[project.Component] = true
+	}
+	var kept []json.RawMessage
+	for _, raw := range p.Entries {
+		var e struct {
+			Project string `json:"project"`
+		}
+		if err := json.Unmarshal(raw, &e); err != nil {
+			return nil, err
+		}
+		if !customresources.IsCommunity(e.Project) {
+			kept = append(kept, raw)
+		}
+	}
+	changed := len(kept) != len(p.Entries)
+	p.Entries = kept
+	if section, has := p.Members["lineAttestations"]; has {
+		var atts, keptAtts []json.RawMessage
+		if err := json.Unmarshal(section, &atts); err != nil {
+			return nil, err
+		}
+		for _, raw := range atts {
+			var a struct {
+				Component string `json:"component"`
+			}
+			if err := json.Unmarshal(raw, &a); err != nil {
+				return nil, err
+			}
+			if !components[a.Component] {
+				keptAtts = append(keptAtts, raw)
+			}
+		}
+		if len(keptAtts) != len(atts) {
+			changed = true
+			if len(keptAtts) == 0 {
+				delete(p.Members, "lineAttestations")
+			} else if p.Members["lineAttestations"], err = json.Marshal(keptAtts); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if !changed {
+		return pack, nil
+	}
+	if err := lowerCommunitySchema(p); err != nil {
+		return nil, err
+	}
+	return p.Render()
+}
+
+// lowerCommunitySchema states the schema of a pack at the community level that
+// holds no community rule any more: the crossing level when a crossing rule
+// remains, else the served-API level when the lists remain. A pack that needs
+// neither is refused rather than guessed.
+func lowerCommunitySchema(p *extractpack.Pack) error {
+	var schema string
+	if err := json.Unmarshal(p.Members["schema"], &schema); err != nil {
+		return fmt.Errorf("crdbatchfixture: pack schema: %w", err)
+	}
+	if schema != schemaCommunity {
+		return nil
+	}
+	var rules []json.RawMessage
+	for _, raw := range p.Entries {
+		var e struct {
+			Project string          `json:"project"`
+			Rule    json.RawMessage `json:"rule"`
+		}
+		if err := json.Unmarshal(raw, &e); err != nil {
+			return err
+		}
+		if customresources.IsCommunity(e.Project) {
+			return nil
+		}
+		rules = append(rules, e.Rule)
+	}
+	crossing, err := constraintengine.AnyCrossingRule(rules)
+	if err != nil {
+		return err
+	}
+	_, served := p.Members[membersServed]
+	switch {
+	case crossing:
+		p.Members["schema"] = json.RawMessage(`"` + schemaCrossing + `"`)
+	case served:
+		p.Members["schema"] = json.RawMessage(`"` + schemaServed + `"`)
+	default:
+		return fmt.Errorf("crdbatchfixture: no level stated for a pack that lost its community rules")
+	}
+	return nil
+}
+
 // WithoutForeign returns pack without the mechanical custom-resource
 // version-removal rules of other projects (crdbatchids.ForeignIDs) and the
 // quiet line attestations of the family that the factory states for the
@@ -170,6 +283,10 @@ func WithoutForeign(pack []byte) ([]byte, error) {
 		}
 	}
 	p.Entries = kept
+	// Removing the last community rule leaves the community pack level.
+	if err := lowerCommunitySchema(p); err != nil {
+		return nil, err
+	}
 	if _, has := p.Members["lineAttestations"]; !has {
 		return p.Render()
 	}
