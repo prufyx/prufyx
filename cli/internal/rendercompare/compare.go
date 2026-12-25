@@ -61,7 +61,13 @@ type Result struct {
 	// serve and no BLOCKED finding says so: as in scan, --fail-on cannot turn
 	// that into exit 0.
 	NotServed bool
+	// NothingCompared says that no check held anything of one side against the
+	// other: --fail-on blocked does not lower such an answer.
+	NothingCompared bool
 }
+
+// nothingComparedNote is what the report says of such a comparison.
+const nothingComparedNote = "nothing was compared: no check held an object, a definition or a program rule of one side against the other; only --fail-on none gives exit 0 for this"
 
 // renderedForTarget reports that the sides are declared to be what the target
 // version reads: rendered for it, or not rendered at all.
@@ -135,6 +141,19 @@ type comparison struct {
 	helperOpen bool
 	// found is what the two sides differ in, as the first line says it.
 	found differences
+	// compared says that the fields of an object, or a definition, of one side
+	// were held against the other's.
+	compared bool
+}
+
+// comparedSomething reports that a check held something of one side against the
+// other. The list of images is information, and the API versions are read from
+// the new side alone: neither counts. The application count is that of the
+// reading without declared images, so no declaration makes a run count.
+func (c *comparison) comparedSomething(checks []Check) bool {
+	return c.compared || c.appDone > 0 || slices.ContainsFunc(checks, func(check Check) bool {
+		return check.ID == "definitions" && check.Done || check.ID == optionsID && (check.Done || len(check.Findings) > 0)
+	})
 }
 
 // renders are the streams given, the old ones first.
@@ -252,10 +271,14 @@ func Compare(in Input) (Result, error) {
 	}
 	report.Opening = c.opening()
 	report.conclude(c)
+	nothing := !c.comparedSomething(report.Checks)
+	if nothing && !report.Blocked() {
+		report.Notes = append(report.Notes, nothingComparedNote)
+	}
 	if in.PlainFiles {
 		report.plain()
 	}
-	return Result{Report: report, Scan: c.scan, NotServed: c.notServed}, nil
+	return Result{Report: report, Scan: c.scan, NotServed: c.notServed, NothingCompared: nothing}, nil
 }
 
 // repeatNotes says where a label or annotation key is written twice.
