@@ -97,7 +97,7 @@ func TestCompareOtherDifferencesLeaveFieldsNotDone(t *testing.T) {
 		"template label":     {one, edit(two, "        app: web\n      annotations", "        app: planted-label\n      annotations")},
 		"argument":           {one, edit(two, "VALUE-FROM-THE-USER", "planted-token")},
 		"list order":         {one + env("A", "B"), two + env("B", "A")},
-		"list length":        {one, two + "        - {name: side, image: \"registry.example/side:1.0.0\"}\n"},
+		"list length":        {one, two + "      - {name: side, image: \"registry.example/side:1.0.0\"}\n"},
 		"annotations once":   {compareDeployment, two},
 		"not a string":       {one, edit(two, "checksum/secret: \"planted-two\"", "checksum/secret: {a: planted-two}")},
 		"object name":        {one + noted("a: b"), two + strings.Replace(noted("a: b"), "name: c\n", "name: c-planted\n", 1)},
