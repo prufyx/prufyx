@@ -41,7 +41,25 @@ SEEN = (
     "objects kept 1 of 1; controller not ready; no served version removed; sample object refused after the upgrade: "
     "context deadline exceeded",
     "objects kept 0 of 1; controller not ready; no served version removed; not read: Widget/w; upgrade refused: " + HELM,
+    # a refused apply or webhook whose own words speak of a deadline is not the wait that ran out
+    "no object tested; controller not ready; no served version removed; upgrade refused: Error: UPGRADE FAILED: failed "
+    "to create resource: Internal error occurred: failed calling webhook \"v.example.org\": failed to call webhook: "
+    "Post \"https://x.y.svc:443/validate?timeout=10s\": context deadline exceeded",
+    "install failed: Error: INSTALLATION FAILED: Internal error occurred: failed calling webhook \"v.example.org\": "
+    "context deadline exceeded",
+    "the documented step before the upgrade did not complete: Error from server (InternalError): failed calling "
+    "webhook \"v.example.org\": context deadline exceeded",
 )
+# the other forms of a wait's own error
+OWN_WAIT = (
+    "install failed: WARNING: x is deprecated Error: INSTALLATION FAILED: failed pre-install: 1 error occurred: * timed "
+    "out waiting for the condition",
+    "install failed: Error: INSTALLATION FAILED: failed post-install: timed out waiting for the condition",
+    "upgrade refused: Error: UPGRADE FAILED: client rate limiter Wait returned an error: context deadline exceeded",
+    "the documented step before the upgrade did not complete: error: timed out waiting for the condition on jobs/x",
+)
+RAN_OUT = "the wait ran out"
+WITHHELD = "reason withheld: local values"
 NOT_SURE = "not ready after the wait, crash loop not excluded"
 NOT_READY_ONLY = "no object tested; controller not ready; no served version removed"
 
@@ -52,6 +70,21 @@ class Words(unittest.TestCase):
             self.assertTrue(kq.timed_out(reason), reason)
         for reason in SEEN:
             self.assertFalse(kq.timed_out(reason), reason)
+
+    def test_the_other_forms_of_a_waits_own_error(self):
+        for reason in OWN_WAIT:
+            self.assertTrue(kq.timed_out(reason), reason)
+
+    def test_withheld_words_keep_that_the_wait_ran_out(self):
+        for reason in TIMED_OUT + OWN_WAIT:
+            said = kq.fixed_words(kq.timeout_reason(reason))
+            self.assertIn(WITHHELD, said)
+            self.assertIn(RAN_OUT, said, reason)
+            for again in (said, "rerun in a shared cluster: " + said, kq.fixed_words(said)):
+                self.assertTrue(kq.timed_out(again), again)
+            self.assertEqual(kind_lane.reason_type(said), "time-limit")
+        for reason in SEEN:
+            self.assertNotIn(RAN_OUT, kq.fixed_words(reason), reason)
 
     def test_a_timeout_is_its_own_reason_type(self):
         self.assertEqual(kind_lane.reason_type(INSTALL), "time-limit")
@@ -85,6 +118,12 @@ class Due(unittest.TestCase):
         self.assertEqual(self.due([row("could-not-run", INSTALL)]), again)
         self.assertEqual(self.due([row("could-not-run", INSTALL)] * 9), again, "also one that was given up")
         self.assertEqual(self.due([row("rerun", "could-not-run in a shared cluster: " + INSTALL, waited=900)]), again)
+
+    def test_local_values_after_the_long_wait_ran_out_no_retry_comes_either(self):
+        for reason in (INSTALL, "timeout: " + TIMED_OUT[0]):
+            kept = kq.fixed_words(reason)
+            self.assertIsNone(self.due([row("could-not-run", kept, waited=kind_lane.HELM_TIMEOUT)],
+                                       at="2026-12-25T10:00:00Z"), kept)
 
     def test_once_it_ran_with_the_long_wait_the_usual_rules_hold(self):
         self.assertIsNone(self.due([row("could-not-run", INSTALL, waited=kind_lane.HELM_TIMEOUT)]))
@@ -168,11 +207,15 @@ class Lane(base.Base):
         said = kq.fixed_words("timeout: %s: %s" % (NOT_SURE, NOT_READY_ONLY))
         self.assertIn(NOT_SURE, said)
 
-    def test_a_wait_that_ran_out_in_so_many_words_does_not_speak_of_a_crash_loop(self):
+    def test_a_controller_not_ready_says_it_also_when_helms_wait_ran_out(self):
         self.observing("observed-failed (%s)" % TIMED_OUT[0], 6)
         code, out = self.run_queue("--once")
         self.assertEqual(code, 0, out)
-        self.assertNotIn(NOT_SURE, self.record()["reason"])
+        self.assertIn(NOT_SURE, self.record()["reason"])
+
+    def test_a_ready_controller_does_not_speak_of_a_crash_loop(self):
+        self.assertNotIn(NOT_SURE, kq.timeout_reason(INSTALL))
+        self.assertNotIn(NOT_SURE, kq.timeout_reason(TIMED_OUT[4]))
 
     def test_an_old_observed_failed_timeout_is_read_as_could_not_run_and_runs_again(self):
         self.observing("observed-ok (controller ready)", 5)
