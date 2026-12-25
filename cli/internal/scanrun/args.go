@@ -86,7 +86,8 @@ const (
 // gaps the GitHub Action also fails on, whatever fail-on says. A finding of a
 // removed option or feature gate keeps it too: no --fail-on value hides a
 // component that will not start. An UNKNOWN report that checked nothing of the
-// input keeps exit 11 under blocked too: only none passes it.
+// input, or that has a template document not read in full, keeps exit 11 under
+// blocked too: only none passes it.
 func (r Request) ExitCode(report scanreport.Report, verdict int) int {
 	removedOption := slices.ContainsFunc(report.Findings, func(f scanreport.Finding) bool {
 		return scanreport.IsSeenRefusalRule(f.RuleID)
@@ -97,7 +98,7 @@ func (r Request) ExitCode(report scanreport.Report, verdict int) int {
 	switch {
 	case r.FailOn == FailOnNone:
 		return scanreport.ExitPass
-	case r.FailOn == FailOnBlocked && verdict == scanreport.ExitUnknown && !report.Summary.NothingChecked:
+	case r.FailOn == FailOnBlocked && verdict == scanreport.ExitUnknown && !report.Summary.NothingChecked && report.Summary.UnrenderedDocuments == 0:
 		return scanreport.ExitPass
 	}
 	return verdict
