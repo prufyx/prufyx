@@ -24,14 +24,27 @@ import (
 
 // versionMarks anywhere in a field name, or in one above it, make any value a
 // version.
-var versionMarks = []string{"version", "tag", "image", "revision", "chart", "release", "channel", "sha", "ref", "hash", "semver", "digest"}
+var versionMarks = []string{"version", "tag", "image", "revision", "chart", "release", "channel", "sha", "ref", "hash", "semver", "digest",
+	"amiselectorterms"}
 
 // noVersionWords hold one of the marks and say nothing of a version. They are
 // taken out of a name before it is read, the longer ones first.
-var noVersionWords = []string{"imagepullpolicy", "imagepullsecrets", "revisionhistorylimit", "percentage", "percent", "staging", "stage"}
+var noVersionWords = []string{"preferredduringscheduling", "imagepullpolicy", "imagepullsecrets", "revisionhistorylimit", "refreshinterval",
+	"percentage", "percent", "sharding", "staging", "shared", "prefix", "stage"}
+
+// noVersionKeys are whole field names that hold one of the marks and say nothing
+// of a version. As a part of a longer name they count.
+var noVersionKeys = []string{"secretkeyref", "secretref", "configmapkeyref", "secretstoreref", "remoteref", "issuerref", "parentrefs", "backendrefs"}
 
 func versionName(key string) bool {
 	name := strings.ToLower(key)
+	// rev, also as istio.io/rev, is the revision of what is installed.
+	if name == "rev" || strings.HasSuffix(name, "/rev") {
+		return true
+	}
+	if slices.Contains(noVersionKeys, name) {
+		return false
+	}
 	for _, word := range noVersionWords {
 		name = strings.ReplaceAll(name, word, " ")
 	}
@@ -187,8 +200,22 @@ var sameMeaning = func() map[[3]string]bool {
 	return out
 }()
 
-// inertKinds are the objects that do nothing by themselves when added.
-var inertKinds = []string{"ConfigMap", "ServiceAccount", "Secret", "Namespace"}
+// addable are the objects, by apiVersion and kind, that may be added: those that
+// do nothing by themselves, and a few that change how what runs is reached,
+// scaled or allowed. Network policies and cluster-wide RBAC are none of them.
+var addable = map[[2]string]bool{
+	{"v1", "ConfigMap"}: true, {"v1", "ServiceAccount"}: true, {"v1", "Secret"}: true, {"v1", "Namespace"}: true, {"v1", "Service"}: true,
+	{"networking.k8s.io/v1", "Ingress"}: true, {"rbac.authorization.k8s.io/v1", "Role"}: true,
+	{"rbac.authorization.k8s.io/v1", "RoleBinding"}: true, {"policy/v1", "PodDisruptionBudget"}: true,
+	{"autoscaling/v2", "HorizontalPodAutoscaler"}: true,
+}
+
+// references are the places of an added object that name another object of the
+// cluster. Their field names read like versions; only their values are read.
+var references = map[string]*regexp.Regexp{
+	"RoleBinding":             regexp.MustCompile(`^("roleRef"/"(apiGroup|kind|name)"|"subjects"/[0-9]+/"(apiGroup|kind|name|namespace)")$`),
+	"HorizontalPodAutoscaler": regexp.MustCompile(`^"spec"/"scaleTargetRef"/"(apiVersion|kind|name)"$`),
+}
 
 // objects are the fields of each document of a file by the kind, namespace and
 // name of its object. It is false when a document is no object named once.
@@ -223,7 +250,7 @@ func objects(raw []byte) (map[string]map[string]field, bool) {
 
 // newObjects says that all that is new in a file that can name a version is the
 // apiVersion of an object, between two versions of the same meaning and with
-// nothing else of it changed, or an added object of an inert kind without a
+// nothing else of it changed, or an added object of an addable kind without a
 // version-like field. Whether the API is served is not said here.
 func newObjects(before, after []byte) bool {
 	old, okOld := objects(before)
@@ -259,11 +286,19 @@ func newObjects(before, after []byte) bool {
 			continue
 		}
 		moved = true
-		if is[`"apiVersion"`].value != "v1" || !slices.Contains(inertKinds, is[`"kind"`].value) {
+		kind := is[`"kind"`].value
+		if !addable[[2]string{is[`"apiVersion"`].value, kind}] {
 			return false
 		}
+		reference := references[kind]
 		for at, value := range is {
-			if at != `"apiVersion"` && at != `"kind"` && !harmless(value) {
+			if at == `"apiVersion"` || at == `"kind"` {
+				continue
+			}
+			if reference != nil && reference.MatchString(at) {
+				value = field{value: value.value}
+			}
+			if !harmless(value) {
 				return false
 			}
 		}
