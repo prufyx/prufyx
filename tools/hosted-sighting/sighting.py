@@ -101,15 +101,22 @@ def check_machine(platform, machine):
 def listed(measure, path, program):
     """[(release, index digest)] of one program in a releases file that lists by digest only.
 
-    Every row of the file is checked, also those of other programs.
+    A row is digest, program, release. Every row of the file is checked, also
+    those of other programs.
     """
     if program not in PROGRAMS:
         raise Refused("not a program that is measured here")
-    rows = measure.read_releases(path, None)
-    if any(name not in PROGRAMS for name, _, _ in rows):
-        raise Refused("a row names a program that is not measured here")
-    if any(not measure.DIGEST.fullmatch(reference) for _, _, reference in rows):
+    with open(path, encoding="ascii") as handle:
+        cells = [line.split("\t") for line in handle.read().splitlines() if line and not line.startswith("#")]
+    if any(len(row) != 3 for row in cells):
+        raise Refused("a row is not digest, program and release")
+    if any(not measure.DIGEST.fullmatch(digest) for digest, _, _ in cells):
         raise Refused("every release is named by digest; a tag can move between two machines")
+    if any(name not in PROGRAMS for _, name, _ in cells):
+        raise Refused("a row names a program that is not measured here")
+    if any(not measure.IDENT.fullmatch(release) for _, _, release in cells):
+        raise Refused("a row names no release")
+    rows = [(name, release, digest) for digest, name, release in cells]
     # Programs of one image share digests, so both are unique per program only.
     if len({row[:2] for row in rows}) != len(rows) or len({(row[0], row[2]) for row in rows}) != len(rows):
         raise Refused("a release or a digest is listed twice")
@@ -186,7 +193,11 @@ def sight(measure, program, platform, releases_path, out, environment, machine, 
     with tempfile.TemporaryDirectory() as work:
         observations, report = os.path.join(work, "observations"), os.path.join(work, "report.json")
         os.mkdir(observations)
-        if measure.main(["--runner", runner_path, "--releases", releases_path, "--only", program,
+        # The measuring reads program, release, digest: it gets the checked rows of this program.
+        asked = os.path.join(work, "asked.tsv")
+        with open(asked, "x", encoding="ascii") as handle:
+            handle.write("".join("%s\t%s\t%s\n" % (program, release, index) for release, index in releases))
+        if measure.main(["--runner", runner_path, "--releases", asked, "--only", program,
                          "--platform", platform, "--out", observations, "--report", report]) != 0:
             raise Refused("the measuring was refused")
         said = json.loads(read_bounded(report).decode("utf-8"))
@@ -204,7 +215,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--program", required=True, choices=PROGRAMS)
     parser.add_argument("--platform", required=True, choices=sorted(MACHINES))
-    parser.add_argument("--releases", required=True, help="program, release, index digest")
+    parser.add_argument("--releases", required=True, help="index digest, program, release")
     parser.add_argument("--out", required=True, help="a directory that is not there yet")
     args = parser.parse_args(argv)
     try:
