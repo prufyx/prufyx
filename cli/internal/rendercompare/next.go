@@ -69,13 +69,27 @@ func (c *comparison) secondRender() string {
 		c.in.To + " > old-again.yaml, and add --old-again old-again.yaml"
 }
 
+// compareOld is the advice to look at the two renders of the installed version.
+// Who gave folders has no two files to compare.
+func (c *comparison) compareOld() string {
+	const look = "compare your two renders of the old version "
+	again := c.in.OldAgain != nil && c.in.OldAgain.Folder
+	switch {
+	case c.in.Old.Folder && again:
+		return look + "(diff -r OLDDIR OLDAGAINDIR)"
+	case c.in.Old.Folder || again:
+		return look + "(what --old and --old-again name)"
+	}
+	return look + "(diff OLDFILE OLDAGAINFILE)"
+}
+
 // gapStep is the next step of one reason of the fields check.
 func (c *comparison) gapStep(reason fixedfields.Reason) string {
 	switch reason {
 	case fixedfields.DefaultNotCited:
 		return "write the field in the new version with the value the object in the cluster has (read it: kubectl get KIND NAME -o yaml, with -n NS if it has a namespace), render and run again"
 	case fixedfields.SelfDifference:
-		return "compare your two renders of the old version (diff OLDFILE OLDAGAINFILE); if a value is made at random or from the time, set it to a fixed one, render all sides and run again"
+		return c.compareOld() + "; if a value is made at random or from the time, set it to a fixed one, render all sides and run again"
 	case fixedfields.NoSecondRender:
 		return c.secondRender()
 	case fixedfields.DocumentNotRead:

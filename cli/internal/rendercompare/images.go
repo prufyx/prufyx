@@ -93,7 +93,7 @@ func images(c *comparison) (Check, error) {
 			object, read = c.objectOf(old), read && ok
 			part := func(value map[string]any) any { found, _ := containers(podPath(old), value); return found }
 			if c.again != nil && !c.sameAs(old, part) {
-				check.notDone("compare your two renders of the old version (diff OLDFILE OLDAGAINFILE), fix the image that differs and render again",
+				check.notDone(c.compareOld()+", fix the image that differs and render again",
 					"two renders of the old version write the images of %s differently", object)
 			}
 		}

@@ -347,9 +347,54 @@ func (p *pair) checkRepeated(second intake.Document) {
 		}
 		p.result.Findings = append(p.result.Findings, finding)
 	}
+	// Only an object whose kind the tables cover was checked; in another one no
+	// field is known to be free.
 	for _, path := range unstable {
-		p.gap(path, "", SelfDifference)
+		p.result.NotChecked = append(p.result.NotChecked, Gap{Object: p.object, Path: path.String(), Reason: SelfDifference,
+			MayChange: len(first.Checked) == 1 && unreadAnnotation(p.object, path, p.old, second)})
 	}
+}
+
+// annotationMaps are the maps of annotations, per kind, whose entries may
+// change. An object of a kind not listed has those of its metadata alone.
+var annotationMaps = map[string][]place{
+	"apps/Deployment":  {at("metadata", "annotations"), at("spec", "template", "metadata", "annotations")},
+	"apps/DaemonSet":   {at("metadata", "annotations"), at("spec", "template", "metadata", "annotations")},
+	"apps/ReplicaSet":  {at("metadata", "annotations"), at("spec", "template", "metadata", "annotations")},
+	"apps/StatefulSet": {at("metadata", "annotations"), at("spec", "template", "metadata", "annotations")},
+	"batch/CronJob": {at("metadata", "annotations"), at("spec", "jobTemplate", "metadata", "annotations"),
+		at("spec", "jobTemplate", "spec", "template", "metadata", "annotations")},
+	// The check of an update names the annotations of a Pod.
+	"/Pod": nil,
+}
+
+// readAnnotations are the prefixes of the annotations that a check, or the tool
+// that applies the files, reads.
+var readAnnotations = []string{"helm.sh/", "argocd.argoproj.io/", "kustomize.toolkit.fluxcd.io/", "volume.beta.kubernetes.io/"}
+
+// unreadAnnotation reports that path is one entry of a map of annotations that
+// may change, under a key no check reads, written as text or left out in both
+// documents. Whatever else it is, it is not free.
+func unreadAnnotation(object Object, path place, first, second intake.Document) bool {
+	if len(path) == 0 {
+		return false
+	}
+	key, ok := path[len(path)-1].(string)
+	if !ok || slices.ContainsFunc(readAnnotations, func(prefix string) bool { return strings.HasPrefix(key, prefix) }) {
+		return false
+	}
+	for _, document := range []intake.Document{first, second} {
+		switch get(document, path).(type) {
+		case nil, string:
+		default:
+			return false
+		}
+	}
+	holders, listed := annotationMaps[pairingGroup(object.APIVersion, object.Kind)+"/"+object.Kind]
+	if !listed {
+		holders = []place{at("metadata", "annotations")}
+	}
+	return slices.ContainsFunc(holders, func(holds place) bool { return slices.Equal(holds, path[:len(path)-1]) })
 }
 
 // within reports whether the field at path is field or a part of it.

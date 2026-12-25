@@ -134,6 +134,9 @@ type Gap struct {
 	Path   string
 	Rule   string
 	Reason Reason
+	// MayChange marks a SelfDifference in a field that may be changed and that
+	// no check reads: it is not compared, and nothing was missed by that.
+	MayChange bool
 	// Side and Document locate an unread document: "old", "old-again", "new".
 	Side     string
 	Document int
