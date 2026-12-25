@@ -160,15 +160,55 @@ func TestScanProjectCheckDoesNotBlockBesideTemplateSyntax(t *testing.T) {
 	templated := "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: grafana, namespace: monitoring}\ndata:\n  grafana.ini: \"{{ .Values.ini }}\"\n"
 	action := "# {{- if .Values.enabled }}\n"
 	for name, manifests := range map[string]map[string]string{
-		"templated document beside":      {"a.yaml": bundle, "b.yaml": templated},
 		"action in comments":             {"a.yaml": action + bundle + "# {{- end }}\n"},
 		"action in comments of one file": {"a.yaml": bundle, "b.yaml": action + listedConfigMap + "# {{- end }}\n"},
+		"include in a comment":           {"a.yaml": bundle + "# {{ include \"extra\" . }}\n"},
+		"value in a comment":             {"a.yaml": bundle + "# {{- .Values.extraObjects }}\n"},
+		"unclosed action in a comment":   {"a.yaml": bundle + "# {{ toYaml\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			requireUnread(t, projectScan(t, manifests, grafanaUpgrade...), "not rendered", "prufyx check project --project grafana --effective-config FILE")
 		})
 	}
-	// A comment that holds no control action changes nothing.
+	for name, beside := range map[string]string{
+		"same ConfigMap name":        templated,
+		"same name, no namespace":    strings.Replace(templated, ", namespace: monitoring", "", 1),
+		"templated name":             strings.Replace(templated, "name: grafana,", "name: \"{{ .Release.Name }}\",", 1),
+		"templated namespace":        strings.Replace(templated, "namespace: monitoring", "namespace: \"${NS}\"", 1),
+		"generated name":             "apiVersion: v1\nkind: ConfigMap\nmetadata: {generateName: g-}\ndata: {a: \"{{x}}\"}\n",
+		"templated kind":             "apiVersion: v1\nkind: \"{{ .kind }}\"\nmetadata: {name: other}\n",
+		"templated kind alone":       "kind: \"{{ .kind }}\"\n",
+		"templated key":              "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: other}\n\"{{ .k }}\": x\n",
+		"template text document":     "\"{{ include \\\"extra\\\" . }}\"\n",
+		"second grafana Deployment":  workloadYAML("Deployment", "grafana-canary", "monitoring", "image: grafana/grafana:11.0.0\nenv:\n- {name: A, value: \"${A}\"}\n", ""),
+		"grafana StatefulSet":        workloadYAML("StatefulSet", "other", "other", "image: docker.io/grafana/grafana-oss:9.0.0\nargs: [\"{{ .a }}\"]\n", ""),
+		"templated image":            workloadYAML("Deployment", "other", "monitoring", "image: \"{{ .Values.image }}\"\n", ""),
+		"templated containers":       "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: other}\nspec: {template: {spec: {containers: \"{{ .c }}\"}}}\n",
+		"open control action":        "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: other}\ndata: {a: \"{{ if .x }}\"}\n",
+		"List with the ConfigMap":    "apiVersion: v1\nkind: List\nitems:\n- {apiVersion: v1, kind: ConfigMap, metadata: {name: other}, data: {a: \"{{x}}\"}}\n- {apiVersion: v1, kind: ConfigMap, metadata: {name: grafana, namespace: monitoring}}\n",
+		"List with an unnamed item":  "apiVersion: v1\nkind: List\nitems:\n- {apiVersion: v1, kind: ConfigMap, metadata: {name: other}, data: {a: \"{{x}}\"}}\n- \"{{ .item }}\"\n",
+		"object with items of a kind": "apiVersion: v1\nkind: Bundle\nmetadata: {name: other}\nitems: [{a: \"{{x}}\"}]\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			result := projectScan(t, map[string]string{"a.yaml": bundle, "b.yaml": beside}, grafanaUpgrade...)
+			requireUnread(t, result, "prufyx check project --project grafana --effective-config FILE")
+		})
+	}
+	dashboard := "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: grafana-dashboards, namespace: monitoring}\ndata:\n  d.json: '{\"color\": \"#C4162A\", \"legendFormat\": \"{{pod}} {{ container }}\", \"datasource\": \"${datasource}\"}'\n"
+	for name, beside := range map[string]string{
+		"dashboard ConfigMap":    dashboard,
+		"script ConfigMap":       "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: scripts, namespace: monitoring}\ndata:\n  run.sh: |\n    # home\n    echo ${HOME}\n",
+		"same name elsewhere":    strings.Replace(templated, "namespace: monitoring", "namespace: other", 1),
+		"Secret of another name": "apiVersion: v1\nkind: Secret\nmetadata: {name: other, namespace: monitoring}\nstringData: {a: \"${A}\"}\n",
+		"another program":        workloadYAML("Deployment", "proxy", "monitoring", "image: nginx:1.27\nargs: [\"${PORT}\"]\n", ""),
+		"List of others":         "apiVersion: v1\nkind: List\nitems:\n- {apiVersion: v1, kind: ConfigMap, metadata: {name: other}, data: {a: \"{{x}}\"}}\n",
+		"values file":            "legend: \"{{pod}}\"\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			requireBlocked(t, projectScan(t, map[string]string{"a.yaml": bundle, "b.yaml": beside}, grafanaUpgrade...), grafanaBlockRule)
+		})
+	}
+	// A comment that names only the release changes nothing.
 	requireBlocked(t, projectScan(t, map[string]string{"a.yaml": "# {{ .Release.Name }}\n" + bundle}, grafanaUpgrade...), grafanaBlockRule)
 }
 
