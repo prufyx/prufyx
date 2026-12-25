@@ -28,7 +28,7 @@ func TestSameSecretPayload(t *testing.T) {
 		"in a secret list":     {"apiVersion: v1\nkind: SecretList\nitems:\n- {metadata: {name: s, namespace: shop}, data: {k: YQ==}}\n", plain, true},
 		"differs in a list":    {"apiVersion: v1\nkind: List\nitems:\n- {apiVersion: v1, kind: Secret, metadata: {name: s, namespace: shop}, data: {k: Yg==}}\n", plain, false},
 		"in a list and alone":  {"apiVersion: v1\nkind: List\nitems:\n- {apiVersion: v1, kind: Secret, metadata: {name: s, namespace: shop}, data: {k: YQ==}}\n---\n" + plain, plain, false},
-		"merged keys":          {head + "data: {<<: {k: YQ==}}\n", head + "data: {<<: {k: YQ==}}\n", false},
+		"merged keys differ":   {head + "data: {<<: {k: YQ==}}\n", head + "data: {<<: {k: Yg==}}\n", false},
 		"anchored":             {head + "data: &a {k: YQ==}\n", head + "data: &a {k: YQ==}\n", false},
 		"not read":             {plain + "---\n{", plain, false},
 	} {
