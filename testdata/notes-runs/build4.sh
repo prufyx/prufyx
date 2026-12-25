@@ -36,6 +36,12 @@ for spec in "$@"; do
 		exit 2
 		;;
 	esac
+	case ${spec#*=} in
+	-*)
+		echo "a ref must not begin with a dash: $spec" >&2
+		exit 2
+		;;
+	esac
 	[ ! -e "$WORKDIR/$name" ] || { echo "$WORKDIR/$name exists already" >&2; exit 2; }
 done
 mkdir -p "$PROGDIR" "$WORKDIR"

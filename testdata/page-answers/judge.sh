@@ -27,6 +27,9 @@ case "$rc" in '' | *[!0-9]*) add "no numeric exit code in the case folder: '$rc'
 case "$want" in '' | *[!0-9]*) add "no numeric expected exit code in $e.exit: '$want'" ;; esac
 [ "$rc" = "$want" ] || add "exit $rc, shown $want"
 [ -s "$d/out.txt" ] || add "empty output (the program printed nothing)"
+if [ ! -f "$e.txt" ] && [ ! -f "$e.has" ] && [ ! -f "$e.absent" ]; then
+  add "no expected content: none of $e.txt, $e.has, $e.absent exists (only the exit code would be checked)"
+fi
 if [ -f "$e.txt" ]; then
   miss="$(awk -f "$HERE/check.awk" "$e.txt" "$d/out.txt" 2>/dev/null)"; arc=$?
   firstline="${miss%%
@@ -46,6 +49,7 @@ fi
 if [ -f "$e.has" ]; then
   n=0
   while IFS= read -r line; do
+    case "$line" in '' | *[![:space:]]*) ;; *) continue ;; esac
     [ -n "$line" ] || continue
     n=$((n + 1))
     grep -F -q -e "$line" "$d/out.txt"; g=$?
@@ -60,6 +64,7 @@ fi
 if [ -f "$e.absent" ]; then
   n=0
   while IFS= read -r line; do
+    case "$line" in '' | *[![:space:]]*) ;; *) continue ;; esac
     [ -n "$line" ] || continue
     n=$((n + 1))
     grep -F -q -e "$line" "$d/out.txt"; g=$?
