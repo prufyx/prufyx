@@ -153,7 +153,7 @@ func TestCompareRepositoryPageSaysWhatTheSetupPagesDropped(t *testing.T) {
 	for _, want := range []string{
 		"The flags of the two forms cannot be mixed",
 		"The exit status is 11 and only `--fail-on none` gives 0",
-		"**The change holds no upgrade step.** The exit status is 0 under every `--fail-on`, and the report starts",
+		"**The change holds no upgrade step.** The exit status is 0 under every `--fail-on`, unless `--to` is given and a manifest of the change uses an API version the target does not serve: then it is 10 or 11 under every `--fail-on`,",
 		"`unknown` is the default",
 	} {
 		if !strings.Contains(text, want) {
