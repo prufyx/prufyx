@@ -233,9 +233,11 @@ class Workflow(unittest.TestCase):
 
     def test_no_permission_no_secret_no_cache(self):
         self.assertEqual(re.findall(r"^[ \t]*permissions:.*$", self.text, re.M), ["permissions: {}"])
+        # One program is named for what it manages; only its own option line is left out.
+        text = self.text.replace("\n          - external-secrets\n", "\n", 1)
         for word in ("secrets", "github.token", "GITHUB_TOKEN", "cache", "self-hosted", "vars.", "write",
                      "docker run", "--privileged"):
-            self.assertNotIn(word, self.text)
+            self.assertNotIn(word, text)
 
     def test_one_pinned_action_that_only_uploads(self):
         uses = re.findall(r"^\s*(?:- )?uses: (\S+)", self.text, re.M)
