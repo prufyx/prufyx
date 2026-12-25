@@ -151,7 +151,9 @@ class Start(unittest.TestCase):
             d.start_path({"Entrypoint": ["/init"]})
 
     def test_init_in_front(self):
-        self.assertEqual(d.start_path({"Entrypoint": ["/usr/bin/tini", "--"], "Cmd": ["demo"]}), ("demo", []))
+        self.assertEqual(d.start_path({"Entrypoint": ["/usr/bin/tini", "--", "demo"]}), ("demo", []))
+        with self.assertRaises(d.CannotDerive):
+            d.start_path({"Entrypoint": ["/usr/bin/tini", "--"], "Cmd": ["demo"]})
 
     def test_a_script_or_shell_is_not_guessed(self):
         for config in ({"Entrypoint": ["docker-entrypoint.sh"], "Cmd": ["postgres"]},
