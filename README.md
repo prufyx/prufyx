@@ -802,6 +802,12 @@ of a Kubernetes API group in the input: custom resources alone are
 [`scan` guide](cli/docs/scan.md). To run it in a workflow, see the
 [GitHub Action](cli/docs/github-action.md).
 
+`prufyx compare --old DIR --new DIR` shows what a new version changes in the
+manifests you deploy, for example the images that change and the fields that
+Kubernetes does not let you change; it answers BLOCKED or UNKNOWN, never PASS.
+Read [compare two versions](cli/docs/render-compare.md) for the forms, the flags
+and what it does not check.
+
 ## Kubernetes distributions
 
 Prufyx recognises the version strings of several Kubernetes distributions and
