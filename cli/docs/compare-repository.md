@@ -227,8 +227,9 @@ One version step per change, in files of the before folder:
 
 Not handled, and answered UNKNOWN: an `ApplicationSet` other than described
 below, a version held in a Flux
-`Kustomization`, a kustomization that names a remote address, a chart or a
-plugin, a chart from a
+`Kustomization`, a chart from a `GitRepository` or a `Bucket`, one
+`OCIRepository` used by several releases, a kustomization that names a remote
+address, a chart or a plugin, a chart from a
 private repository, a change that moves more than one version or
 changes more than the version in files the render reads, and a renamed or binary
 file.

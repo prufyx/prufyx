@@ -3,8 +3,13 @@
 You get a report on every pull request that changes a version. The report says
 what the new version changes in what you deploy.
 
-**This is not released yet.** It is on the branch `shelf/change-core` of
-`prufyx/prufyx`. The command and the workflow below build it from that branch.
+**This is not released yet.** No release of `github.com/prufyx/prufyx` has this
+form of `prufyx compare`. So the command and the workflow below build it from
+source, at one commit.
+
+Replace `<full commit SHA>` on this page with the full commit SHA of the Prufyx
+ref you have reviewed. It must be a commit that holds this page. Use the same
+one for the program and for the workflow.
 
 ## 1. Try it on your own machine first
 
@@ -12,7 +17,8 @@ You need git, Go 1.26, `helm` for charts and `kustomize` or `kubectl` for
 kustomization folders. Build prufyx once:
 
 ```sh
-git clone --depth 1 --branch shelf/change-core https://github.com/prufyx/prufyx.git prufyx-src
+git clone https://github.com/prufyx/prufyx.git prufyx-src
+git -C prufyx-src checkout --detach <full commit SHA>
 cd prufyx-src/cli
 CGO_ENABLED=0 GOFLAGS=-mod=vendor go build -trimpath -buildvcs=false -o "$HOME/prufyx-bin/prufyx" ./cmd/prufyx-community
 export PATH="$HOME/prufyx-bin:$PATH"
@@ -71,30 +77,29 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          fetch-depth: 0
-          persist-credentials: false
+          fetch-depth: 0 # the job needs the commit before and after
+          persist-credentials: false # the token does not stay in the folder
 
-      - uses: prufyx/prufyx@shelf/change-core
+      - uses: prufyx/prufyx@<full commit SHA>
         with:
           version: source
-          to: kubernetes=1.34.0
+          to: kubernetes=1.34.0 # the Kubernetes version you run or plan
           compare: "true"
 ```
 
+A runner of your own needs git 2.41 or newer.
+
 ## 3. Change one value
 
-Put the Kubernetes version your cluster will run in `to`. Nothing else needs a
-change.
+Put the Kubernetes version your cluster runs or will run in `to`. The only other
+thing to fill in is `<full commit SHA>`.
 
-You can also delete the `to` line. The check still says what changes, and says
+You can also delete the `to` line. The check still says what changes; the checks
+that need the version are then not done, and the report says
 `Kubernetes version not stated: checks that need it were not done`.
 
 The action can also scan folders of plain YAML (`paths`). This workflow gives
-no `paths`, so no scan runs.
-
-A branch can move. To keep one exact version, replace `shelf/change-core` with
-the full commit SHA of that branch. The branch goes away once the feature is
-merged.
+no `paths` and no other input of the scan, so no scan runs.
 
 ## 4. What you see
 
@@ -120,10 +125,24 @@ When the change holds no upgrade step, the report starts differently: see
 
 The answer is never "safe".
 
-The job fails on `BLOCKED`, when something was not compared, on an API version
-the target does not serve, and on errors. It does not fail on the `UNKNOWN` of a
-comparison. **A green job is not a pass.** To also fail on that `UNKNOWN`, add
-`compare-fail-on: unknown`.
+What you see, and what the job does:
+
+| The pull request | Report | Job with the default |
+|---|---|---|
+| moves one chart or image version that is read, and a blocker is found | `BLOCKED` | fails |
+| the same, no blocker found | `UNKNOWN`, with the checks that were done | does not fail |
+| changes only text that no file names, such as a README outside a chart | `no upgrade step in this change; nothing was compared` | does not fail |
+| moves two versions at once | `UNKNOWN`, nothing was compared | fails |
+| changes only an image tag in the values of a chart that is not in your repository | `UNKNOWN`, nothing was compared | fails |
+| moves the version of a chart from a private repository | `UNKNOWN`, nothing was compared | fails |
+| moves one version and another changed file cannot be checked | `UNKNOWN`, the file is named | fails |
+| moves the chart version of an Argo CD application that has a further source, such as a git `path` | `UNKNOWN`, the chart is compared and the other source is named as not read | fails |
+| changes or renders a manifest with an API version that the Kubernetes in `to` does not serve | the manifest or the finding is named | fails under every value |
+
+**A green job is not a pass.** It means that no blocker was found by the checks
+that ran, if any ran. The report names what was not checked. To also fail on the
+`UNKNOWN` of a comparison, add `compare-fail-on: unknown`; a change with no
+upgrade step still passes. The job also fails on errors.
 
 ## 6. When no chart is found
 
@@ -147,8 +166,7 @@ not compared: settings.yaml
 
 There the job fails, by default too; only `compare-fail-on: none` lets it pass.
 The same holds when a changed file cannot be read well enough to say which of
-the two cases it is. It also fails when a version step was compared and another
-changed file was not: the report names it. Which files count is in
+the two cases it is. Which files count is in
 [compare-repository.md](compare-repository.md#no-upgrade-step-or-not-checked).
 
 ## 7. What it reads, and what it does not
@@ -158,7 +176,7 @@ of your repository is run to find an Argo CD application.
 
 | Read | Not read: the answer is `UNKNOWN` |
 |---|---|
-| Argo CD `Application`: the version of a chart (`chart` and `targetRevision`) from an `https` chart repository or a public OCI registry. Its values written in it, and values files of this repository written as `$ref/path` | a version of a git `path` source; `helm.parameters`; a values file written as a path inside the chart or taken from another repository |
+| Argo CD `Application`: the version of a chart (`chart` and `targetRevision`) from an `https` chart repository or a public OCI registry. Its values written in it, and values files of this repository written as `$ref/path` | a version of a git `path` source; a further source beside the chart, which is named as not read; `helm.parameters`; a values file written as a path inside the chart or taken from another repository |
 | Argo CD `ApplicationSet` with one `list` generator, or one `git` generator with `files` of this repository | every other generator, `templatePatch`, template functions |
 | an `Application` in the templates of a chart, when what it needs is written literally | one whose source, version or namespace the template sets |
 | Flux `HelmRelease`: a chart version with a `HelmRepository`, or `ref.tag` of an `OCIRepository`. Its values, a ConfigMap of its own folder (generated by the kustomization there, or written as a manifest), and `postRenderers` patches and images | a chart from a `GitRepository` or a `Bucket`; values from a Secret or from a ConfigMap of another folder; one `OCIRepository` used by several releases |
@@ -174,14 +192,26 @@ gives both. More detail is in [compare-repository.md](compare-repository.md#what
 
 ## 8. What it never does
 
-- It posts no comment on your pull request.
-- It asks for no write permission, and you give it no secret.
-- It does not talk to your cluster.
-- It changes no file in your repository.
+**What runs on the runner.** The job runs `helm` and `kustomize` (or
+`kubectl kustomize`) from the runner. It uses the network to set up Go, to build
+prufyx and to download charts. A chart address in your files is used only when
+it is an `https` address or an OCI registry with a public host name; where that
+repository sends `helm` for the chart file is for `helm` to follow. The
+templates of the chart run in the job, with an empty kubeconfig, no cluster
+access given, and none of the job's environment variables but `PATH`. Your own
+files are read as they were before the change, with only the new version put
+in, so a template that the pull request changes is not run.
 
-It uses the network to build prufyx and to download the chart from the address
-written in your repository. The chart's templates run on the runner. Secret
-data is not printed.
+**What the report shows.** It goes to the job summary and to the job log, so
+everybody who can read the run can read it. It can show image references and,
+for a changed field, the old and the new value. Secret data and ConfigMap
+entries are not printed. With `redact: "true"` changed values are left out, and
+names and paths are replaced or left out.
+
+**What it may do.** It needs `contents: read` and no secret of yours. It posts
+no comment, writes nothing to the pull request, changes no file in your
+repository and does not talk to your cluster. The action hands the token of the
+job to its installation only.
 
 ## 9. Switch it off
 
