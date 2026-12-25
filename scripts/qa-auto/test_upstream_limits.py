@@ -120,6 +120,68 @@ def one():
     return {"projects": [p]}
 
 
+def write_program_list(root, floors):
+    path = pathlib.Path(root) / ul.PROGRAM_GO
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("var orderLimitData = []byte(`%s`)\n" % json.dumps({"floors": floors}))
+
+
+class ListCases(unittest.TestCase):
+    """The run's list cases are accepted only by their pairs: known-gaps.json, never the key-only baseline."""
+    KEY = "rules|limit|list|etcd-3.6"
+
+    def listed(self, minimum):
+        data = dict(one(), sources=real()["sources"])
+        return ul.list_cases(data, [floor("3.6", minimum)])
+
+    def test_the_sig_changes_with_one_more_pair(self):
+        a, same, wider = self.listed("3.5.30"), self.listed("3.5.30"), self.listed("3.5.29")
+        self.assertEqual(ul.differences(one(), [floor("3.6", "3.5.29")])[0].keys(),
+                         ul.differences(one(), [floor("3.6", "3.5.30")])[0].keys())
+        self.assertTrue(a[0]["detail"]["missing"])
+        self.assertEqual(qalib.case_sig(a[0]), qalib.case_sig(same[0]))
+        self.assertNotEqual(qalib.case_sig(a[0]), qalib.case_sig(wider[0]))
+        self.assertNotIn("missing", self.listed("3.5.32")[0]["detail"])
+
+    def summarize(self, cases, baseline=None, gaps=None, mode="none"):
+        """(exit, verdict line, baseline file) of summarize.py over these rules cases."""
+        with tempfile.TemporaryDirectory() as d:
+            d = pathlib.Path(d)
+            (d / "run").mkdir()
+            (d / "state").mkdir()
+            (d / "run" / "rules.cases.json").write_text(json.dumps(cases))
+            for name, content in (("known-mismatch.json", baseline), ("known-gaps.json", gaps)):
+                if content is not None:
+                    (d / "state" / name).write_text(json.dumps(content))
+            done = subprocess.run([sys.executable, str(HERE / "summarize.py"), "--dir", str(d / "run"), "--state",
+                                   str(d / "state"), "--sha", "0" * 40, "--mode", mode], capture_output=True,
+                                  text=True, timeout=300)
+            stored = d / "state" / "known-mismatch.json"
+            return done.returncode, done.stdout, json.loads(stored.read_text()) if stored.exists() else None
+
+    def gap(self, sig):
+        entry = {"key": self.KEY, "reason": "program list is looser", "owner": "qa"}
+        return [entry if sig is None else dict(entry, sig=sig)]
+
+    def test_the_key_only_baseline_accepts_no_list_case(self):
+        code, line, _ = self.summarize(self.listed("3.5.30"), baseline=[self.KEY])
+        self.assertEqual(code, 2, line)
+        other = qalib.case("rules", "other", mismatch=True)
+        self.assertEqual(self.summarize([other], baseline=["rules|other"])[0], 0)
+        _, _, stored = self.summarize(self.listed("3.5.30") + [other], mode="full")
+        self.assertEqual(stored, ["rules|other"])
+
+    def test_only_the_registered_pairs_are_accepted(self):
+        sig = qalib.case_sig(self.listed("3.5.30")[0])
+        code, line, _ = self.summarize(self.listed("3.5.30"), gaps=self.gap(sig))
+        self.assertEqual(code, 0, line)
+        self.assertIn("KNOWN_GAP=1 ", line)
+        for cases, entry in ((self.listed("3.5.29"), sig), (self.listed("3.5.30"), None), (self.listed("3.5.30"), "0")):
+            with self.subTest(entry):
+                code, line, _ = self.summarize(cases, baseline=[self.KEY], gaps=self.gap(entry))
+                self.assertEqual(code, 2, line)
+
+
 class Compare(unittest.TestCase):
     def test_a_looser_program_list_is_found(self):
         for floors in ([floor("3.6", "3.5.31")], [floor("3.7", "3.5.32")], [floor("3.6", "3.5.32", "pkg:github/x/y")], []):
@@ -137,12 +199,26 @@ class Compare(unittest.TestCase):
                                    [floor("1.19", "1.18.14", "pkg:github/cilium/cilium")])
         self.assertIn(("cilium", "cilium-one-minor"), looser)
 
-    def test_an_unknown_kind_withholds(self):
-        self.assertTrue(ul.program_withholds([{"component": ETCD, "kind": "new"}], ETCD, (1, 0, 0), (1, 0, 1)))
-
-    def test_the_go_copy_wins_and_an_unreadable_copy_raises(self):
+    def test_an_unknown_kind_raises(self):
+        self.assertRaises(ValueError, ul.program_withholds, [{"component": ETCD, "kind": "new"}], ETCD, (1, 0, 0),
+                          (1, 0, 1))
         with tempfile.TemporaryDirectory() as d:
-            self.assertEqual(ul.program_floors(d), sf.load(sf.FLOORS))
+            write_program_list(d, [floor("3.6", "3.5.1"), {"component": "pkg:github/x/y", "kind": "new"}])
+            self.assertRaises(ValueError, ul.program_floors, d)
+            self.assertEqual([(c["key"], c["error"]) for c in ul.cases(d) if "program-list" in c["key"]],
+                             [("limit|program-list-unreadable", True)])
+
+    def test_a_release_the_file_does_not_list_is_compared(self):
+        p = {"project": "x", "component": ETCD, "limits": [{"id": "steps", "kind": ul.RELEASE_STEP,
+             "releases": ["1.0.0", "1.1.0"], "directWithinLineFrom": "9.0.0", "source": "s", "quote": "q"}]}
+        floors = [{"component": ETCD, "kind": sf.NO_SKIP, "blockedBelow": "0.0.1",
+                   "releases": ["1.0.0", "1.0.5", "1.1.0"]}]
+        self.assertIn("1.0.0->1.0.5", ul.differences({"projects": [p]}, floors)[0][("x", "steps")])
+        self.assertIn("1.0.0->1.0.5", split_looser({"projects": [p]}, floors, {}, floors)[1][("x", "steps")])
+
+    def test_the_go_copy_is_read_and_a_missing_or_unreadable_one_raises(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertRaises((OSError, ValueError), ul.program_floors, d)
             path = pathlib.Path(d) / ul.PROGRAM_GO
             path.parent.mkdir(parents=True)
             path.write_text("var orderLimitData = []byte(`%s`)\n" % json.dumps({"floors": [floor("3.6", "3.5.1")]}))
@@ -338,6 +414,12 @@ class Known(unittest.TestCase):
         self.assertTrue(known)
         self.assertEqual(new, {})
         self.assertEqual(self.split([floor("3.6", "3.5.32")]), ({}, {}))
+
+    def test_a_listed_name_that_is_no_longer_looser_is_stale(self):
+        listed = {("etcd", "etcd-3.6"): one()["projects"][0]["limits"][0]}
+        then = [floor("3.6", "3.5.20")]
+        self.assertEqual(verdict(one(), [floor("3.6", "3.5.32")], listed, then), ([], [("etcd", "etcd-3.6")]))
+        self.assertEqual(verdict(one(), [floor("3.6", "3.5.30")], listed, then), ([], []))
 
     def test_a_pair_the_listed_program_list_withheld_is_new(self):
         for floors in ([floor("3.6", "3.5.1")], []):
