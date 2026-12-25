@@ -94,11 +94,14 @@ expect_ok "adversarial kubelet values are data"
 argv_has "--kubelet-version-min=$nasty" && argv_has --kubelet-version-max=--redact && ! argv_has --redact && ok "adversarial kubelet values stay one argument each" || bad "kubelet verbatim" "$(cat "$root/w/argv")"
 if [ -e "$root/PWNED3" ] || [ -e "$root/PWNED4" ]; then bad "no command execution from a kubelet value" "a command substitution ran"; else ok "no command execution from a kubelet value"; fi
 yml="$here/../../action.yml"
+# Apart from the env mapping, the only use allowed is the one condition that
+# says when the Scan step runs, and that line is compared whole.
+scan_if="      if: \${{ inputs.compare != 'true' || inputs.paths != '' || inputs.knowledge-db != '' || inputs.require-basis != '' || inputs.resource-scope-complete != '' || inputs.target-api-apply-required != '' || inputs.kubelet-version-min != '' || inputs.kubelet-version-max != '' || inputs.fail-on != 'blocked,unknown' || inputs.format != 'json' }}"
 for name in min max; do
   upper="$(printf '%s' "$name" | tr a-z A-Z)"
-  if grep -q "^  kubelet-version-$name:\$" "$yml" && grep -qF "PRUFYX_IN_KUBELET_VERSION_$upper: \${{ inputs.kubelet-version-$name }}" "$yml" && [ "$(grep -cF "inputs.kubelet-version-$name" "$yml")" = 1 ]; then
+  if grep -q "^  kubelet-version-$name:\$" "$yml" && grep -qxF "        PRUFYX_IN_KUBELET_VERSION_$upper: \${{ inputs.kubelet-version-$name }}" "$yml" && [ "$(grep -cxF -- "$scan_if" "$yml")" = 1 ] && [ "$(grep -oF "inputs.kubelet-version-$name" "$yml" | grep -c .)" = 2 ]; then
     ok "action.yml hands kubelet-version-$name to the script through env only"
-  else bad "action.yml kubelet-version-$name" "input or env mapping missing, or used elsewhere"; fi
+  else bad "action.yml kubelet-version-$name" "input, env mapping or Scan condition missing, or used elsewhere"; fi
 done
 
 # --- multiple paths, spaces and shell characters are plain data --------------
