@@ -114,9 +114,10 @@ class Committed(unittest.TestCase):
                                   "victoria-metrics-distributed": {"fullnameOverride": "vmd"}})
 
     def test_forced_documented_commands_are_chart_settings(self):
-        """These two projects document `kubectl apply --server-side --force-conflicts`, the command the lane runs for a
-        step with no files. Every pair of theirs whose definitions differ gets it."""
+        """These three projects document `kubectl apply --server-side --force-conflicts`, the command the lane runs for
+        a step with no files. Every pair of theirs whose definitions differ gets it."""
         steps, entries = made(*(asked.one(chart, repository=repository, definitions="differ") for chart, repository in (
+            ("gateway-helm", "oci://docker.io/envoyproxy"),
             ("grafana-operator", "oci://ghcr.io/grafana/helm-charts"),
             ("fluent-operator", "https://fluent.github.io/helm-charts"))))
         kind_requests.apply_settings(kind_requests.read_settings(HERE / "kind_chart_settings.json"), steps, entries)
