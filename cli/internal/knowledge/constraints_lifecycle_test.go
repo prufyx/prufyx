@@ -131,10 +131,16 @@ func TestConstraintsInterruptedImportsRequireExactRetry(t *testing.T) {
 				if established {
 					wrongPackage.PackagePath = state.p1
 				}
-				// Refused (recovery required before; now by its own checks
-				// before it writes anything) and the stopped import stays.
-				if done, err := ImportConstraints(wrongPackage); !errors.Is(err, ErrIntegrity) || done.Status == "IMPORTED" {
-					t.Fatalf("different package: want an integrity failure: %+v %v", done, err)
+				// Refused by its own checks before it writes anything; the
+				// stopped import stays.
+				// An older package on a store that holds a revision is a
+				// rollback; a first import fails the pins of the request.
+				wantErr := ErrIntegrity
+				if established {
+					wantErr = ErrRollback
+				}
+				if done, err := ImportConstraints(wrongPackage); !errors.Is(err, wantErr) || done.Status == "IMPORTED" {
+					t.Fatalf("different package: want %v: %+v %v", wantErr, done, err)
 				}
 				if !pendingExists(t, state.store) {
 					t.Fatal("the mark of the stopped import is gone")
