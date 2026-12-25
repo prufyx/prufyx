@@ -172,6 +172,13 @@ func (r runtime) databaseUpdateWithFetches(ctx context.Context, args []string, f
 			current.State = "NO_SELECTION"
 		}
 	}
+	// What the store was in before this run tells the user where the store
+	// stands after a refusal that changes nothing: it is not read for a package
+	// kept by the user, and then the texts say so.
+	wait := waitUnread
+	if autoPackage {
+		wait = waitFromStatus(current)
+	}
 	storeNeedsRoot := current.State == "NO_SELECTION" || current.State == "RECOVERY_REQUIRED"
 	if autoPackage && storeNeedsRoot && *bootstrapRoot == "" && req.PinnedRootDigest != "" {
 		if raw, ok := embeddedRoot(*profile); ok && digestOf(raw) == req.PinnedRootDigest {
@@ -350,7 +357,7 @@ func (r runtime) databaseUpdateWithFetches(ctx context.Context, args []string, f
 			// expired on a store that holds a state, its newer timestamp and
 			// snapshot were recorded, and the receipt says so.
 			output.ReasonCode = "KNOWLEDGE_PACKAGE_METADATA_EXPIRED"
-			output.NextAction = expiredPackageNextAction(receipt.TrustStateAdvanced, "downloaded package", "nothing was changed", "run db update again later, when the feed has been republished")
+			output.NextAction = expiredPackageNextAction(receipt.TrustStateAdvanced, wait, "downloaded package", "nothing was changed", "run db update again later, when the feed has been republished")
 			if autoPackage {
 				retained, output.PackageRetained = false, false
 			}
