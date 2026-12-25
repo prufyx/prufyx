@@ -46,6 +46,7 @@ type printed struct {
 	prep    []string // lines before the command in its block, other commands left out
 	earlier []string // the lines of the earlier blocks of the page
 	answer  string   // first line the page prints under the command; empty when none
+	short   bool     // the page shortens the output with an ellipsis before that line
 	line    int
 	stated  int // exit code the page states under the command; -1 when it states none
 }
@@ -97,11 +98,24 @@ func TestPrintedCommandsRunAsPrinted(t *testing.T) {
 		t.Fatal(err)
 	}
 	list := readList(t, listPath)
-	failures, _ := checkRuns(cli, build(t, cli), items, list, false)
+	program := build(t, cli)
+	status, err := programStatus(program)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A PASS only holds until the first rule of the embedded knowledge ends;
+	// after that day no request may go red because time has passed.
+	ended, end, err := endReached(status, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	failures, notCompared := checkRuns(cli, program, items, list, ended)
+	if ended {
+		t.Logf("the embedded knowledge ends %s and today is on or after it: %d runs that promise exit 0 are not compared", end, notCompared)
+	}
 	if m := runsHeader(string(raw), list); m != "" {
 		failures = append(failures, m)
 	}
-	failures = append(failures, unparsedProblems(docs, items, list)...)
 	for _, m := range failures {
 		t.Error(m)
 	}
@@ -113,6 +127,7 @@ func TestPrintedCommandsRunAsPrinted(t *testing.T) {
 // checkAll compares the pages with the list and runs the listed commands.
 func checkRuns(cli, program string, items []printed, list map[string]entry, ended bool) ([]string, int) {
 	var failures []string
+	notCompared := 0
 	seen := map[string]bool{}
 	for _, it := range items {
 		seen[it.key] = true
@@ -143,13 +158,17 @@ func checkRuns(cli, program string, items []printed, list map[string]entry, ende
 		if !ok || e.verb != "run" {
 			continue
 		}
+		if ended && e.exit == 0 {
+			notCompared++ // a PASS is not promised past the end of the knowledge
+			continue
+		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			gate <- struct{}{}
 			defer func() { <-gate }()
 			got := execute(cli, program, it)
-			if msg := compare(it, e, got, noted(list, it, e)); msg != "" {
+			if msg := compare(it, e, got); msg != "" {
 				mu.Lock()
 				failures = append(failures, msg)
 				mu.Unlock()
@@ -158,26 +177,43 @@ func checkRuns(cli, program string, items []printed, list map[string]entry, ende
 	}
 	wg.Wait()
 	sort.Strings(failures)
-	return failures, 0
+	return failures, notCompared
 }
 
+var knowledgeEnd = regexp.MustCompile(`earliest active rule ends (\d{4}-\d{2}-\d{2})`)
+
 // endReached tells whether the date has reached the end of the knowledge the
-// program carries, from the text of its db status.
-func endReached(status string, now time.Time) (bool, string, error) { return false, "", nil }
+// program carries, from the text of its db status; it also gives that end.
+func endReached(status string, now time.Time) (bool, string, error) {
+	m := knowledgeEnd.FindStringSubmatch(status)
+	if m == nil {
+		return false, "", fmt.Errorf("db status does not say when the embedded knowledge ends:\n%s", status)
+	}
+	end, err := time.Parse("2006-01-02", m[1])
+	return !now.Before(end), m[1], err
+}
+
+// programStatus is what the program says about its own embedded knowledge.
+func programStatus(program string) (string, error) {
+	dir, err := os.MkdirTemp("", "printed-status-")
+	if err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(dir)
+	cmd := exec.Command(program, "db", "status")
+	cmd.Dir, cmd.Env = dir, []string{"PATH=" + dir, "HOME=" + dir, "TMPDIR=" + dir}
+	out, _ := cmd.CombinedOutput() // it exits 11 when no database is selected
+	return string(out), nil
+}
 
 type outcome struct {
 	err   string
 	exit  int
 	first string
+	lines []string // every non-blank line of the output, both streams
 }
 
-// noted reports whether a person wrote a "no first-line check" note for the
-// run, on its line or for its page.
-func noted(list map[string]entry, it printed, e entry) bool {
-	return e.reason != "" || list["note\t"+it.page].verb == "note"
-}
-
-func compare(it printed, e entry, got outcome, hasNote bool) string {
+func compare(it printed, e entry, got outcome) string {
 	if got.err != "" {
 		return fmt.Sprintf("%s:%d cannot run as printed: %s\n  %s", it.page, it.line, got.err, it.command)
 	}
@@ -187,10 +223,10 @@ func compare(it printed, e entry, got outcome, hasNote bool) string {
 	if got.exit != e.exit {
 		return fmt.Sprintf("%s:%d exit %d, the list says %d (first line: %q)\n  %s", it.page, it.line, got.exit, e.exit, got.first, it.command)
 	}
-	if it.answer == "" && !hasNote {
-		return fmt.Sprintf("%s:%d the page prints no answer under this command: the list needs a note written by hand (no first-line check: reason)\n  %s", it.page, it.line, it.command)
+	if it.answer == "" && e.first {
+		return fmt.Sprintf("%s:%d the page prints no answer for this command: the run line needs a note written by hand (no first-line check: reason)\n  %s", it.page, it.line, it.command)
 	}
-	if e.first && it.answer != "" && got.first != it.answer {
+	if e.first && !answerOK(it, got) {
 		return fmt.Sprintf("%s:%d first line differs.\n  page:    %q\n  program: %q\n  %s", it.page, it.line, it.answer, got.first, it.command)
 	}
 	return ""
@@ -262,30 +298,31 @@ type block struct {
 	tag   string
 	start int // index of the first body line in the page
 	body  []string
-	gap   int // lines of prose between the block before and this one
+}
+
+// fence gives the marker of a fence line (``` or ~~~, behind spaces or tabs).
+func fence(l string) string {
+	t := strings.TrimLeft(l, " \t")
+	if strings.HasPrefix(t, "```") || strings.HasPrefix(t, "~~~") {
+		return t[:3]
+	}
+	return ""
 }
 
 func parsePage(page string, lines []string) []printed {
 	var blocks []block
-	prevEnd := 0
 	for i := 0; i < len(lines); i++ {
-		trimmed := strings.TrimLeft(lines[i], " ")
-		if !strings.HasPrefix(trimmed, "```") {
+		marker := fence(lines[i])
+		if marker == "" {
 			continue
 		}
-		tag := strings.TrimSpace(strings.TrimPrefix(trimmed, "```"))
 		end := i + 1
-		for end < len(lines) && !strings.HasPrefix(strings.TrimLeft(lines[end], " "), "```") {
+		for end < len(lines) && fence(lines[end]) != marker {
 			end++
 		}
-		gap := 0
-		for _, l := range lines[prevEnd:i] {
-			if strings.TrimSpace(l) != "" {
-				gap++
-			}
-		}
-		blocks = append(blocks, block{tag: tag, start: i + 1, body: lines[i+1 : min(end, len(lines))], gap: gap})
-		i, prevEnd = end, min(end+1, len(lines))
+		tag := strings.TrimSpace(strings.TrimLeft(lines[i], " \t")[3:])
+		blocks = append(blocks, block{tag: tag, start: i + 1, body: lines[i+1 : min(end, len(lines))]})
+		i = end
 	}
 	var out []printed
 	var earlier []string
@@ -297,7 +334,7 @@ func parsePage(page string, lines []string) []printed {
 		var prep []string
 		for li := 0; li < len(b.body); li++ {
 			text := b.body[li]
-			if !programWord.MatchString(strings.TrimSpace(text)) {
+			if !isCmd(text) {
 				prep = append(prep, text)
 				continue
 			}
@@ -310,6 +347,10 @@ func parsePage(page string, lines []string) []printed {
 			joined = strings.TrimSpace(strings.TrimPrefix(joined, "$ "))
 			it := printed{page: page, stated: stated, line: b.start + start + 1, prep: append([]string(nil), prep...), earlier: append([]string(nil), earlier...)}
 			words, why := splitCommand(joined)
+			if !programWord.MatchString(strings.TrimSpace(text)) {
+				// sudo, VAR=x, a path before the name, cd x && ...: listed, never run
+				words, why = nil, "needs shell syntax"
+			}
 			if len(words) > 0 {
 				words[0] = "prufyx"
 			}
@@ -321,7 +362,7 @@ func parsePage(page string, lines []string) []printed {
 				it.args = words[1:]
 			}
 			it.key = page + "\t" + it.command
-			it.answer = strings.TrimSpace(printedAnswer(b, li, blocks, bi))
+			it.answer, it.short = printedAnswer(blocks, bi, li)
 			out = append(out, it)
 		}
 		earlier = append(earlier, b.body...)
@@ -329,10 +370,17 @@ func parsePage(page string, lines []string) []printed {
 	return out
 }
 
+// mention is a line that holds the word prufyx as a command: at the start, or
+// after $ , sudo, VAR=x, a path, &&, a pipe, $( or run: . Inline code in a
+// sentence is outside any block and is not looked at.
+var mention = regexp.MustCompile(`(^|&&|\|\||\||\$\(|\brun:)\s*(\$ )?((sudo|env)\s+|[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*([A-Za-z0-9_./-]*/)?prufyx(\s+\S|\s*$)`)
+
+func isCmd(l string) bool { return mention.MatchString(l) }
+
 func countCommands(body []string) int {
 	n := 0
 	for _, l := range body {
-		if programWord.MatchString(strings.TrimSpace(l)) {
+		if isCmd(l) {
 			n++
 		}
 	}
@@ -375,42 +423,48 @@ func statedExit(after []string) int {
 	return found
 }
 
+var ellipsis = regexp.MustCompile(`^(\.\.\.|…|\[\.\.\.\]|\[…\])$`)
+
+// firstPrinted is the first line that is neither blank nor an ellipsis, before
+// the next printed command; short says an ellipsis came before it.
+func firstPrinted(lines []string) (answer string, short bool) {
+	for _, l := range lines {
+		l = strings.TrimSpace(l)
+		switch {
+		case isCmd(l):
+			return "", false
+		case ellipsis.MatchString(l):
+			short = true
+		case l != "":
+			return l, short
+		}
+	}
+	return "", false
+}
+
 // printedAnswer is the first line the page prints for the command at body line
-// li: a line under it in the same block, or the first plain block that follows
-// directly (no other block in between).
-func printedAnswer(b block, li int, blocks []block, bi int) string {
-	if b.tag == "" {
-		for _, l := range b.body[li+1:] {
-			if strings.TrimSpace(l) != "" && !programWord.MatchString(strings.TrimSpace(l)) {
-				return l
-			}
-			if programWord.MatchString(strings.TrimSpace(l)) {
-				return ""
-			}
+// li of block bi: a line under it in the same plain block, else the next plain
+// (untagged) block however much prose lies between, but never past the next
+// printed command. A hand note on the run says so where that is wrong.
+func printedAnswer(blocks []block, bi, li int) (string, bool) {
+	rest := blocks[bi].body[li+1:]
+	if blocks[bi].tag == "" {
+		if a, short := firstPrinted(rest); a != "" {
+			return a, short
 		}
 	}
-	rest := false
-	for _, l := range b.body[li+1:] {
-		if programWord.MatchString(strings.TrimSpace(l)) {
-			rest = true
+	if countCommands(rest) > 0 {
+		return "", false
+	}
+	for _, next := range blocks[bi+1:] {
+		if countCommands(next.body) > 0 {
+			return "", false
+		}
+		if next.tag == "" {
+			return firstPrinted(next.body)
 		}
 	}
-	if rest || bi+1 >= len(blocks) {
-		return ""
-	}
-	next := blocks[bi+1]
-	if next.tag != "" || next.gap > 1 {
-		return ""
-	}
-	for _, l := range next.body {
-		if strings.TrimSpace(l) != "" {
-			if programWord.MatchString(strings.TrimSpace(l)) {
-				return ""
-			}
-			return l
-		}
-	}
-	return ""
+	return "", false
 }
 
 // splitCommand splits a command line into words. Single and double quotes group
@@ -501,24 +555,10 @@ func parseList(name, text string) (map[string]entry, error) {
 				bad("skip needs a reason in words in the second field and an empty third field")
 			}
 			e.reason = f[1]
-		case "note":
-			if !strings.HasPrefix(f[1], "no first-line check: ") || f[2] != "" || f[4] != "-" {
-				bad("a page note reads: note<TAB>no first-line check: reason<TAB><TAB>page<TAB>-")
-			}
-			e.reason = f[1]
-		case "unparsed":
-			count, err := strconv.Atoi(f[1])
-			if err != nil || count < 1 || strings.TrimSpace(f[2]) == "" || f[4] != "-" {
-				bad("an unparsed line reads: unparsed<TAB>count<TAB>reason<TAB>page<TAB>-")
-			}
-			e.exit, e.reason = count, f[2]
 		default:
-			bad("the verb is run, skip, note or unparsed")
+			bad("the verb is run or skip")
 		}
 		key := e.page + "\t" + e.cmd
-		if f[0] == "note" || f[0] == "unparsed" {
-			key = f[0] + "\t" + e.page
-		}
 		if _, dup := out[key]; dup {
 			bad("duplicate command")
 		}
@@ -551,18 +591,6 @@ func regenerate(cli, program, name string, items []printed) (string, []string, i
 	if pinned != "" {
 		fmt.Fprintf(&b, "# pinned: %s\n", pinned)
 	}
-	// Lines a person wrote for a page (notes, unparsed lines) are kept as they are.
-	var keep []string
-	for key, e := range old {
-		switch e.verb {
-		case "note":
-			keep = append(keep, fmt.Sprintf("note\t%s\t\t%s\t-\n", e.reason, e.page))
-		case "unparsed":
-			keep = append(keep, fmt.Sprintf("unparsed\t%d\t%s\t%s\t-\n", e.exit, e.reason, e.page))
-		}
-		_ = key
-	}
-	sort.Strings(keep)
 	var body strings.Builder
 	runs, newSkips := 0, 0
 	done := map[string]bool{}
@@ -604,20 +632,19 @@ func regenerate(cli, program, name string, items []printed) (string, []string, i
 		os.RemoveAll(dir)
 		switch {
 		case listed && o.verb == "run":
-			if msg := compare(it, o, got, noted(old, it, o)); msg != "" {
+			if msg := compare(it, o, got); msg != "" {
 				problems = append(problems, fmt.Sprintf("%s:%d the page promises exit %d, the program gives %d (first line %q): %s", it.page, it.line, o.exit, got.exit, got.first, msg))
 			}
 			line("run", strconv.Itoa(o.exit), o.reason)
 		case it.stated < 0:
 			problems = append(problems, fmt.Sprintf("%s:%d new command, the page states no exit code: write the promised exit code by hand\n  %s", it.page, it.line, it.command))
-		case got.exit != it.stated || (it.answer != "" && got.first != it.answer):
+		case got.exit != it.stated || (it.answer != "" && !answerOK(it, got)):
 			problems = append(problems, fmt.Sprintf("%s:%d the page promises exit %d and %q, the program gives %d and %q\n  %s", it.page, it.line, it.stated, it.answer, got.exit, got.first, it.command))
 		default:
 			line("run", strconv.Itoa(it.stated), "")
 		}
 	}
 	fmt.Fprintf(&b, "# runs: %d\n", runs)
-	b.WriteString(strings.Join(keep, ""))
 	b.WriteString(body.String())
 	return b.String(), problems, newSkips
 }
@@ -641,63 +668,6 @@ func runsHeader(raw string, list map[string]entry) string {
 }
 
 var runsLine = regexp.MustCompile(`(?m)^# runs: (\d+)$`)
-
-// mention is a line that holds the word prufyx as a command, at the start or
-// after a path, sudo, VAR=x, && or a similar prefix. Inline code in a sentence is
-// outside any block and is not looked at.
-var mention = regexp.MustCompile(`(^|&&|\|\||\||\$\(|\brun:)\s*(\$ )?((sudo|env)\s+|[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*([A-Za-z0-9_./-]*/)?prufyx\s+\S`)
-
-var mentionBare = regexp.MustCompile(`^\s*(\$ )?([A-Za-z0-9_./-]*/)?prufyx\s*$`)
-
-func mentioned(l string) bool { return mention.MatchString(l) || mentionBare.MatchString(l) }
-
-// unparsedProblems counts, per page, the lines inside fenced blocks (``` or ~~~,
-// behind spaces or tabs) that hold the word prufyx as a command; each must be
-// parsed or declared by hand in the list (unparsed lines).
-func unparsedProblems(docs string, items []printed, list map[string]entry) []string {
-	parsed := map[string]int{}
-	for _, it := range items {
-		parsed[it.page]++
-	}
-	var out []string
-	_ = filepath.WalkDir(docs, func(p string, d fs.DirEntry, e error) error {
-		rel, _ := filepath.Rel(docs, p)
-		if e != nil {
-			return nil
-		}
-		if d.IsDir() {
-			if rel == "generated" {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if !strings.HasSuffix(rel, ".md") || strings.HasPrefix(d.Name(), "release-notes-") {
-			return nil
-		}
-		raw, err := os.ReadFile(p)
-		if err != nil {
-			return nil
-		}
-		inside, seen := false, 0
-		var odd []string // the mentions the parser does not read as a command
-		for _, l := range strings.Split(string(raw), "\n") {
-			t := strings.TrimLeft(l, " \t")
-			if strings.HasPrefix(t, "```") || strings.HasPrefix(t, "~~~") {
-				inside = !inside
-			} else if inside && mentioned(l) {
-				seen++
-				if !programWord.MatchString(strings.TrimSpace(l)) {
-					odd = append(odd, clip(strings.TrimSpace(l)))
-				}
-			}
-		}
-		if declared := list["unparsed\t"+rel].exit; seen != parsed[rel]+declared {
-			out = append(out, fmt.Sprintf("%s: %d lines inside fenced blocks hold prufyx as a command, %d are parsed and %d are declared as unparsed in the list: a form the parser does not read (~~~ fence, tab, sudo, VAR=x, a path before the name, cd x && ...) needs a line in the list\n  not parsed: %q", rel, seen, parsed[rel], declared, odd))
-		}
-		return nil
-	})
-	return out
-}
 
 var pinnedLine = regexp.MustCompile(`(?m)^# pinned: (\S+)$`)
 
@@ -876,18 +846,32 @@ func runIn(dir, program string, it printed) outcome {
 		}
 		code = ee.ExitCode()
 	}
-	return outcome{exit: code, first: firstLine(stdout.String(), stderr.String())}
-}
-
-func firstLine(streams ...string) string {
-	for _, s := range streams {
-		for _, l := range strings.Split(s, "\n") {
-			if strings.TrimSpace(l) != "" {
-				return strings.TrimSpace(l)
-			}
+	var lines []string
+	for _, l := range strings.Split(stdout.String()+"\n"+stderr.String(), "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			lines = append(lines, l)
 		}
 	}
-	return ""
+	first := ""
+	if len(lines) > 0 {
+		first = lines[0]
+	}
+	return outcome{exit: code, first: first, lines: lines}
+}
+
+// answerOK: the first line the program prints is the first line the page
+// prints; when the page shortens its output with an ellipsis, the first printed
+// line that is not an ellipsis must stand in the output as a whole line.
+func answerOK(it printed, got outcome) bool {
+	if got.first == it.answer {
+		return true
+	}
+	for _, l := range got.lines {
+		if it.short && l == it.answer {
+			return true
+		}
+	}
+	return false
 }
 
 // prepare creates the files the page gives, in dir: heredoc files of the

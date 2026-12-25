@@ -3,15 +3,6 @@
 #                         skip<TAB>reason in words<TAB>empty<TAB>page<TAB>command
 # pinned: 2026-12-25T00:00:00Z
 # runs: 41
-note	no first-line check: the output follows after several lines of prose, not directly under the command		quickstart.md	-
-note	no first-line check: the output follows after two lines of prose, not directly under the command		custom-resources.md	-
-note	no first-line check: the page prints no output under these commands; its prose says what they answer		CNCF-SOURCE-PREVIEW.md	-
-note	no first-line check: the page prints no output under these commands; its prose says what they answer		cloudevents-structured-json.md	-
-note	no first-line check: the page prints no output under these commands; its prose says what they answer		community-checks.md	-
-note	no first-line check: the page prints no output under this command; its prose says what it answers		declarations.md	-
-note	no first-line check: the page prints no output under this command; its prose says what it answers		tikv-gcp-v2-wif-backup.md	-
-unparsed	1	a command inside $( ) in a shell example that needs a saved report, never run	prometheus-mode.md	-
-unparsed	1	a workflow step of a CI example (run: ...), never run	scan.md	-
 skip	a template or synopsis with placeholders or alternatives, not a command with its input		CNCF-SOURCE-PREVIEW.md	prufyx prepare cncf --project kyverno --input FILE --container NAME --from 1.12.5 --to 1.13.0 [--distribution official_upstream|custom_build] [--input-digest sha256:<digest>] [--format human|json|input]
 skip	a template or synopsis with placeholders or alternatives, not a command with its input		CNCF-SOURCE-PREVIEW.md	prufyx prepare cncf --project linkerd --input FILE --from 2.13.7 --to 2.14.0 [--distribution official_upstream|custom_build] [--schema-validation required|disabled] [--input-digest sha256:<digest>] [--format human|json|input]
 skip	a template or synopsis with placeholders or alternatives, not a command with its input		CNCF-SOURCE-PREVIEW.md	prufyx prepare cncf --project etcd --input FILE --from 3.5.17 --to 3.6.0 [--input-digest sha256:<digest>] [--format human|json|input]

@@ -295,9 +295,6 @@ func TestRunWithoutPrintedAnswerNeedsANote(t *testing.T) {
 	if got := checkAll(cli, program, items, listOf(t, "run\t0\tno first-line check: the page prints none\tp.md\t"+cmd)); len(got) != 0 {
 		t.Errorf("a note written by hand must do, got %q", got)
 	}
-	if got := checkAll(cli, program, items, listOf(t, "run\t0\t\tp.md\t"+cmd, "note\tno first-line check: this page prints none\t\tp.md\t-")); len(got) != 0 {
-		t.Errorf("a note for the page must do, got %q", got)
-	}
 }
 
 // A skip counts only with the machine's reason of today or "by hand: ", and the head holds the runs.
@@ -355,8 +352,9 @@ func TestUpdateSkipReasons(t *testing.T) {
 	}
 }
 
-// Lines the parser never reads, inside any fenced block, must be counted and declared.
-func TestCommandsTheParserNeverSees(t *testing.T) {
+// A command in any fenced block (~~~, tab, sudo, VAR=x, a path, cd x && ...) is
+// found and listed, never run when it is not the plain program.
+func TestEveryFencedCommandIsListed(t *testing.T) {
 	for name, page := range map[string]string{
 		"tilde fence": "~~~\nprufyx scan a.yaml --to kubernetes=1.2.3\n~~~\n",
 		"sudo":        "```\nsudo prufyx scan a.yaml\n```\n",
@@ -365,35 +363,18 @@ func TestCommandsTheParserNeverSees(t *testing.T) {
 		"cd and":      "```\ncd x && prufyx scan a.yaml\n```\n",
 		"tab fence":   "\t```\nprufyx scan a.yaml\n\t```\n",
 	} {
-		cli, _, items := madeUp(t, page, 0, "")
-		got := unparsedProblems(filepath.Join(cli, "docs"), items, listOf(t))
-		if len(got) != 1 {
-			t.Errorf("%s: want one problem, got %q", name, got)
+		cli, program, items := madeUp(t, page, 0, "")
+		if len(items) != 1 {
+			t.Errorf("%s: want one command, got %d", name, len(items))
+			continue
+		}
+		if got := checkAll(cli, program, items, listOf(t)); len(got) != 1 || !strings.Contains(got[0], "neither run nor skipped") {
+			t.Errorf("%s: an unlisted command must fail, got %q", name, got)
 		}
 	}
 	page := "Run `prufyx scan a.yaml` in a sentence.\n\n```sh\nprufyx scan a.yaml\n```\n\n```\nprufyx: note: something\n```\n"
-	cli, _, items := madeUp(t, page, 0, "")
-	if got := unparsedProblems(filepath.Join(cli, "docs"), items, listOf(t)); len(got) != 0 {
-		t.Errorf("a parsed command, a sentence and an output line are fine, got %q", got)
-	}
-	cli, _, items = madeUp(t, "```\nsudo prufyx scan a.yaml\n```\n", 0, "")
-	declared := listOf(t, "unparsed\t1\tneeds root, never run\tp.md\t-")
-	if got := unparsedProblems(filepath.Join(cli, "docs"), items, declared); len(got) != 0 {
-		t.Errorf("a declared line must do, got %q", got)
-	}
-}
-
-// The printed answer is taken from a block that follows directly or after one line of prose.
-func TestAnswerOnlyFromABlockThatFollowsDirectly(t *testing.T) {
-	far := "```sh\nprufyx check x --from 1.0.0 --to 2.0.0\n```\n\nOne.\nTwo.\nThree.\n\n```\nsomething else\n```\n"
-	_, _, items := madeUp(t, far, 0, "")
-	if items[0].answer != "" {
-		t.Errorf("a block after three lines of prose is not the answer: %q", items[0].answer)
-	}
-	near := "```sh\nprufyx check x --from 1.0.0 --to 2.0.0\n```\n\nOutput:\n\n```\nBLOCKED\n```\n"
-	_, _, items = madeUp(t, near, 0, "")
-	if items[0].answer != "BLOCKED" {
-		t.Errorf("a block after one line of prose is the answer: %q", items[0].answer)
+	if _, _, items := madeUp(t, page, 0, ""); len(items) != 1 {
+		t.Errorf("a sentence and an output line are no commands, got %d", len(items))
 	}
 }
 
