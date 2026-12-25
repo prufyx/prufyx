@@ -51,7 +51,7 @@ func TestMissingInputFolderIsNotARun(t *testing.T) {
 	} {
 		page := "```sh\n" + command + "\n```\n"
 		cli, program, items := madeUp(t, page, 2, "prufyx: input cannot be read")
-		list := listOf(t, "run\t2\t\tp.md\t"+items[0].command)
+		list := listOf(t, "run\t2\tno first-line check: test\tp.md\t"+items[0].command)
 		got := checkAll(cli, program, items, list)
 		if len(got) != 1 || !strings.Contains(got[0], "does not give the input") {
 			t.Errorf("%q: want a refusal naming the missing input, got %q", command, got)
@@ -67,7 +67,6 @@ func TestGivenInputIsRun(t *testing.T) {
 	if got := checkAll(cli, program, items, list); len(got) != 0 {
 		t.Errorf("want no failure, got %q", got)
 	}
-	// The same page with another answer is a failure that names both lines.
 	cli, program, items = madeUp(t, page, 11, "UNKNOWN: one")
 	if got := checkAll(cli, program, items, list); len(got) != 1 || !strings.Contains(got[0], "exit 11, the list says 10") {
 		t.Errorf("want the exit mismatch, got %q", got)
@@ -84,7 +83,7 @@ func TestUpdateKeepsThePromisedExitCode(t *testing.T) {
 	if err := os.WriteFile(name, []byte("# pinned: 2026-01-01T00:00:00Z\nrun\t10\t\tp.md\t"+items[0].command+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	text, problems := regenerate(cli, program, name, items)
+	text, problems, _ := regenerate(cli, program, name, items)
 	if len(problems) != 1 || !strings.Contains(problems[0], "p.md") || !strings.Contains(problems[0], "promises exit 10") || !strings.Contains(problems[0], "gives 11") {
 		t.Fatalf("want one problem naming page, promised and got, got %q", problems)
 	}
@@ -96,37 +95,30 @@ func TestUpdateKeepsThePromisedExitCode(t *testing.T) {
 // A new command takes its exit code from the page text; without one it is left out.
 func TestUpdateNewCommand(t *testing.T) {
 	stated := answered + "\nThe exit code is `10`.\n"
+	none := filepath.Join(t.TempDir(), "none")
 	cli, program, items := madeUp(t, stated, 10, "BLOCKED  1 must fix")
-	text, problems := regenerate(cli, program, filepath.Join(t.TempDir(), "none"), items)
+	text, problems, _ := regenerate(cli, program, none, items)
 	if len(problems) != 0 || !strings.Contains(text, "run\t10\t\tp.md\tprufyx check x") {
 		t.Errorf("want a run line with the stated exit 10, got %q\n%s", problems, text)
 	}
 	cli, program, items = madeUp(t, answered, 10, "BLOCKED  1 must fix")
-	text, problems = regenerate(cli, program, filepath.Join(t.TempDir(), "none"), items)
+	text, problems, _ = regenerate(cli, program, none, items)
 	if len(problems) != 1 || !strings.Contains(problems[0], "write the promised exit code by hand") || strings.Contains(text, "run\t") {
 		t.Errorf("want the command left out with a request, got %q\n%s", problems, text)
 	}
 	cli, program, items = madeUp(t, stated, 11, "UNKNOWN  0 must fix")
-	if _, problems = regenerate(cli, program, filepath.Join(t.TempDir(), "none"), items); len(problems) != 1 {
+	if _, problems, _ = regenerate(cli, program, none, items); len(problems) != 1 {
 		t.Errorf("a program that disagrees with the stated exit must stop the update, got %q", problems)
 	}
 }
 
 // One new pinned time in the commands, nothing else; printed output lines are listed.
 func TestSetPinnedDate(t *testing.T) {
-	docs := t.TempDir()
-	list := filepath.Join(t.TempDir(), "list")
-	page := "```sh\nprufyx scan a.yaml --now 2026-01-01T00:00:00Z\n```\n\n```\nBLOCKED\nevaluated at 2026-01-01T00:00:00Z; input sha256:abc\n```\n"
-	if err := os.WriteFile(filepath.Join(docs, "p.md"), []byte(page), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(list, []byte("# pinned: 2026-01-01T00:00:00Z\nrun\t10\t\tp.md\tprufyx scan a.yaml --now 2026-01-01T00:00:00Z\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := rewritePinned(docs, list, "2026-02-02"); err == nil {
+	docs, list, page := pinnedFixture(t)
+	if _, _, _, err := rewritePinned(docs, list, "2026-02-02"); err == nil {
 		t.Error("a time that is not RFC 3339 UTC must be refused")
 	}
-	touched, manual, err := rewritePinned(docs, list, "2026-02-02T00:00:00Z")
+	touched, manual, _, err := rewritePinned(docs, list, "2026-02-02T00:00:00Z")
 	if err != nil || len(touched) != 2 {
 		t.Fatalf("touched %v, err %v", touched, err)
 	}
@@ -136,5 +128,211 @@ func TestSetPinnedDate(t *testing.T) {
 	}
 	if len(manual) != 1 || !strings.Contains(manual[0], "evaluated at") {
 		t.Errorf("the printed line must be listed for a person, got %q", manual)
+	}
+	_ = page
+}
+
+func pinnedFixture(t *testing.T) (docs, list, page string) {
+	t.Helper()
+	docs = t.TempDir()
+	list = filepath.Join(t.TempDir(), "list")
+	page = "```sh\nprufyx scan a.yaml --now 2026-01-01T00:00:00Z\n```\n\n```\nBLOCKED\nevaluated at 2026-01-01T00:00:00Z; input sha256:abc\n```\n"
+	if err := os.WriteFile(filepath.Join(docs, "p.md"), []byte(page), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(list, []byte("# pinned: 2026-01-01T00:00:00Z\nrun\t10\t\tp.md\tprufyx scan a.yaml --now 2026-01-01T00:00:00Z\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return docs, list, page
+}
+
+// When the check fails after the new time was written, undo puts everything back.
+func TestSetPinnedDateWritesNothingWhenTheCheckFails(t *testing.T) {
+	docs, list, page := pinnedFixture(t)
+	before, _ := os.ReadFile(list)
+	_, _, undo, err := rewritePinned(docs, list, "2026-02-02T00:00:00Z")
+	if err != nil {
+		t.Fatal(err)
+	}
+	undo()
+	gotPage, _ := os.ReadFile(filepath.Join(docs, "p.md"))
+	gotList, _ := os.ReadFile(list)
+	if string(gotPage) != page || string(gotList) != string(before) {
+		t.Errorf("undo must restore the page and the list:\n%s\n%s", gotPage, gotList)
+	}
+}
+
+// Nothing that talks to a cluster, a network or a path behind a short flag is ever run.
+func TestClusterAndNetworkCommandsAreNeverRun(t *testing.T) {
+	for _, command := range []string{
+		"prufyx assess --kubeconfig k.yaml ctx",
+		"prufyx collect ctx",
+		"prufyx capture ctx",
+		"prufyx check x --context c",
+		"prufyx check x --kubeconfig=./k.yaml",
+		"prufyx check x --acknowledge-kubeconfig-exec-risk",
+		"prufyx check x --source ssh://host/r",
+		"prufyx check x -o/out",
+	} {
+		page := "```sh\ncat > k.yaml <<'YAML'\na: b\nYAML\nchmod 600 k.yaml\n" + command + "\n```\n"
+		cli, program, items := madeUp(t, page, 2, "prufyx: refused")
+		list := listOf(t, "run\t2\tno first-line check: test\tp.md\t"+items[0].command)
+		got := checkAll(cli, program, items, list)
+		if len(got) != 1 || !strings.Contains(got[0], "cannot run as printed") {
+			t.Errorf("%q: want a refusal, got %q", command, got)
+		}
+	}
+}
+
+// The program runs with an empty PATH folder inside its folder, no KUBECONFIG, HOME inside.
+func TestProgramEnvironment(t *testing.T) {
+	cli, _, items := madeUp(t, "```sh\nprufyx check x --from 1 --to 2\n```\n", 0, "")
+	program := filepath.Join(t.TempDir(), "env")
+	if err := os.WriteFile(program, []byte("#!/bin/sh\necho \"$PATH|${KUBECONFIG-unset}|$HOME\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("KUBECONFIG", "/should/not/be/seen")
+	got := execute(cli, program, items[0])
+	parts := strings.Split(got.first, "|")
+	if got.err != "" || len(parts) != 3 || !strings.HasSuffix(parts[0], "/empty") || parts[1] != "unset" || !strings.HasPrefix(parts[0], parts[2]) {
+		t.Errorf("environment: %+v", got)
+	}
+}
+
+// The exit code the page states must be the one in the list.
+func TestPageStatesAnotherExitCode(t *testing.T) {
+	page := answered + "\nThe exit code is `10`.\n"
+	cli, program, items := madeUp(t, page, 11, "BLOCKED  1 must fix")
+	list := listOf(t, "run\t11\t\tp.md\t"+items[0].command)
+	if got := checkAll(cli, program, items, list); len(got) != 1 || !strings.Contains(got[0], "states exit 10") {
+		t.Errorf("want the stated exit named, got %q", got)
+	}
+}
+
+// A run whose page prints no answer needs a note written by hand.
+func TestRunWithoutPrintedAnswerNeedsANote(t *testing.T) {
+	page := "```sh\nprufyx check x --from 1.0.0 --to 2.0.0\n```\n\nSome prose.\n"
+	cli, program, items := madeUp(t, page, 0, "PASS")
+	cmd := items[0].command
+	if got := checkAll(cli, program, items, listOf(t, "run\t0\t\tp.md\t"+cmd)); len(got) != 1 || !strings.Contains(got[0], "prints no answer") {
+		t.Errorf("want a failure for the run without answer or note, got %q", got)
+	}
+	if got := checkAll(cli, program, items, listOf(t, "run\t0\tno first-line check: the page prints none\tp.md\t"+cmd)); len(got) != 0 {
+		t.Errorf("a note written by hand must do, got %q", got)
+	}
+	if got := checkAll(cli, program, items, listOf(t, "run\t0\t\tp.md\t"+cmd, "note\tno first-line check: this page prints none\t\tp.md\t-")); len(got) != 0 {
+		t.Errorf("a note for the page must do, got %q", got)
+	}
+}
+
+// A skip counts only with the machine's reason of today or "by hand: ", and the head holds the runs.
+func TestSkipMustBeTheMachineReason(t *testing.T) {
+	cli, program, items := madeUp(t, "```sh\nprufyx check x --from 1.0.0 --to 2.0.0\n```\n", 0, "PASS")
+	cmd := items[0].command
+	for _, c := range []struct {
+		reason string
+		fails  bool
+	}{{"because I said so", true}, {"by hand: the output depends on the day", false}} {
+		got := checkAll(cli, program, items, listOf(t, "skip\t"+c.reason+"\t\tp.md\t"+cmd))
+		if (len(got) != 0) != c.fails {
+			t.Errorf("skip %q: failures %q", c.reason, got)
+		}
+	}
+	cli, program, items = madeUp(t, "```sh\nprufyx check x --input FILE\n```\n", 0, "PASS")
+	machine := cannotRun(items[0])
+	if got := checkAll(cli, program, items, listOf(t, "skip\t"+machine+"\t\tp.md\t"+items[0].command)); len(got) != 0 {
+		t.Errorf("the machine reason must do, got %q", got)
+	}
+	if got := checkAll(cli, program, items, listOf(t, "skip\tsome other words\t\tp.md\t"+items[0].command)); len(got) != 1 {
+		t.Errorf("another reason must fail, got %q", got)
+	}
+	list := listOf(t, "run\t0\tno first-line check: x\tp.md\tprufyx a")
+	if runsHeader("# runs: 2\n", list) == "" || runsHeader("# runs: 1\n", list) != "" || runsHeader("", list) == "" {
+		t.Error("the head must hold the exact number of runs")
+	}
+}
+
+// The update writes new skips with the machine reason, counts them, and keeps
+// what a person wrote.
+func TestUpdateSkipReasons(t *testing.T) {
+	cli, program, items := madeUp(t, "```sh\nprufyx check x --input FILE\n```\n", 0, "PASS")
+	machine := cannotRun(items[0])
+	dir := t.TempDir()
+	name := filepath.Join(dir, "list")
+	text, problems, newSkips := regenerate(cli, program, name, items)
+	if len(problems) != 0 || newSkips != 1 || !strings.Contains(text, "skip\t"+machine+"\t\tp.md") {
+		t.Errorf("new skip: %q %d\n%s", problems, newSkips, text)
+	}
+	write := func(reason string) {
+		if err := os.WriteFile(name, []byte("skip\t"+reason+"\t\tp.md\t"+items[0].command+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("by hand: depends on the day")
+	text, _, newSkips = regenerate(cli, program, name, items)
+	if newSkips != 0 || !strings.Contains(text, "by hand: depends on the day") {
+		t.Errorf("a reason written by hand must stay: %d\n%s", newSkips, text)
+	}
+	write("old machine words")
+	text, _, newSkips = regenerate(cli, program, name, items)
+	if newSkips != 0 || !strings.Contains(text, "skip\t"+machine+"\t\tp.md") {
+		t.Errorf("a machine reason is refreshed and not counted as new: %d\n%s", newSkips, text)
+	}
+}
+
+// Lines the parser never reads, inside any fenced block, must be counted and declared.
+func TestCommandsTheParserNeverSees(t *testing.T) {
+	for name, page := range map[string]string{
+		"tilde fence": "~~~\nprufyx scan a.yaml --to kubernetes=1.2.3\n~~~\n",
+		"sudo":        "```\nsudo prufyx scan a.yaml\n```\n",
+		"variable":    "```\nFOO=1 prufyx scan a.yaml\n```\n",
+		"path":        "```\nbin/prufyx scan a.yaml\n```\n",
+		"cd and":      "```\ncd x && prufyx scan a.yaml\n```\n",
+		"tab fence":   "\t```\nprufyx scan a.yaml\n\t```\n",
+	} {
+		cli, _, items := madeUp(t, page, 0, "")
+		got := unparsedProblems(filepath.Join(cli, "docs"), items, listOf(t))
+		if len(got) != 1 {
+			t.Errorf("%s: want one problem, got %q", name, got)
+		}
+	}
+	page := "Run `prufyx scan a.yaml` in a sentence.\n\n```sh\nprufyx scan a.yaml\n```\n\n```\nprufyx: note: something\n```\n"
+	cli, _, items := madeUp(t, page, 0, "")
+	if got := unparsedProblems(filepath.Join(cli, "docs"), items, listOf(t)); len(got) != 0 {
+		t.Errorf("a parsed command, a sentence and an output line are fine, got %q", got)
+	}
+	cli, _, items = madeUp(t, "```\nsudo prufyx scan a.yaml\n```\n", 0, "")
+	declared := listOf(t, "unparsed\t1\tneeds root, never run\tp.md\t-")
+	if got := unparsedProblems(filepath.Join(cli, "docs"), items, declared); len(got) != 0 {
+		t.Errorf("a declared line must do, got %q", got)
+	}
+}
+
+// The printed answer is taken from a block that follows directly or after one line of prose.
+func TestAnswerOnlyFromABlockThatFollowsDirectly(t *testing.T) {
+	far := "```sh\nprufyx check x --from 1.0.0 --to 2.0.0\n```\n\nOne.\nTwo.\nThree.\n\n```\nsomething else\n```\n"
+	_, _, items := madeUp(t, far, 0, "")
+	if items[0].answer != "" {
+		t.Errorf("a block after three lines of prose is not the answer: %q", items[0].answer)
+	}
+	near := "```sh\nprufyx check x --from 1.0.0 --to 2.0.0\n```\n\nOutput:\n\n```\nBLOCKED\n```\n"
+	_, _, items = madeUp(t, near, 0, "")
+	if items[0].answer != "BLOCKED" {
+		t.Errorf("a block after one line of prose is the answer: %q", items[0].answer)
+	}
+}
+
+// A command printed twice is checked at every place, not only at the first.
+func TestUpdateChecksEveryPlaceOfACommandPrintedTwice(t *testing.T) {
+	block := "```sh\nprufyx check x --from 1.0.0 --to 2.0.0\n```\n\nThe exit code is `%d`.\n\n"
+	page := fmt.Sprintf(block, 10) + fmt.Sprintf(block, 11)
+	cli, program, items := madeUp(t, page, 10, "BLOCKED")
+	name := filepath.Join(t.TempDir(), "list")
+	if err := os.WriteFile(name, []byte("run\t10\tno first-line check: test\tp.md\t"+items[0].command+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, problems, _ := regenerate(cli, program, name, items)
+	if len(problems) != 1 {
+		t.Errorf("the second place states another exit and must be a problem, got %q", problems)
 	}
 }
