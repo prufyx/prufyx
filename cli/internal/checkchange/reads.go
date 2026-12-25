@@ -46,7 +46,13 @@ var editorNames = []string{".editorconfig", "renovate.json", "renovate.json5", "
 
 var (
 	// commands name a deployment tool in a line that is run.
-	commands       = regexp.MustCompile(`(?im)(^|[^\w.-])(helm|helmfile|kustomize|istioctl|cilium|kubeadm|flux|argocd|pulumi|cdk8s|terraform|tofu)($|[^\w.-])`)
+	commands = regexp.MustCompile(`(?im)(^|[^\w.-])(helm|helmfile|kustomize|istioctl|cilium|kubeadm|flux|argocd|pulumi|cdk8s|terraform|tofu|` +
+		`eksctl|talosctl|clusterctl|linkerd|velero|INSTALL_K3S_VERSION|INSTALL_RKE2_VERSION|` +
+		// A cloud command with options before the service.
+		`gcloud\s[^\n]*\bcontainer|az\s[^\n]*\baks|aws\s[^\n]*\beks)($|[^\w.-])`)
+	// versionSet is an assignment of a variable whose name says it holds a
+	// version or an image: by =, a default of ${}, or the set of fish.
+	versionSet     = regexp.MustCompile(`(?i)(^|[^\w])` + versionVariable + `(\[[^\]]*\])?\s*[:+?]?=|\$\{` + versionVariable + `:?[-=]|(^|[;&|])\s*set\s+(-\S+\s+)*` + versionVariable + `\s`)
 	kubectlChanges = regexp.MustCompile(`(?i)\bkubectl\b[^\n]*\b(apply|create|replace|set|patch)\b`)
 	// In application source a tool is named in many ways that run nothing: there
 	// only a whole command counts.
@@ -61,6 +67,19 @@ var (
 	filesUse     = regexp.MustCompile(`\.Files\b|"Files"`)
 	filesLiteral = regexp.MustCompile(`^\.Files\.(Get|GetBytes|Lines|Glob)\s+"([^"\\]*)"`)
 )
+
+const versionVariable = `(\w*(VERSION|IMAGE)|(\w*_)?TAG)`
+
+// versionLines are the lines of a script that set such a variable, in order.
+func versionLines(name string, raw []byte) []string {
+	var out []string
+	for _, line := range strings.Split(string(code(name, raw)), "\n") {
+		if line = strings.TrimSpace(line); versionSet.MatchString(line) {
+			out = append(out, line)
+		}
+	}
+	return out
+}
 
 // What a changed file is, as far as it is on the list of harmless things.
 const (
@@ -221,7 +240,13 @@ func (r *reader) documentation(name string) (bool, error) {
 	if err := r.gather(); err != nil {
 		return false, err
 	}
-	if r.all.names(name) {
+	// A README, a CHANGELOG and a LICENSE are named by much that only packages
+	// or filters them: there only a deployment file or a script counts.
+	named := r.all.names(name)
+	if stem := strings.TrimSuffix(base, path.Ext(base)); stem == "README" || stem == "CHANGELOG" || stem == "LICENSE" {
+		named = r.deploy.names(name) || r.scripts.names(name)
+	}
+	if named {
 		return false, nil
 	}
 	read, err := r.chartReads(name)
@@ -249,7 +274,8 @@ func (r *reader) harmless(name string) (bool, error) {
 		}
 	}
 	var raws [][]byte
-	for _, side := range r.sides {
+	var set [2][]string
+	for i, side := range r.sides {
 		if _, ok := side.entries[name]; !ok {
 			continue
 		}
@@ -258,9 +284,11 @@ func (r *reader) harmless(name string) (bool, error) {
 			return false, err
 		}
 		raws = append(raws, raw)
+		set[i] = versionLines(name, raw)
 	}
 	class := classOf(name, raws)
-	if class == unlisted || slices.ContainsFunc(raws, func(raw []byte) bool { return runsDeployment(name, class, raw) }) {
+	if class == unlisted || slices.ContainsFunc(raws, func(raw []byte) bool { return runsDeployment(name, class, raw) }) ||
+		class == script && !slices.Equal(set[0], set[1]) {
 		return false, nil
 	}
 	if err := r.gather(); err != nil {
