@@ -161,7 +161,8 @@ change. Giving `--source` or `--release-plan` keeps the rules described above
 - **Too new for this prufyx (exit `15`).** A package that the pinned root signed
   but this build cannot read (an unknown index format, or a `minClientVersion`
   above this build) is reported as `KNOWLEDGE_TOO_NEW_FOR_THIS_CLIENT` and exits
-  `15`. `db update`, `db import` and `db verify` change nothing and persist no trust state:
+  `15`. `db update` and `db import` install nothing and persist no trust state (only
+  the clock floor of the database may move forward); `db verify` uses no database:
   `scan` and `check` use what they used before, and a later readable package
   imports normally. The one exception is a database with a stopped update or a
   stopped first import: `scan` and `check` that use it stay refused until
