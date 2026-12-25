@@ -346,7 +346,15 @@ func randomTemp() (string, error) {
 	return ".write-" + hex.EncodeToString(b[:]), nil
 }
 func (s *storeFS) write(rel string, raw []byte, immutable bool) error {
-	if len(raw) == 0 {
+	return s.writeReplacing(rel, raw, immutable, int64(len(raw)))
+}
+
+// writeReplacing is write for a file that may already exist and be larger
+// than the new content (up to oldMax bytes): the mark of an import is replaced
+// by the mark of another one. The old file must still be a regular file, mode
+// 0600, one link, of at most oldMax bytes, or the write is refused.
+func (s *storeFS) writeReplacing(rel string, raw []byte, immutable bool, oldMax int64) error {
+	if len(raw) == 0 || oldMax < int64(len(raw)) {
 		return ErrInvalid
 	}
 	p, n, e := parentBase(rel)
@@ -359,7 +367,7 @@ func (s *storeFS) write(rel string, raw []byte, immutable bool) error {
 	}
 	defer d.Close()
 	if old, x := fdOpenFile(d, n, syscall.O_RDONLY, 0); x == nil {
-		got, rerr := readOpenRegular(old, int64(len(raw)))
+		got, rerr := readOpenRegular(old, oldMax)
 		cerr := old.Close()
 		if rerr != nil {
 			return rerr

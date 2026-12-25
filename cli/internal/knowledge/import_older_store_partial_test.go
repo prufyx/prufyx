@@ -290,11 +290,6 @@ func TestOlderStorePartialDirectoryRefusals(t *testing.T) {
 				t.Fatal(err)
 			}
 		}},
-		{"no pending record", "first", stateOnly, func(t *testing.T, ps partialStore) {
-			if err := os.Remove(filepath.Join(ps.f.store, "import-pending.json")); err != nil {
-				t.Fatal(err)
-			}
-		}},
 		{"a directory with every file that does not load", "first", partialShapes[1].keep, func(t *testing.T, ps partialStore) {
 			// All files of the completed directory, one of them changed: it is
 			// not unfinished, it is wrong.
@@ -417,7 +412,8 @@ func TestOlderStorePartialDirectoryRefusals(t *testing.T) {
 // go through the same olderStoreIntact and unfinishedStateIsRight (neither has
 // a branch that depends on the kind: the kind only decides why the strict
 // check fails, and both end in ErrUnsupportedKnowledge), so the other kind runs
-// the first case of each test.
+// the first case of each test. With the race detector (see raceCase) the other
+// kind runs nothing: only the first case of capability does.
 func inMatrix(t *testing.T, kind string, index int) bool {
 	if !raceCase(t, kind, index) {
 		return false

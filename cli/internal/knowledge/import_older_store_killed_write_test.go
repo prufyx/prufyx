@@ -113,7 +113,7 @@ func TestOlderStoreResumesAfterAKilledWrite(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					if err := verifyStoredTrustStatesAllowingOneUnfinished(store, p, selected); err != nil {
+					if err := verifyStoredTrustStatesAllowingUnfinished(store, p, selected); err != nil {
 						t.Fatalf("older-store check over every state: %v", err)
 					}
 				})
@@ -233,17 +233,10 @@ func TestOlderStoreKilledWriteRefusals(t *testing.T) {
 		{"no state.json, a file of another name", noFiles, func(t *testing.T, ps partialStore) {
 			writeTempFile(t, filepath.Join(ps.partial, "notes.txt"))
 		}},
-		{"no state.json, no pending record", noFiles, func(t *testing.T, ps partialStore) {
-			writeTempFile(t, filepath.Join(ps.partial, killedTemp))
-			if err := os.Remove(filepath.Join(ps.f.store, "import-pending.json")); err != nil {
-				t.Fatal(err)
-			}
-		}},
-		{"no state.json, a second unfinished directory", noFiles, func(t *testing.T, ps partialStore) {
-			writeTempFile(t, filepath.Join(ps.partial, killedTemp))
-			writeTempFile(t, filepath.Join(ps.f.store, "trust", "states", "abababababababababababababababababababababababababababababababab", killedTemp))
-		}},
 	}
+	// No mark and a second unfinished directory are no longer refusals: every
+	// unfinished directory that nothing names passes (see
+	// TestUnfinishedDirectoryRuleKeepsItsLine).
 	for _, kind := range olderStoreKinds {
 		for i, tc := range refusals {
 			if !inMatrix(t, kind, i) {

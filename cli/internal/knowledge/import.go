@@ -218,9 +218,48 @@ func importWithProfile(req ImportRequest, profile profileSpec, admit AdmitFunc, 
 		return ImportReceipt{}, e
 	}
 	transaction := importPending{PriorTrustStateDigest: priorDigest, PriorSelectionDigest: priorSelection, InitialRootDigest: initialDigest, PackageDigest: pkg.digest, ExpectedRevision: req.ExpectedRevision, ExpectedBundleDigest: req.ExpectedBundleDigest, ExpectedVerificationAssertionsDigest: expectedVerificationDigest, StartedAt: now.Format(time.RFC3339)}
-	active, beginErr := beginImportTransaction(store, transaction)
-	if beginErr != nil {
-		return ImportReceipt{}, beginErr
+	// A mark of ANOTHER package: that import was stopped. This one may replace
+	// its mark, but only once it has passed every check and is about to write
+	// (below), and only when the stopped import's trust is held as a floor:
+	//   - nothing accepted under that mark: the floor is the current state;
+	//   - a state accepted under it: that state must load in full, must not be
+	//     below the current one, and is the floor (this package is verified
+	//     against it, and the fresh mark carries it forward);
+	//   - an accepted state that does not load, or a first import: the answer
+	//     stays "recovery required".
+	foreign := pending != nil && !samePending(pending, transaction)
+	if foreign && pending.PackageDigest == pkg.digest {
+		// The same package with other pins (expected revision, bundle,
+		// assertions) or another prior: not a different package. The stopped
+		// import must be resumed exactly.
+		return ImportReceipt{}, fmt.Errorf("a different interrupted import must be resumed: %w", ErrRecoveryRequired)
+	}
+	base := prior
+	var floor *trustMaterial
+	if pending != nil && pending.AcceptedTrustStateDigest != "" && (prior == nil || pending.AcceptedTrustStateDigest != prior.stateDigest) {
+		var accepted *trustMaterial
+		var loadErr error
+		if prior != nil {
+			accepted, loadErr = loadTrustByDigestForProfile(store, pending.AcceptedTrustStateDigest, profile)
+		}
+		if prior != nil && loadErr == nil && stateNotBelow(prior.state, accepted.state) == nil {
+			floor, base = accepted, accepted
+			transaction.AcceptedTrustStateDigest = pending.AcceptedTrustStateDigest
+		} else if foreign {
+			return ImportReceipt{}, fmt.Errorf("a different interrupted import must be resumed: %w", ErrRecoveryRequired)
+		}
+	}
+	var active *importPending
+	ownMark := !foreign
+	if foreign {
+		pendingVersion(&transaction)
+		active = &transaction
+	} else {
+		var beginErr error
+		active, beginErr = beginImportTransaction(store, transaction)
+		if beginErr != nil {
+			return ImportReceipt{}, beginErr
+		}
 	}
 	if err = runImportHook(hook, "pending-published", store); err != nil {
 		return ImportReceipt{}, err
@@ -233,12 +272,12 @@ func importWithProfile(req ImportRequest, profile profileSpec, admit AdmitFunc, 
 		return ImportReceipt{}, err
 	}
 	refTime := &now
-	verified, err := verifyPackageForProfile(pkg, profile, prior, bootstrap, initialDigest, refTime, func(name string) error {
+	verified, err := verifyPackageDetailed(pkg, profile, base, bootstrap, initialDigest, refTime, func(name string) error {
 		if name == "metadata/timestamp.json" {
 			return runImportHook(hook, "refresh-timestamp-fetch", store)
 		}
 		return nil
-	})
+	}, nil)
 	if err != nil {
 		return ImportReceipt{}, err
 	}
@@ -257,19 +296,119 @@ func importWithProfile(req ImportRequest, profile profileSpec, admit AdmitFunc, 
 		}
 		return receipt, result
 	}
+	// finishBeforeWrite ends an import that is refused before it wrote anything
+	// (no trust state, no pointer). Its own mark goes with it, unless the mark
+	// is another import's (not replaced yet) or already holds an accepted or
+	// published state: that mark is the floor of an earlier stop and stays.
+	finishBeforeWrite := func(receipt ImportReceipt, result error) (ImportReceipt, error) {
+		// A first import that is refused leaves the store as it found it (no
+		// clock floor either), so a later readable package can still
+		// bootstrap it.
+		if prior == nil && !floorExisted {
+			if rmErr := store.remove("clock-floor.json"); rmErr != nil && !os.IsNotExist(rmErr) {
+				return failureReceipt(errors.Join(result, rmErr))
+			}
+		}
+		if !ownMark || active.AcceptedTrustStateDigest != "" || active.PublishedTrustStateDigest != "" {
+			return receipt, result
+		}
+		// A first import that finds a clock floor of an earlier try keeps the
+		// floor (it never goes down), and then the mark must stay too: a clock
+		// floor without a mark and without a trust pointer is neither an empty
+		// store nor a readable one, and no later package would be taken. A newer
+		// package replaces the mark.
+		if prior == nil && floorExisted {
+			return receipt, result
+		}
+		return finish(receipt, result)
+	}
+	refused := ImportReceipt{APIVersion: "prufyx.io/knowledge-import-receipt/v1", Status: "REJECTED", TrustStateAdvanced: false, SelectionChanged: false, TrustStateDigest: priorDigest}
+	// A package whose own signed metadata has expired accepted and wrote
+	// nothing: it is refused as expired and leaves no trace but the clock
+	// floor, which only moves forward.
+	if verified.nothingAccepted {
+		return finishBeforeWrite(refused, classifyTUFError(verified.refreshErr))
+	}
+	// Only the targets can have expired when the material was built: the
+	// timestamp and snapshot it carries are proven, and they stay recorded
+	// exactly as they always were (so an older package is still a rollback).
+	// The package is then refused as expired below, after the write, and its
+	// own mark goes with it (nothing is selected, nothing is left to resume).
+	// A first import has no earlier state to protect, and recording its
+	// initial root would block every later package ("initial root already
+	// established"): there the expired package writes nothing.
+	if prior == nil && base == nil && verified.refreshErr != nil && errors.Is(classifyTUFError(verified.refreshErr), ErrExpired) {
+		return finishBeforeWrite(refused, classifyTUFError(verified.refreshErr))
+	}
 	// A package the pinned root signed but this build cannot read must not
 	// advance trust: a later, readable package with the same TUF versions
 	// would otherwise be refused as trust advanced beyond selection forever.
 	if unsupported := unsupportedBeforePersist(req, pkg, &verified, admit); unsupported != nil {
-		// A first import leaves the store as it found it (no clock floor
-		// either), so a later readable package can still bootstrap it.
-		if prior == nil && !floorExisted {
-			if rmErr := store.remove("clock-floor.json"); rmErr != nil && !os.IsNotExist(rmErr) {
-				return failureReceipt(errors.Join(unsupported, rmErr))
+		return finishBeforeWrite(refused, unsupported)
+	}
+	// A package that replaces the mark of another import is held to the floor
+	// (see above): any refresh error, or any role below it, refuses the package
+	// before it writes anything, and the other import's mark stays as it is.
+	if foreign {
+		if verified.refreshErr != nil {
+			return finishBeforeWrite(refused, classifyTUFError(verified.refreshErr))
+		}
+		if memberErr := ensureAllPackageMembersUsed(pkg, verified.served, &verified.material); memberErr != nil {
+			return finishBeforeWrite(refused, memberErr)
+		}
+		reference := prior
+		if floor != nil {
+			reference = floor
+		}
+		if reference != nil {
+			if floorErr := stateNotBelow(reference.state, verified.material.state); floorErr != nil {
+				return finishBeforeWrite(refused, floorErr)
 			}
 		}
-		return finish(ImportReceipt{APIVersion: "prufyx.io/knowledge-import-receipt/v1", Status: "REJECTED", TrustStateAdvanced: false, SelectionChanged: false, TrustStateDigest: priorDigest}, unsupported)
+		// Every check that the import makes after its first write is made
+		// here first, without writing: a package that would be refused after
+		// the write must not advance trust or take the other import's mark.
+		if req.ExpectedVerification != nil && !verificationTrustMatches(req.ExpectedVerification, verified.material.state) {
+			return finishBeforeWrite(refused, fmt.Errorf("expected verified trust identity: %w", ErrIntegrity))
+		}
+		checkedBundle := digestBytes(verified.target)
+		if req.ExpectedBundleDigest != "" {
+			if expected, normErr := normalizeDigest(req.ExpectedBundleDigest); normErr != nil || expected != checkedBundle {
+				return finishBeforeWrite(refused, fmt.Errorf("expected bundle digest: %w", ErrIntegrity))
+			}
+		}
+		checkedAdmission, admitErr := admit(append([]byte(nil), verified.target...))
+		if admitErr != nil {
+			return finishBeforeWrite(refused, fmt.Errorf("semantic admission: %w", admitErr))
+		}
+		if admissionErr := validateAdmissionForProfile(checkedAdmission, profile); admissionErr != nil {
+			return finishBeforeWrite(refused, admissionErr)
+		}
+		if req.ExpectedRevision != "" && req.ExpectedRevision != checkedAdmission.Revision {
+			return finishBeforeWrite(refused, fmt.Errorf("expected revision: %w", ErrIntegrity))
+		}
+		if req.ExpectedVerification != nil && !verificationAdmissionMatches(req.ExpectedVerification, profile.targetPath, checkedAdmission) {
+			return finishBeforeWrite(refused, fmt.Errorf("expected verified target identity: %w", ErrIntegrity))
+		}
+		if floorErr := enforceRevisionFloor(verified.material.state.RevisionFloor, verified.material.state.RevisionFloorBundleDigest, checkedAdmission.Revision, checkedBundle); floorErr != nil {
+			return finishBeforeWrite(refused, floorErr)
+		}
+		if profile.split {
+			if _, floorErr := advanceProjectFloors(verified.material.state.ProjectFloors, verified.target); floorErr != nil {
+				return finishBeforeWrite(refused, floorErr)
+			}
+		}
+		if err = replaceMark(store, active); err != nil {
+			return ImportReceipt{}, err
+		}
+		ownMark = true
+		if err = runImportHook(hook, "pending-replaced", store); err != nil {
+			return failureReceipt(err)
+		}
 	}
+	// A mark that held an accepted or published state before this import wrote
+	// anything is the floor of an earlier stop: an expired refusal keeps it.
+	markHeldState := ownMark && (active.AcceptedTrustStateDigest != "" || active.PublishedTrustStateDigest != "")
 	stateRawBeforeAdmission, err := marshalCanonical(verified.material.state)
 	if err != nil {
 		return ImportReceipt{}, err
@@ -286,7 +425,11 @@ func importWithProfile(req ImportRequest, profile profileSpec, admit AdmitFunc, 
 	}
 	rejected := ImportReceipt{APIVersion: "prufyx.io/knowledge-import-receipt/v1", Status: "REJECTED", TrustStateAdvanced: trustChanged, SelectionChanged: false, TrustStateDigest: verified.material.stateDigest}
 	if verified.refreshErr != nil {
-		return finish(rejected, classifyTUFError(verified.refreshErr))
+		refreshResult := classifyTUFError(verified.refreshErr)
+		if markHeldState && errors.Is(refreshResult, ErrExpired) {
+			return rejected, refreshResult
+		}
+		return finish(rejected, refreshResult)
 	}
 	if err := ensureAllPackageMembersUsed(pkg, verified.served, &verified.material); err != nil {
 		return finish(rejected, err)

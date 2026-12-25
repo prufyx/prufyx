@@ -344,6 +344,18 @@ func (r runtime) databaseUpdateWithFetches(ctx context.Context, args []string, f
 			retained, output.PackageRetained = false, false
 			return finish(ExitFeedBehind)
 		}
+		if errors.Is(err, knowledge.ErrExpired) && !errors.Is(err, knowledge.ErrRecoveryRequired) {
+			// The signed metadata of the package has expired and the same file
+			// can never pass. Nothing of it was accepted. When only its targets
+			// expired on a store that holds a state, its newer timestamp and
+			// snapshot were recorded, and the receipt says so.
+			output.ReasonCode = "KNOWLEDGE_PACKAGE_METADATA_EXPIRED"
+			output.NextAction = expiredPackageNextAction(receipt.TrustStateAdvanced, "downloaded package", "nothing was changed", "run db update again later, when the feed has been republished")
+			if autoPackage {
+				retained, output.PackageRetained = false, false
+			}
+			return finish(ExitIntegrity)
+		}
 		if errors.Is(err, knowledge.ErrUnsupportedKnowledge) {
 			// The package is authentic but newer than this build understands.
 			// Trust did not advance and the store is untouched; it is never

@@ -170,18 +170,22 @@ func olderStoreIntact(store *storeFS, selected selectionPointer, profile profile
 	if verified.material.stateDigest != selected.TrustStateDigest {
 		return ErrIntegrity
 	}
-	return verifyStoredTrustStatesAllowingOneUnfinished(store, profile, selected)
+	return verifyStoredTrustStatesAllowingUnfinished(store, profile, selected)
 }
 
-// verifyStoredTrustStatesAllowingOneUnfinished is verifyStoredTrustStates for
-// the older-store check only. It lets ONE trust state directory be unfinished
-// (files missing, as a stop between two writes of persistTrustMaterial leaves
-// it) when an import is pending and the directory is not the current state,
-// not the selected one and not one the pending record names as accepted or
-// published. Every other directory must load as before. Without a valid
-// pending record, with a second unfinished directory, or with anything in
-// the directory that is changed, extra or a link, it is refused.
-func verifyStoredTrustStatesAllowingOneUnfinished(store *storeFS, profile profileSpec, selected selectionPointer) error {
+// verifyStoredTrustStatesAllowingUnfinished is verifyStoredTrustStates for
+// the older-store check only. It lets any number of trust state directories be
+// unfinished (files missing, as a stop between two writes of
+// persistTrustMaterial leaves one) when nothing names the directory: not the
+// current pointer, the selection, the pending mark (prior, accepted,
+// published) or an admission binding. No mark is needed. Every other directory
+// must load as before. Price: an old directory that nothing names, in which a
+// file was DELETED, passes too. A directory with a changed or extra file, a
+// link, a wrong name, or one that something names is refused; so is an
+// unreadable mark or binding. Nothing loads such a directory: the pointers
+// load only what they name, and verifyStoredTrustStates (open.go) still
+// refuses the whole store for it, only to classify it.
+func verifyStoredTrustStatesAllowingUnfinished(store *storeFS, profile profileSpec, selected selectionPointer) error {
 	dir, err := store.openDir("trust/states", false)
 	if err != nil {
 		return fmt.Errorf("trust states: %w", ErrIntegrity)
@@ -191,23 +195,79 @@ func verifyStoredTrustStatesAllowingOneUnfinished(store *storeFS, profile profil
 	if err != nil {
 		return fmt.Errorf("trust states: %w", ErrIntegrity)
 	}
-	unfinished := 0
+	var named map[string]bool
 	for _, name := range names {
 		digest := "sha256:" + name
 		if _, loadErr := loadTrustByDigestForProfile(store, digest, profile); loadErr == nil {
 			continue
 		}
-		pending, pendingErr := loadImportPending(store)
-		current, currentErr := loadDigestPointer(store, "trust/current.json")
-		if unfinished > 0 || pendingErr != nil || pending == nil || currentErr != nil || digest == current || digest == selected.TrustStateDigest || digest == pending.AcceptedTrustStateDigest || digest == pending.PublishedTrustStateDigest {
+		if named == nil {
+			var namedErr error
+			if named, namedErr = namedTrustStates(store, selected); namedErr != nil {
+				return fmt.Errorf("stored trust state: %w", ErrIntegrity)
+			}
+		}
+		if named[digest] || unfinishedStateIsRight(store, name, profile) != nil {
 			return fmt.Errorf("stored trust state: %w", ErrIntegrity)
 		}
-		if unfinishedStateIsRight(store, name, profile) != nil {
-			return fmt.Errorf("stored trust state: %w", ErrIntegrity)
-		}
-		unfinished++
 	}
 	return nil
+}
+
+// namedTrustStates is every trust state digest that a pointer, an admission
+// binding or the pending mark names: current, selected, prior, accepted,
+// published, and the binding of every admission. A directory in this set is
+// never let through as unfinished. Anything unreadable is an error (fail
+// closed); a missing mark or a missing binding names nothing.
+func namedTrustStates(store *storeFS, selected selectionPointer) (map[string]bool, error) {
+	named := map[string]bool{selected.TrustStateDigest: true}
+	current, err := loadDigestPointer(store, "trust/current.json")
+	if err != nil {
+		return nil, ErrIntegrity
+	}
+	named[current] = true
+	pending, err := loadImportPending(store)
+	if err != nil {
+		return nil, ErrIntegrity
+	}
+	if pending != nil {
+		for _, d := range []string{pending.PriorTrustStateDigest, pending.AcceptedTrustStateDigest, pending.PublishedTrustStateDigest} {
+			if d != "" {
+				named[d] = true
+			}
+		}
+	}
+	bundles, err := store.openDir("admissions", false)
+	if err != nil {
+		return nil, ErrIntegrity
+	}
+	bundleNames, err := bundles.Readdirnames(-1)
+	bundles.Close()
+	if err != nil {
+		return nil, ErrIntegrity
+	}
+	for _, bundle := range bundleNames {
+		receipts, openErr := store.openDir("admissions/"+bundle, false)
+		if openErr != nil {
+			return nil, ErrIntegrity
+		}
+		receiptNames, readErr := receipts.Readdirnames(-1)
+		receipts.Close()
+		if readErr != nil {
+			return nil, ErrIntegrity
+		}
+		for _, receipt := range receiptNames {
+			digest, bindErr := loadDigestPointer(store, "admissions/"+bundle+"/"+receipt+"/trust-state.json")
+			if os.IsNotExist(bindErr) || errors.Is(bindErr, syscall.ENOENT) {
+				continue
+			}
+			if bindErr != nil {
+				return nil, ErrIntegrity
+			}
+			named[digest] = true
+		}
+	}
+	return named, nil
 }
 
 var stateDirName = regexp.MustCompile(`^[0-9a-f]{64}$`)

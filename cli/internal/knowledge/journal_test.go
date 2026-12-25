@@ -49,8 +49,14 @@ func TestInitialImportFaultHooksRequireExactResume(t *testing.T) {
 			}
 			other := req
 			other.PackagePath = writeJournalFile(t, dir, "revision-2.tar", artifacts.Revision2)
-			if _, err = Import(other, journalAdmission); !errors.Is(err, ErrRecoveryRequired) {
-				t.Fatalf("different package resumed transaction: %v", err)
+			// A different package is refused (before: recovery required; now it
+			// fails its own checks, here the pins of the request, before it
+			// writes anything) and the stopped import stays to be resumed.
+			if done, importErr := Import(other, journalAdmission); !errors.Is(importErr, ErrIntegrity) || done.Status == "IMPORTED" {
+				t.Fatalf("different package: want an integrity failure: %+v %v", done, importErr)
+			}
+			if !pendingExists(t, storeRoot) {
+				t.Fatal("the mark of the stopped import is gone")
 			}
 			other = req
 			other.ExpectedRevision = ""
@@ -251,8 +257,29 @@ func TestImportSIGKILLRecoveryMatrix(t *testing.T) {
 				}
 				wrong := req
 				wrong.PackagePath = wrongPackage
-				if _, err = Import(wrong, journalAdmission); !errors.Is(err, ErrRecoveryRequired) {
-					t.Fatalf("different package resumed transaction: %v", err)
+				// A different package may replace the mark of a stopped import,
+				// but only when it passes its own checks before it writes
+				// anything. Here it does not, and the stopped import is still
+				// there to be resumed exactly.
+				wrongReceipt, err := Import(wrong, journalAdmission)
+				// The answer each case gives. Before the stopped import accepted a
+				// state, the different package fails the pins of the request
+				// (integrity). Once a state was accepted and the store already
+				// holds a revision, that state is the floor and the older
+				// package is a rollback. A first import stopped right after its
+				// first state was accepted still asks for the exact retry.
+				wantErr := ErrIntegrity
+				acceptedBefore := stage != "pending-published" && stage != "refresh-timestamp-fetch" && stage != "refresh-returned" && stage != "metadata-state-published"
+				if established && acceptedBefore {
+					wantErr = ErrRollback
+				} else if !established && stage == "metadata-pending-accepted" {
+					wantErr = ErrRecoveryRequired
+				}
+				if !errors.Is(err, wantErr) || wrongReceipt.Status == "IMPORTED" {
+					t.Fatalf("different package: want %v: %+v %v", wantErr, wrongReceipt, err)
+				}
+				if !pendingExists(t, storeRoot) {
+					t.Fatalf("the mark of the stopped import is gone after %v", err)
 				}
 				receipt, retryErr := Import(req, journalAdmission)
 				if retryErr != nil || receipt.Status != "IMPORTED" {
