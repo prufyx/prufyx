@@ -44,12 +44,22 @@ func TestSameSecretPayloadMadeAnew(t *testing.T) {
 	t.Parallel()
 	head := "apiVersion: v1\nkind: Secret\nmetadata: {name: s, namespace: shop}\n"
 	of := func(data string) []byte { return []byte(head + "data: {" + data + "}\n") }
+	applied := func(value string) []byte {
+		return []byte(head[:len(head)-2] + ", annotations: {kubectl.kubernetes.io/last-applied-configuration: " + value + "}}\n")
+	}
 	for name, tc := range map[string]struct {
 		old, again, next []byte
 		same, anew       bool
 	}{
-		"made anew":               {of("p: a"), of("p: b"), of("p: c"), true, true},
-		"there once only":         {of("p: a, q: k"), of("q: k"), of("q: k"), true, true},
+		"made anew": {of("p: a"), of("p: b"), of("p: c"), true, true},
+		// An entry that goes or comes is a change, whatever it holds.
+		"a random entry goes":          {of("p: a, q: k"), of("p: b, q: k"), of("q: k"), false, false},
+		"a random entry comes":         {of("q: k"), of("p: b, q: k"), of("p: c, q: k"), false, false},
+		"there once only":              {of("p: a, q: k"), of("q: k"), of("q: k"), false, false},
+		"anchored copy, no second":     {applied("&a x"), nil, applied("&a y"), false, false},
+		"anchored copy, renders alike": {applied("&a x"), applied("&a x"), applied("&a y"), false, false},
+		"copy that goes":               {applied("a"), applied("b"), []byte(head), false, false},
+		"copy made anew":               {applied("a"), applied("b"), applied("c"), true, true},
 		"another entry differs":   {of("p: a, q: k"), of("p: b, q: k"), of("p: c, q: l"), false, true},
 		"a new entry":             {of("p: a"), of("p: b"), of("p: c, q: k"), false, true},
 		"an entry that goes":      {of("p: a, q: k"), of("p: b, q: k"), of("p: c"), false, true},
