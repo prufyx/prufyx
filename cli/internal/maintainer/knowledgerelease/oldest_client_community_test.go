@@ -84,7 +84,7 @@ func TestOldestClientRefusesListedFamilyTooNewCommunityRow(t *testing.T) {
 // shipped, and no left-out project stays in the index.
 func TestReleaseCountsTheCommunityProjectsTheOldestClientDoesNotKnow(t *testing.T) {
 	o := projectsFixture(t)
-	o.OldestClient = "v0.1.0-beta.1"
+	o.OldestClient = cncfcheck.PublicationClientFloor
 	result, err := Run(o)
 	if err != nil {
 		t.Fatal(err)
