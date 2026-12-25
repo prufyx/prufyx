@@ -239,7 +239,7 @@ func containerArgs(knowledge Knowledge, now time.Time, report *scanreport.Report
 		// The declared reading also names it where the plain one recognised
 		// nothing: it says why the declared image was not read.
 		short, shortClaim, shortDecided := plain, claim, decided
-		if passes || plain.why == argsNoWorkload {
+		if passes || len(plain.recognised) == 0 {
 			short = found
 			shortClaim, shortDecided = declaredClaims[id]
 		}
