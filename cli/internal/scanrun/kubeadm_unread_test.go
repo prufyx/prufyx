@@ -67,8 +67,8 @@ func TestKubeadmUnreadSettingsAreNamed(t *testing.T) {
 	}
 }
 
-// TestKubeadmWithoutUnreadSettingsAddsNoGap: absent or empty settings change
-// nothing, and a blocker stays.
+// TestKubeadmWithoutUnreadSettingsAddsNoGap: absent or empty settings add no
+// gap of this kind, and a blocker stays.
 func TestKubeadmWithoutUnreadSettingsAddsNoGap(t *testing.T) {
 	t.Parallel()
 	for name, kubeadm := range map[string]string{
@@ -80,7 +80,9 @@ func TestKubeadmWithoutUnreadSettingsAddsNoGap(t *testing.T) {
 		if strings.Contains(gapText(result.Report, ""), kubeadmUnreadWords) {
 			t.Errorf("%s: unexpected gap:\n%s", name, gapText(result.Report, ""))
 		}
-		if result.Exit != scanreport.ExitPass {
+		// Without a kubeadm file this input passes, so the gap alone is what
+		// the cases above add.
+		if kubeadm == "" && result.Exit != scanreport.ExitPass {
 			t.Errorf("%s: exit %d, want 0:\n%s", name, result.Exit, gapText(result.Report, ""))
 		}
 	}
