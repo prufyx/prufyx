@@ -286,14 +286,15 @@ spec:
 		t.Errorf("control: the image is not in the unredacted report\n%s", report)
 	}
 	// A declared image of the private registry: a comparison is made and
-	// reported, and only the two names for one repository are refused.
+	// reported. Two names for one repository are refused, and so is a --from
+	// that the tag of the project's own image contradicts.
 	for name, run := range map[string]struct {
 		refused bool
 		extra   []string
 	}{
 		"declared image":            {false, []string{"--project-image", "thanos=qzregistry.example/qzteam/thanos"}},
 		"declared and versions":     {false, []string{"--project-image", "thanos=qzregistry.example/qzteam/thanos", "--from", "thanos=0.41.0", "--to", "thanos=0.42.4"}},
-		"contradicting version":     {false, []string{"--project-image", "thanos=qzregistry.example/qzteam/thanos", "--from", "thanos=0.30.0"}},
+		"contradicting version":     {true,[]string{"--project-image", "thanos=qzregistry.example/qzteam/thanos", "--from", "thanos=0.30.0"}},
 		"declared as prometheus":    {false, []string{"--project-image", "prometheus=qzregistry.example/qzteam/thanos"}},
 		"declared, not used":        {false, []string{"--project-image", "thanos=qzregistry.example/qzteam/unused"}},
 		"one repository, two names": {true, []string{"--project-image", "thanos=qzregistry.example/qzteam/thanos", "--project-image", "cortex=qzregistry.example/qzteam/thanos"}},
