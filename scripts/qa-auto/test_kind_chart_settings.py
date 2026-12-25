@@ -131,19 +131,28 @@ class Committed(unittest.TestCase):
         doc = kind_requests.read(HERE / "kind_requests.json")
         table = kind_requests.read_settings(HERE / "kind_chart_settings.json")
         counts = {}
+        # the appVersion of the new chart, where the chart's own version does not say it
+        operator = {
+            "kube-prometheus-stack": {"96.9.5": "0.96.0", "96.9.1": "0.96.0", "96.8.2": "0.96.0", "96.8.0": "0.96.0",
+                                      "93.1.2": "0.95.2", "93.0.0": "0.95.1", "92.14.1": "0.94.2",
+                                      "91.5.3": "0.94.1", "91.0.0": "0.94.0", "88.4.0": "0.93.1"},
+            "ps-operator": {"0.11.1": "0.11.0", "0.9.1": "0.9.0", "0.6.1": "0.6.0", "0.3.1": "0.3.0"},
+        }
         for one in doc["steps"]:
             if one["chart"] not in ("kube-prometheus-stack", "ps-operator") or one["definitions"] != "differ":
                 continue
             pair = "%s %s to %s" % (one["chart"], one["from"], one["to"])
             self.assertNotIn((one["chart"], one["repository"].rstrip("/")), table, pair)
             self.assertIn("files", one.get("definitionsApply", {}), pair)
-            # both percona charts and operators carry one version number; the stack's 96 line ships operator v0.96.0
-            version = "/v0.96.0/" if one["chart"] == "kube-prometheus-stack" else "/v%s/" % one["to"]
+            # a percona chart without an entry carries the operator's own version number; a stack release has to be named
+            app = operator[one["chart"]].get(one["to"], one["to"] if one["chart"] == "ps-operator" else None)
+            self.assertIsNotNone(app, pair)
+            version = "/v%s/" % app
             urls = [f["url"] for f in one["definitionsApply"]["files"]]
             self.assertTrue(all(version in url for url in urls), pair)
             self.assertEqual(len(urls), 10 if one["chart"] == "kube-prometheus-stack" else 1, pair)
             counts[one["chart"]] = counts.get(one["chart"], 0) + 1
-        self.assertEqual(counts, {"kube-prometheus-stack": 7, "ps-operator": 10})
+        self.assertEqual(counts, {"kube-prometheus-stack": 25, "ps-operator": 30})
 
     def test_project_steps_apply_the_documented_definitions(self):
         doc = json.loads((HERE / "kind_queue_definitions.json").read_text())
