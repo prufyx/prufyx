@@ -13,7 +13,7 @@ import (
 const (
 	externalSecretsPURL   = "pkg:github/external-secrets/external-secrets"
 	externalSecretsSource = "https://github.com/external-secrets/external-secrets/blob/bc543332d900/docs/guides/migration-3.0.md#L72"
-	externalSecretsMust   = "a release older than 0.16.0 must upgrade to 2.x first"
+	externalSecretsMust   = "below 0.16.0 must upgrade to 2.x first"
 )
 
 // Upstream states one limit for External Secrets Operator: below 0.16.0, 3.x
@@ -27,7 +27,8 @@ func TestRefusedStepExternalSecrets(t *testing.T) {
 		if !refused || !strings.Contains(why.sentence, externalSecretsMust) || why.source != externalSecretsSource {
 			t.Errorf("%s -> %s: %t %q %q", c.from, c.to, refused, why.sentence, why.source)
 		}
-		if action := why.action(); len(action) > scanreport.MaxText || !strings.Contains(action, externalSecretsSource) {
+		// The gap keeps the whole sentence beside the source.
+		if action := why.action(); len(action) > scanreport.MaxText || !strings.Contains(action, externalSecretsMust) || !strings.Contains(action, externalSecretsSource) {
 			t.Errorf("%s -> %s: action %q", c.from, c.to, action)
 		}
 	}
@@ -64,7 +65,7 @@ func TestRefusedStepExternalSecrets(t *testing.T) {
 // scan says it first, with the source, and gives the step no pass word.
 func TestScanExternalSecretsBelow016IsNotOneStepInto3(t *testing.T) {
 	t.Parallel()
-	const sentence = "The direct step from 0.15.1 to 3.0.0 is not allowed by External Secrets Operator; " + externalSecretsMust + "."
+	const sentence = "The direct step from 0.15.1 to 3.0.0 is not allowed by External Secrets; " + externalSecretsMust + "."
 	result := refusedScan(t, settingsDoc, "external-secrets", "0.15.1", "3.0.0")
 	if result.Exit != scanreport.ExitUnknown || result.Report.Verdict != scanreport.VerdictUnknown {
 		t.Errorf("exit %d verdict %s", result.Exit, result.Report.Verdict)

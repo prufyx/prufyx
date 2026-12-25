@@ -86,7 +86,7 @@ func refusedStep(component, from, to string) (stepRefusal, bool) {
 	case crossplaneComponent:
 		name, source = "Crossplane", crossplaneOneMinor
 	case externalSecretsComponent:
-		name, source = "External Secrets Operator", externalSecretsTo3
+		name, source = "External Secrets", externalSecretsTo3
 	default:
 		return stepRefusal{}, false
 	}
@@ -162,7 +162,7 @@ func externalSecretsStep(name, from, to string, f, t [3]int) (stepRefusal, bool)
 		// The pinned page speaks of 3.0 only.
 		return unconfirmedStep(name, from, to, ""), true
 	}
-	return stepRefusal{sentence: "The direct step from " + from + " to " + to + " is not allowed by " + name + "; a release older than 0.16.0 must upgrade to 2.x first.", source: externalSecretsTo3}, true
+	return stepRefusal{sentence: "The direct step from " + from + " to " + to + " is not allowed by " + name + "; below 0.16.0 must upgrade to 2.x first.", source: externalSecretsTo3}, true
 }
 
 // minorLines are the lines major.first up to, not including, major.end. A very
