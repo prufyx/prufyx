@@ -5,6 +5,8 @@ package chartcrds
 import (
 	"bytes"
 	"errors"
+	"maps"
+	"slices"
 	"testing"
 )
 
@@ -27,6 +29,63 @@ func TestEmbeddedTable(t *testing.T) {
 	for _, miss := range [][3]string{{"other", "1.0.0", "1.0.1"}, {"traefik", "39.0.9", "999.0.0"}, {"traefik", "999.0.0", "43.4.0"}} {
 		if _, found, err := table.Diff(miss[0], miss[1], miss[2]); found || err != nil {
 			t.Fatalf("%v: %v %v", miss, found, err)
+		}
+	}
+}
+
+// lostVersions names every release old records that next does not. The
+// generator fails on any (see realtags_test.go).
+func lostVersions(old, next *Table) []string {
+	var out []string
+	for _, c := range old.Charts {
+		kept, _ := next.Chart(c.Chart)
+		for _, v := range c.Versions {
+			if !slices.ContainsFunc(kept.Versions, func(n TableVersion) bool { return n.Version == v.Version }) {
+				out = append(out, c.Chart+" "+v.Version)
+			}
+		}
+	}
+	return out
+}
+
+func TestLostVersions(t *testing.T) {
+	table := func(charts map[string][]string) *Table {
+		out := &Table{}
+		for _, name := range slices.Sorted(maps.Keys(charts)) {
+			c := TableChart{Chart: name}
+			for _, v := range charts[name] {
+				c.Versions = append(c.Versions, TableVersion{Version: v})
+			}
+			out.Charts = append(out.Charts, c)
+		}
+		return out
+	}
+	old := table(map[string][]string{"a": {"1.0.0", "1.1.0"}, "b": {"2.0.0"}})
+	for name, tc := range map[string]struct {
+		next map[string][]string
+		want []string
+	}{
+		"same":            {map[string][]string{"a": {"1.0.0", "1.1.0"}, "b": {"2.0.0"}}, nil},
+		"more":            {map[string][]string{"a": {"1.0.0", "1.1.0", "1.2.0"}, "b": {"2.0.0"}, "c": {"1.0.0"}}, nil},
+		"release left":    {map[string][]string{"a": {"1.1.0"}, "b": {"2.0.0"}}, []string{"a 1.0.0"}},
+		"release swapped": {map[string][]string{"a": {"1.0.0", "1.2.0"}, "b": {"2.0.0"}}, []string{"a 1.1.0"}},
+		"chart left":      {map[string][]string{"a": {"1.0.0", "1.1.0"}}, []string{"b 2.0.0"}},
+	} {
+		if got := lostVersions(old, table(tc.next)); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
+// A table that records no chart is refused: it would leave every step unnamed.
+func TestTableOfNoChartRefused(t *testing.T) {
+	for name, charts := range map[string][]TableChart{"empty list": {}, "no list": nil} {
+		raw, err := encodeTable(&Table{Schema: TableSchema, Definitions: map[string]Definition{}, Sets: map[string][]string{}, Charts: charts})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := parseTable(raw); !errors.Is(err, ErrRefused) {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }

@@ -27,6 +27,7 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/cncfknowledge"
 	"github.com/prufyx/prufyx/cli/internal/cncfprepare"
 	"github.com/prufyx/prufyx/cli/internal/constraintengine"
+	"github.com/prufyx/prufyx/cli/internal/extract/chartcrds"
 	"github.com/prufyx/prufyx/cli/internal/intake"
 	knowledgestore "github.com/prufyx/prufyx/cli/internal/knowledge"
 	"github.com/prufyx/prufyx/cli/internal/knowledgeage"
@@ -602,7 +603,7 @@ func Run(request Request, options Options) (Result, error) {
 		noKnowledgeNext(report.CustomResources, knowledge, setAside)
 	}
 	dropShadowedNotDetected(&report)
-	if err := chartCRDSteps(&report); err != nil {
+	if err := chartCRDSteps(&report, declaredCharts, chartcrds.LoadTable); err != nil {
 		return Result{}, err
 	}
 	if pinnedNowGap != nil {

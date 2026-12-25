@@ -133,12 +133,11 @@ func releases(t *testing.T, repo, chart string, floor [3]int) []TableInput {
 }
 
 func TestRealTags(t *testing.T) {
-	var current *Table
-	if !*update {
-		var err error
-		if current, err = parseTable(tableData); err != nil {
-			t.Fatal(err)
-		}
+	// The file as it is: what is derived again, and what an update must not
+	// lose.
+	current, err := parseTable(tableData)
+	if err != nil {
+		t.Fatal(err)
 	}
 	b := builder{t: t, table: &Table{Schema: TableSchema, Definitions: map[string]Definition{}, Sets: map[string][]string{}}}
 	for _, r := range recorded {
@@ -159,7 +158,8 @@ func TestRealTags(t *testing.T) {
 			side, name, s, err := readChart(Source{Data: download(t, in.URL), SHA256: in.SHA256})
 			// A release that is refused, for one when the archive is not
 			// the one the index names, is left out: scan then says a step
-			// from it was not compared. A recorded release must still read.
+			// from it was not compared. A recorded release must still read:
+			// an update that would lose one fails below.
 			if *update && errors.Is(err, ErrRefused) {
 				t.Logf("left out %s: %v", in.URL, err)
 				continue
@@ -190,6 +190,9 @@ func TestRealTags(t *testing.T) {
 	}
 	t.Logf("table: %d bytes, %d definitions, %d sets", len(raw), len(b.table.Definitions), len(b.table.Sets))
 	if *update {
+		if lost := lostVersions(current, b.table); len(lost) > 0 {
+			t.Fatalf("not written, recorded releases would be lost: %s", strings.Join(lost, ", "))
+		}
 		if err := os.WriteFile("data/chart-crds.json", raw, 0o644); err != nil {
 			t.Fatal(err)
 		}

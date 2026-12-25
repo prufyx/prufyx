@@ -17,16 +17,22 @@ import (
 // chart step whose chart is recorded. It reads the inventory and only adds
 // gaps: no pass and no finding, so it can never make a call pass. A step it
 // cannot compare is said to be not compared.
-func chartCRDSteps(report *scanreport.Report) error {
+//
+// The inventory names a declared chart without its repository, so the source
+// its declaration resolved to is taken from declared.
+func chartCRDSteps(report *scanreport.Report, declared map[string]*chartDeclaration, load func() (*chartcrds.Table, error)) error {
 	for _, component := range report.Inventory {
 		if component.Chart == "" || component.Target == "" {
 			continue
 		}
-		table, err := chartcrds.LoadTable()
+		table, err := load()
 		if err != nil {
 			return ErrIntegrity
 		}
 		name, source, withSource := strings.Cut(component.Chart, "@")
+		if decl := declared[component.Name]; decl != nil {
+			source, withSource = decl.chart.Source, true
+		}
 		chart, recorded := table.Chart(name)
 		if !recorded {
 			continue

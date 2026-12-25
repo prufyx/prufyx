@@ -104,6 +104,10 @@ func parseTable(raw []byte) (*Table, error) {
 	if same, err := encodeTable(&t); err != nil || !bytes.Equal(same, raw) {
 		return nil, refuse("table is not in its generated form")
 	}
+	// A table of no chart would leave every step unnamed.
+	if len(t.Charts) == 0 {
+		return nil, refuse("table records no chart")
+	}
 	usedDefs, usedSets := map[string]bool{}, map[string]bool{}
 	input := func(in TableInput) error {
 		sum, ok := strings.CutPrefix(in.SHA256, "sha256:")
