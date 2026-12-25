@@ -16,17 +16,34 @@ import (
 	"testing"
 	"time"
 
+	"github.com/prufyx/prufyx/cli/internal/buildidentity"
 	"github.com/prufyx/prufyx/cli/internal/cncfcheck"
 	"github.com/prufyx/prufyx/cli/internal/maintainer/knowledgepublish"
 )
 
 // pinnedClientSourceEnv names a directory that holds the source tree of the
 // oldest supported client (the commit in cli/knowledge/oldest-supported-client.txt,
-// for example from `git archive`). The test builds that client with the release
-// version stamp and runs it against signed packages; it is an integration test
-// (it compiles three programs) and is skipped when the variable is unset. The
-// tree is only read: the control helper is built in a temporary copy.
+// for example from `git archive`). The tests build that client with the release
+// version stamp and run it against signed packages; they are integration tests
+// (they compile several programs) and are skipped when the variable is unset.
+// The CI step "Pinned client refuses the listed family as too new" sets it and
+// runs them with -v, so a skip shows. The tree is only read: the control
+// helper is built in a temporary copy.
 const pinnedClientSourceEnv = "PRUFYX_PINNED_CLIENT_SRC"
+
+// releasedClient is a release below the oldest supported client: its commit is
+// the one its tag names. The tests read its tree out of the repository history,
+// never from the network.
+type releasedClient struct{ version, commit string }
+
+// releasedClientsBelowThePin are the releases that no longer count as
+// supported: every publication names the oldest supported client as its
+// minimum, so these refuse it as too new. v0.1.0-beta.1 is the one release
+// that predates the listed family.
+var releasedClientsBelowThePin = []releasedClient{
+	{"v0.1.0-beta.1", "6703b7bf4ae53d16a608bf737a1b55c2d5eaf76a"},
+	{"v0.1.0-beta.2", "aba49d835a1c25c10a42befd9ec38a033de415b7"},
+}
 
 // evidenceHorizon is where shiftEvidence puts the earliest evidence end of a
 // fixture pack: after the test clock by more than any lifetime a release or
@@ -184,6 +201,78 @@ func buildClient(t *testing.T, cliDir, program, version, out string) {
 	}
 }
 
+// releasedClientSource extracts the tree of a released client out of the
+// history of this checkout into a new private directory and returns it (the
+// directory that holds cli/, like PRUFYX_PINNED_CLIENT_SRC). It never skips: a
+// history that lacks the commit is a failure with the reason, because the proof
+// that an old client refuses a publication would otherwise vanish unseen. The
+// CI step checks out the full history with its tags (fetch-depth 0). When the
+// tag of the release exists it must name the commit written here.
+func releasedClientSource(t *testing.T, c releasedClient) string {
+	t.Helper()
+	git := func(args ...string) ([]byte, error) { return exec.Command("git", args...).Output() }
+	top, err := git("rev-parse", "--show-toplevel")
+	if err != nil {
+		t.Fatalf("the tree of %s is read from the git history and git is not usable here: %v", c.version, err)
+	}
+	root := strings.TrimSpace(string(top))
+	if _, err := git("-C", root, "cat-file", "-e", c.commit+"^{commit}"); err != nil {
+		t.Fatalf("the history of this checkout lacks %s (%s): fetch it in full, with tags (fetch-depth 0): %v", c.version, c.commit, err)
+	}
+	if out, err := git("-C", root, "rev-parse", "--verify", "--quiet", "refs/tags/"+c.version+"^{commit}"); err == nil && strings.TrimSpace(string(out)) != c.commit {
+		t.Fatalf("the tag %s names %s, the test expects %s", c.version, strings.TrimSpace(string(out)), c.commit)
+	}
+	work := t.TempDir()
+	archive := filepath.Join(work, "release.tar")
+	if out, err := exec.Command("git", "-C", root, "archive", "--format=tar", "-o", archive, c.commit).CombinedOutput(); err != nil {
+		t.Fatalf("git archive %s: %v\n%s", c.commit, err, out)
+	}
+	dest := filepath.Join(work, "src")
+	if err := os.Mkdir(dest, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("tar", "-x", "-C", dest, "-f", archive).CombinedOutput(); err != nil {
+		t.Fatalf("extract %s: %v\n%s", c.version, err, out)
+	}
+	if _, err := os.Stat(filepath.Join(dest, "cli", "go.mod")); err != nil {
+		t.Fatalf("the tree of %s holds no cli/go.mod: %v", c.version, err)
+	}
+	return dest
+}
+
+// builtClient is a released client with the package its own release code signs
+// (the control: a package that client accepts, so that its refusal of another
+// package is caused by that package and not by the harness).
+type builtClient struct {
+	client     string // the prufyx-community program
+	controlTar string
+}
+
+// buildReleasedClient builds the client of the source tree src (the directory
+// that holds cli/) stamped version, and the tar of the package its own release
+// code signs over its own knowledge, shifted to the test clock, with the keys,
+// root and revision of o.
+func buildReleasedClient(t *testing.T, src, version string, now time.Time, o Options) builtClient {
+	t.Helper()
+	cli := filepath.Join(src, "cli")
+	if _, err := os.Stat(filepath.Join(cli, "go.mod")); err != nil {
+		t.Fatalf("%s holds no cli/go.mod: %v", src, err)
+	}
+	bin := t.TempDir()
+	client, helper := filepath.Join(bin, "client"), filepath.Join(bin, "pinned-control")
+	buildClient(t, cli, "prufyx-community", version, client)
+	buildPinnedControl(t, cli, version, helper, now)
+	out := filepath.Join(filepath.Dir(o.OutputDir), "control-"+version)
+	cmd := exec.Command(helper, "-now", now.Format(time.RFC3339),
+		"-revision", o.Revision, "-root", o.Root, "-root-digest", o.RootDigest,
+		"-targets-key", o.TargetsKey, "-snapshot-key", o.SnapshotKey, "-timestamp-key", o.TimestampKey,
+		"-passphrase-file", o.PassphraseFile, "-output-dir", out)
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("the release code of %s: %v\n%s", version, err, output)
+	}
+	return builtClient{client: client, controlTar: filepath.Join(out, "cncf-projects-"+o.Revision+".tar")}
+}
+
 type clientRun struct {
 	code           int
 	stdout, stderr string
@@ -214,118 +303,162 @@ func runVerify(t *testing.T, client, tarPath string, o Options, revision string)
 	return run
 }
 
-// TestOldestClientRefusesListedFamilyTooNew builds the pinned oldest supported
-// client with its release stamp and runs `db verify` on packages signed with
-// the same root:
-//   - a package that carries the listed family and names the floor: exit 15,
-//     "too new", never an integrity failure (exit 3);
-//   - the control, a package without the family built and signed by the
-//     pinned engine's own release code: exit 0 with VERIFIED;
-//   - the same family package read by a client at the floor: exit 0.
+// namePublicationMinimum makes the index of the family package fixture name the
+// oldest supported client as its minimum, the way every publication does (the
+// fixture builder is not a publication and names only the family floor).
+func namePublicationMinimum(t *testing.T, version string) func(cncfcheck.ExternalTarget) cncfcheck.ExternalTarget {
+	t.Helper()
+	return func(index cncfcheck.ExternalTarget) cncfcheck.ExternalTarget {
+		was := []byte(`,"minClientVersion":"` + cncfcheck.ListedFamilyFloor + `"`)
+		if !bytes.Contains(index.Bytes, was) {
+			t.Error("the index does not carry the family floor")
+			return index
+		}
+		index.Bytes = bytes.Replace(index.Bytes, was, []byte(`,"minClientVersion":"`+version+`"`), 1)
+		return index
+	}
+}
+
+// TestOldestClientRefusesListedFamilyTooNew proves, with real programs, what
+// the knowledge feed does to the clients on both sides of the pin. The pin is
+// the oldest supported client (cli/knowledge/oldest-supported-client.txt),
+// built from PRUFYX_PINNED_CLIENT_SRC; the releases below it are built from
+// their own commits out of the history of the checkout. A package of this tree
+// carries the listed family and, like every publication, names the oldest
+// supported client as its minimum:
+//   - the pinned client reads it: exit 0 with VERIFIED (a pinned client that
+//     turns the publication away would stop the feed for every supported
+//     client);
+//   - a client of this tree at the pin version reads it too;
+//   - every release below the pin (v0.1.0-beta.1 and v0.1.0-beta.2) refuses it
+//     as too new: exit 15 with "upgrade prufyx to >= <pin>", never an
+//     integrity failure (exit 3);
+//   - the control, the package a client's own release code signs, is accepted
+//     by that client (exit 0 with VERIFIED), so the refusals above are caused by
+//     the content of the package and not by the root, the keys, the revision
+//     or the layout of the harness. It is built by that client's own code and
+//     not this tree's: a package of this tree is read by a released client
+//     through the base capability mark in its index, which
+//     TestOldestClientRefusesListedFamilyTooNewCommunityTargets proves for the
+//     pinned client.
 //
-// The control proves the harness (root, keys, revision and digest
-// assertions, package layout) is one the pinned client accepts, so its exit
-// 15 on the family package is caused by that package's content. It is built
-// by the pinned release code, not this tree's, so that the control does not
-// depend on this tree's publisher (a package of this tree is read by the
-// pinned client through the base capability mark in its index; the test
-// TestOldestClientRefusesListedFamilyTooNewCommunityTargets proves that). It no longer runs the pinned release command: that command packs
-// the pinned embedded knowledge as it is and reads the wall clock, so it
-// fails for good once that knowledge's evidence has expired. Instead a helper
-// built in a temporary copy of the pinned tree runs the same release code
-// over the pinned knowledge with every evidence time moved by one offset to
-// the test clock (shiftEvidence). The family packages get the same shift, so
-// no package of this test expires with this tree's or the pinned data.
+// The controls and the family packages use evidence times moved to the test
+// clock (shiftEvidence), so none of them expires with the wall clock.
 //
-// It also records what the pinned client does with a family package that does
-// not name the floor (the defect the floor closes): a refusal for another cause (engine capability) at best.
+// It also records what v0.1.0-beta.1, the release that predates the family,
+// does with a family package that names no minimum at all (the defect the
+// floor closes): a refusal for another cause (engine capability) at best.
+//
+// Where the old trees come from: git archive of the commits above, out of the
+// history that the CI step checks out in full. A missing commit fails the
+// test; it never skips. Without PRUFYX_PINNED_CLIENT_SRC the whole test is
+// skipped, as before: the step sets it and runs this test with -v.
 func TestOldestClientRefusesListedFamilyTooNew(t *testing.T) {
 	src := os.Getenv(pinnedClientSourceEnv)
 	if src == "" {
 		t.Skipf("integration test: set %s to the source tree of the oldest supported client", pinnedClientSourceEnv)
 	}
-	pinCLI := filepath.Join(src, "cli")
-	if _, err := os.Stat(filepath.Join(pinCLI, "go.mod")); err != nil {
-		t.Fatalf("%s=%s holds no cli/go.mod: %v", pinnedClientSourceEnv, src, err)
-	}
 	pinVersion := pinFileVersion(t)
+	if !buildidentity.AtLeast(pinVersion, cncfcheck.PublicationClientFloor) {
+		t.Fatalf("the oldest supported client %s is below the publication floor %s", pinVersion, cncfcheck.PublicationClientFloor)
+	}
+	for _, c := range releasedClientsBelowThePin {
+		if buildidentity.AtLeast(c.version, pinVersion) {
+			t.Fatalf("%s is not below the oldest supported client %s", c.version, pinVersion)
+		}
+	}
 	// The pinned client checks role expiry against the wall clock, so the
 	// test clock is the wall clock; every evidence window follows it.
 	now := time.Now().UTC().Truncate(time.Second)
-	bin := t.TempDir()
-	pinned, pinnedControl, floorClient := filepath.Join(bin, "pinned"), filepath.Join(bin, "pinned-control"), filepath.Join(bin, "at-floor")
-	buildClient(t, pinCLI, "prufyx-community", pinVersion, pinned)
-	buildPinnedControl(t, pinCLI, pinVersion, pinnedControl, now)
-	buildClient(t, filepath.Join("..", "..", ".."), "prufyx-community", cncfcheck.ListedFamilyFloor, floorClient)
 
-	// The family package: signed by this tree's release with the pin at the floor.
-	withListedPackAt(t, now, nil)
+	// The family package: signed by this tree's release for the pin, naming
+	// the pin as its minimum client.
+	withListedPackAt(t, now, namePublicationMinimum(t, pinVersion))
 	o := projectsFixture(t)
 	o.Now = now
-	o.OldestClient = cncfcheck.ListedFamilyFloor
+	o.OldestClient = pinVersion
 	if _, err := Run(o); err != nil {
 		t.Fatal(err)
 	}
 	familyTar := filepath.Join(o.OutputDir, "cncf-projects-"+o.Revision+".tar")
 
-	// The control: the pinned engine's own release code over the pinned
-	// knowledge shifted to the test clock, same revision, keys and root.
-	control := filepath.Join(filepath.Dir(o.OutputDir), "control")
-	cmd := exec.Command(pinnedControl, "-now", now.Format(time.RFC3339),
-		"-revision", o.Revision, "-root", o.Root, "-root-digest", o.RootDigest,
-		"-targets-key", o.TargetsKey, "-snapshot-key", o.SnapshotKey, "-timestamp-key", o.TimestampKey,
-		"-passphrase-file", o.PassphraseFile, "-output-dir", control)
-	if output, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("the pinned release code: %v\n%s", err, output)
-	}
-	controlTar := filepath.Join(control, "cncf-projects-"+o.Revision+".tar")
-
-	got := runVerify(t, pinned, familyTar, o, o.Revision)
-	t.Logf("pinned %s, family package with the floor: exit %d stderr=%q", pinVersion, got.code, strings.TrimSpace(got.stderr))
-	if got.code != 15 || !strings.Contains(got.stderr, "too new") || !strings.Contains(got.stderr, "upgrade prufyx to >= "+cncfcheck.ListedFamilyFloor) {
-		t.Fatalf("pinned client on the family package: exit %d, want 15 with too new and the floor; stdout=%q stderr=%q", got.code, got.stdout, got.stderr)
-	}
-	got = runVerify(t, pinned, controlTar, o, o.Revision)
-	t.Logf("pinned %s, control package: exit %d", pinVersion, got.code)
-	if got.code != 0 || !json.Valid([]byte(got.stdout)) || !strings.Contains(got.stdout, "VERIFIED") {
-		t.Fatalf("pinned client on the control package: exit %d stdout=%q stderr=%q", got.code, got.stdout, got.stderr)
-	}
-	got = runVerify(t, floorClient, familyTar, o, o.Revision)
-	t.Logf("client at the floor %s, family package: exit %d", cncfcheck.ListedFamilyFloor, got.code)
-	if got.code != 0 || !strings.Contains(got.stdout, "VERIFIED") {
-		t.Fatalf("client at the floor on the family package: exit %d stdout=%q stderr=%q", got.code, got.stdout, got.stderr)
-	}
-
-	// The defect: the same family package without the floor. The publish guard
-	// refuses to write it, so the guard is lifted for this one build only.
-	member := []byte(`,"minClientVersion":"` + cncfcheck.ListedFamilyFloor + `"`)
-	dropFloor := func(index cncfcheck.ExternalTarget) cncfcheck.ExternalTarget {
-		if !bytes.Contains(index.Bytes, member) {
-			t.Fatal("the index does not carry the floor")
+	t.Run("the pinned client accepts the publication", func(t *testing.T) {
+		pinned := buildReleasedClient(t, src, pinVersion, now, o)
+		got := runVerify(t, pinned.client, familyTar, o, o.Revision)
+		t.Logf("pinned %s, family package naming the pin: exit %d stderr=%q", pinVersion, got.code, strings.TrimSpace(got.stderr))
+		if got.code != 0 || !json.Valid([]byte(got.stdout)) || !strings.Contains(got.stdout, "VERIFIED") {
+			t.Fatalf("pinned client on the family package: exit %d, want 0 with VERIFIED; stdout=%q stderr=%q", got.code, got.stdout, got.stderr)
 		}
-		index.Bytes = bytes.Replace(index.Bytes, member, nil, 1)
-		return index
-	}
-	withListedPackAt(t, now, dropFloor)
-	bare := projectsFixture(t)
-	bare.Now = o.Now
-	bare.OldestClient = cncfcheck.ListedFamilyFloor
-	// Lifted for this one build only, to record what the pinned client does.
-	bare.listedCheck = func([]byte, [][]byte, string) error { return nil }
-	restoreFloor := knowledgepublish.SetListedFloorCheckForTest(func([]byte, [][]byte) error { return nil })
-	bare.Root, bare.RootDigest, bare.TargetsKey, bare.SnapshotKey, bare.TimestampKey, bare.PassphraseFile = o.Root, o.RootDigest, o.TargetsKey, o.SnapshotKey, o.TimestampKey, o.PassphraseFile
-	_, buildErr := Run(bare)
-	restoreFloor()
-	if buildErr != nil {
-		t.Fatalf("build of the package without the floor: %v", buildErr)
-	}
-	got = runVerify(t, pinned, filepath.Join(bare.OutputDir, "cncf-projects-"+bare.Revision+".tar"), bare, bare.Revision)
-	t.Logf("pinned %s, family package WITHOUT the floor: exit %d stderr=%q", pinVersion, got.code, strings.TrimSpace(got.stderr))
-	// This package comes from the pack fixture and carries no base capability
-	// mark, so the pinned client refuses it on the engine capability (exit 15,
-	// a different cause): without the floor the refusal never names the
-	// minimum client, and it is never a pass.
-	if got.code == 0 || strings.Contains(got.stderr, "upgrade prufyx to >=") {
-		t.Fatalf("without the floor the pinned client exited %d with %q", got.code, got.stderr)
+		got = runVerify(t, pinned.client, pinned.controlTar, o, o.Revision)
+		t.Logf("pinned %s, control package: exit %d", pinVersion, got.code)
+		if got.code != 0 || !json.Valid([]byte(got.stdout)) || !strings.Contains(got.stdout, "VERIFIED") {
+			t.Fatalf("pinned client on the control package: exit %d stdout=%q stderr=%q", got.code, got.stdout, got.stderr)
+		}
+	})
+
+	t.Run("a client of this tree at the pin version accepts it", func(t *testing.T) {
+		atPin := filepath.Join(t.TempDir(), "at-pin")
+		buildClient(t, filepath.Join("..", "..", ".."), "prufyx-community", pinVersion, atPin)
+		got := runVerify(t, atPin, familyTar, o, o.Revision)
+		t.Logf("client of this tree at %s, family package: exit %d", pinVersion, got.code)
+		if got.code != 0 || !strings.Contains(got.stdout, "VERIFIED") {
+			t.Fatalf("client of this tree at the pin version on the family package: exit %d stdout=%q stderr=%q", got.code, got.stdout, got.stderr)
+		}
+	})
+
+	for _, released := range releasedClientsBelowThePin {
+		released := released
+		t.Run("the release below the pin refuses it: "+released.version, func(t *testing.T) {
+			tree := releasedClientSource(t, released)
+			old := buildReleasedClient(t, tree, released.version, now, o)
+			got := runVerify(t, old.client, familyTar, o, o.Revision)
+			t.Logf("%s, family package naming %s: exit %d stderr=%q", released.version, pinVersion, got.code, strings.TrimSpace(got.stderr))
+			if got.code != 15 || !strings.Contains(got.stderr, "too new") || !strings.Contains(got.stderr, "upgrade prufyx to >= "+pinVersion) {
+				t.Fatalf("%s on the family package: exit %d, want 15 with too new and the minimum %s; stdout=%q stderr=%q", released.version, got.code, pinVersion, got.stdout, got.stderr)
+			}
+			got = runVerify(t, old.client, old.controlTar, o, o.Revision)
+			t.Logf("%s, control package: exit %d", released.version, got.code)
+			if got.code != 0 || !json.Valid([]byte(got.stdout)) || !strings.Contains(got.stdout, "VERIFIED") {
+				t.Fatalf("%s on its own control package: exit %d stdout=%q stderr=%q", released.version, got.code, got.stdout, got.stderr)
+			}
+			if released.version != "v0.1.0-beta.1" {
+				return
+			}
+
+			// The defect: the same family package without any minimum, read by
+			// the release that predates the family. The publish guard refuses to
+			// write it, so the guard is lifted for this one build only.
+			member := []byte(`,"minClientVersion":"` + cncfcheck.ListedFamilyFloor + `"`)
+			dropFloor := func(index cncfcheck.ExternalTarget) cncfcheck.ExternalTarget {
+				if !bytes.Contains(index.Bytes, member) {
+					t.Error("the index does not carry the floor")
+					return index
+				}
+				index.Bytes = bytes.Replace(index.Bytes, member, nil, 1)
+				return index
+			}
+			withListedPackAt(t, now, dropFloor)
+			bare := projectsFixture(t)
+			bare.Now = o.Now
+			bare.OldestClient = cncfcheck.ListedFamilyFloor
+			// Lifted for this one build only, to record what the old client does.
+			bare.listedCheck = func([]byte, [][]byte, string) error { return nil }
+			restoreFloor := knowledgepublish.SetListedFloorCheckForTest(func([]byte, [][]byte) error { return nil })
+			bare.Root, bare.RootDigest, bare.TargetsKey, bare.SnapshotKey, bare.TimestampKey, bare.PassphraseFile = o.Root, o.RootDigest, o.TargetsKey, o.SnapshotKey, o.TimestampKey, o.PassphraseFile
+			_, buildErr := Run(bare)
+			restoreFloor()
+			if buildErr != nil {
+				t.Fatalf("build of the package without the minimum: %v", buildErr)
+			}
+			got = runVerify(t, old.client, filepath.Join(bare.OutputDir, "cncf-projects-"+bare.Revision+".tar"), bare, bare.Revision)
+			t.Logf("%s, family package WITHOUT a minimum: exit %d stderr=%q", released.version, got.code, strings.TrimSpace(got.stderr))
+			// This package comes from the pack fixture and carries no base capability
+			// mark, so the old client refuses it on the engine capability (exit 15,
+			// a different cause): without a minimum the refusal never names one, and
+			// it is never a pass.
+			if got.code == 0 || strings.Contains(got.stderr, "upgrade prufyx to >=") {
+				t.Fatalf("without a minimum %s exited %d with %q", released.version, got.code, got.stderr)
+			}
+		})
 	}
 }
