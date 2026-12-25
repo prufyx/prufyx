@@ -43,10 +43,10 @@ func TestKubernetesComponentConfigCheckNamesUnreadKubeadmSettings(t *testing.T) 
 		"list form":  "apiVersion: kubeadm.k8s.io/v1beta4\nkind: ClusterConfiguration\netcd:\n  local:\n    extraArgs: [{name: peer-key-file, value: SENTINELVALUE}]\n",
 		"config map": "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: kubeadm-config}\ndata:\n  ClusterConfiguration: |\n    apiVersion: kubeadm.k8s.io/v1beta3\n    kind: ClusterConfiguration\n    etcd:\n      local:\n        extraArgs: {peer-key-file: SENTINELVALUE}\n",
 		// The first document cannot be routed; the second is still named.
-		"after a refused document": "apiVersion: kubeadm.k8s.io/v9\nkind: InitConfiguration\n---\n" + plain + "etcd:\n  local:\n    extraArgs: {peer-key-file: SENTINELVALUE}\n",
-		"cluster api":                     "apiVersion: controlplane.cluster.x-k8s.io/v1beta1\nkind: KubeadmControlPlane\nmetadata: {name: cp}\nspec:\n  kubeadmConfigSpec:\n    clusterConfiguration:\n      etcd:\n        local:\n          extraArgs: {peer-key-file: SENTINELVALUE}\n",
-		"list":                            "apiVersion: v1\nkind: List\nitems:\n- apiVersion: kubeadm.k8s.io/v1beta3\n  kind: ClusterConfiguration\n  etcd:\n    local:\n      extraArgs: {peer-key-file: SENTINELVALUE}\n",
-		"config map with a variable":      "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: kubeadm-config}\ndata:\n  ClusterConfiguration: |\n    apiVersion: kubeadm.k8s.io/v1beta3\n    kind: ClusterConfiguration\n    clusterName: ${NAME}\n    etcd:\n      local:\n        extraArgs: {peer-key-file: SENTINELVALUE}\n",
+		"after a refused document":   "apiVersion: kubeadm.k8s.io/v9\nkind: InitConfiguration\n---\n" + plain + "etcd:\n  local:\n    extraArgs: {peer-key-file: SENTINELVALUE}\n",
+		"cluster api":                "apiVersion: controlplane.cluster.x-k8s.io/v1beta1\nkind: KubeadmControlPlane\nmetadata: {name: cp}\nspec:\n  kubeadmConfigSpec:\n    clusterConfiguration:\n      etcd:\n        local:\n          extraArgs: {peer-key-file: SENTINELVALUE}\n",
+		"list":                       "apiVersion: v1\nkind: List\nitems:\n- apiVersion: kubeadm.k8s.io/v1beta3\n  kind: ClusterConfiguration\n  etcd:\n    local:\n      extraArgs: {peer-key-file: SENTINELVALUE}\n",
+		"config map with a variable": "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: kubeadm-config}\ndata:\n  ClusterConfiguration: |\n    apiVersion: kubeadm.k8s.io/v1beta3\n    kind: ClusterConfiguration\n    clusterName: ${NAME}\n    etcd:\n      local:\n        extraArgs: {peer-key-file: SENTINELVALUE}\n",
 	} {
 		for _, format := range []string{"human", "json"} {
 			code, stdout, stderr := kubeadmCheck(t, kubeadm, "--format", format)
