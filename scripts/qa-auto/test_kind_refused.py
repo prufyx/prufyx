@@ -48,9 +48,22 @@ NOT_BREAKS = (
     'The Service "web" is invalid: spec.ports: Internal error: failed to allocate a nodePort: range is full',
 )
 
+# a passing state of the API server or of the line to it
+PASSING = (
+    "Error from server: etcdserver: leader changed",
+    'Error from server (Conflict): Operation cannot be fulfilled on deployments.apps "web": the object has been '
+    "modified; please apply your changes to the latest version and try again",
+    "Error from server (ServiceUnavailable): apiserver is shutting down",
+    'error: Patch "https://127.0.0.1:1/apis/apps/v1": http2: client connection lost',
+)
+# the words of a break, beside one of them
+NOT_BREAKS += tuple(SELECTOR + "\n" + message for message in PASSING)
+
 DENIED = 'Error from server: admission webhook "v.example.org" denied the request: no'
 NO_ENDPOINTS = ('Error from server (InternalError): Internal error occurred: failed calling webhook "own.demo.io": '
                 'failed to call webhook: no endpoints available for service "web"')
+NO_SERVICE = ('Error from server (InternalError): Internal error occurred: failed calling webhook "%s": failed to '
+              'call webhook: Post "https://web.demo.svc:443/validate": service "web" not found')
 NO_KIND = ('error: resource mapping not found for name: "w" namespace: "demo" from "to.yaml": no matches for kind "%s" '
            'in version "%s"\nensure CRDs are installed first')
 
@@ -72,14 +85,22 @@ OBSERVE_LAB = (
     'Error from server (Forbidden): pods "web" is forbidden: failed quota: q: must specify cpu',
     'Error from server (Forbidden): configmaps "c" is forbidden: unable to create new content in namespace demo '
     "because it is being terminated",
-    NOT_BREAKS[-2],
-    NOT_BREAKS[-1],
+    'The Service "web" is invalid: spec.ports[0].nodePort: Invalid value: 30080: provided port is already allocated',
+    'The Service "web" is invalid: spec.ports: Internal error: failed to allocate a nodePort: range is full',
+    *PASSING,
+    # a missing service of a webhook the release does not have, also beside one it has
+    NO_SERVICE % "v.example.org",
+    NO_SERVICE % "own.demo.io" + "\n" + NO_SERVICE % "v.example.org",
+    # something else is missing beside the own webhook's service
+    NO_SERVICE % "own.demo.io" + '\nError from server (NotFound): service "db" not found',
+    NO_SERVICE % "own.demo.io" + ' && secrets "s" not found',
 )
 
 # of an observed step: what the release itself causes
 OBSERVE_KEPT = (
     DENIED,
     NO_ENDPOINTS,
+    NO_SERVICE % "own.demo.io",
     'Error from server (Forbidden): pods "web" is forbidden: violates PodSecurity "restricted:latest": privileged',
     'Error from server (Forbidden): deployments.apps "web" is forbidden: ValidatingAdmissionPolicy \'p\' with binding '
     "'b' denied request: no",

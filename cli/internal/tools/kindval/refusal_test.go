@@ -44,6 +44,26 @@ func TestHopAdmissionRefusalsAreRefusals(t *testing.T) {
 	}
 }
 
+// A probe the lab refuses is no answer either; what an admission check says of
+// it stays a rejection.
+func TestHopRefusalsOfTheLabRefuseNoProbe(t *testing.T) {
+	const created = `Error from server (Forbidden): error when creating "STDIN": `
+	for name, stderr := range map[string]string{
+		"permission":  created + `configmaps is forbidden: User "u" cannot create resource "configmaps"` + "\n" + `configmaps "x" is forbidden: User "u" cannot create resource "configmaps"`,
+		"escalation":  created + `roles.rbac.authorization.k8s.io "x" is forbidden: user "u" (groups=["g"]) is attempting to grant RBAC permissions not currently held`,
+		"quota":       created + `pods "x" is forbidden: exceeded quota: q`,
+		"terminating": created + `configmaps "x" is forbidden: unable to create new content in namespace demo because it is being terminated`,
+	} {
+		if a := answerOf(1, stderr); a.Outcome != answerError {
+			t.Errorf("%s: %+v", name, a)
+		}
+	}
+	a := answerOf(1, created+`pods "x" is forbidden: violates PodSecurity "restricted:latest": privileged`)
+	if a.Outcome != answerRejected || a.Reason != "Forbidden" || a.Object != "pods/x" {
+		t.Errorf("pod security: %+v", a)
+	}
+}
+
 func TestHopATakenPortRefusesNoProbe(t *testing.T) {
 	a := answerOf(1, `The Service "web" is invalid: spec.ports[0].nodePort: Invalid value: 30080: provided port is already allocated`)
 	if a.Outcome != answerError {
