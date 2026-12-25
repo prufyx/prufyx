@@ -286,8 +286,10 @@ data:
 	old, next := custom("v1", "SECRET-ONE", "SECRET-ENV"), custom("v2", "SECRET-TWO", "SECRET-ENV")
 	for _, format := range []string{"human", "markdown", "json"} {
 		_, stdout, stderr := compareRun(t, append(stepArgs(t, old, next), "--format", format)...)
-		for _, want := range []string{"Prometheus shop/main, image registry.example/prometheus:v1 to registry.example/prometheus:v2",
-			"PRIVATE_SETTING", "ConfigMap shop/settings", "app.yaml"} {
+		if strings.Contains(stdout, "registry.example/prometheus") {
+			t.Errorf("%s prints the image of a custom resource:\n%s", format, stdout)
+		}
+		for _, want := range []string{"Prometheus shop/main, image field spec.image: changed", "PRIVATE_SETTING", "ConfigMap shop/settings", "app.yaml"} {
 			if !strings.Contains(stdout, want) {
 				t.Errorf("%s: no %q\n%s\n%s", format, want, stdout, stderr)
 			}

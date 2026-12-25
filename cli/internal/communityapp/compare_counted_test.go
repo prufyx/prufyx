@@ -40,7 +40,7 @@ func TestCompareMetadataIsNotComparedForTheChange(t *testing.T) {
 		"a chart label on a config map":   {nothingCustom + "---\n" + chart(nothingConfig, "1"), changed + "---\n" + chart(nothingConfig, "2")},
 		"a new annotation on a config map": {nothingCustom + "---\n" + nothingConfig,
 			changed + "---\n" + strings.Replace(nothingConfig, "namespace: shop}", "namespace: shop, annotations: {note: x}}", 1)},
-		"a new label on a secret": {nothingCustom + "---\n" + secretOf("", "p: a"), changed + "---\n" + secretOf(", labels: {tier: web}", "p: a")},
+		"a new label on a secret":       {nothingCustom + "---\n" + secretOf("", "p: a"), changed + "---\n" + secretOf(", labels: {tier: web}", "p: a")},
 		"a new label on a secret alone": {secretOf("", "p: a"), secretOf(", labels: {tier: web}", "p: a")},
 	} {
 		if code, out := countedRun(t, sides[0], sides[0], sides[1]); code != ExitUnknown || !strings.Contains(out, "nothing was compared") {
