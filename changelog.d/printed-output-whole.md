@@ -1,3 +1,3 @@
 ### Documentation
 
-- The output printed under a command in the README now matches the program's real output line for line: the output blocks that stop before the end of the real output end with a line of three dots, which stands for the lines left out. The printed-commands test now holds every printed output line against the real output, not only the first line.
+- The output printed under a command in the README now ends with a line of three dots where lines of the real output are left out. The printed-commands test now holds the whole printed output against the real output: every printed line must be a whole line of the output, in the same order, with its indentation and with the blank lines between printed lines where the program prints them (trailing spaces are not compared, and standard output is read before standard error). A line of three dots stands for any number of lines. Only the first plain output block under a command is compared.
