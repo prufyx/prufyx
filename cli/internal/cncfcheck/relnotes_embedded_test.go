@@ -129,12 +129,14 @@ func TestStoreScanKeepsEmbeddedCrossingRuleIdentities(t *testing.T) {
 	}
 }
 
-// The store-or-embedded comparison counts every embedded rule of a project,
-// the crossing rules too (their review is the newest of the project), while a
-// store target built from the same pack carries none of them: the store is
-// then stale, so it must be strictly newer to win, and the rules are
-// identical otherwise.
-func TestCompareWithEmbeddedCountsCrossingRuleEvidence(t *testing.T) {
+// The store-or-embedded comparison sets the store against the embedded rules
+// a store target can carry at all. A store target built from the same pack
+// carries no removal-crossing rule, yet every store evaluation adds the
+// embedded crossing rules of the project (packWithEmbeddedCrossing), so the
+// date of a crossing rule decides nothing about whether the store is current:
+// the store is not stale, the content is identical, and both dates are the
+// newest review of the rules a store can carry.
+func TestCompareWithEmbeddedIgnoresCrossingRuleEvidence(t *testing.T) {
 	t.Parallel()
 	indexTarget, targets, err := BuildEmbeddedExternalTargets("5", nil)
 	if err != nil {
@@ -158,11 +160,8 @@ func TestCompareWithEmbeddedCountsCrossingRuleEvidence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The premise is read from the rule data: the embedded pack counts the
-	// removal-crossing rules (a store target never carries them) in the
-	// project's newest review. When a crossing rule carries the newest
-	// review the store is stale at that instant; otherwise the store, which
-	// carries every other rule, already reaches the newest review.
+	// The expected date is read from the rule data: the newest review of the
+	// rules a store target carries, whatever date a crossing rule has.
 	base, err := load()
 	if err != nil {
 		t.Fatal(err)
@@ -188,12 +187,8 @@ func TestCompareWithEmbeddedCountsCrossingRuleEvidence(t *testing.T) {
 	if crossingAt.IsZero() || otherAt.IsZero() {
 		t.Fatal("cortex lacks a crossing or a non-crossing rule")
 	}
-	if crossingAt.After(otherAt) {
-		if !comparison.Identical || comparison.StaleProject != "cortex" || !comparison.EmbeddedEvidenceAt.Equal(crossingAt) || !comparison.StoreEvidenceAt.Before(crossingAt) {
-			t.Fatalf("comparison=%+v", comparison)
-		}
-	} else if comparison.StaleProject != "" || !comparison.StoreEvidenceAt.Equal(otherAt) {
-		t.Fatalf("comparison=%+v", comparison)
+	if comparison.StaleProject != "" || !comparison.Identical || !comparison.StoreEvidenceAt.Equal(otherAt) || !comparison.EmbeddedEvidenceAt.Equal(otherAt) {
+		t.Fatalf("comparison=%+v, want identical, not stale, both dates %s (crossing rule review %s)", comparison, otherAt, crossingAt)
 	}
 }
 
