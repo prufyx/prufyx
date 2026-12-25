@@ -55,6 +55,12 @@ gen badexit gen "RED no numeric exit code"
 mkdir -p "$T/cases/one"; echo "something" > "$T/cases/one/out.txt"; echo 0 > "$T/cases/one/exit.txt"
 gen one blank "RED MISSING: (the expected file holds no line to check)"
 gen one blankhas "RED the expected file holds no line"
+echo 0 > "$T/expect/onlyexit.exit"
+gen one onlyexit "RED no expected content: none of"
+printf '  \n\t\n' > "$T/expect/blankws.has"; echo 0 > "$T/expect/blankws.exit"
+gen one blankws "RED the expected file holds no line"
+echo 0 > "$T/expect/blankabs.exit"; : > "$T/expect/blankabs.absent"
+gen one blankabs "RED the expected file holds no line"
 
 mkdir -p "$T/awk-silent" "$T/awk-okexit1" "$T/awk-dead"
 printf '%s\n' '#!/bin/sh' 'exit 0' > "$T/awk-silent/awk"
@@ -165,11 +171,35 @@ drive program-silent 1 FAKE_PROG=empty
 has program-silent "c1 RED empty output"
 drive program-wrong-text 1 FAKE_PROG=wrongline
 has program-wrong-text "c1 RED MISSING: fake-ok c1"
-drive no-compare 2 FAKE_PROG=nocompare
+mkdir -p "$T/cp-fails" "$T/chmod-fails"
+printf '%s\n' '#!/bin/sh' 'exit 1' > "$T/cp-fails/cp"
+printf '%s\n' '#!/bin/sh' 'exit 1' > "$T/chmod-fails/chmod"
+chmod +x "$T/cp-fails/cp" "$T/chmod-fails/chmod"
+drive cp-fails 1 PATH="$T/cp-fails:$PATH"
+has cp-fails "c1 RED could not run: cp"
+has cp-fails "c1b RED could not run: cp"
+has cp-fails "c2 RED could not run: cp"
+has cp-fails "c4a RED could not run: cp"
+has cp-fails "c4b RED could not run: cp"
+has cp-fails "h1 RED could not run: cp"
+has cp-fails "h2 RED could not run: cp"
+has cp-fails "h2b RED could not run: cp"
+drive chmod-fails 1 PATH="$T/chmod-fails:$PATH"
+has chmod-fails "c1 RED could not run: chmod"
+has chmod-fails "c2 RED could not run: chmod"
+has chmod-fails "c3a RED could not run: chmod"
+has chmod-fails "c4a RED could not run: chmod"
+has chmod-fails "c4b RED could not run: chmod"
+has chmod-fails "h1 RED could not run: chmod"
+has chmod-fails "h2b RED could not run: chmod"
+drive no-compare 2FAKE_PROG=nocompare
 has no-compare "no 'compare' command"
 drive no-helm 2 HELM=/nonexistent/helm
+has no-helm "not an executable file: /nonexistent/helm"
 drive no-kustomize 2 KUSTOMIZE=/nonexistent/kustomize
+has no-kustomize "not an executable file: /nonexistent/kustomize"
 drive no-charts 2 CHARTS=/nonexistent/charts
+has no-charts "CHARTS is not a folder: /nonexistent/charts"
 
 echo "selftest: $bad failed"
 [ "$bad" -eq 0 ]
