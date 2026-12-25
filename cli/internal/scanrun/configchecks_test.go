@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	argoReposRule = "argo-cd.config-map-repositories-removed.3-0"
+	argoReposRule = "argo-cd.repositories-in-config-map-removed.3-0"
 
 	argoRepoURL   = "https://git.example.invalid/private.git"
 	argoRepoValue = "- url: " + argoRepoURL + "\n"

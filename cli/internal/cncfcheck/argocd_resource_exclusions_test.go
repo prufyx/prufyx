@@ -25,8 +25,13 @@ func TestArgoCDResourceExclusionsSelectedRuleLeavesRBACGeneric(t *testing.T) {
 		t.Fatalf("selected=%+v err=%v", selected, err)
 	}
 	generic, err := Check("argo-cd", p.CanonicalInputJSON, now)
-	if err != nil || len(generic.Check.Claims) != 2 || ClaimExit(generic) != 11 {
+	if err != nil || len(generic.Check.Claims) != 3 || ClaimExit(generic) != 11 {
 		t.Fatalf("generic=%+v err=%v", generic, err)
+	}
+	for _, claim := range generic.Check.Claims {
+		if claim.RuleID == "argo-cd.repositories-in-config-map-removed.3-0" && claim.Status != "UNKNOWN" {
+			t.Fatalf("the repositories rule was decided without its fact: %+v", claim)
+		}
 	}
 }
 

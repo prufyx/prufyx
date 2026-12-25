@@ -188,6 +188,7 @@ func packagedDefinitions() []constraintengine.FactDefinition {
 		{ID: "component.tekton.proposed_config_observability_complete_effective", Component: "pkg:github/tektoncd/pipeline", Type: constraintengine.FactBool, EnumTokens: nil},
 		{ID: "component.tekton.proposed_metrics_protocol_prometheus", Component: "pkg:github/tektoncd/pipeline", Type: constraintengine.FactBool, EnumTokens: nil},
 		{ID: "component.tekton.retain_prometheus_metrics_required", Component: "pkg:github/tektoncd/pipeline", Type: constraintengine.FactBool, EnumTokens: nil},
+		{ID: "component.argo_cd.config_map_repositories_configured", Component: "pkg:github/argoproj/argo-cd", Type: constraintengine.FactBool, EnumTokens: nil},
 		{ID: "component.tuf.updater_bootstrap_keyword_present", Component: "pkg:github/theupdateframework/python-tuf", Type: constraintengine.FactBool, EnumTokens: nil},
 		{ID: "component.velero.crd_update_before_server", Component: "pkg:github/velero-io/velero", Type: constraintengine.FactBool, EnumTokens: nil},
 		{ID: "component.vitess.multi_statement_execute_fetch_as_dba", Component: "pkg:github/vitessio/vitess", Type: constraintengine.FactBool, EnumTokens: nil},

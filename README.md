@@ -12,7 +12,7 @@ a change is accepted and again every night. One person, the maintainer, answers
 for the project. See [How rules are checked](#how-rules-are-checked).
 
 <!-- basis-counts:begin -->
-Of the 308 active rules shipped today, 262 with basis `reviewed`, 46 with basis `mechanical`. A `reviewed` rule was established by a person who read the cited upstream evidence. A `mechanical` rule was derived from upstream source by an extractor program that is re-run and checked before the rule is accepted; no person reviewed it rule by rule. The 409 release-line attestations and served-API lists are separate records: 409 with basis `mechanical`.
+Of the 309 active rules shipped today, 263 with basis `reviewed`, 46 with basis `mechanical`. A `reviewed` rule was established by a person who read the cited upstream evidence. A `mechanical` rule was derived from upstream source by an extractor program that is re-run and checked before the rule is accepted; no person reviewed it rule by rule. The 409 release-line attestations and served-API lists are separate records: 409 with basis `mechanical`.
 <!-- basis-counts:end -->
 
 Only `mechanical` rules record how they were established; a rule that records
@@ -414,11 +414,11 @@ test cluster and will not certify an upgrade of yours.
 ## Coverage
 
 <!-- coverage:begin -->
-Generated on 2026-12-24 by `scripts/readme-coverage.sh` (do not edit this block by hand). 9 projects were appended to the snapshot with their own capture dates; the date clock of the block is 2026-12-23 (the later of the snapshot's evaluation date and every capture date). The block is evaluated at 2026-12-24T03:44:00Z, the time of the newest line attestation or rule review, which is later than the date clock above.
+Generated on 2026-12-25 by `scripts/readme-coverage.sh` (do not edit this block by hand). 9 projects were appended to the snapshot with their own capture dates; the date clock of the block is 2026-12-23 (the later of the snapshot's evaluation date and every capture date). The block is evaluated at 2026-12-25T13:45:00Z, the time of the newest line attestation or rule review, which is later than the date clock above.
 
 | Executable rules | Count |
 | --- | --- |
-| CNCF source rules, active | 257 across 53 projects (15 withdrawn, not used) |
+| CNCF source rules, active | 258 across 53 projects (15 withdrawn, not used) |
 | Rules for further, non-CNCF projects | 51 across 10 projects |
 | Projects with at least one executable check (a rule, a named check or a profile; says nothing about which upgrades it decides) | 67 |
 | Projects with a rule or attestation that decides at least one of their last five minor upgrades (A, B or S below) | 54 of 258 |
@@ -762,7 +762,7 @@ Velero and others.
 Every rule in the CNCF and community-project packs is time-limited.
 
 <!-- validity-window:begin -->
-The 308 active rules shipped today stop being valid, rule by rule, between 2027-01-26 and 2027-03-16 unless their review is renewed; after its date a build without newer knowledge answers `UNKNOWN` for that rule. 34 of the 308 stop being valid on or before 2027-01-31, in the 6 days starting on the earliest.
+The 309 active rules shipped today stop being valid, rule by rule, between 2027-01-26 and 2027-03-23 unless their review is renewed; after its date a build without newer knowledge answers `UNKNOWN` for that rule. 34 of the 309 stop being valid on or before 2027-01-31, in the 6 days starting on the earliest.
 <!-- validity-window:end -->
 
 The named cert-manager and Prometheus checks are pinned to

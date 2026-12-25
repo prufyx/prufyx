@@ -1066,6 +1066,32 @@
   },
   {
     "project": "argo-cd",
+    "ruleId": "argo-cd.repositories-in-config-map-removed.3-0",
+    "cases": [
+      {
+        "name": "blocked",
+        "input": {"schema":"prufyx.io/operator-declared-constraint-input/v1alpha1","authority":"OPERATOR_DECLARED_MINIMIZED","current":{"components":[{"component":"pkg:github/argoproj/argo-cd","version":"2.14.0","facts":[{"id":"component.argo_cd.config_map_repositories_configured","state":"declared","boolValue":true}]}]},"proposed":{"components":[{"component":"pkg:github/argoproj/argo-cd","version":"3.0.0","facts":[]}]}},
+        "status": "BLOCKED"
+      },
+      {
+        "name": "satisfied",
+        "input": {"schema":"prufyx.io/operator-declared-constraint-input/v1alpha1","authority":"OPERATOR_DECLARED_MINIMIZED","current":{"components":[{"component":"pkg:github/argoproj/argo-cd","version":"2.14.0","facts":[{"id":"component.argo_cd.config_map_repositories_configured","state":"declared","boolValue":false}]}]},"proposed":{"components":[{"component":"pkg:github/argoproj/argo-cd","version":"3.0.0","facts":[]}]}},
+        "status": "PASS"
+      },
+      {
+        "name": "missing",
+        "input": {"schema":"prufyx.io/operator-declared-constraint-input/v1alpha1","authority":"OPERATOR_DECLARED_MINIMIZED","current":{"components":[{"component":"pkg:github/argoproj/argo-cd","version":"2.14.0","facts":[{"id":"component.argo_cd.config_map_repositories_configured","state":"missing"}]}]},"proposed":{"components":[{"component":"pkg:github/argoproj/argo-cd","version":"3.0.0","facts":[]}]}},
+        "status": "UNKNOWN"
+      },
+      {
+        "name": "unsupported",
+        "input": {"schema":"prufyx.io/operator-declared-constraint-input/v1alpha1","authority":"OPERATOR_DECLARED_MINIMIZED","current":{"components":[{"component":"pkg:github/argoproj/argo-cd","version":"2.14.0","facts":[{"id":"component.argo_cd.config_map_repositories_configured","state":"unsupported"}]}]},"proposed":{"components":[{"component":"pkg:github/argoproj/argo-cd","version":"3.0.0","facts":[]}]}},
+        "status": "UNKNOWN"
+      }
+    ]
+  },
+  {
+    "project": "argo-cd",
     "ruleId": "argo-cd.required-rbac-inheritance.3-0",
     "cases": [
       {

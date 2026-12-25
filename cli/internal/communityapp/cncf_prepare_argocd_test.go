@@ -73,14 +73,14 @@ func TestArgoCDPreparationFeedsScopedExistingRule(t *testing.T) {
 						Claims []struct{ RuleID, Status, ReasonCode string } `json:"claims"`
 					} `json:"check"`
 				}
-				if json.Unmarshal([]byte(report), &document) != nil || len(document.Check.Claims) != 2 {
+				if json.Unmarshal([]byte(report), &document) != nil || len(document.Check.Claims) != 3 {
 					t.Fatalf("generic Argo report=%s", report)
 				}
 				claims := map[string]struct{ status, reason string }{}
 				for _, claim := range document.Check.Claims {
 					claims[claim.RuleID] = struct{ status, reason string }{claim.Status, claim.ReasonCode}
 				}
-				if claims["argo-cd.required-rbac-inheritance.3-0"].status != "PASS" || claims["argo-cd.resource-exclusions-v2-visibility-preservation.3-0"].status != "UNKNOWN" || claims["argo-cd.resource-exclusions-v2-visibility-preservation.3-0"].reason != "RULE_EVIDENCE_CLOCK_BEFORE_REVIEW" {
+				if claims["argo-cd.repositories-in-config-map-removed.3-0"].status != "UNKNOWN" || claims["argo-cd.required-rbac-inheritance.3-0"].status != "PASS" || claims["argo-cd.resource-exclusions-v2-visibility-preservation.3-0"].status != "UNKNOWN" || claims["argo-cd.resource-exclusions-v2-visibility-preservation.3-0"].reason != "RULE_EVIDENCE_CLOCK_BEFORE_REVIEW" {
 					t.Fatalf("generic Argo claims=%v", claims)
 				}
 			}

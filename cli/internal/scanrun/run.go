@@ -523,6 +523,9 @@ func Run(request Request, options Options) (Result, error) {
 			if _, err := runProjectChecks(&report, manifests, declaredOfComponent(slug, *component), true, now, request.TrustPolicy); err != nil {
 				return Result{}, err
 			}
+			if _, err := runConfigChecks(&report, knowledge, manifests, slug, component.Component, component.Current, component.Target, request.TrustPolicy, now); err != nil {
+				return Result{}, err
+			}
 			if gap, unavailable := storeGap(store, slug); unavailable {
 				report.Gaps = append(report.Gaps, gap)
 				if store.Absent[slug] {
@@ -553,9 +556,13 @@ func Run(request Request, options Options) (Result, error) {
 			if err != nil {
 				return Result{}, err
 			}
+			configured, err := runConfigChecks(&report, knowledge, manifests, slug, component.Component, component.Current, component.Target, request.TrustPolicy, now)
+			if err != nil {
+				return Result{}, err
+			}
 			gap := scanreport.NewGap(slug, nil, scanreport.GapComponentNotCovered, slug)
 			// Without a current version a check is named but not run.
-			if named && declared.current != "" {
+			if configured || named && declared.current != "" {
 				gap = scanreport.NewGap(slug, nil, scanreport.GapProjectChecksOnly, slug, spanOf(declared))
 			}
 			report.Gaps = slices.Insert(report.Gaps, at, gap)

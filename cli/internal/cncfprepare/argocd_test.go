@@ -75,7 +75,8 @@ func TestPrepareArgoCDExplicitConfigurationFeedsExistingRule(t *testing.T) {
 			}
 			rbac, rbacOK := claims["argo-cd.required-rbac-inheritance.3-0"]
 			exclusions, exclusionsOK := claims["argo-cd.resource-exclusions-v2-visibility-preservation.3-0"]
-			if err != nil || len(got.Check.Claims) != 2 || !rbacOK || rbac.status != tc.check || !exclusionsOK || exclusions.status != "UNKNOWN" || exclusions.reason != "RULE_EVIDENCE_CLOCK_BEFORE_REVIEW" || got.Check.Assessment != "UNKNOWN" {
+			repositories, repositoriesOK := claims["argo-cd.repositories-in-config-map-removed.3-0"]
+			if err != nil || len(got.Check.Claims) != 3 || !repositoriesOK || repositories.status != "UNKNOWN" || !rbacOK || rbac.status != tc.check || !exclusionsOK || exclusions.status != "UNKNOWN" || exclusions.reason != "RULE_EVIDENCE_CLOCK_BEFORE_REVIEW" || got.Check.Assessment != "UNKNOWN" {
 				t.Fatalf("check=%+v err=%v", got.Check, err)
 			}
 			if tc.name == "false preserves v2 predicate" && cncfcheck.ClaimExit(got) != 11 {
