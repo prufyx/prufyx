@@ -41,7 +41,7 @@ func TestMaintainerCLI_PerProjectRelease(t *testing.T) {
 	keys := filepath.Join(parent, "keys")
 	args := func(revision, version string, extra ...string) []string {
 		return append([]string{"knowledge-publish", "release", "--profile", "cncf-projects", "--revision", revision, "--version", version,
-			"--oldest-client", "v0.1.0-beta.1",
+			"--oldest-client", "v0.1.0-beta.3",
 			"--root", filepath.Join(keys, "root.json"), "--root-digest", rootDigest,
 			"--targets-key", filepath.Join(keys, "targets.key.pem"), "--snapshot-key", filepath.Join(keys, "snapshot.key.pem"), "--timestamp-key", filepath.Join(keys, "timestamp.key.pem"),
 			"--passphrase-file", filepath.Join(parent, "pass")}, extra...)
@@ -115,11 +115,11 @@ func TestMaintainerCLI_TargetsDirFeedsPrepareTargets(t *testing.T) {
 	parent, rootDigest := perProjectFixture(t)
 	exported := filepath.Join(parent, "targets")
 	var stdout, stderr bytes.Buffer
-	if err := run([]string{"export-knowledge", "--profile", "cncf-projects", "--revision", "5", "--oldest-client", "v0.1.0-beta.1", "--output", exported}, &stdout, &stderr); err != nil {
+	if err := run([]string{"export-knowledge", "--profile", "cncf-projects", "--revision", "5", "--oldest-client", "v0.1.0-beta.3", "--output", exported}, &stdout, &stderr); err != nil {
 		t.Fatal(err)
 	}
 	root := filepath.Join(parent, "keys", "root.json")
-	common := []string{"knowledge-publish", "prepare-targets", "--oldest-client", "v0.1.0-beta.1", "--root", root, "--root-digest", rootDigest, "--version", "1", "--expires", time.Now().UTC().Add(24 * time.Hour).Truncate(time.Second).Format(time.RFC3339)}
+	common := []string{"knowledge-publish", "prepare-targets", "--oldest-client", "v0.1.0-beta.3", "--root", root, "--root-digest", rootDigest, "--version", "1", "--expires", time.Now().UTC().Add(24 * time.Hour).Truncate(time.Second).Format(time.RFC3339)}
 	if err := run(append(common, "--targets-dir", exported, "--output", filepath.Join(parent, "prep")), &stdout, &stderr); err != nil {
 		t.Fatalf("targets-dir rejected: %v", err)
 	}
