@@ -106,6 +106,21 @@ func TestMentionsOfReadmeChangelogAndLicense(t *testing.T) {
 	runOrdinary(t, out)
 }
 
+func TestReadmeChangelogAndLicenseReadByDeployingCI(t *testing.T) {
+	var out []ordinary
+	for _, file := range []string{"README.md", "CHANGELOG.md", "LICENSE"} {
+		for _, by := range []string{".github/workflows/a.yml", "Taskfile.yml", "Jenkinsfile", ".gitlab-ci.yml"} {
+			for _, command := range []string{"helm upgrade a ./c --version $V", "kubectl set image deploy/a a=a:$V"} {
+				text := "run: |\n  V=$(head -n1 " + file + ")\n  " + command + "\n"
+				out = append(out, fails(file+" read by "+by+" that runs "+command, file, changed(), by, text))
+			}
+		}
+		out = append(out, passes(file+" read by a workflow with a commented command", file, changed(),
+			".github/workflows/a.yml", "# helm upgrade a ./c\nrun: cat "+file+"\n"))
+	}
+	runOrdinary(t, out)
+}
+
 func TestAddedServedObjects(t *testing.T) {
 	object := func(api, kind, rest string) string {
 		return "apiVersion: " + api + "\nkind: " + kind + "\nmetadata: {name: a}\n" + rest
