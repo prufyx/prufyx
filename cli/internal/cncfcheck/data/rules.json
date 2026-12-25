@@ -4,7 +4,7 @@
   "policyId": "cncf-source-preview-v1",
   "policyDigest": "sha256:59fb35dd1cf0241cb704b10de6d8040cd584da29fb17443a353bab4542aeb83d",
   "landscapeFileDigest": "sha256:8ee4c10af7d58ddda752ff91c20bf6a5f328bfa5aa288f93801d0ca9d2b0c0ef",
-  "registryDigest": "sha256:5da6d54ade99359c768afadc7a19650fe4f223628fdf943e75579e1c898c07c7",
+  "registryDigest": "sha256:dc3e9053e24211f3a3e7a680533e32c74d97c8f0fb8dfdf4f66a2a03c34f660e",
   "entries": [
     {
       "description": "Argo CD 3.0 no longer reads the repositories key of the argocd-cm ConfigMap. Only the presence of configured entries is checked; repository Secrets, credential templates, helm.repositories and every other setting are not checked.",
