@@ -1,8 +1,7 @@
 # How do I put it into my repository: GitLab CI
 
 You get a report on every merge request that changes a version. You build one image,
-add one file and edit `.gitlab-ci.yml`. The report says what the new version changes
-in what you deploy.
+add one file and edit `.gitlab-ci.yml`.
 
 This page is for release `v0.1.0-beta.4`. The release publishes the program as files
 with checksums and no container image, so you build one small image once (section 2).
@@ -16,18 +15,9 @@ script.
 ## 1. Try it on your own machine (optional)
 
 Sections 2 to 4 are all needed; this one is not. You need git 2.41 or newer, `helm`
-for charts and `kustomize` or `kubectl` for kustomization folders. Install prufyx once
-(Linux amd64; for another system take the file with its name from the release page).
-This checks the file against the release's `SHA256SUMS` before it unpacks anything:
-
-```sh
-v=v0.1.0-beta.4; f=prufyx_${v}_linux_amd64.tar.gz; u=https://github.com/prufyx/prufyx/releases/download/$v; curl -fsSLO $u/$f && curl -fsSL $u/SHA256SUMS | grep " $f\$" | sha256sum -c - && tar xzf $f && mkdir -p ~/.local/bin && install prufyx_${v}_linux_amd64/prufyx ~/.local/bin/
-export PATH="$HOME/.local/bin:$PATH"
-prufyx help compare
-```
-
-`SHA256SUMS` comes from the same release, so it finds a damaged file but not a
-wrongly built one.
+for charts and `kustomize` or `kubectl` for kustomization folders. Install prufyx
+`v0.1.0-beta.4` once, as the [README](../../README.md#see-it-in-a-minute) shows, and
+see that `prufyx help compare` prints both forms.
 
 Go to the top folder of your own repository, on the branch with the change, with the
 change committed. These commands write the same two folders as the job:
@@ -51,19 +41,13 @@ for `UNKNOWN`.
 `prufyx compare --before DIR --after DIR` RUNS `helm` and `kustomize` (or
 `kubectl kustomize`) on your machine. `prufyx compare --old FILE --new FILE`, on
 renders you made yourself, runs no program. See [render-compare.md](render-compare.md).
-Both forms take `--fail-on blocked|unknown|none`, with the meaning it has for `scan`;
-the command defaults to `unknown`, the job to `blocked`. When something was there to
-compare and was not compared, the job fails under `blocked` and `unknown`; only `none`
-lets it pass. A change with no upgrade step passes, and its report starts
-`no upgrade step in this change; nothing was compared`. The flags of the two forms
-cannot be mixed otherwise.
+The command defaults to `--fail-on unknown`, the job to `blocked`.
 
 ## 2. Build an image
 
-Save this as `Dockerfile` in an empty folder. It takes the release file by version and
-checks it against the release's `SHA256SUMS`. The build stops if the version is not
-set, the machine is not known, the checksum line is missing or doubled, the file does
-not match, or the program does not know `compare`.
+Save this as `Dockerfile` in an empty folder. It checks the release file against the
+release's `SHA256SUMS`, and the build stops on anything unclear, including a program
+that does not know `compare`.
 
 ```dockerfile
 FROM alpine:3.22
@@ -98,17 +82,14 @@ docker push registry.example.com/tools/prufyx:v0.1.0-beta.4
 
 Copy `templates/compare.yml` of the release into your repository as
 `.gitlab/prufyx-compare.yml`. Do not change it. Take it from the full commit of the
-release: a tag name can be moved later; a full commit cannot. This page is part of
-that commit, so it cannot print it. Look it up once:
+release, which this page cannot print because it is part of it. Look the commit up
+as [the GitHub page](put-in-your-repository-github.md#3-change-two-things) shows:
 
 ```sh
 git ls-remote https://github.com/prufyx/prufyx 'refs/tags/v0.1.0-beta.4^{}' 'refs/tags/v0.1.0-beta.4'
 ```
 
-The commit is the 40 characters at the start of the line that ends in
-`refs/tags/v0.1.0-beta.4^{}`, or of the only line if one comes back. The release page
-(https://github.com/prufyx/prufyx/releases/tag/v0.1.0-beta.4) shows the same commit.
-If the two differ, or you get no line, stop. Read the file at
+If the release page does not link to the same commit, or you get no line, stop. Read the file at
 `https://raw.githubusercontent.com/prufyx/prufyx/<full commit SHA of v0.1.0-beta.4>/templates/compare.yml`
 before you commit it.
 
@@ -147,23 +128,22 @@ Both are from GitLab's documentation, and neither was tried here:
   keep it blocking, run that job in merge request pipelines too.
 
 You can also delete the `to` line. The check still says what changes, and says
-`Kubernetes version not stated: checks that need it were not done`. The job needs no
-folder list and no other job before it. It is in the stage `test`; if your pipeline
-has no such stage, add the input `stage` with one of yours.
+`Kubernetes version not stated: checks that need it were not done`. The job is in the
+stage `test`; if your pipeline has no such stage, add the input `stage` with one of
+yours.
 
 Then open a merge request that changes a chart version, and see that the job
-`prufyx-compare` is in its pipeline. If it is not there, nothing was checked: the job
-file has been run as a script by the project's tests, not on a GitLab server, so it
-has not been tried that GitLab accepts the include and the rule.
+`prufyx-compare` is in its pipeline. If it is not there, nothing was checked: it has
+not been tried that GitLab accepts the include and the rule.
 
 ## 5. What you see
 
 Open the merge request, then the pipeline, then the job `prufyx-compare`. The report
 is in the job log and under `Prufyx change check` in the job artifacts; GitLab may
 also link it from the merge request. The first line starts with
-`Prufyx change check:`. Under it: which images and fields change, for one version
-step; `Checks done:`, how many of the checks could run; a reason and a next step for
-each check that did not run; and `What was rendered`, the files and the step used.
+`Prufyx change check:`. Under it: the images and fields that change, for one version
+step; `Checks done:`; a reason and a next step for each check that did not run;
+`What was rendered`.
 
 ## 6. What the words mean
 
@@ -174,8 +154,8 @@ each check that did not run; and `What was rendered`, the files and the step use
 | `Nothing was compared` | the change was not understood or could not be rendered. It is not a pass |
 | `not done` | this check did not run. The line says why |
 
-The answer is never "safe". Most reports will say `UNKNOWN`: the normal answer, with
-the list of what was not checked. Read each `Next step`.
+The answer is never "safe". Most reports say `UNKNOWN`: the normal answer, with the
+list of what was not checked; read each `Next step`.
 
 The job fails on `BLOCKED`, when something was not compared, on an API version the
 target does not serve, and on errors. It does not fail on the `UNKNOWN` of a
