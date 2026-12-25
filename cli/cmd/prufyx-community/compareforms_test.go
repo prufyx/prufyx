@@ -140,6 +140,28 @@ func TestCompareHelpSaysBothForms(t *testing.T) {
 	}
 }
 
+// The page for comparing a repository holds what the two pages no longer repeat
+// in their first section: the flags of the forms are not mixed, what was there to
+// compare and was not compared exits 11 unless --fail-on none, and a change with
+// no upgrade step exits 0.
+func TestCompareRepositoryPageSaysWhatTheSetupPagesDropped(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "docs", "compare-repository.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := strings.Join(strings.Fields(string(raw)), " ")
+	for _, want := range []string{
+		"The flags of the two forms cannot be mixed",
+		"The exit status is 11 and only `--fail-on none` gives 0",
+		"**The change holds no upgrade step.** The exit status is 0 under every `--fail-on`, and the report starts",
+		"`unknown` is the default",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("compare-repository.md lacks %q", want)
+		}
+	}
+}
+
 // Both pages say the same, per form.
 func TestPagesSayWhatEachFormRuns(t *testing.T) {
 	for _, one := range localPages {
@@ -150,16 +172,16 @@ func TestPagesSayWhatEachFormRuns(t *testing.T) {
 		text := strings.Join(strings.Fields(string(raw)), " ")
 		// The check that runs in CI defaults to blocked: the workflow on the
 		// GitHub page, the job on the GitLab page.
-		ci := "job"
+		ci, input := "job", "fail-on"
 		if strings.Contains(one.page, "github") {
-			ci = "workflow"
+			ci, input = "workflow", "compare-fail-on"
 		}
 		for _, want := range []string{
 			"`prufyx compare --before DIR --after DIR` RUNS `helm` and `kustomize` (or `kubectl kustomize`) on your machine.",
 			"`prufyx compare --old FILE --new FILE`, on renders you made yourself, runs no program.",
-			"Both forms take `--fail-on blocked|unknown|none`, with the meaning it has for `scan`; the command defaults to `unknown`, the " + ci + " to `blocked`.",
-			"When something was there to compare and was not compared, the job fails under `blocked` and `unknown`; only `none` lets it pass.",
-			"A change with no upgrade step passes, and its report starts `no upgrade step in this change; nothing was compared`.",
+			"The command defaults to `--fail-on unknown`, the " + ci + " to `blocked`.",
+			"only `" + input + ": none` lets it pass.",
+			"no upgrade step in this change; nothing was compared",
 		} {
 			if !strings.Contains(text, want) {
 				t.Errorf("%s lacks %q", one.page, want)
