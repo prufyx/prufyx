@@ -22,6 +22,8 @@ var orderLimitData = []byte(`{
       "cli/internal/extract/supersedefixture/reviewed-kubernetes-entries.json",
       "cli/internal/prometheusmode/expected-vectors-v1.json",
       "cli/internal/prometheusmode/source-contract-v1.json",
+      "cli/internal/scanlisted/data/readme-projects.json",
+      "cli/internal/scanrun/data/kubernetes-removed.json",
       "cli/internal/spiffex509svid/data/capability.json",
       "cli/internal/spiffex509svid/data/profile.json",
       "cli/internal/tikvgcpv2/data/capability.json",
