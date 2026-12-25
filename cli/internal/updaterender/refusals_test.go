@@ -40,6 +40,30 @@ func TestRefusalCountsPostRenderers(t *testing.T) {
 	}
 }
 
+// A field of a helmfile that is not read is named, and --redact withholds the
+// name, at every place a helmfile is read.
+func TestRefusalHelmfileFieldUnderRedact(t *testing.T) {
+	const plain = "repositories:\n  - name: podinfo\n    url: https://charts.example.com/podinfo\n" +
+		"releases:\n  - name: podinfo\n    namespace: apps\n    chart: podinfo/podinfo\n    version: 6.5.0\n"
+	for name, file := range map[string]string{
+		"the file":     "acmeBillingTeam: a\n" + plain,
+		"helmDefaults": "helmDefaults:\n  acmeBillingTeam: a\n" + plain,
+		"a release":    plain + "    acmeBillingTeam: a\n",
+		"environments": "environments:\n  default:\n    acmeBillingTeam: a\n" + plain,
+	} {
+		diff, root := pull(t, "flux", []edit{{file: "helmfile.yaml", new: file}}, edit{"helmfile.yaml", "version: 6.5.0", "version: 6.6.0"})
+		for redact, want := range map[bool]string{false: "helmfile field not read: acmeBillingTeam", true: ""} {
+			o := options(t, root)
+			o.Redact = redact
+			_, err := Make(diff, o)
+			var got *Unknown
+			if !errors.As(err, &got) || got.Reason != reasonHelmfile || got.Detail != want {
+				t.Errorf("%s, redact %v: %#v", name, redact, err)
+			}
+		}
+	}
+}
+
 // A refusal that named another cause than the one in the files.
 func TestRefusalNamesTheCause(t *testing.T) {
 	pinned := files("source.yaml", strings.Replace(ociSource, "    tag: 0.3.6\n", "    tag: 0.3.6\n    digest: sha256:abc\n", 1), "release.yaml", ociRef)
