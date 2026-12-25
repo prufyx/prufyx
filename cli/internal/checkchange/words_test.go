@@ -33,8 +33,8 @@ func TestOwnWords(t *testing.T) {
 func TestOwnWordsNamesNoRendersTheUserDidNotGive(t *testing.T) {
 	const look = "compare your two renders of the old version (diff OLDFILE OLDAGAINFILE)"
 	for in, want := range map[string]string{
-		look + ", fix the image that differs and render again": ownStep,
-		"a\nnext: " + look + "; render all sides":              "a\nnext: " + ownStep,
+		look + ", fix the image that differs and render again":                                  ownStep,
+		"a\nnext: " + look + "; render all sides":                                               "a\nnext: " + ownStep,
 		"written differently by the two renders of the installed version, and are not compared": "written differently by the two renders of the installed version, and are not compared",
 	} {
 		if got := ownWords(in); got != want {
