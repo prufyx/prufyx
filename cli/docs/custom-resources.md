@@ -332,7 +332,10 @@ presence of `attestation`.
 When no reviewed path policy covers the step, the result line ends with
 `custom-resource versions only; upgrade path not checked`, and in JSON the same
 words open the result's `scope`. The line of a multi-hop answer says the same,
-also when a policy of minor steps is used for a change of major line. The words
+also when a policy of minor steps is used for a change of major line, and so
+does each hop of it that reads `PASS`. They are left out for a step that an
+upstream limit on the order of versions checks and that meets it: a lowest
+source for that target line, or a rule against skipping releases. The words
 change no status, verdict or exit code.
 
 A family result never makes the hop `COVERED`, the project covered, or the

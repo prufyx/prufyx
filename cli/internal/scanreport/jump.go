@@ -120,6 +120,9 @@ type JumpHop struct {
 	Attestation *Attestation `json:"attestation,omitempty"`
 	// Reasons are the gap reasons of an undecided hop.
 	Reasons []string `json:"reasons,omitempty"`
+	// OrderChecked: an upstream order limit checks this hop, so its row does
+	// not say that the upgrade path was not checked. Rendering only.
+	OrderChecked bool `json:"-"`
 }
 
 // JumpMissing is what keeps a hop from being decided.
@@ -262,6 +265,9 @@ func JumpLines(component, from, to string, j Jump) []string {
 			text += " " + strings.Join(hop.Entries, "; ")
 		case len(hop.Reasons) > 0:
 			text += " (" + strings.Join(hop.Reasons, ", ") + ")"
+		}
+		if hop.Status == JumpHopPass && !hop.OrderChecked && strings.HasPrefix(j.Scope, pathScopePrefix) {
+			text += "; " + PathNotChecked
 		}
 		if wider := append(append([]string{}, hop.WiderRuleIDs...), hop.WiderNoticeIDs...); len(wider) > 0 {
 			text += " [wider-range rule, not scoped to this hop: " + strings.Join(wider, ", ") + "]"
