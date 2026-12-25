@@ -222,6 +222,24 @@ func TestPartlyReadRemovedBeforeCurrentLine(t *testing.T) {
 	}
 }
 
+// A partly read document is not an object that was checked, also when the
+// served list of the target names its apiVersion and kind. The same object
+// read in full is.
+func TestPartlyReadIsNotChecked(t *testing.T) {
+	for name, c := range map[string]struct {
+		content string
+		nothing bool
+	}{
+		"partly read": {partlyDeployment, true},
+		"read":        {strings.Replace(partlyDeployment, `args: ["${PORT}"]`, `args: ["8080"]`, 1), false},
+	} {
+		result, _ := partlyScan(t, map[string]string{"web.yaml": c.content})
+		if result.Report.Summary.NothingChecked != c.nothing {
+			t.Errorf("%s: nothingChecked %v, gaps %s", name, result.Report.Summary.NothingChecked, joinedGaps(result.Report))
+		}
+	}
+}
+
 // Without a Kubernetes upgrade nothing reads the document.
 func TestPartlyReadNeedsTheCheck(t *testing.T) {
 	_, paths := files(t, map[string]string{"web.yaml": partlyDeployment, "cm.yaml": partlyConfigMap})
