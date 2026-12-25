@@ -203,7 +203,9 @@ With no target version anywhere the change is still compared, and the report
 says once: `Kubernetes version not stated: checks that need it were not done`.
 The checks of fields that may not change and of API versions are then `not done`,
 nothing is BLOCKED, and `--from` and `--distribution` are not used. No version is
-filled in; helm renders with its own default. A target that is written but cannot
+filled in; helm renders with its own default. When no other check can hold one
+side against the other, nothing was compared and the exit status is 11 under
+`blocked` too. A target that is written but cannot
 be read (for example `kubernetes=1.34`) still gives no comparison.
 
 ## When a CI job fails
@@ -361,7 +363,8 @@ time.
 ```
 
 With no `paths` and none of the scan's own inputs, no scan runs. Without `to`
-the change is still compared. Take the commit from the
+the change is still read, see [Without a target version](#without-a-target-version).
+Take the commit from the
 [page for GitHub Actions](put-in-your-repository-github.md#3-change-two-things). The two folders are the merge
 base and the head of the pull request. The report is in the job summary and at
 the path of the `compare-report` output. The other inputs of the step are
