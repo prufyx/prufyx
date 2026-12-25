@@ -7,10 +7,10 @@ import (
 	"testing"
 )
 
-// plantedHelm renders a workload and its settings with a made-up word, which
+// closedHelm renders a workload and its settings with a made-up word, which
 // differs between the two chart versions, in places off the list of values that
 // may be printed.
-const plantedHelm = `#!/usr/bin/env bash
+const closedHelm =`#!/usr/bin/env bash
 if [ "$1" = version ]; then echo v3.99.0; exit 0; fi
 word=zqxwold
 while [ "$#" -gt 0 ]; do
@@ -27,7 +27,7 @@ func TestCheckChangePrintsNoPlantedValue(t *testing.T) {
 	for _, format := range []string{"text", "json", "markdown"} {
 		for _, extra := range [][]string{nil, {"--redact"}} {
 			c := twoFolders(t, "flux", fluxEdit)
-			writeFile(t, c.dir+"/path/helm", plantedHelm, 0o700)
+			writeFile(t, c.dir+"/path/helm", closedHelm, 0o700)
 			stdout, stderr, _ := c.check(t, append(append(declared(), "--format", format), extra...)...)
 			if !strings.Contains(stdout, "Deployment") {
 				t.Fatalf("%s %v: nothing was compared:\n%s\n%s", format, extra, stdout, stderr)
