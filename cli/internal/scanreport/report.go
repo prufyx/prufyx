@@ -114,8 +114,8 @@ type Summary struct {
 	// because they cannot carry a Kubernetes object; they are not gaps.
 	DocumentsAllowlistSkipped int `json:"documentsAllowlistSkipped,omitempty"`
 	// UnrenderedDocuments counts the documents and files dropped for template
-	// syntax that no check read. Any of them keeps the verdict from PASS and
-	// keeps exit 11 under --fail-on blocked.
+	// syntax that were not read in full. Any of them keeps the verdict from
+	// PASS and keeps exit 11 under --fail-on blocked.
 	UnrenderedDocuments int `json:"unrenderedDocuments,omitempty"`
 	Notices             int `json:"notices"`
 	Leads               int `json:"leads"`
