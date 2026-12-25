@@ -111,7 +111,7 @@ func wantPartly(t *testing.T, name string, manifests map[string]string) Result {
 func TestPartlyReadRenderStaysExitZero(t *testing.T) {
 	render := "---\n# Source: stack/templates/cm.yaml\n" + partlyConfigMap +
 		"---\napiVersion: v1\nkind: ConfigMap\nmetadata: {name: scripts}\ndata:\n  run.sh: 'echo ${HOME}'\n" +
-		"---\napiVersion: monitoring.coreos.com/v1\nkind: PrometheusRule\nmetadata: {name: rules}\nspec:\n  groups: [{name: g, rules: [{alert: A, expr: up == 0, annotations: {summary: '{{ $labels.instance }} down'}}]}]\n" +
+		"---\napiVersion: monitoring.coreos.com/v1\nkind: PrometheusRule\nmetadata: {name: rules}\nspec:\n  groups: [{name: g, rules: [{alert: A, expr: 'up{job=\"${JOB}\"} == 0', annotations: {summary: '{{ $labels.instance }} down'}}]}]\n" +
 		"---\n" + partlyDeployment
 	result := wantPartly(t, "render", map[string]string{"render.yaml": render})
 	if len(result.Report.Omitted) != 3 || len(result.Report.Findings) != 0 {
