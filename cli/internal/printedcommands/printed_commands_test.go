@@ -249,7 +249,7 @@ func compare(it printed, e entry, got outcome, ended bool) string {
 	if it.answer == "" && e.first {
 		return fmt.Sprintf("%s:%d the page prints no answer for this command: the run line needs a note written by hand (no first-line check: reason)\n  %s", it.page, it.line, it.command)
 	}
-	if it.tagged && !e.first {
+	if it.tagged && !e.first && !strings.Contains(e.reason, "another example") {
 		return fmt.Sprintf("%s:%d a tagged block (json, text or console) follows this command directly: it is the output (compare it, take the note away) or another example (the note must say so)\n  %s", it.page, it.line, it.command)
 	}
 	if it.answer != "" && !e.first {
