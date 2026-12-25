@@ -161,13 +161,37 @@ func TestReadmeVisiblePartLabelsAndQuestion(t *testing.T) {
 			t.Errorf("the visible part lacks %q:\n%s", want, vis)
 		}
 	}
-	// CNCF may stand only in the labels of the two rule rows (the inventory
-	// scope says "CNCF source-rule pack" and "CNCF membership is not
-	// asserted"); everywhere else the data does not prove it.
-	rest := strings.ReplaceAll(vis, readmeRulesMainLabel, "")
-	rest = strings.ReplaceAll(rest, readmeRulesOtherLabel, "")
-	if strings.Contains(rest, "CNCF") {
-		t.Error("the visible part says CNCF outside the two rule rows; the data does not prove it for each project")
+	// CNCF may stand only in the two rule rows, and in each row only as many
+	// times as its label says (the other-projects label says "CNCF status not
+	// asserted"); everywhere else the data does not prove it. A line with CNCF
+	// must start with one of the two rows, and the number of CNCF in the
+	// visible part must equal the number in those rows.
+	rows := map[string]string{
+		"| " + readmeRulesMainLabel + " | ":  readmeRulesMainLabel,
+		"| " + readmeRulesOtherLabel + " | ": readmeRulesOtherLabel,
+	}
+	inRows := 0
+	for _, line := range strings.Split(vis, "\n") {
+		n := strings.Count(line, "CNCF")
+		if n == 0 {
+			continue
+		}
+		matched := false
+		for prefix, label := range rows {
+			if strings.HasPrefix(line, prefix) {
+				matched = true
+				if n != strings.Count(label, "CNCF") {
+					t.Errorf("a rule row says CNCF %d times, its label %d times: %q", n, strings.Count(label, "CNCF"), line)
+				}
+			}
+		}
+		if !matched {
+			t.Errorf("a visible line says CNCF outside the two rule rows; the data does not prove it for each project: %q", line)
+		}
+		inRows += n
+	}
+	if total := strings.Count(vis, "CNCF"); total != inRows {
+		t.Errorf("the visible part says CNCF %d times, the two rule rows %d times", total, inRows)
 	}
 }
 
