@@ -312,6 +312,14 @@ func importWithProfile(req ImportRequest, profile profileSpec, admit AdmitFunc, 
 		if !ownMark || active.AcceptedTrustStateDigest != "" || active.PublishedTrustStateDigest != "" {
 			return receipt, result
 		}
+		// A first import that finds a clock floor of an earlier try keeps the
+		// floor (it never goes down), and then the mark must stay too: a clock
+		// floor without a mark and without a trust pointer is neither an empty
+		// store nor a readable one, and no later package would be taken. A newer
+		// package replaces the mark.
+		if prior == nil && floorExisted {
+			return receipt, result
+		}
 		return finish(receipt, result)
 	}
 	refused := ImportReceipt{APIVersion: "prufyx.io/knowledge-import-receipt/v1", Status: "REJECTED", TrustStateAdvanced: false, SelectionChanged: false, TrustStateDigest: priorDigest}
