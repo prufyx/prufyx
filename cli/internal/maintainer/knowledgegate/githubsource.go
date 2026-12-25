@@ -119,6 +119,12 @@ type GitHubSource struct {
 	// on first use, shared with the citation verifier (CitationGit). Close
 	// removes its scratch directory.
 	Git *gitread.Remote
+	// GitObjects reads the commits and trees of every repository over
+	// anonymous git instead of the REST API. It changes the transport only:
+	// git computes each object's id from its bytes, file bytes are still
+	// checked against their blob id, and any git failure fails the read, with
+	// no REST fallback. The pass over unchanged records uses it.
+	GitObjects bool
 	// Sleep and Now are the clock of the secondary rate limit back-off;
 	// nil means a context-aware timer and time.Now. Tests inject fakes.
 	Sleep func(ctx context.Context, d time.Duration) error
@@ -202,6 +208,27 @@ func (g *GitHubSource) CitationGit() *gitread.Remote { return g.git() }
 
 // Close removes the scratch directory of the git reader.
 func (g *GitHubSource) Close() error { return g.git().Close() }
+
+// gitObjectCommands bounds the git commands of a run that reads every commit
+// and tree over git (one fetch and two reads per commit, one read per tree).
+const gitObjectCommands = 100_000
+
+// useGitObjects switches the gate's GitHub source to read commits and trees
+// over anonymous git. Only the pass over unchanged records may do that.
+func useGitObjects(src Source, rederiveAll bool) error {
+	g, ok := src.(*GitHubSource)
+	if !ok || !rederiveAll {
+		return errors.New("--git-objects needs --rederive-all and --source github")
+	}
+	g.GitObjects = true
+	g.git().MaxCommands = gitObjectCommands
+	return nil
+}
+
+// overGit reports whether owner's commits and trees are read over git.
+func (g *GitHubSource) overGit(owner string) bool {
+	return g.GitObjects || g.git().Listed(owner)
+}
 
 // errIPAllowList marks an authenticated request refused because the
 // organisation has an IP allow list that does not admit the runner. It is
@@ -628,7 +655,7 @@ func (g *GitHubSource) rootTree(ctx context.Context, repo extract.RepoRef, commi
 			g.mu.Unlock()
 			return nil
 		}
-		if g.git().Listed(owner) {
+		if g.overGit(owner) {
 			return viaGit(nil)
 		}
 		u := orDefault(g.APIBase, "https://api.github.com") + "/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(name) + "/git/commits/" + commit
@@ -762,7 +789,7 @@ func (g *GitHubSource) fetchTree(ctx context.Context, repo extract.RepoRef, id s
 		}
 		return nil
 	}
-	if g.git().Listed(owner) {
+	if g.overGit(owner) {
 		if err := viaGit(nil); err != nil {
 			return err
 		}
