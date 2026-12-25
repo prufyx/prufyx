@@ -317,6 +317,10 @@ def due(answer, key, history, now, new):
         ended = [r["result"] for r in mine if r["result"] in FINAL]
         if not ended and short_wait(last):  # once, alone: it has most likely had its try beside others
             return TIMED_OUT_RANK, True
+        waited = record_of(last, "timeoutSeconds")
+        if not ended and last["result"] == "could-not-run" and kq.timed_out(last["reason"]) \
+                and type(waited) is int and waited >= HELM_TIMEOUT:
+            return None  # the longest wait there is ran out: the same run again would only take as long
         if last["result"] == "rerun":
             alone = True
             if ended and not str(last["reason"]).startswith("disagree"):  # a repeat that has to run alone
@@ -453,9 +457,11 @@ class State:
         cursor = self.db.execute("SELECT %s FROM runs ORDER BY id" % ", ".join(COLUMNS))
         for values in cursor:
             row = dict(zip(COLUMNS, values))
-            # an earlier program took a wait that ran out for something seen: the row stays, it is not read so
-            if row["result"] == "observed-failed" and kq.timed_out(row["reason"]):
-                row.update(result="could-not-run", reason_type="time-limit")
+            # an earlier program took a wait that ran out for something seen: the row stays, it is not read so. A row
+            # with its wait recorded was judged with all its words, and one whose words were withheld cannot be judged
+            if row["result"] == "observed-failed" and record_of(row, "timeoutSeconds") is None \
+                    and "reason withheld: local values" not in str(row["reason"]) and kq.timed_out(row["reason"]):
+                row.update(result="could-not-run", reason_type="time-limit", reason=kq.timeout_reason(row["reason"]))
             rows[row["step"]].append(row)
         return rows
 

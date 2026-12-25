@@ -306,21 +306,33 @@ FIXED_WORDS = ("time limit", "no verdict", "hash mismatch", "install failed", "u
                "controller ready", "no pod scheduled", "no served version removed", "served versions removed",
                "served version removed", "crds/", "definitions", "not fetched", "cluster create failed",
                "no custom-resource definitions", "pull rate limit", "ImagePullBackOff", "ErrImagePull",
-               "failed to pull", "objects kept", "no object tested")
+               "failed to pull", "objects kept", "no object tested", "not ready after the wait, crash loop not excluded")
 
 
 # the words of a wait that ran out, of helm and kubectl
 WAIT_RAN_OUT = re.compile(r"context deadline exceeded|timed out waiting for the condition")
 # of kind_step.sh: a release or a condition that was not ready when the wait ended, and what was seen all the same
 NOT_READY = ("controller not ready", " not met after")
-SEEN_ANYWAY = ("upgrade refused", "served versions removed:", ", lost ", "sample object refused", "not read: ")
+SEEN_ANYWAY = ("served versions removed:", ", lost ", "sample object refused", "not read: ")
+# of a controller that did not become ready and nothing else: a longer wait and a crash loop look the same
+NOT_SURE = "not ready after the wait, crash loop not excluded"
 
 
 def timed_out(reason):
-    """Did the run stop at a wait that ran out? Then nothing is said of the upgrade."""
+    """Did the run stop at a wait that ran out? Then nothing is said of the upgrade. Not so when something was seen all
+    the same; a refused upgrade is something seen unless it was the wait that ran out."""
     text = str(reason)
-    return bool(WAIT_RAN_OUT.search(text)) or any(w in text for w in NOT_READY) \
-        and not any(w in text for w in SEEN_ANYWAY)
+    if any(w in text for w in SEEN_ANYWAY):
+        return False
+    return bool(WAIT_RAN_OUT.search(text)) or any(w in text for w in NOT_READY) and "upgrade refused" not in text
+
+
+def timeout_reason(reason):
+    """The reason of a run whose wait ran out, as it is recorded."""
+    text = str(reason)
+    if "controller not ready" in text and not WAIT_RAN_OUT.search(text):
+        text = "%s: %s" % (NOT_SURE, text)
+    return "timeout: " + text
 
 
 def fixed_words(reason):
@@ -842,7 +854,7 @@ class Queue:
             if result == "could-not-run" and why.exists():
                 reason = why.read_text()
         if result == "observed-failed" and timed_out(reason):
-            result, reason = "could-not-run", "timeout: " + reason
+            result, reason = "could-not-run", timeout_reason(reason)
         if "localValues" in step:
             reason = fixed_words(reason)
         if cluster and result in ("disagree", "could-not-run", "observed-failed"):
