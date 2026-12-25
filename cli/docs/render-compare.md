@@ -154,7 +154,7 @@ value is on the list below, the old and the new value, for example
 `ports changed ([http].containerPort 8989 -> 3001)` or
 `env changed ([MODE].value changed)`.
 
-A value is printed only if it is an image reference, an apiVersion or a kind, or, in a field the Kubernetes API itself defines, a number, true or false, a quantity (10Gi, 500m) or one of the words the API allows there (ClusterIP, Recreate); never a value from env, command, args, annotations, labels, custom resource fields, StorageClass or driver parameters, ConfigMap, Secret, webhook addresses or a field the API does not define.
+A value is printed only if it is an image reference in the image field of a container (containers, initContainers, ephemeralContainers), an apiVersion or a kind, or, in a field the Kubernetes API itself defines, a number, true or false, a quantity (10Gi, 500m) or one of the words the API allows there (ClusterIP, Recreate); never a value from env, command, args, annotations, labels, custom resource fields, StorageClass or driver parameters, ConfigMap, Secret, webhook addresses or a field the API does not define.
 
 No option switches other values on, and `--redact` leaves changed values out.
 The fields on the list are written in the program: a field that is not there is
@@ -213,14 +213,17 @@ standard error say "nothing was compared". That is the case when something
 differs, or was not read, and no check held an object that changes against the
 other side, by its fields, its definition or a program rule: for a change of
 custom resources only, also beside objects that stay the same, or with no object
-that both sides write. An object that does not change, a Secret whose data
-differs (no check reads it), the list of images and what one side alone holds do
-not count. Two sides that were read in full and in which nothing differs were
-compared. When nothing was compared, the JSON report holds
+that both sides write. An object that does not change, or that differs only in
+labels and annotations, a Secret (no check reads its data), the list of images
+and what one side alone holds do not count. Two sides that were read in full and
+in which nothing differs were compared; version and chart labels are no
+difference by themselves, and neither is an entry of a Secret that two renders of
+the installed version write differently. When nothing was compared, the JSON
+report holds
 `"nothingCompared": true`, under `comparison` in the folder form; otherwise the
 field is absent.
 
-The report names objects, field paths, line numbers, image references and the names of environment variables and ConfigMap entries.
+The report names objects, field paths, line numbers, the image references of containers and the names of environment variables and ConfigMap entries.
 Of your values the report prints only those of the list above.
 `--redact` leaves changed values out, replaces names,
 namespaces, images, file names and entry names with digests;
@@ -285,8 +288,8 @@ value. The annotations of a Pod and those under `helm.sh/`,
 - Configuration files, beyond the Prometheus configuration keys of the rules. A
   ConfigMap entry that changes is named, and so is a ConfigMap that only one
   side writes (a new name is one of each).
-- The command line an operator makes from a custom resource. An image named in a
-  custom resource is listed.
+- The command line an operator makes from a custom resource. The field of an
+  image named in a custom resource is listed, not the image.
 - Custom resources: their fields and their served versions. They are counted by
   kind.
 - The application version that comes with a chart.
