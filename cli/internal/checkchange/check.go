@@ -298,12 +298,12 @@ func refused(stderr io.Writer) func(error) (Report, error) {
 	return func(err error) (Report, error) {
 		var one *refusal
 		if errors.As(err, &one) {
-			report, err := none(stderr, one.reason, one.next)
+			report, failed := none(stderr, one.reason, one.next)
 			var helm withReason
 			if errors.As(err, &helm) {
 				report.HelmReason = helm.reason
 			}
-			return report, err
+			return report, failed
 		}
 		return Report{}, err
 	}
