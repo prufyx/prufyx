@@ -109,6 +109,9 @@ const (
 	reasonPrivate    = "the chart repository is private"
 	reasonRepository = "the chart repository is not named exactly once in the base commit"
 	reasonCluster    = "values come from a cluster object"
+	// reasonConfigMap starts a reason that names the ConfigMap; the caller adds
+	// its name and the place it was expected.
+	reasonConfigMap = "values come from the ConfigMap "
 	reasonSubstitute = "values or names use substitution"
 	reasonPost       = "the release changes the objects after rendering (postRenderers, not applied here)"
 	reasonChartFiles = "the release takes values files from inside the chart"
@@ -761,6 +764,9 @@ func (p *planner) fromManifest(dir, namespace, name, key string, kustomization *
 				found, file = append(found, n), relative
 			}
 		}
+	}
+	if len(found) == 0 && name != "" && kustomization == nil {
+		return nil, unknown(reasonConfigMap + name + ", expected as a manifest in the folder " + dir + " of the release, and it is not there (a repository folder elsewhere or a cluster object is not read)")
 	}
 	if len(found) != 1 || child(at(found[0], "metadata", "annotations"), "kustomize.toolkit.fluxcd.io/substitute") != nil {
 		return nil, refused
