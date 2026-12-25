@@ -56,7 +56,7 @@ func TestCompareLeaksUserNames(t *testing.T) {
 	old, next := renderFile(t, "old.yaml", namesRender("1.0.0")), renderFile(t, "new.yaml", namesRender("2.0.0"))
 	args := []string{"--old", old, "--old-again", renderFile(t, "again.yaml", namesRender("1.0.0")), "--new", next,
 		"--to", "kubernetes=1.34.0", "--rendered-for", "1.34", "--cluster-matches-old"}
-	hidden := []string{"qzflagword", "qzsegword","qzpasswordword", "qzlistword", "qzattrword", "QZVARWORD"}
+	hidden := []string{"qzflagword", "qzsegword", "qzpasswordword", "qzlistword", "qzattrword", "QZVARWORD"}
 	report := noLeak(t, "user names", args, []string{"qzsecretenv", "qzsecretcr"}, hidden)
 	// The names are printed without --redact: the test reaches the places.
 	for _, word := range hidden {
