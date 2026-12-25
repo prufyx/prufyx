@@ -205,8 +205,8 @@ class Order(unittest.TestCase):
 
         def made(ident):
             return {"id": ident, "project": "p", "answer": "unknown", "from": {"line": "1.0"}, "to": {"line": "1.1"}}
-        self.lane.plan = type("Plan", (), {"steps": {i: made(i) for i in ids}, "entries": {}, "lane": "l", "allowed": "",
-                                           "requested": {"asked": 1, "again": 9}, "released": {"new": time.time()},
+        self.lane.plan = type("Plan", (), {"steps": {i: made(i) for i in ids}, "entries": {}, "lane": "l",
+                                           "allowed_of": lambda entry: "", "requested": {"asked": 1, "again": 9}, "released": {"new": time.time()},
                                            "fed": {}})
         self.add("again", key=lane().key_of(made("again"), None, ("", ""), "l"))
         log = self.dir / "run" / "run.log"

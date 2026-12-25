@@ -985,7 +985,7 @@ class InTheLane(Base):
             return {"id": ident, "project": "p", "answer": "unknown", "from": {"line": "1.0"}, "to": {"line": "1.1"}}
         lane.plan = type("Plan", (), {"steps": {i: step(i) for i in ("other", "asked", "new", "differs")},
                                       "entries": {}, "requested": {"asked": 9}, "released": {"new": self.now},
-                                      "lane": "l", "allowed": "", "fed": {}})
+                                      "lane": "l", "allowed_of": lambda entry: "", "fed": {}})
         lane.state = kind_lane.State(self.db)
         lane.resolving, lane.repeating, lane.revision = {}, set(), None
         lane.state.add({"step": "differs", "key": "old", "result": "disagree", "from_version": "1.0",
@@ -1000,7 +1000,7 @@ class InTheLane(Base):
         def step(ident):
             return {"id": ident, "project": "p", "answer": "unknown", "from": {"line": "1.0"}, "to": {"line": "1.1"}}
         lane.plan = type("Plan", (), {"steps": {i: step(i) for i in ("new", "differs", "doubted", "both")},
-                                      "entries": {}, "requested": {}, "lane": "l", "allowed": "", "fed": {},
+                                      "entries": {}, "requested": {}, "lane": "l", "allowed_of": lambda entry: "", "fed": {},
                                       "released": {"new": self.now, "both": self.now}})
         lane.state = kind_lane.State(self.db)
         lane.resolving, lane.repeating, lane.revision = {}, set(), None
