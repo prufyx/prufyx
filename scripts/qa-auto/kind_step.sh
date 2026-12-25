@@ -444,9 +444,10 @@ PULL = re.compile(r"toomanyrequests|too many requests|pull rate limit|failed to 
 RATE = re.compile(r"toomanyrequests|too many requests|pull rate limit|rate limit exceeded|"
                   r"(?:HTTP(?:/[\d.]+)?|status(?: code)?:?) *429\b", re.I)
 
-# what the lab causes, whatever the release: the clock, the network, another operation, a missing thing, a port or an
-# address that is taken, a pull
+# what the lab causes, whatever the release: the clock, the network, a passing state of the server, another operation,
+# a missing thing, a port or an address that is taken, a pull
 LAB = (r"deadline ?exceeded|timed out|i/o timeout|TLS handshake|"
+       r"etcdserver: leader changed|the object has been modified|ServiceUnavailable|http2: client connection lost|"
        r"no matches for kind|ensure CRDs are installed|resource mapping not found|could not find the requested resource|"
        r"another operation|connection refused|connection reset|unable to connect|no such host|\bEOF\b|"
        r"currently unable to handle|not ?found|already allocated|failed to allocate|" + PULL.pattern + "|" + RATE.pattern)
@@ -465,6 +466,8 @@ NO_KIND = re.compile(r'(?:resource mapping not found for name: "[^"]*"[^\n]*?)?n
 # the wait of helm or kubectl itself: an observed step keeps it, kind_queue.timed_out reads it
 OWN_WAIT = re.compile(r"FAILED: (?:client rate limiter Wait returned an error: )?context deadline exceeded|"
                       r"timed out waiting for the condition")
+# a webhook whose service is not there, in the words of one error: what stands before them is group 1
+NO_SERVICE = re.compile(r'(failed (?:calling|to call) webhook(?:(?!&&)[^\n])*?)\bservice "[^"]*" not found')
 # the object a refusal names, and the words after it that make it a break
 REFUSED = re.compile(r'\b([A-Z][A-Za-z0-9]*)(?:\.[a-z0-9.-]+)? "([^"]+)" is invalid:')
 BREAK = re.compile(r"field is immutable|updates to statefulset spec for fields other than|\A\s*(?:\[|\*\s*)?spec\b")
@@ -656,13 +659,13 @@ def lab_refusal(stderr):
         if {(m.group(2), m.group(1)) for m in NO_KIND.finditer(text)} <= new_kinds():
             text = NO_KIND.sub("a kind the release defines is missing", text)
             text = text.replace("ensure CRDs are installed first", "")
-    if NOT_OBSERVED.search(text):
-        return True
-    called = re.search(r"failed (?:calling|to call) webhook", text)
-    if not called and not (shared and "admission webhook" in text):
-        return False
-    named = set(re.findall(r'(?:failed (?:calling|to call)|admission) webhook "([^"]+)"', text))
-    return not named or not named <= own_webhooks()
+    foreign = False  # a webhook speaks that is not known to be the release's
+    if re.search(r"failed (?:calling|to call) webhook", text) or shared and "admission webhook" in text:
+        named = set(re.findall(r'(?:failed (?:calling|to call)|admission) webhook "([^"]+)"', text))
+        foreign = not named or not named <= own_webhooks()
+        if not foreign:  # the release's own webhook without its service is the release's doing
+            text = NO_SERVICE.sub(r"\1its service is missing", text)
+    return foreign or bool(NOT_OBSERVED.search(text))
 
 # what a refused upgrade says against the release, or ""
 def broken(stderr):

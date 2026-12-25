@@ -173,8 +173,6 @@ const takenByCluster = `already allocated|failed to allocate`
 // address that is taken.
 var labRefusal = regexp.MustCompile(`exceeded quota|failed quota|is forbidden: [Uu]ser "[^"]*"[^\n]*(?:cannot |attempting to grant RBAC)|because it is being terminated|` + takenByCluster)
 
-var takenRefusal = regexp.MustCompile(takenByCluster)
-
 // classifyHelm reads the exit and the message of an install or an upgrade.
 // The first match of this order wins: the server was not reached; a webhook
 // could not be called; the release did not come ready in the budget; the lab
@@ -412,7 +410,7 @@ func answerOf(exit int, stderr string) clusterAnswer {
 	}
 	a := clusterAnswer{Message: firstLine(msg)}
 	reason := kubectlReason(msg)
-	if exit < 0 || transportFailure(msg) || takenRefusal.MatchString(msg) || reason == "" {
+	if exit < 0 || transportFailure(msg) || labRefusal.MatchString(msg) || reason == "" {
 		a.Outcome = answerError
 		return a
 	}
