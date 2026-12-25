@@ -19,7 +19,9 @@ func TestRecoveryAdviceFollowsWhetherThePackageExpired(t *testing.T) {
 		t.Fatalf("plain: %q", plain)
 	}
 	expired := recoveryNextAction(true)
-	for _, want := range []string{"has expired", "cannot finish", "newer signed package", "original bootstrap arguments"} {
+	// A first import stopped after its first accepted state refuses a different
+	// package, which this text cannot see: it points to `db status`.
+	for _, want := range []string{"has expired", "cannot finish", "newer signed package", "original bootstrap arguments", "refused the same way, `prufyx db status`"} {
 		if !strings.Contains(expired, want) {
 			t.Fatalf("expired: missing %q in %q", want, expired)
 		}
