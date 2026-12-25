@@ -576,9 +576,11 @@ func Verify(ctx context.Context, opts Options) (*Report, error) {
 			// through a statement or an approval.
 			switch {
 			case c.Section == sectionNotes:
-				// Tag and commit as git shows them; the text, digest and
-				// dates are stated, never derived, and no statement, batch
-				// or approval admits a record (notes_gate.go).
+				// Tag and commit as git shows them, always; the text, digest
+				// and dates are stated, never derived. A new or changed
+				// record then needs its own owner approval on top, a
+				// renewal of its dates alone none; no statement, batch or
+				// bot key admits one (notes_gate.go, notes_approval.go).
 				if err := notesPre(c, opts.Now); err != nil {
 					c.fail(err.Error())
 					continue
@@ -670,6 +672,7 @@ func Verify(ctx context.Context, opts Options) (*Report, error) {
 	emptyListPost(cls.Changes, opts)
 	rederiveDistributions(opts, distChanges)
 	rederiveNotes(opts, notesChanges)
+	approveNotes(opts, notesChanges, loadKeys, approvals)
 	r.servedIntroduced = admitServedIntroduction(cls, opts, loadKeys, approvals)
 	r.distributionsIntroduced = admitDistributionIntroduction(cls, opts, loadKeys, approvals)
 	for _, c := range removals {

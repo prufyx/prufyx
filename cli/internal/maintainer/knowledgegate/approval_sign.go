@@ -16,6 +16,7 @@ import (
 
 	"github.com/prufyx/prufyx/cli/internal/constraintengine"
 	"github.com/prufyx/prufyx/cli/internal/maintainer/repinbaselines"
+	"github.com/prufyx/prufyx/cli/internal/relnotes"
 )
 
 // Signing owner approvals. The signer builds the record from the same pack
@@ -91,6 +92,10 @@ type ApprovalSubject struct {
 	// BaseEntry and HeadEntry are the decoded entries of a baseline
 	// subject (BaseEntry nil: none in the base).
 	BaseEntry, HeadEntry *repinbaselines.Entry
+	// Notes and BaseNotes are the records of a releaseNotes subject (BaseNotes
+	// nil: none in the base); Candidate and Base are their compact bytes
+	// (notesCandidate), so their digests are relnotes.RecordDigest.
+	Notes, BaseNotes *relnotes.Record
 }
 
 // BaseDigest is the record's baseDigest for the subject.
@@ -264,7 +269,7 @@ type SignApprovalOptions struct {
 // a pinned owner, and any record the gate's verifier would refuse at Now.
 func SignApproval(o SignApprovalOptions) ([]byte, ApprovalRecord, error) {
 	switch o.Subject.Kind {
-	case ApprovalSubjectRule, ApprovalSubjectRepinBaseline, ApprovalSubjectLineAttestation, ApprovalSubjectPathPolicy, ApprovalSubjectRegistry, ApprovalSubjectServed, ApprovalSubjectDistributions, ApprovalSubjectGatePaths:
+	case ApprovalSubjectRule, ApprovalSubjectRepinBaseline, ApprovalSubjectLineAttestation, ApprovalSubjectPathPolicy, ApprovalSubjectRegistry, ApprovalSubjectServed, ApprovalSubjectDistributions, ApprovalSubjectGatePaths, ApprovalSubjectReleaseNotes:
 	default:
 		return nil, ApprovalRecord{}, fmt.Errorf("approval subject kind %q is not supported", logSafe(o.Subject.Kind))
 	}
@@ -349,6 +354,11 @@ func VerifyApprovalSubject(raw []byte, keys ApprovalKeys, s ApprovalSubject, now
 		return VerifyRecordApproval(raw, keys, s.Pack, ApprovalSubjectDistributions, s.RuleID, s.Scope, s.Base, s.Candidate, now)
 	case ApprovalSubjectGatePaths:
 		return VerifyRecordApproval(raw, keys, s.Pack, ApprovalSubjectGatePaths, s.RuleID, s.Scope, nil, s.Candidate, now)
+	case ApprovalSubjectReleaseNotes:
+		if s.Notes == nil {
+			return errors.New("approval: the release notes subject holds no record")
+		}
+		return VerifyNotesApproval(raw, keys, s.Pack, s.BaseNotes, *s.Notes, now)
 	}
 	return fmt.Errorf("approval subject kind %q is not supported", logSafe(s.Kind))
 }

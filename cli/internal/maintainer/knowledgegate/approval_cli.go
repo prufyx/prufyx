@@ -240,9 +240,9 @@ type subjectFlags struct {
 }
 
 func (s *subjectFlags) register(f *flag.FlagSet) {
-	f.StringVar(&s.subject, "subject", ApprovalSubjectRule, "what the approval is for: rule, lineAttestation, pathPolicy, repinBaseline, registryDigest, servedAPIs or distributions")
+	f.StringVar(&s.subject, "subject", ApprovalSubjectRule, "what the approval is for: rule, lineAttestation, pathPolicy, releaseNotes, repinBaseline, registryDigest, servedAPIs or distributions")
 	f.StringVar(&s.headRoot, "head-root", "", "registryDigest, servedAPIs, distributions: the head checkout (the change as proposed)")
-	f.StringVar(&s.record, "record", "", "lineAttestation, pathPolicy: the record ID (in place of --rule)")
+	f.StringVar(&s.record, "record", "", "lineAttestation, pathPolicy: the record ID; releaseNotes: the component's approval id (in place of --rule)")
 	f.StringVar(&s.repository, "repository", "", "repinBaseline: the repository (owner/repo), spelled as its entry spells it")
 	f.StringVar(&s.baseBaselines, "base-baselines", "", "repinBaseline: the baseline file as it is on the base branch (omit when the base has none)")
 	f.StringVar(&s.headBaselines, "head-baselines", "", "repinBaseline: the baseline file as the change proposes it")
@@ -306,8 +306,10 @@ func (s *subjectFlags) load(layout Layout) (ApprovalSubject, ApprovalKeys, error
 		return ApprovalSubject{}, ApprovalKeys{}, usageError{"--subject lineAttestation takes --record ID, not --rule"}
 	case s.subject == ApprovalSubjectPathPolicy && (s.record == "" || s.rule != ""):
 		return ApprovalSubject{}, ApprovalKeys{}, usageError{"--subject pathPolicy takes --record ID, not --rule"}
-	case s.subject != ApprovalSubjectRule && s.subject != ApprovalSubjectLineAttestation && s.subject != ApprovalSubjectPathPolicy:
-		return ApprovalSubject{}, ApprovalKeys{}, fmt.Errorf("--subject %q is not supported (supported: rule, lineAttestation, pathPolicy, repinBaseline); --subject registryDigest takes --pack, --base-root and --head-root", s.subject)
+	case s.subject == ApprovalSubjectReleaseNotes && (s.record == "" || s.rule != ""):
+		return ApprovalSubject{}, ApprovalKeys{}, usageError{"--subject releaseNotes takes --record ID (the component's approval id), not --rule"}
+	case s.subject != ApprovalSubjectRule && s.subject != ApprovalSubjectLineAttestation && s.subject != ApprovalSubjectPathPolicy && s.subject != ApprovalSubjectReleaseNotes:
+		return ApprovalSubject{}, ApprovalKeys{}, fmt.Errorf("--subject %q is not supported (supported: rule, lineAttestation, pathPolicy, releaseNotes, repinBaseline); --subject registryDigest takes --pack, --base-root and --head-root", s.subject)
 	case s.repository != "" || s.baseBaselines != "" || s.headBaselines != "":
 		return ApprovalSubject{}, ApprovalKeys{}, usageError{"--repository, --base-baselines and --head-baselines belong to --subject repinBaseline"}
 	}
@@ -344,6 +346,8 @@ func (s *subjectFlags) load(layout Layout) (ApprovalSubject, ApprovalKeys, error
 		subject, err = AttestationApprovalSubject(*spec, base, head, s.record)
 	} else if s.subject == ApprovalSubjectPathPolicy {
 		subject, err = PathPolicyApprovalSubject(*spec, base, head, s.record)
+	} else if s.subject == ApprovalSubjectReleaseNotes {
+		subject, err = NotesApprovalSubject(*spec, base, head, s.record)
 	} else {
 		subject, err = RuleApprovalSubject(*spec, base, head, s.rule)
 	}
@@ -429,7 +433,7 @@ func (s *subjectFlags) checkBaseRoot(layout Layout, baseRoot string) error {
 		}
 		return nil
 	}
-	if s.subject == ApprovalSubjectLineAttestation || s.subject == ApprovalSubjectPathPolicy {
+	if s.subject == ApprovalSubjectLineAttestation || s.subject == ApprovalSubjectPathPolicy || s.subject == ApprovalSubjectReleaseNotes {
 		for _, spec := range layout.Packs {
 			if spec.Name == s.pack {
 				return same("--base-pack", s.basePack, spec.Path, true)
@@ -515,6 +519,11 @@ func cmdApprovalSign(args []string, env approvalEnv, layout Layout, stdout io.Wr
 	if _, err := os.Lstat(output); err == nil {
 		return 2, fmt.Errorf("%s already exists; remove the old approval first", output)
 	}
+	// What the person signs is shown before the key is read: a release notes
+	// record is approved on what it states, so it is printed in full.
+	for _, line := range NotesSummary(subject) {
+		fmt.Fprintln(stdout, line)
+	}
 	key, err := k.load(env)
 	if err != nil {
 		return 2, err
@@ -549,6 +558,12 @@ func printApproval(w io.Writer, rec ApprovalRecord, key ApprovalKey) {
 		what := "new path policy"
 		if rec.BaseDigest != ApprovalBaseAbsent {
 			what = "path policy renewal"
+		}
+		fmt.Fprintf(w, "  subject    %s %s/%s (%s)\n", what, rec.Pack, rec.RuleID, rec.Scope)
+	case ApprovalSubjectReleaseNotes:
+		what := "new release notes record"
+		if rec.BaseDigest != ApprovalBaseAbsent {
+			what = "release notes record change"
 		}
 		fmt.Fprintf(w, "  subject    %s %s/%s (%s)\n", what, rec.Pack, rec.RuleID, rec.Scope)
 	case ApprovalSubjectRegistry:
@@ -591,7 +606,7 @@ func cmdApprovalVerify(args []string, env approvalEnv, layout Layout, stdout io.
 		}
 	}
 	baseRoot := s.baseRoot
-	checksBase := s.subject == ApprovalSubjectLineAttestation || s.subject == ApprovalSubjectPathPolicy || s.subject == ApprovalSubjectRepinBaseline || memberSubject(s.subject)
+	checksBase := s.subject == ApprovalSubjectLineAttestation || s.subject == ApprovalSubjectPathPolicy || s.subject == ApprovalSubjectReleaseNotes || s.subject == ApprovalSubjectRepinBaseline || memberSubject(s.subject)
 	switch {
 	case checksBase && baseRoot == "":
 		return 2, usageError{"--base-root is required: the gate refuses an approval the base already holds or has superseded, and verify must say so before it says OK"}

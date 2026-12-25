@@ -226,6 +226,13 @@ func (r *Report) recordCheck(cls *Classification, statements map[string]statemen
 		if c.OK && c.RuleID != "" {
 			admitted[c.Pack+"\x00"+c.RuleID] = c
 		}
+		if c.OK && c.Section == sectionNotes && c.Proof == ProofApproval && c.rhead != nil && c.rhead.notes != nil {
+			// A release notes record is approved under its component's approval
+			// id, not under its record id (which holds a slash).
+			if id, err := NotesApprovalID(c.rhead.notes.Component); err == nil {
+				admitted[c.Pack+"\x00"+id] = c
+			}
+		}
 		if c.OK && c.Member == registryMember {
 			admitted[c.Pack+"\x00"+RegistryApprovalID] = c
 		}

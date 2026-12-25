@@ -27,10 +27,18 @@ import (
 //
 // The text of a release, its digest and the dates the record states are
 // stated by the publisher and not derived: the gate cannot read them from git,
-// and says so in the proof of every admitted record. No approval, statement or
-// batch admits such a record or changes it; a record that git does not match,
-// a source that cannot list the tags and a record the parser refuses are all
-// refused. The section changes no verdict.
+// and says so in the proof of every admitted record. The git comparison runs
+// for every record, with or without an approval, and first: a record that git
+// does not match, a source that cannot list the tags and a record the parser
+// refuses are all refused, whatever approval is offered.
+//
+// What git cannot show is decided by a person. A new record, and every change
+// of a record other than a renewal, needs an owner approval of subject
+// releaseNotes for exactly the record (approveNotes, notes_approval.go): on
+// top of the git check, never instead of it. A renewal (the base holds a
+// record of the component, equal in every field but the read date and the end
+// date, both moving forward) needs none. No statement, batch or bot key admits
+// a record. The section changes no verdict.
 
 // ProofGitTags names the admission of a release notes record: its tags and
 // commits match git; text, digest and dates are stated and not derived.
@@ -52,6 +60,9 @@ func NotesProofText(r *relnotes.Record) string {
 func (c *Change) proofText() string {
 	if c.OK && c.Proof == ProofGitTags && c.Detail != "" {
 		return c.Proof + ": " + c.Detail
+	}
+	if c.OK && c.Proof == ProofApproval && c.Section == sectionNotes && c.Detail != "" {
+		return "owner approval and " + ProofGitTags + ": " + c.Detail
 	}
 	return c.Proof
 }

@@ -227,6 +227,15 @@ func (r ApprovalRecord) validate() error {
 		if !approvalPolicyScopeRE.MatchString(r.Scope) || r.BaseDigest == r.CandidateDigest {
 			return errors.New("approval record field out of range")
 		}
+	case ApprovalSubjectReleaseNotes:
+		// The id is the one the scope's component maps to (NotesApprovalID),
+		// never a path, so two components never share an approval; the base
+		// state is absent (a new record) or the digest of the record the
+		// change replaces, which differs from the new one.
+		id, err := NotesApprovalID(r.Scope)
+		if err != nil || id != r.RuleID || r.BaseDigest == r.CandidateDigest {
+			return errors.New("approval record field out of range")
+		}
 	case ApprovalSubjectRepinBaseline:
 		if !approvalRepoScopeRE.MatchString(r.Scope) {
 			return errors.New("approval record field out of range")
@@ -408,6 +417,12 @@ func verifyApproval(raw []byte, keys ApprovalKeys, pack, subject, ruleID, scope 
 	renewal := subject == ApprovalSubjectPathPolicy && baseEntry != nil
 	if renewal && !key.ownerTier() {
 		return errors.New("approval: the renewal of a path policy is approved by an owner key only")
+	}
+	// A release notes record is approved by a person: an owner key alone, in
+	// every mode, whatever the key's kinds or the subject the caller expects.
+	// This is an explicit refusal, not the lack of a bot kind.
+	if (subject == ApprovalSubjectReleaseNotes || env.Record.Subject == ApprovalSubjectReleaseNotes) && !key.ownerTier() {
+		return errors.New("approval: a release notes record is approved by an owner key only")
 	}
 	now = now.UTC()
 	notAfter, err := time.Parse(time.RFC3339, key.NotAfter)

@@ -148,6 +148,10 @@ func (r BatchRecord) validate() error {
 			if !approvalScopeRE.MatchString(e.Scope) {
 				return bad
 			}
+		case ApprovalSubjectReleaseNotes:
+			// A release notes record is approved by its own approval of a
+			// person, never through a batch.
+			return errors.New("a batch admits no release notes record: it needs its own owner approval")
 		default:
 			return bad
 		}

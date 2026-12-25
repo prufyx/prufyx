@@ -242,6 +242,8 @@ A loosening record change is admitted only with one of these proofs:
 | reviewed path policy, changed otherwise | never: an existing record (also a withdrawn one) changes only by one of the two renewals above, and an approval for any other change is refused; a removal is refused |
 | mechanical line attestation | the extractor named in `evidence.extractor`, as compiled into the gate, derives exactly this attestation (canonical JSON) from upstream bytes pinned by commit SHA, with the record's own `derivedAt` and lease, under the same 24-hour derivation-time bound as a mechanical rule. A statement or an approval never admits one. |
 | mechanical path policy | never: no extractor derives path policies |
+| release notes address record, new, or changed otherwise | both, in this order: git shows what the record states of git (every release's tag exists, points at the stated commit, reads as the stated version, and no final tag lies between the oldest and the newest recorded release without being in the record), and an owner approval for exactly that record (subject `releaseNotes`, see [Release notes approvals](#release-notes-approvals)). A record git refuses is refused with any approval. |
+| release notes address record, renewed | git as above, and no approval: the base holds a record for the same component, equal in every field except `readAt` and `validUntil`, and both dates only move forward. Any other difference (a new component, another repository, an added, removed or changed release, address, text state or text digest) is a change that needs the approval. |
 | served-API list | basis mechanical only, and `servedlists` as compiled into the gate re-derives exactly this record (canonical JSON): the cited source is the one specification, `api/openapi-spec/swagger.json` of `github.com/kubernetes/kubernetes`, at the commit the tag `v<line>.0` points at, its `sha256` is `contentDigest`, and `derivedAt` is within the 24-hour bound. A list naming an API the removal table marks as removed at or before its line is refused. Any other basis is never admitted, with or without an approval. |
 
 **Cross-check of a reviewed line attestation.** A line attestation states that
@@ -668,6 +670,36 @@ family and line separated by single spaces. `candidateDigest` and
 has neither member, so a rule approval never verifies for an attestation, and
 the reverse.
 
+### Release notes approvals
+
+A release notes address record that is new, or changed in more than its dates,
+needs an approval that names `"subject": "releaseNotes"`, on top of the git
+check, which always runs first and which an approval never replaces. The
+approval binds the subject, the pack, the id, the scope and both digests:
+
+- `ruleId` is the component's approval id: the part of the component after
+  `pkg:github/`, where every byte that is not a lower-case letter or a digit is
+  written as `-` and two lower-case hex digits (`-` itself too). It is never a
+  path, holds no slash, dot or upper case, and no two components share one. The
+  file is `<approvals>/<pack>/<id>.json`.
+- `scope` is the record's component, and the id must be the one the scope maps
+  to.
+- `candidateDigest` is `relnotes.RecordDigest` of the exact record (compact JSON
+  of the record as the pack holds it), which covers the repository, every
+  release with its tag, commit, text state and text digest, and both dates.
+- `baseDigest` is `absent` for a new record, and the record digest of the base
+  record for a change.
+
+Only an owner key signs it: an approval-bot or onboarding-bot key is refused,
+and a batch never lists it. The freshness (14 days), the pinned owner keys and
+the single-use and forward-only rules are those of every record approval.
+`approval sign --subject releaseNotes --record <id>` prints the component, the
+repository, every release with its tag, address and text state, the dates and
+the digest before the key is read.
+
+An approval of another subject with the same id or digest is not accepted for a
+notes record, and this one is accepted for nothing else.
+
 An approval for a reviewed path policy (new, or renewed by the owner) names `"subject": "pathPolicy"`:
 
 ```json
@@ -810,8 +842,8 @@ prufyx-maintainer approval sign \
 | `--key FILE` | the private key file: a regular file owned by you with no group or other permission (mode `0600` or `0400`), not a symbolic link, with no symbolic link in its path and only one hard link |
 | `--key-stdin` | read the private key from standard input instead; standard input must be a pipe (a terminal, another device or a redirected file is refused; give a file with `--key`) |
 | `--output` | the approval file to create; its path must end in `<pack>/<rule id>.json` (the gate reads `cli/knowledge/approvals/<pack>/<rule id>.json`); an existing file or link there is never replaced, no directory in the path may be a symbolic link, missing directories are created, and the file gets mode `0644` |
-| `--subject` | what the approval is for: `rule` (the default), `lineAttestation`, `pathPolicy`, `repinBaseline`, `registryDigest` or `servedAPIs` |
-| `--record` | with `--subject pathPolicy`, in place of `--rule`: the path policy's record ID; the proposed pack must hold it as a reviewed policy, and the base pack must hold no record with that ID or one that the proposed record renews (only `reviewedAt` and `validUntil` later). With `--subject lineAttestation`, in place of `--rule`: the line attestation's record ID; the proposed pack must hold it with evidence basis `reviewed`, it must differ from the base record, the base record must not be mechanical, and the change must loosen (a change that only shortens `validUntil` is refused) |
+| `--subject` | what the approval is for: `rule` (the default), `lineAttestation`, `pathPolicy`, `releaseNotes`, `repinBaseline`, `registryDigest` or `servedAPIs` |
+| `--record` | with `--subject releaseNotes`, in place of `--rule`: the component's approval id (see [Release notes approvals](#release-notes-approvals)); the proposed pack must hold a record of that component, it must differ from the base record, and it must not be a renewal of it (only the dates moved forward). With `--subject pathPolicy`, in place of `--rule`: the path policy's record ID; the proposed pack must hold it as a reviewed policy, and the base pack must hold no record with that ID or one that the proposed record renews (only `reviewedAt` and `validUntil` later). With `--subject lineAttestation`, in place of `--rule`: the line attestation's record ID; the proposed pack must hold it with evidence basis `reviewed`, it must differ from the base record, the base record must not be mechanical, and the change must loosen (a change that only shortens `validUntil` is refused) |
 
 ### Signing many rule approvals at once
 

@@ -104,6 +104,11 @@ func botKindForSubject(subject string) (string, bool) {
 		return BotKindMember, true
 	case ApprovalSubjectGatePaths:
 		return BotKindGatePaths, true
+	case ApprovalSubjectReleaseNotes:
+		// A release notes record is approved by a person: no bot kind, in any
+		// mode (notes_approval.go). Stated here so that it does not rest on the
+		// default alone.
+		return "", false
 	}
 	return "", false
 }
