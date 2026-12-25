@@ -23,7 +23,7 @@ const (
 
 	longhornOneMinor     = "https://github.com/longhorn/website/blob/8883028578bd/content/docs/1.13.1/deploy/upgrade/_index.md#L14"
 	veleroUpgradePages   = "https://github.com/vmware-tanzu/velero/blob/2257ad89c910/site/content/docs/"
-	crossplaneOneMinor  = "https://github.com/crossplane/docs/blob/9084f675ed2c/content/v2.5/guides/upgrade-crossplane.md#L12"
+	crossplaneOneMinor   = "https://github.com/crossplane/docs/blob/9084f675ed2c/content/v2.5/guides/upgrade-crossplane.md#L12"
 	crossplaneV2From120  = "https://github.com/crossplane/docs/blob/9084f675ed2c/content/v2.5/guides/upgrade-to-crossplane-v2.md#L16"
 	crossplaneV2OneMinor = "https://github.com/crossplane/docs/blob/9084f675ed2c/content/v2.5/guides/upgrade-to-crossplane-v2.md#L22"
 )
