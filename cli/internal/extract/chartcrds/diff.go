@@ -236,6 +236,31 @@ func release(v string) ([3]int, bool) {
 
 func less(a, b [3]int) bool { return slices.Compare(a[:], b[:]) < 0 }
 
+// requirementSides returns the names a requirement needs and what to compare
+// them with: the definitions of those names the old chart ships, when it ships
+// any, else the stated earlier manifest. An install from the old chart holds at
+// best what that chart carried.
+func requirementSides(oldChart, stated, after map[string]Definition) ([]string, map[string]Definition, bool) {
+	needed := make([]string, 0, len(after))
+	shipped := map[string]Definition{}
+	for n := range after {
+		needed = append(needed, n)
+		if d, ok := oldChart[n]; ok {
+			shipped[n] = d
+		}
+	}
+	sort.Strings(needed)
+	if len(shipped) == 0 {
+		return needed, stated, false
+	}
+	// where a definition sits is not a difference here
+	for n, d := range shipped {
+		d.Ships = ShipsManifest
+		shipped[n] = d
+	}
+	return needed, shipped, true
+}
+
 // Diff reads both sides of a hop and lists how their definitions differ.
 func Diff(h Hop) (*Report, error) {
 	from, fromName, a, err := readChart(h.From)
@@ -285,8 +310,10 @@ func Diff(h Hop) (*Report, error) {
 		for _, g := range append(before.gaps, after.gaps...) {
 			r.Gaps = append(r.Gaps, q.Name+": "+g)
 		}
+		needed, baseline, fromChart := requirementSides(a.defs, before.defs, after.defs)
 		r.Required = append(r.Required, RequiredDiff{Name: q.Name, Cite: q.Cite, AppFrom: q.AppFrom,
-			BeforeSHA256: beforeSum, AfterSHA256: afterSum, SetDiff: compare(before.defs, after.defs)})
+			BeforeSHA256: beforeSum, AfterSHA256: afterSum, Needed: needed, BaselineFromChart: fromChart,
+			SetDiff: compare(baseline, after.defs)})
 	}
 	r.Complete = len(r.Gaps) == 0
 	return r, nil

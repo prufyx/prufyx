@@ -79,7 +79,9 @@ func TestRealTags(t *testing.T) {
 			t.Logf("  gap %s", g)
 		}
 		show("chart", r.SetDiff)
+		t.Logf("  unchanged %v", r.Unchanged)
 		for _, q := range r.Required {
+			t.Logf("required %s: needed %d, baseline from chart %v", q.Name, len(q.Needed), q.BaselineFromChart)
 			show("required "+q.Name, q.SetDiff)
 		}
 	}
