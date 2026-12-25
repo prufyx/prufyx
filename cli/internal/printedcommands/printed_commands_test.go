@@ -328,7 +328,24 @@ func fence(l string) string {
 	return ""
 }
 
-func parsePage(page string, lines []string) []printed {
+// previewProgram is how some pages name the program they built: a command
+// that starts with it is the same program as `prufyx`, and the folder the page
+// calls $PREVIEW_DIR is the folder the check runs in.
+const previewProgram = `"$PREVIEW_DIR/prufyx-community"`
+
+// pageLine reads the private folder variable of the pages as the run folder.
+func pageLine(l string) string {
+	if strings.HasPrefix(strings.TrimLeft(l, " \t"), previewProgram) {
+		l = strings.Replace(l, previewProgram, "prufyx", 1)
+	}
+	return strings.ReplaceAll(l, "$PREVIEW_DIR/", "")
+}
+
+func parsePage(page string, rawLines []string) []printed {
+	lines := make([]string, len(rawLines))
+	for i, l := range rawLines {
+		lines[i] = pageLine(l)
+	}
 	var blocks []block
 	for i := 0; i < len(lines); i++ {
 		marker := fence(lines[i])
@@ -945,7 +962,7 @@ func prepare(cli, dir string, it printed) error {
 					}
 					continue
 				}
-				if err := putFile(dir, f[2], raw, 0o666&^umask); err != nil {
+				if err := putFile(dir, strings.Trim(f[2], `"'`), raw, 0o666&^umask); err != nil {
 					return err
 				}
 			case len(f) >= 2 && (f[0] == "cd" || (f[0] == "mkdir" && f[1] == "-p")) && strings.HasPrefix(f[len(f)-1], "/tmp/prufyx-quickstart"):

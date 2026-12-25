@@ -135,6 +135,31 @@ func TestEndOnOrBeforeThePinnedDateFails(t *testing.T) {
 	}
 }
 
+// A page that names its program "$PREVIEW_DIR/prufyx-community" and copies an
+// example into $PREVIEW_DIR is read as the same command with the file in the
+// run folder, and an exit code that no longer holds is red.
+func TestPreviewDirFormIsSeenAndRun(t *testing.T) {
+	page := "```sh\numask 077\ncp cli/examples/a.txt \"$PREVIEW_DIR/a.txt\"\n\"$PREVIEW_DIR/prufyx-community\" check project \\\n  --effective-config \"$PREVIEW_DIR/a.txt\" \\\n  --now 2026-12-25T00:00:00Z\n```\n"
+	cli, program, items := madeUp(t, page, 10, "BLOCKED")
+	if err := os.MkdirAll(filepath.Join(cli, "examples"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cli, "examples", "a.txt"), []byte("x\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 || items[0].command != "prufyx check project --effective-config a.txt --now 2026-12-25T00:00:00Z" {
+		t.Fatalf("items: %+v", items)
+	}
+	list := listOf(t, "run\t10\tno first-line check: made up\tp.md\t"+items[0].command)
+	if got := checkAll(cli, program, items, list); len(got) != 0 {
+		t.Errorf("want green, got %q", got)
+	}
+	list = listOf(t, "run\t11\tno first-line check: made up\tp.md\t"+items[0].command)
+	if got := checkAll(cli, program, items, list); len(got) != 1 || !strings.Contains(got[0], "exit 10") {
+		t.Errorf("a changed exit code must be red, got %q", got)
+	}
+}
+
 // A note "prints no output" is wrong when a json, text or console block follows directly.
 func TestTaggedOutputBlockNeedsNoNote(t *testing.T) {
 	page := "```sh\nprufyx check x --from 1.0.0 --to 2.0.0\n```\n\n```json\n{\"a\": 1}\n```\n"
