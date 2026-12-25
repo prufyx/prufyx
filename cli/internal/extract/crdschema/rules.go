@@ -44,6 +44,9 @@ func idSlug(s string) string {
 // transition only: it carries no range and no crossing, because a later
 // release or line may accept a field again.
 func (x *Extractor) removalRules(res *Result, p extract.VersionPair) ([]extract.Candidate, error) {
+	if x.component == "" {
+		return nil, nil // no subject to name
+	}
 	for _, o := range res.Omissions {
 		if !localReasons[o.Reason] {
 			return nil, nil
