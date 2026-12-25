@@ -20244,7 +20244,7 @@
           "boolValue": true
         },
         "evidence": {
-          "reviewedAt": "2026-11-18T09:50:12Z",
+          "reviewedAt": "2026-12-25T00:22:00Z",
           "sources": [
             {
               "contentDigest": "sha256:65a2d40744ed955abccecea69ab8a200c13d969e3301e96853e6bd69b9a80dcc",
@@ -20256,10 +20256,10 @@
             },
             {
               "contentDigest": "sha256:65a2d40744ed955abccecea69ab8a200c13d969e3301e96853e6bd69b9a80dcc",
-              "endLine": 304,
+              "endLine": 321,
               "id": "prometheus-common-v0-59-1-http2-field",
               "revision": "be8a747a1cf9f34dd301ff4e9f8527262e66c153",
-              "startLine": 279,
+              "startLine": 318,
               "url": "https://github.com/prometheus/common/blob/be8a747a1cf9f34dd301ff4e9f8527262e66c153/config/http_config.go"
             },
             {
@@ -20296,15 +20296,15 @@
             },
             {
               "contentDigest": "sha256:629498030714922f585aa2414bce578377b3fa9dc587f001fca658ae83c42a9a",
-              "endLine": 1427,
+              "endLine": 1545,
               "id": "prometheus-v3-14-remote-write-inline-parser",
               "revision": "d7598b7141418fa35be2b5ec5d0fefb634199610",
-              "startLine": 1375,
+              "startLine": 1482,
               "url": "https://github.com/prometheus/prometheus/blob/d7598b7141418fa35be2b5ec5d0fefb634199610/config/config.go"
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-26T09:50:12Z"
+          "validUntil": "2027-03-23T12:00:00Z"
         },
         "id": "prometheus.remote-write-http2-default.2-55-1-to-3-14-0",
         "nextAction": "Set direct enable_http2: true on the selected remote_write entry or revise the declared endpoint requirement, then separately verify endpoint protocol support, negotiation, delivery, and the complete target configuration.",
