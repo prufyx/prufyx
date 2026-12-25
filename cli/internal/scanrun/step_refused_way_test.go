@@ -154,7 +154,8 @@ func TestRefusedStepLongWayNamesItsLastLine(t *testing.T) {
 func TestScanNotCoveredProjectNamesItsUpgradeOrderLimit(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct{ slug, from, to, sentence string }{
-		{"etcd", "3.5.17", "3.6.0", "upstream's steps to 3.6 start at 3.5.26 or later, not at 3.5.17"},
+		{"etcd", "3.5.17", "3.6.0", "upstream's steps to 3.6 start at 3.5.32 or later, not at 3.5.17"},
+		{"etcd", "3.5.31", "3.6.0", "upstream's steps to 3.6 start at 3.5.32 or later, not at 3.5.31"},
 		{"harbor", "2.11.2", "2.15.2", "upstream's steps to 2.15 start at 2.12.0"},
 	} {
 		result := refusedScan(t, settingsDoc, c.slug, c.from, c.to)
@@ -178,7 +179,7 @@ func TestScanNotCoveredProjectNamesItsUpgradeOrderLimit(t *testing.T) {
 			}
 		}
 	}
-	for _, c := range []struct{ slug, from, to string }{{"etcd", "3.5.26", "3.6.0"}, {"harbor", "2.12.4", "2.15.2"}} {
+	for _, c := range []struct{ slug, from, to string }{{"etcd", "3.5.32", "3.6.0"},{"harbor", "2.12.4", "2.15.2"}} {
 		result := refusedScan(t, settingsDoc, c.slug, c.from, c.to)
 		if gaps := limitGaps(result.Report); len(gaps) != 0 || result.Exit != scanreport.ExitUnknown {
 			t.Errorf("%s %s: exit %d, limit gaps %+v", c.slug, c.from, result.Exit, gaps)
