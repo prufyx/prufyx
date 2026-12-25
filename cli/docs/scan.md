@@ -557,7 +557,9 @@ custom-resource table for, such as etcd and Harbor.
 When no reviewed path policy covers the steps (or the jump crosses a major
 line), the jump line ends with `custom-resource versions only; upgrade path not
 checked`, and in JSON the same words open `jump.scope`. The family result lines
-of such a path say the same.
+of such a path, and the hops of the jump that read `PASS`, say the same. A step
+that an upstream limit on the order of versions checks, and that meets it, does
+not say it.
 
 ### Kubernetes routes
 

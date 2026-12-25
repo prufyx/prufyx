@@ -189,25 +189,35 @@ func (r *customResourceRun) evaluate(from, to string) error {
 	if jumping {
 		r.composeJump(&path, plan, decisions)
 	}
-	markUncheckedPath(&path)
+	markUncheckedPath(&path, r.component)
 	return nil
 }
 
 // markUncheckedPath marks the family and jump results of a path: they rest on
-// custom-resource versions alone, so where no reviewed path policy covers the
-// step they say that the upgrade path was not checked. A policy of minor steps
-// says nothing about a change of major line, so it does not cover a jump over
-// one.
-func markUncheckedPath(path *scanreport.Path) {
+// custom-resource versions alone, so where neither a reviewed path policy nor
+// an upstream order limit checks the step they say that the upgrade path was
+// not checked. A policy of minor steps says nothing about a change of major
+// line, so it does not cover a jump over one.
+func markUncheckedPath(path *scanreport.Path, component string) {
 	if path.Policy == "" {
 		for i := range path.Hops {
-			for j := range path.Hops[i].Families {
-				family := &path.Hops[i].Families[j]
-				family.Scope = scanreport.MarkPathNotChecked(family.Scope)
+			hop := &path.Hops[i]
+			if constraintengine.UpgradeOrderChecked(component, hop.From.String(), hop.To.String()) {
+				continue
+			}
+			for j := range hop.Families {
+				hop.Families[j].Scope = scanreport.MarkPathNotChecked(hop.Families[j].Scope)
 			}
 		}
 	}
-	if path.Jump != nil && (path.Policy == "" || crossesMajor(path.From, path.To)) {
+	if path.Jump == nil || (path.Policy != "" && !crossesMajor(path.From, path.To)) {
+		return
+	}
+	for i := range path.Jump.Hops {
+		hop := &path.Jump.Hops[i]
+		hop.OrderChecked = constraintengine.UpgradeOrderChecked(component, hop.From, hop.To)
+	}
+	if !constraintengine.UpgradeOrderChecked(component, path.From, path.To) {
 		path.Jump.Scope = scanreport.MarkPathNotChecked(path.Jump.Scope)
 	}
 }
