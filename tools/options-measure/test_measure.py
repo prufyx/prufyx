@@ -4,6 +4,7 @@ The tests of the guard around the real runner need own_flags.py, committed
 under tools/own-flags on the branch that holds it: set PRUFYX_OPTION_RUNNER.
 """
 
+import hashlib
 import io
 import json
 import os
@@ -181,6 +182,45 @@ class OtherPlatform(unittest.TestCase):
     def test_only_the_two_platforms_on_the_command_line(self):
         with self.assertRaises(SystemExit):
             m.main(["--runner", "r", "--releases", "x", "--out", "o", "--report", "p", "--platform", "linux/arm"])
+
+    def test_a_kept_digest_is_of_one_platform(self):
+        index = index_of((self.AMD, "amd64", None), (self.ARMD, "arm64", "v8"))
+        reference = "sha256:" + hashlib.sha256(index.fetch("")[0]).hexdigest()
+        with tempfile.TemporaryDirectory() as temporary:
+            cache = os.path.join(temporary, "resolved")
+            for _ in range(2):
+                self.assertEqual(m.resolved_digest(index, "quay.io/thanos/thanos", reference, cache), self.AMD)
+                self.assertEqual(m.resolved_digest(index, "quay.io/thanos/thanos", reference, cache, ARM), self.ARMD)
+
+    def measured(self, architecture):
+        """One release measured as arm64, when the pulled image is of `architecture`; no program is started."""
+        pulled, written, report = [], [], []
+        runner = index_of((self.AMD, "amd64", None), (self.ARMD, "arm64", "v8"))
+        runner.pull = lambda ref: pulled.append(ref) or False
+        real = m.inspect, m.read_help, m.observe, m.write
+        m.inspect = lambda ref: {"Os": "linux", "Architecture": architecture, "Size": 1, "Config": {},
+                                 "RepoDigests": [ref]}
+        m.read_help = lambda *args: {"help": [], "names": {}}
+        m.observe = lambda *args: {"version": {}, "subcommands": {}}
+        m.write = lambda out, observed: written.append(observed["image"])
+        try:
+            with tempfile.TemporaryDirectory():
+                m.measure(runner, [("prometheus", "v1.0.0", "v1.0.0")], "unused", report, [], platform=ARM)
+        finally:
+            m.inspect, m.read_help, m.observe, m.write = real
+        return pulled, written, report
+
+    def test_the_platform_goes_through_the_whole_measuring(self):
+        pulled, written, _ = self.measured("arm64")
+        # Asked for once to read the help and once more to start it further.
+        self.assertEqual(pulled, ["quay.io/prometheus/prometheus@" + self.ARMD] * 2)
+        self.assertEqual(written, [{"repository": "quay.io/prometheus/prometheus", "digest": self.ARMD,
+                                    "platform": ARM}])
+
+    def test_an_image_of_another_platform_is_not_started(self):
+        _, written, report = self.measured("amd64")
+        self.assertEqual(written, [])
+        self.assertEqual([item["observed"] for item in report], [False])
 
 
 OWN_FLAGS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "own-flags", "own_flags.py")

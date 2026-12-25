@@ -64,7 +64,7 @@ class Resolved(unittest.TestCase):
     def test_a_digest_is_read_once(self):
         asked = []
         real = r.m.platform_digest
-        r.m.platform_digest = lambda runner, repository, reference: asked.append(reference) or "sha256:" + "b" * 64
+        r.m.platform_digest = lambda runner, repository, reference, *_: asked.append(reference) or "sha256:" + "b" * 64
         try:
             with tempfile.TemporaryDirectory() as temporary:
                 cache = os.path.join(temporary, "resolved")
