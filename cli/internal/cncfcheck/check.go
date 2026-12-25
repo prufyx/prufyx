@@ -423,7 +423,7 @@ func (b bundle) reportSelection(project, selectedRuleID string, family bool, inp
 		KnowledgeOrigin: "embedded", KnowledgeRevision: b.pack.Revision, KnowledgePackDigest: b.packDigest,
 		CatalogueDigest: b.catalogueDigest, InputFileDigest: digest(inputRaw),
 		RequestedRuleID: selectedRuleID,
-		SourceAuthority: "PACKAGED_SOURCE_RULES_NOT_RUNTIME_PROOF",
+		SourceAuthority: "PACKAGED_MAINTAINER_REVIEWED_SOURCE_RULES_NOT_RUNTIME_PROOF",
 		NextAction:      "review each scoped claim; whole-upgrade behavior and runtime evidence remain unverified",
 		Check:           result,
 		TrustPolicy:     b.policy.disclosure(selected),
