@@ -543,7 +543,7 @@ func Run(request Request, options Options) (Result, error) {
 			continue
 		}
 		if slug != kubernetesSlug {
-			if err := promConfigScan(knowledge, now, &report, manifests, slug, component.Component, component.Current, component.Target, request.TrustPolicy, request.ProjectImages, request.Redact); err != nil {
+			if err := promConfigScan(knowledge, now, &report, manifests, slug, component.Component, component.Current, component.Target, request.TrustPolicy, request.ProjectImages, request.ProjectImagesAlone, request.Redact); err != nil {
 				return Result{}, err
 			}
 			changeListPath, changeListed := changeListJump(knowledge, now, &report, slug, component.Component, component.Current, component.Target, request.TrustPolicy)
@@ -565,7 +565,7 @@ func Run(request Request, options Options) (Result, error) {
 			if path, ok := notCoveredPath(slug, component.Component, component.Current, component.Target); ok && !changeListed {
 				report.Paths = append(report.Paths, path)
 			}
-			if err := containerArgs(knowledge, now, &report, manifests, *component, changeListed, request.TrustPolicy, request.ProjectImages, request.Redact); err != nil {
+			if err := containerArgs(knowledge, now, &report, manifests, *component, changeListed, request.TrustPolicy, request.ProjectImages, request.ProjectImagesAlone, request.Redact); err != nil {
 				return Result{}, err
 			}
 			continue

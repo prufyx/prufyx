@@ -1012,8 +1012,8 @@ with where it is and how to fix it, and every area that was not checked.
   --from C=V                current version of component C (repeatable; never read from manifests)
   --config FILE             prufyx.yaml to read; default: prufyx.yaml next to the first PATH
   --project-image C=REPOSITORY  an image repository you run as component C, such as a mirror
-                            (repeatable; no tag or digest)
-  --distribution D          official_upstream, custom_build, or a provider: eks, gke, aks, k3s (Kubernetes; a provider is not
+                            (repeatable; no tag or digest). It only adds: no rule passes on it alone
+  --distribution D         official_upstream, custom_build, or a provider: eks, gke, aks, k3s (Kubernetes; a provider is not
                             evaluated as upstream, its announced support dates are shown as advice)
   --resource-scope-complete[=true|false]   the inputs are every manifest you apply
   --target-api-apply-required[=true|false] the inputs are applied to the target API

@@ -913,6 +913,14 @@ because you tie its image with `--project-image thanos=REPOSITORY`; the image
 must carry the target version. Every answer is about the recognised workloads,
 which it names, and it counts and names the containers of no known project.
 
+A `--project-image` declaration can be wrong, so it only adds to the answer
+(this holds for the Prometheus configuration rules too). The manifests are read
+without your declarations and with them: a finding of either reading stands,
+and a rule passes only when both readings pass it. No rule passes on an image
+that is the project's on your word alone; a finding read from such an image
+says that it rests on your declaration. A repository that another project is
+known to publish is refused with exit `2`.
+
 A rule passes only when every recognised workload was read and none holds the
 flag, and it blocks when any one holds it. It stays undecided, with the reason,
 when nothing is recognised; when the project also runs in an init container or

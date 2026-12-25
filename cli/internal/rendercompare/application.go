@@ -1121,7 +1121,8 @@ func (c *comparison) askScan(slug, from, to string) (componentAnswer, error) {
 	request := scanRequest(c.in)
 	request.From, request.To = map[string]string{slug: from}, map[string]string{slug: to}
 	request.Distribution = nil
-	request.ProjectImages = c.in.ProjectImages
+	// compare keeps the reading without them itself (see application).
+	request.ProjectImages, request.ProjectImagesAlone = c.in.ProjectImages, true
 	result, err := scanrun.Run(request, options)
 	if err != nil {
 		return componentAnswer{}, err

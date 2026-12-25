@@ -39,7 +39,9 @@ const (
 	promWhyNone      = "prometheus.yml has no scrape job, alertmanager mapping or named remote_write entry this rule can be read from"
 	promWhyKnowledge = "the knowledge cannot evaluate the configuration key"
 	promWhyOmitted   = "some documents were not read, so another Prometheus or configuration may be among them"
-	promNote         = "prometheus: only reviewed keys of the mounted prometheus.yml were read; the rest of the upgrade was not checked"
+	// Only the declared reading would pass the rule.
+	promWhyOnDeclaration = "only your --project-image declaration says this is Prometheus, so no pass is given on it alone"
+	promNote             ="prometheus: only reviewed keys of the mounted prometheus.yml were read; the rest of the upgrade was not checked"
 )
 
 // promRule is one configuration-key rule of the planned pair.
@@ -48,7 +50,39 @@ type promRule struct {
 	fact string
 }
 
-func promConfigScan(knowledge Knowledge, now time.Time, report *scanreport.Report, workspace intake.Workspace, slug, component, from, to string, policy cncfcheck.TrustPolicy, ties ProjectImages, redact bool) error {
+// promReading is the configuration one reading of the manifests gives: with the
+// --project-image declarations or without them.
+type promReading struct {
+	config   promMounted
+	sections cncfprepare.PrometheusSections
+	why      string
+}
+
+func readPromConfig(documents []intake.Document, candidates []promCandidate, from string) promReading {
+	var out promReading
+	out.config, out.why = promMountedConfig(documents, candidates, from)
+	if out.why == "" {
+		var ok bool
+		if out.sections, ok = cncfprepare.SplitPrometheusConfig(out.config.raw); !ok {
+			out.why = promWhyParse
+		}
+	}
+	return out
+}
+
+// promAnswer is what one reading decides of one rule: status is BLOCKED, PASS or
+// "" with the reason in why, or an expired claim.
+type promAnswer struct {
+	status, why, contract string
+	claim                 constraintengine.Claim
+	expired               bool
+}
+
+// promConfigScan adds what the mounted configuration decides. A --project-image
+// only adds, as for the container args: a finding of the reading without the
+// declarations or with them stands, and a pass needs both. With alone the
+// declared reading is the only one.
+func promConfigScan(knowledge Knowledge, now time.Time, report *scanreport.Report, workspace intake.Workspace, slug, component, from, to string, policy cncfcheck.TrustPolicy, ties ProjectImages, alone, redact bool) error {
 	if slug != promConfigSlug || from == "" || to == "" {
 		return nil
 	}
@@ -71,16 +105,63 @@ func promConfigScan(knowledge Knowledge, now time.Time, report *scanreport.Repor
 	ref := scanreport.HopRef{From: from, To: to, WholeUpgrade: true}
 	candidates := promCandidates(workspace.Documents, ties)
 	report.Notes = append(report.Notes, promScopeNotes(workspace.Documents, candidates, ties, redact)...)
-	config, why := promMountedConfig(workspace.Documents, candidates, from)
-	var sections cncfprepare.PrometheusSections
-	if why == "" {
-		var ok bool
-		if sections, ok = cncfprepare.SplitPrometheusConfig(config.raw); !ok {
-			why = promWhyParse
-		}
+	found := readPromConfig(workspace.Documents, candidates, from)
+	plain := found
+	if len(ties) > 0 && !alone {
+		plain = readPromConfig(workspace.Documents, promCandidates(workspace.Documents, nil), from)
 	}
 	gap := func(key scanreport.GapKey, args ...any) {
 		report.Gaps = append(report.Gaps, scanreport.NewGap(slug, &ref, key, args...))
+	}
+	judge := func(item promRule, reading promReading) (promAnswer, error) {
+		id := item.rule.Scope.ID
+		if reading.why != "" {
+			return promAnswer{why: reading.why}, nil
+		}
+		inputs, mixed := promInputs(item.fact, reading.config.raw, reading.sections, from, to)
+		var claims []constraintengine.Claim
+		var out promAnswer
+		for _, input := range inputs {
+			result, err := knowledge.Evaluate(policy, slug, []string{item.fact}, input, now)
+			if errors.Is(err, ErrRefused) {
+				claims, mixed = nil, promWhyKnowledge
+				break
+			}
+			if err != nil {
+				return promAnswer{}, ErrIntegrity
+			}
+			out.contract = result.EngineContractDigest
+			for _, claim := range result.Claims {
+				if claim.RuleID == id {
+					claims = append(claims, claim)
+				}
+			}
+		}
+		out.why = mixed
+		if len(claims) > 0 {
+			out.claim = claims[0]
+			status := claims[0].Status
+			for _, claim := range claims {
+				if claim.Status != status {
+					status = ""
+				}
+			}
+			if len(claims) == len(inputs) && (status == "BLOCKED" || status == "PASS") {
+				out.status = status
+			} else if outcome, known := reasonOutcomes[claims[0].ReasonCode]; known && outcome.gap == scanreport.GapEvidenceExpired {
+				out.expired = true
+			}
+		}
+		// A pass needs every candidate to have been read.
+		if out.status == "PASS" {
+			switch {
+			case promIncomplete(workspace):
+				out.status, out.why = "", promWhyOmitted
+			case reading.config.unread != "":
+				out.status, out.why = "", reading.config.unread
+			}
+		}
+		return out, nil
 	}
 	decided, excluded := false, 0
 	for _, item := range rules {
@@ -90,69 +171,52 @@ func promConfigScan(knowledge Knowledge, now time.Time, report *scanreport.Repor
 			gap(scanreport.GapRuleTrustPolicy, id, item.rule.Basis)
 			continue
 		}
-		if why != "" {
-			gap(scanreport.GapRuleNotDecided, id, why)
-			continue
+		base, err := judge(item, plain)
+		if err != nil {
+			return err
 		}
-		inputs, mixed := promInputs(item.fact, config.raw, sections, from, to)
-		var claims []constraintengine.Claim
-		var contract string
-		for _, input := range inputs {
-			result, err := knowledge.Evaluate(policy, slug, []string{item.fact}, input, now)
-			if errors.Is(err, ErrRefused) {
-				claims, mixed = nil, promWhyKnowledge
-				break
-			}
-			if err != nil {
-				return ErrIntegrity
-			}
-			contract = result.EngineContractDigest
-			for _, claim := range result.Claims {
-				if claim.RuleID == id {
-					claims = append(claims, claim)
-				}
-			}
+		declared, err := judge(item, found)
+		if err != nil {
+			return err
 		}
-		status := ""
-		if len(inputs) > 0 && len(claims) == len(inputs) {
-			status = claims[0].Status
-			for _, claim := range claims {
-				if claim.Status != status {
-					status = ""
-				}
-			}
+		used, config := base, plain.config
+		if base.status != "BLOCKED" && declared.status == "BLOCKED" {
+			used, config = declared, found.config
 		}
-		if status != "BLOCKED" && status != "PASS" {
-			if len(claims) > 0 {
-				if outcome, known := reasonOutcomes[claims[0].ReasonCode]; known && outcome.gap == scanreport.GapEvidenceExpired {
-					gap(scanreport.GapEvidenceExpired, id, claims[0].EvidenceFreshness)
-					continue
-				}
+		switch {
+		case used.status == "BLOCKED":
+			finding := promFinding(item.rule, used.claim, ref, config.locations)
+			if config.declared {
+				finding.DeclaredEvidence = promDeclaredImage
 			}
-			gap(scanreport.GapRuleNotDecided, id, mixed)
+			report.Findings = append(report.Findings, finding)
+		case base.status == "PASS" && declared.status == "PASS":
+			evidence := ""
+			if config.declared {
+				evidence = promDeclaredImage
+			}
+			report.Passes = append(report.Passes, scanreport.Pass{RuleID: id, Component: slug, Hop: ref, DeclaredEvidence: evidence})
+		default:
+			// The reading that names what is missing: the plain one, unless it
+			// passes, or only asks for the declaration that was made.
+			short := base
+			switch {
+			case base.status == "PASS":
+				short = declared
+			case declared.status == "PASS":
+				short = promAnswer{why: promWhyOnDeclaration}
+			case plain.why == promWhyImage || plain.why == promWhyNoContainer:
+				short = declared
+			}
+			if short.expired {
+				gap(scanreport.GapEvidenceExpired, id, short.claim.EvidenceFreshness)
+			} else {
+				gap(scanreport.GapRuleNotDecided, id, short.why)
+			}
 			continue
 		}
 		if report.Provenance.EngineContractDigest == "" {
-			report.Provenance.EngineContractDigest = contract
-		}
-		evidence := ""
-		if config.declared {
-			evidence = promDeclaredImage
-		}
-		switch {
-		case status == "BLOCKED":
-			finding := promFinding(item.rule, claims[0], ref, config.locations)
-			finding.DeclaredEvidence = evidence
-			report.Findings = append(report.Findings, finding)
-		case promIncomplete(workspace):
-			// A pass needs every candidate to have been read.
-			gap(scanreport.GapRuleNotDecided, id, promWhyOmitted)
-			continue
-		case config.unread != "":
-			gap(scanreport.GapRuleNotDecided, id, config.unread)
-			continue
-		default:
-			report.Passes = append(report.Passes, scanreport.Pass{RuleID: id, Component: slug, Hop: ref, DeclaredEvidence: evidence})
+			report.Provenance.EngineContractDigest = used.contract
 		}
 		decided = true
 	}

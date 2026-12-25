@@ -85,6 +85,8 @@ const (
 	// These two have their own gaps: literal args would not help.
 	argsSubcommand = "subcommand"
 	argsFrom       = "from"
+	// Only the declared reading would pass the rule.
+	argsOnDeclaration = "only your --project-image declaration says a workload is it, and no rule passes on a declaration alone"
 )
 
 // argsFindings is what the manifests say about the flags.
@@ -107,12 +109,20 @@ type argsFindings struct {
 	// presentDeclared is true when every workload holding a flag is one the
 	// user declared.
 	presentDeclared bool
+	// onWord are the workloads recognised only through --project-image: they
+	// are not counted as read.
+	onWord map[string]bool
 }
 
 // containerArgs adds what the container args of the manifests decide to the
 // report of a component that is otherwise not covered. It changes nothing
 // when no rule of the project about its flags applies to the pair.
-func containerArgs(knowledge Knowledge, now time.Time, report *scanreport.Report, workspace intake.Workspace, component scanreport.Component, changeListed bool, policy cncfcheck.TrustPolicy, images ProjectImages, redact bool) error {
+//
+// A --project-image may be wrong, so it only adds: the manifests are read
+// without the declarations and with them, a finding of either reading stands,
+// and a rule passes only when both pass it. With alone the declared reading is
+// the only one: compare, which keeps the two readings apart itself.
+func containerArgs(knowledge Knowledge, now time.Time, report *scanreport.Report, workspace intake.Workspace, component scanreport.Component, changeListed bool, policy cncfcheck.TrustPolicy, images ProjectImages, alone, redact bool) error {
 	slug, from, to := component.Name, component.Current, component.Target
 	project, ok := argsProjects[slug]
 	if !ok || from == "" {
@@ -158,18 +168,28 @@ func containerArgs(knowledge Knowledge, now time.Time, report *scanreport.Report
 		reasons = append(reasons, gapOf(report, slug, &ref, key, args...))
 	}
 
+	// found holds the declarations; plain is what stands without them.
 	found, err := readContainerArgs(project, workspace, images, slug, from, to, now)
 	if err != nil {
 		return err
 	}
-	claims := map[string]constraintengine.Claim{}
-	if found.input != nil {
-		evaluation, err := knowledge.Evaluate(policy, slug, project.facts, found.input, now)
+	plain := found
+	if len(images) > 0 && !alone {
+		if plain, err = readContainerArgs(project, workspace, nil, slug, from, to, now); err != nil {
+			return err
+		}
+	}
+	evaluate := func(input []byte) (map[string]constraintengine.Claim, error) {
+		claims := map[string]constraintengine.Claim{}
+		if input == nil {
+			return claims, nil
+		}
+		evaluation, err := knowledge.Evaluate(policy, slug, project.facts, input, now)
 		switch {
 		case errors.Is(err, ErrRefused):
 			// Nothing is selected: every rule is named undecided below.
 		case err != nil:
-			return ErrIntegrity
+			return nil, ErrIntegrity
 		default:
 			if report.Provenance.EngineContractDigest == "" {
 				report.Provenance.EngineContractDigest = evaluation.EngineContractDigest
@@ -178,13 +198,22 @@ func containerArgs(knowledge Knowledge, now time.Time, report *scanreport.Report
 		for _, claim := range evaluation.Claims {
 			rule, known := byID[claim.RuleID]
 			if _, dup := claims[claim.RuleID]; dup || !known || !customResourceClaimValid(rule, claim, policy) {
-				return ErrIntegrity
+				return nil, ErrIntegrity
 			}
 			if (claim.Status == "PASS" || claim.Status == "BLOCKED") && !planned.Overlaps(rule.Scope.Transition) {
-				return ErrIntegrity
+				return nil, ErrIntegrity
 			}
 			claims[claim.RuleID] = claim
 		}
+		return claims, nil
+	}
+	claims, err := evaluate(plain.input)
+	if err != nil {
+		return err
+	}
+	declaredClaims, err := evaluate(found.input)
+	if err != nil {
+		return err
 	}
 
 	blocked, passed, excluded := false, false, 0
@@ -198,39 +227,70 @@ func containerArgs(knowledge Knowledge, now time.Time, report *scanreport.Report
 			gap(scanreport.GapRuleTrustPolicy, rule.Scope.ID, rule.Basis)
 			continue
 		}
-		claim, decided := claims[rule.Scope.ID]
+		id := rule.Scope.ID
+		claim, decided := claims[id]
+		declaredClaim := declaredClaims[id]
+		blocks := claim.Status == "BLOCKED" && len(plain.present) > 0
+		declaredBlocks := declaredClaim.Status == "BLOCKED" && len(found.present) > 0
+		passes := claim.Status == "PASS" && len(plain.present) == 0
+		declaredPasses := declaredClaim.Status == "PASS" && len(found.present) == 0
+		// The reading that names what is missing: the plain one, unless only
+		// the declared one falls short of a pass.
+		// The declared reading also names it where the plain one recognised
+		// nothing: it says why the declared image was not read.
+		short, shortClaim, shortDecided := plain, claim, decided
+		if passes || plain.why == argsNoWorkload {
+			short = found
+			shortClaim, shortDecided = declaredClaims[id]
+		}
 		switch {
-		case found.why == argsNoWorkload:
-			gap(scanreport.GapContainerArgsNone, rule.Scope.ID, slug)
-		case found.why == argsSubcommand:
-			gap(scanreport.GapContainerArgsSubcommand, rule.Scope.ID, slug)
-		case found.why == argsFrom:
-			gap(scanreport.GapContainerArgsFrom, rule.Scope.ID, slug)
-		case found.why != "":
-			gap(scanreport.GapContainerArgs, rule.Scope.ID, found.why, slug)
-		case !decided:
-			gap(scanreport.GapRuleNeedsOtherEvidence, rule.Scope.ID, slug)
-		case claim.Status == "BLOCKED" && len(found.present) > 0:
+		case blocks || declaredBlocks:
 			blocked = true
-			finding := argsFinding(slug, rule, claim, ref, found.present)
-			if found.presentDeclared {
+			evidence, at, onClaim := plain.presentDeclared, plain.present, claim
+			if !blocks {
+				evidence, at, onClaim = true, nil, declaredClaim
+			}
+			if declaredBlocks {
+				at = append(slices.Clone(at), slices.DeleteFunc(slices.Clone(found.present), func(l scanreport.Location) bool {
+					return slices.Contains(at, l)
+				})...)
+			}
+			finding := argsFinding(slug, rule, onClaim, ref, at)
+			if evidence {
 				finding.DeclaredEvidence = scanreport.DeclaredEvidenceProjectImage
 			}
 			report.Findings = append(report.Findings, finding)
-		case claim.Status == "PASS" && len(found.present) == 0:
+		case passes && declaredPasses:
 			passed = true
-			pass := scanreport.Pass{RuleID: rule.Scope.ID, Component: slug, Hop: ref}
+			pass := scanreport.Pass{RuleID: id, Component: slug, Hop: ref}
 			// A pass rests on every workload it read.
 			if len(found.declared) > 0 {
 				pass.DeclaredEvidence = scanreport.DeclaredEvidenceProjectImage
 			}
 			report.Passes = append(report.Passes, pass)
-		case claim.Status == constraintengine.StatusNoKnownIssue:
-			gap(scanreport.GapRuleNoKnownIssue, rule.Scope.ID, rule.Basis)
-		case reasonOutcomes[claim.ReasonCode].gap == scanreport.GapEvidenceExpired:
-			gap(scanreport.GapEvidenceExpired, rule.Scope.ID, claim.EvidenceFreshness)
+		case declaredPasses:
+			gap(scanreport.GapContainerArgs, id, argsOnDeclaration, slug)
+		case short.why == argsNoWorkload:
+			gap(scanreport.GapContainerArgsNone, id, slug)
+		case short.why == argsSubcommand:
+			gap(scanreport.GapContainerArgsSubcommand, id, slug)
+		case short.why == argsFrom:
+			gap(scanreport.GapContainerArgsFrom, id, slug)
+		case short.why != "":
+			gap(scanreport.GapContainerArgs, id, short.why, slug)
+		case !shortDecided:
+			gap(scanreport.GapRuleNeedsOtherEvidence, id, slug)
+		case shortClaim.Status == constraintengine.StatusNoKnownIssue:
+			gap(scanreport.GapRuleNoKnownIssue, id, rule.Basis)
+		case reasonOutcomes[shortClaim.ReasonCode].gap == scanreport.GapEvidenceExpired:
+			gap(scanreport.GapEvidenceExpired, id, shortClaim.EvidenceFreshness)
 		default:
-			gap(scanreport.GapRuleNotDecided, rule.Scope.ID, claim.ReasonCode)
+			gap(scanreport.GapRuleNotDecided, id, shortClaim.ReasonCode)
+		}
+	}
+	for _, workload := range found.recognised {
+		if !slices.Contains(plain.recognised, workload) {
+			found.onWord[workload] = true
 		}
 	}
 	for _, rule := range current {
@@ -257,7 +317,7 @@ func containerArgs(knowledge Knowledge, now time.Time, report *scanreport.Report
 	switch {
 	case blocked:
 		status = scanreport.HopBlocked
-	case passed || found.read:
+	case passed || plain.read:
 		status = scanreport.HopPartial
 	}
 	if ref.WholeUpgrade {
@@ -306,7 +366,7 @@ func argsFinding(slug string, rule cncfcheck.ScanRule, claim constraintengine.Cl
 // readContainerArgs reads every place the manifests run the project, and
 // refuses the pass for every place it cannot show to be free of the flags.
 func readContainerArgs(project argsProject, workspace intake.Workspace, images ProjectImages, slug, from, to string, now time.Time) (argsFindings, error) {
-	out := argsFindings{notRead: map[string]bool{}, declared: map[string]bool{}}
+	out := argsFindings{notRead: map[string]bool{}, declared: map[string]bool{}, onWord: map[string]bool{}}
 	var absent, present []byte
 	ownPresent := false
 	why := ""
@@ -472,7 +532,13 @@ func recognisedList(found argsFindings, redact bool) string {
 // readShare says how many of the recognised workloads were read.
 func readShare(found argsFindings) string {
 	total := len(found.recognised)
-	switch read := total - len(found.notRead); {
+	read := 0
+	for _, workload := range found.recognised {
+		if !found.notRead[workload] && !found.onWord[workload] {
+			read++
+		}
+	}
+	switch {
 	case read == 0:
 		return "none"
 	case read == total:

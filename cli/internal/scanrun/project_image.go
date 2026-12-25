@@ -3,6 +3,7 @@
 package scanrun
 
 import (
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -43,6 +44,21 @@ var repositoryText = regexp.MustCompile(`^[A-Za-z0-9._:/\[\]-]+$`)
 const usageProjectImageComponent = "--project-image: unknown component %s; known: %s"
 
 const usageProjectImageTwice = "--project-image declares one repository for two components, %s and %s: declare it once, for the component whose images it holds"
+
+const usageProjectImageOwner = "--project-image: the repository given for %s is one that %s publishes; declare only a mirror or your own build of %s"
+
+// CheckProjectImageOwners refuses a declaration of a repository that another
+// project is known to publish. The repository is not quoted: the message holds
+// under --redact too.
+func CheckProjectImageOwners(images ProjectImages) error {
+	for _, repository := range slices.Sorted(maps.Keys(images)) {
+		component := images[repository]
+		if owner, other := OtherProgram(repository, component); other {
+			return usage(usageProjectImageOwner, component, owner, component)
+		}
+	}
+	return nil
+}
 
 // AddProjectImage records one --project-image value for a command other than
 // scan, with the parsing and the refusals of scan.

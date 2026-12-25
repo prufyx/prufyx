@@ -36,6 +36,10 @@ type Request struct {
 	// ProjectImages are the --project-image declarations; nil when none was
 	// given (see project_image.go).
 	ProjectImages ProjectImages
+	// ProjectImagesAlone asks the readers for the answer of the declarations
+	// alone. Only compare sets it, which reads without them too and keeps both;
+	// no command line does.
+	ProjectImagesAlone bool
 	// NewestCovered lists the components whose target is the newest release
 	// line the knowledge has a current reviewed list for (--to C=newest-covered
 	// in prufyx plan); scan itself never sets it.
@@ -242,6 +246,9 @@ func ParseArgs(args []string) (Request, error) {
 				return Request{}, err
 			}
 			if err := addProjectImage(&request.ProjectImages, v); err != nil {
+				return Request{}, err
+			}
+			if err := CheckProjectImageOwners(request.ProjectImages); err != nil {
 				return Request{}, err
 			}
 		case "helm-values", "helm-set":
