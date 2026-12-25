@@ -5,6 +5,7 @@ package projectprepare
 import (
 	"bytes"
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -44,6 +45,26 @@ func TestPrepareGrafanaNativeINI(t *testing.T) {
 	}
 	if _, err := PrepareEffectiveConfig(GrafanaProject, []byte("[alerting]\nenabled true\n"), GrafanaFrom, GrafanaTo, true, true); err == nil {
 		t.Fatal("malformed relevant INI accepted")
+	}
+}
+
+// A key counts as present only when its value is one the check reads; what
+// cannot be read exactly is an error, never "present".
+func TestGrafanaAlertingKeyPresent(t *testing.T) {
+	for _, raw := range []string{"[alerting]\nenabled = true\n", "[alerting]\nenabled = false # off\n"} {
+		if present, err := GrafanaAlertingKeyPresent([]byte(raw)); err != nil || !present {
+			t.Fatalf("%q: present=%v err=%v", raw, present, err)
+		}
+	}
+	for _, raw := range []string{"", "[server]\nenabled = true\n", "[unified_alerting]\nenabled = true\n", "[alerting]\n# enabled = true\n", "enabled = true\n"} {
+		if present, err := GrafanaAlertingKeyPresent([]byte(raw)); err != nil || present {
+			t.Fatalf("%q: present=%v err=%v", raw, present, err)
+		}
+	}
+	for _, raw := range []string{"[alerting]\nenabled =\n", "[alerting]\nenabled = yes\n", "[Alerting]\nenabled = true\n", "[alerting]\nEnabled = true\n", "[alerting]\nenabled = true\nenabled = true\n", "[alerting\n", "\xff", strings.Repeat("#", maxInputBytes+1)} {
+		if present, err := GrafanaAlertingKeyPresent([]byte(raw)); err == nil || present {
+			t.Fatalf("%.40q: present=%v err=%v", raw, present, err)
+		}
 	}
 }
 

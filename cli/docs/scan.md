@@ -207,7 +207,7 @@ What is read:
 
 | Project | Read from | Only when |
 |---|---|---|
-| `grafana` | `grafana.ini` of the ConfigMap mounted at `/etc/grafana/grafana.ini`, or a literal `GF_ALERTING_ENABLED`, which wins over the file | the image is `grafana/grafana`, `grafana-oss` or `grafana-enterprise` of Docker Hub, tagged with the current or target version; no `command`, `args` or `envFrom`; no other variable that changes the setting or the file |
+| `grafana` | `grafana.ini` of the ConfigMap mounted at `/etc/grafana/grafana.ini`; a literal `GF_ALERTING_ENABLED` wins over its `[alerting] enabled` and decides nothing without that key, because Grafana applies a variable only over a setting it already holds | the image is `grafana/grafana`, `grafana-oss` or `grafana-enterprise` of Docker Hub, tagged with the current or target version; no `command`, `args` or `envFrom`; no other variable that changes the setting or the file |
 | `loki` | the file named by `-config.file` in a mounted ConfigMap; `/etc/loki/local-config.yaml` only when the container has no `command` and no `args` | the image is `grafana/loki` of Docker Hub with such a tag; the only arguments are `-config.file`, `-target` and `-config.expand-env`, and any argument needs `-config.file` among them; an omitted `allow_structured_metadata` is never assumed |
 | `argo-workflows` | the `argo-server` Deployment itself | as `check project --workload` requires, including the exact target image |
 | `mariadb-operator` | the `MariaDB` resources, for the field checks of the reviewed version pairs | the resource is in the input |

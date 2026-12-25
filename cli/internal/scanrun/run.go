@@ -565,7 +565,6 @@ func Run(request Request, options Options) (Result, error) {
 			if changeListed {
 				report.Paths = append(report.Paths, changeListPath)
 			}
-			report.Gaps = append(report.Gaps, scanreport.NewGap(slug, nil, scanreport.GapComponentNotCovered, slug))
 			report.Inventory = append(report.Inventory, *component)
 			if path, ok := notCoveredPath(slug, component.Component, component.Current, component.Target); ok && !changeListed {
 				report.Paths = append(report.Paths, path)
@@ -575,9 +574,18 @@ func Run(request Request, options Options) (Result, error) {
 			}
 			// A database can list a component and hold nothing for it: the
 			// compiled-in project checks still run.
-			if _, err := runProjectChecks(&report, manifests, declaredOfComponent(slug, *component), true, now, request.TrustPolicy); err != nil {
+			at := len(report.Gaps)
+			declared := declaredOfComponent(slug, *component)
+			named, err := runProjectChecks(&report, manifests, declared, true, now, request.TrustPolicy)
+			if err != nil {
 				return Result{}, err
 			}
+			gap := scanreport.NewGap(slug, nil, scanreport.GapComponentNotCovered, slug)
+			// Without a current version a check is named but not run.
+			if named && declared.current != "" {
+				gap = scanreport.NewGap(slug, nil, scanreport.GapProjectChecksOnly, slug, spanOf(declared))
+			}
+			report.Gaps = slices.Insert(report.Gaps, at, gap)
 			continue
 		}
 		if gap, unavailable := storeGap(store, slug); unavailable {

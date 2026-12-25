@@ -365,10 +365,31 @@ func marshalInputSides(component, from, to string, currentFacts, proposedFacts [
 	return append(raw, '\n'), nil
 }
 
-// grafanaLegacyAlerting parses the native INI surface far enough to inspect
+// GrafanaAlertingKeyPresent reports whether raw holds an [alerting] enabled key
+// with a value the check reads. Grafana applies GF_ALERTING_ENABLED only over a
+// key its configuration already holds. An error means raw cannot be read
+// exactly, so presence is not known.
+func GrafanaAlertingKeyPresent(raw []byte) (bool, error) {
+	if len(raw) > maxInputBytes || !utf8.Valid(raw) {
+		return false, ErrInvalid
+	}
+	_, present, supported, err := grafanaAlertingKey(raw)
+	if err != nil || !supported {
+		return false, ErrInvalid
+	}
+	return present, nil
+}
+
+// grafanaLegacyAlerting reports whether [alerting] enabled is true.
+func grafanaLegacyAlerting(raw []byte) (found, supported bool, err error) {
+	found, _, supported, err = grafanaAlertingKey(raw)
+	return found, supported, err
+}
+
+// grafanaAlertingKey parses the native INI surface far enough to inspect
 // [alerting] enabled. Duplicate relevant sections/keys and malformed relevant
 // values are input errors; unrelated settings are not retained.
-func grafanaLegacyAlerting(raw []byte) (found, supported bool, err error) {
+func grafanaAlertingKey(raw []byte) (enabledTrue, present, supported bool, err error) {
 	scanner := bufio.NewScanner(bytes.NewReader(raw))
 	scanner.Buffer(make([]byte, 4096), maxInputBytes)
 	section := ""
@@ -380,15 +401,15 @@ func grafanaLegacyAlerting(raw []byte) (found, supported bool, err error) {
 		}
 		if strings.HasPrefix(line, "[") {
 			if !strings.HasSuffix(line, "]") || strings.Contains(line[1:len(line)-1], "[") {
-				return false, false, ErrInvalid
+				return false, false, false, ErrInvalid
 			}
 			section = strings.TrimSpace(line[1 : len(line)-1])
 			if strings.EqualFold(section, "alerting") && section != "alerting" {
-				return false, false, nil
+				return false, false, false, nil
 			}
 			if section == "alerting" {
 				if seenSection {
-					return false, false, ErrInvalid
+					return false, false, false, ErrInvalid
 				}
 				seenSection = true
 			}
@@ -399,17 +420,17 @@ func grafanaLegacyAlerting(raw []byte) (found, supported bool, err error) {
 		}
 		key, value, ok := strings.Cut(line, "=")
 		if !ok {
-			return false, false, ErrInvalid
+			return false, false, false, ErrInvalid
 		}
 		key = strings.TrimSpace(key)
 		if strings.EqualFold(key, "enabled") && key != "enabled" {
-			return false, false, nil
+			return false, false, false, nil
 		}
 		if key != "enabled" {
 			continue
 		}
 		if seenKey {
-			return false, false, ErrInvalid
+			return false, false, false, ErrInvalid
 		}
 		seenKey = true
 		value = stripInlineComment(strings.TrimSpace(value))
@@ -419,15 +440,15 @@ func grafanaLegacyAlerting(raw []byte) (found, supported bool, err error) {
 		case "false":
 			enabled = false
 		case "":
-			return false, false, nil
+			return false, false, false, nil
 		default:
-			return false, false, ErrInvalid
+			return false, false, false, ErrInvalid
 		}
 	}
 	if scanner.Err() != nil {
-		return false, false, ErrInvalid
+		return false, false, false, ErrInvalid
 	}
-	return seenKey && enabled, true, nil
+	return seenKey && enabled, seenKey, true, nil
 }
 
 func stripInlineComment(value string) string {
