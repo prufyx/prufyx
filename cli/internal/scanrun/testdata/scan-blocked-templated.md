@@ -38,6 +38,13 @@
 | kubernetes 1.28 -> 1.29 | the kubelet version skew of this step is not checked: the lowest kubelet version is not declared | add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true |
 | kubernetes 1.29 -> 1.30.4 | the kubelet version skew of this step is not checked: the lowest kubelet version is not declared | add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true |
 
+## DOCUMENTS NOT READ IN FULL (2)
+
+| Where | Object | What |
+| --- | --- | --- |
+| chart/service.yaml |  | not read (UNPARSEABLE): render it (for example with helm template) and scan the output |
+| chart/settings.yaml:1 | v1 ConfigMap | partly read: removed-API check only; render it (for example with helm template) and scan the output |
+
 ## SOURCES
 
 | Rules | Source | Lines | Revision |

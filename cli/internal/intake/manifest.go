@@ -243,10 +243,12 @@ func (w *Workspace) add(source Source, value any, listMetadata any, listAPI, ite
 	}
 	if !apiOK || !kindOK || api == "" || kind == "" {
 		// Template syntax in a document that declares apiVersion or kind, or
-		// in a key that may render to one, leaves it a template not read.
+		// in a key that may render to one, leaves it a template not read. A
+		// Chart.yaml or kustomization declares an apiVersion of its own.
 		_, declaresAPI := object["apiVersion"]
 		_, declaresKind := object["kind"]
-		if templated && (declaresAPI || declaresKind || templatedKey(object)) {
+		declaresObject := declaresKind || !auxiliaryName(source.Display) && (declaresAPI || templatedKey(object))
+		if templated && declaresObject {
 			omit(ReasonTemplated)
 		} else {
 			omit(ReasonNotKubernetesShaped)

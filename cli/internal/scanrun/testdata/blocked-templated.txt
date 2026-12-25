@@ -29,6 +29,10 @@ NOT CHECKED (8)
   kubernetes 1.28 -> 1.29   the kubelet version skew of this step is not checked: the lowest kubelet version is not declared - add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true
   kubernetes 1.29 -> 1.30.4   the kubelet version skew of this step is not checked: the lowest kubelet version is not declared - add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true
 
+DOCUMENTS NOT READ IN FULL (2)
+  chart/service.yaml   not read (UNPARSEABLE): render it (for example with helm template) and scan the output
+  chart/settings.yaml:1  v1 ConfigMap   partly read: removed-API check only; render it (for example with helm template) and scan the output
+
 Read 2 documents over 6 hops; 1 of 1 component has rules (partially evaluated).
 Scope limits: node and kubelet version skew not evaluated; Kubernetes: only API versions in the supplied manifests are evaluated; live cluster objects, CRDs, stored versions, admission and component configuration are not.
 Evidence: every finding cites pinned upstream source (--verbose). No network used.

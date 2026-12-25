@@ -135,7 +135,7 @@
             {
               "level": "warning",
               "message": {
-                "text": "sha256:d1f97aec87d2:1: not read (TEMPLATED): render it (for example with helm template) and scan the output"
+                "text": "sha256:d1f97aec87d2:1 v1 ConfigMap: partly read: removed-API check only; render it (for example with helm template) and scan the output"
               },
               "descriptor": {
                 "id": "TEMPLATED"
@@ -796,7 +796,7 @@
           "unsupported": 0
         },
         "evaluatedAt": "2001-01-01T00:00:00Z",
-        "inputDigest": "sha256:7ae657f75d462c078686336137868e5b9af64e1627d592440e3460c2e14fef48",
+        "inputDigest": "sha256:e82ec12fddc5793f21b09d3c46f07b142b8bd96ab4ea1c1e338133948dd8a07d",
         "knowledgeOrigin": "embedded",
         "knowledgeRevision": "cncf-0000-00-00.0",
         "knowledgeDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
