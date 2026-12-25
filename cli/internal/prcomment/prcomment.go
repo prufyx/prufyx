@@ -61,8 +61,19 @@ type Unknown struct {
 	Next    string // what to do next
 }
 
+// Verdicts the report can carry. Any other word is refused.
+const (
+	VerdictBlocked = "BLOCKED"
+	VerdictUnknown = "UNKNOWN"
+	VerdictPass    = "PASS_NAMED_CHECKS"
+)
+
 // Result is what the program reported, plus its exit code.
 type Result struct {
+	Verdict    string   // verdict of the report; the exit code is only a check
+	Findings   []Blocker // findings that do not block
+	NotChecked []string // what was not checked, as the program lists it
+	Declared   []string // what the user declared, as the program lists it
 	Exit      int
 	Version   string // version the program reports
 	Knowledge string // knowledge the program reports

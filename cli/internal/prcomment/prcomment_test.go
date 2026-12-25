@@ -10,17 +10,19 @@ import (
 
 func pass() Result {
 	return Result{
-		Exit: ExitPass, Version: "v0.9.0", Knowledge: "kn-1",
+		Exit: ExitPass, Verdict: VerdictPass, Version: "v0.9.0", Knowledge: "kn-1",
 		Passed: []Check{
 			{Name: "api-version-served", File: "k/apps/release.yaml", Basis: "mechanical"},
 			{Name: "crd-version", File: "k/apps/release.yaml", Basis: "reviewed"},
 		},
+		NotChecked: []string{"other files in this pull request", "runtime behaviour after rollout"},
+		Declared:   []string{"target kubernetes=1.34.0", "--name=value"},
 	}
 }
 
 func blocked() Result {
 	return Result{
-		Exit: ExitBlocked, Version: "v0.9.0", Knowledge: "kn-1",
+		Exit: ExitBlocked, Verdict: VerdictBlocked, Version: "v0.9.0", Knowledge: "kn-1",
 		Blockers: []Blocker{{
 			File: "k/op/release.yaml", Component: "example-operator",
 			Setting: "webhook.enabled", Line: 14,
@@ -31,7 +33,7 @@ func blocked() Result {
 
 func unknown() Result {
 	return Result{
-		Exit: ExitUnknown, Version: "v0.9.0", Knowledge: "kn-1",
+		Exit: ExitUnknown, Verdict: VerdictUnknown, Version: "v0.9.0", Knowledge: "kn-1",
 		Unknowns: []Unknown{{
 			File: "k/a/release.yaml", Changed: "chart example-chart 3.1.0 to 3.2.0",
 			Missing: "the repository object named by this release",
@@ -195,12 +197,12 @@ func TestNothingToCompareIsUnknown(t *testing.T) {
 	if u.Missing == "" || u.Next == "" {
 		t.Fatalf("NothingToCompare must name what is missing and what to do: %+v", u)
 	}
-	r := Result{Exit: ExitUnknown, Version: "v0.9.0", Knowledge: "kn-1", Unknowns: []Unknown{u}}
+	r := Result{Exit: ExitUnknown, Verdict: VerdictUnknown, Version: "v0.9.0", Knowledge: "kn-1", Unknowns: []Unknown{u}}
 	out := render(t, r)
 	has(t, out, "UNKNOWN. 1 thing was not checked. This is not a pass.")
 	has(t, out, "nothing to compare")
 	// Nothing compared with exit 0 is never a green result.
-	mustFail(t, "exit 0 with nothing", Result{Exit: ExitPass, Version: "v", Knowledge: "k"})
+	mustFail(t, "exit 0 with nothing", Result{Exit: ExitPass, Verdict: VerdictPass, Version: "v", Knowledge: "k"})
 }
 
 func TestExitAndFindingsAgree(t *testing.T) {
@@ -274,13 +276,21 @@ func checkSafe(t *testing.T, label, out string) {
 	if strings.Count(out, "<!--") != 1 {
 		t.Errorf("%s: marker count changed:\n%s", label, out)
 	}
-	for _, bad := range []string{"@", "://", "www.", "<", ">", "[", "]", "](", "&", "\r", "\x1b", "\x00", "\u202e", "\u200b", "\u2028", "\u0085", "\x7f", "::set-output", "#"} {
+	// Text sits in a code span, so only these are dangerous: angle brackets,
+	// line breaks, control, invisible and direction marks. The backtick is
+	// checked below.
+	for _, bad := range []string{"<", ">", "\r", "\x1b", "\x00", "\u202e", "\u202c", "\u200b", "\u2028", "\u0085", "\x7f"} {
 		if strings.Contains(b, bad) {
 			t.Errorf("%s: body has %q:\n%s", label, bad, out)
 		}
 	}
 	if strings.Contains(b, "```") {
 		t.Errorf("%s: body has a fence:\n%s", label, out)
+	}
+	// Every backtick in the body is a span delimiter written by the renderer:
+	// an even count, and never two in a row.
+	if n := strings.Count(b, "`"); n%2 != 0 || strings.Contains(b, "``") {
+		t.Errorf("%s: backticks are not paired spans (%d):\n%s", label, n, out)
 	}
 	for _, r := range b {
 		if r < 0x20 && r != '\n' {
@@ -345,11 +355,29 @@ func TestVersionAndKnowledgeAreEscapedToo(t *testing.T) {
 }
 
 func TestSettingIsPathOnly(t *testing.T) {
-	for _, s := range []string{"webhook.enabled: true", "a=b", "a b", "x\ny", "password: hunter2", "a\"b", "'q'", "$(id)", "a;b"} {
+	// An odd name is replaced, never shown and never a reason to drop the
+	// whole comment: a stranger could silence it that way.
+	for _, s := range []string{"webhook.enabled: true", "a=b", "a b", "x\ny", "password: hunter2", "a\"b", "'q'", "$(id)", "a;b", "a/b", "caf\u00e9.x"} {
 		r := blocked()
 		r.Blockers[0].Setting = s
-		mustFail(t, fmt.Sprintf("setting %q", s), r)
+		out := render(t, r)
+		has(t, out, "a setting whose name is not shown")
+		has(t, out, "line 14")
+		has(t, out, "k/op/release.yaml")
+		for _, leak := range []string{"hunter2", "true", "a=b", "$(id)", "a;b", "a/b", "caf\u00e9"} {
+			if strings.Contains(body(out), leak) && strings.Contains(s, leak) {
+				t.Errorf("setting %q leaked %q:\n%s", s, leak, out)
+			}
+		}
 	}
+	// One odd setting does not hide the other findings.
+	r2 := blocked()
+	r2.Blockers = append(r2.Blockers, r2.Blockers[0])
+	r2.Blockers[1].Setting = "password: hunter2"
+	out2 := render(t, r2)
+	has(t, out2, "BLOCKED. 2 blockers found.")
+	has(t, out2, "webhook.enabled")
+	has(t, out2, "a setting whose name is not shown")
 	for _, s := range []string{"webhook.enabled", "spec.values.items[0].name", "a-b.c_d"} {
 		r := blocked()
 		r.Blockers[0].Setting = s
@@ -381,11 +409,14 @@ func TestNoValuesAreQuoted(t *testing.T) {
 func TestLengthLimits(t *testing.T) {
 	long := strings.Repeat("a", 5000)
 	r := unknown()
-	r.Unknowns[0].File = long
+	r.Unknowns[0].File = strings.Repeat("f", 5000)
 	r.Unknowns[0].Missing = long
 	out := render(t, r)
-	if strings.Contains(out, strings.Repeat("a", 400)) {
-		t.Errorf("a field was not cut")
+	if strings.Contains(out, strings.Repeat("f", 161)) {
+		t.Errorf("stranger text was not cut at 160")
+	}
+	if strings.Contains(out, strings.Repeat("a", 601)) {
+		t.Errorf("program text was not cut at 600")
 	}
 	// A cut field is shown as cut, not passed off as whole.
 	has(t, out, "(cut)")
@@ -407,7 +438,7 @@ func TestLengthLimits(t *testing.T) {
 }
 
 func TestTruncationDoesNotHideBlockersBehindPass(t *testing.T) {
-	r := Result{Exit: ExitBlocked, Version: "v", Knowledge: "k"}
+	r := Result{Exit: ExitBlocked, Verdict: VerdictBlocked, Version: "v", Knowledge: "k"}
 	for i := 0; i < 3000; i++ {
 		r.Blockers = append(r.Blockers, blocked().Blockers[0])
 	}
@@ -446,6 +477,233 @@ func TestMayUpdate(t *testing.T) {
 			t.Errorf("%s: got %v want %v", tc.name, got, tc.want)
 		}
 	}
+}
+
+// Change 1: the verdict is the report's, the exit code only a consistency check.
+
+func TestVerdictComesFromReportNotExit(t *testing.T) {
+	// --fail-on blocked: an UNKNOWN ends with exit 0 and is still UNKNOWN.
+	r := unknown()
+	r.Exit = ExitPass
+	out := render(t, r)
+	has(t, out, "UNKNOWN. 1 thing was not checked. This is not a pass.")
+	lacksFold(t, out, "PASS for")
+	// --fail-on none: a blocker also ends with 0.
+	b := blocked()
+	b.Exit = ExitPass
+	has(t, render(t, b), "BLOCKED. 1 blocker found.")
+}
+
+func TestVerdictIsClosedSet(t *testing.T) {
+	for _, v := range []string{"", "PASS", "pass", "blocked", "Unknown", "UNKNOWN ", "SAFE", "OK", "PASS_NAMED_CHECKS\n", "BLOCKED\x00"} {
+		r := unknown()
+		r.Verdict = v
+		mustFail(t, fmt.Sprintf("verdict %q", v), r)
+	}
+}
+
+func TestVerdictAndExitMustAgree(t *testing.T) {
+	r := pass()
+	r.Exit = ExitUnknown
+	mustFail(t, "pass verdict with exit 11", r)
+	r = pass()
+	r.Exit = ExitBlocked
+	mustFail(t, "pass verdict with exit 10", r)
+	r = unknown()
+	r.Exit = ExitBlocked
+	mustFail(t, "unknown verdict with exit 10", r)
+	r = blocked()
+	r.Exit = ExitUnknown
+	mustFail(t, "blocked verdict with exit 11", r)
+	// The verdict must match the findings too.
+	r = unknown()
+	r.Unknowns = nil
+	r.Exit = ExitPass
+	mustFail(t, "unknown verdict without an unknown, exit 0", r)
+	r = pass()
+	r.Verdict = VerdictUnknown
+	r.Exit = ExitPass
+	mustFail(t, "unknown verdict with only passes", r)
+	r = unknown()
+	r.Verdict = VerdictPass
+	r.Exit = ExitPass
+	mustFail(t, "pass verdict with an unknown", r)
+	r = blocked()
+	r.Verdict = VerdictUnknown
+	mustFail(t, "unknown verdict with a blocker", r)
+}
+
+// Change 2: findings that do not block have a list of their own.
+
+func nonBlocking() []Blocker {
+	return []Blocker{{
+		File: "k/op/release.yaml", Component: "example-operator",
+		Setting: "legacy.option", Line: 21,
+		Source: "release notes of example-operator 2.5.0", Next: "move to the new option when you can",
+	}}
+}
+
+func TestFindingsHaveTheirOwnList(t *testing.T) {
+	r := blocked()
+	r.Findings = nonBlocking()
+	out := render(t, r)
+	has(t, out, "Findings that do not block:")
+	has(t, out, "legacy.option")
+	has(t, out, "line 21")
+	has(t, out, "move to the new option when you can")
+	// Listed after the blockers.
+	if strings.Index(out, "Findings that do not block:") < strings.Index(out, "Blocker 1:") {
+		t.Errorf("findings come before the blockers:\n%s", out)
+	}
+	has(t, out, "BLOCKED. 1 blocker found.")
+
+	u := unknown()
+	u.Findings = nonBlocking()
+	out = render(t, u)
+	has(t, out, "Findings that do not block:")
+	has(t, out, "legacy.option")
+	has(t, out, "UNKNOWN. 1 thing was not checked. This is not a pass.")
+}
+
+func TestFindingIsCountedInTheFirstLine(t *testing.T) {
+	r := unknown()
+	r.Findings = append(nonBlocking(), nonBlocking()...)
+	has(t, render(t, r), "2 findings do not block.")
+	r.Findings = nonBlocking()
+	has(t, render(t, r), "1 finding does not block.")
+}
+
+func TestFindingMeansNoPass(t *testing.T) {
+	r := pass()
+	r.Findings = nonBlocking()
+	mustFail(t, "pass with a finding", r)
+}
+
+func TestFindingNeedsFileSourceNext(t *testing.T) {
+	for name, mut := range map[string]func(*Blocker){
+		"file":   func(b *Blocker) { b.File = "" },
+		"source": func(b *Blocker) { b.Source = "" },
+		"next":   func(b *Blocker) { b.Next = "" },
+	} {
+		r := blocked()
+		r.Findings = nonBlocking()
+		mut(&r.Findings[0])
+		mustFail(t, "finding without "+name, r)
+	}
+	r := blocked()
+	r.Findings = nonBlocking()
+	r.Findings[0].Line = 3
+	r.Findings[0].Setting = ""
+	mustFail(t, "finding line without a setting", r)
+}
+
+func TestFindingsAreEscapedAndValueFree(t *testing.T) {
+	for i, h := range hostile {
+		r := unknown()
+		r.Findings = nonBlocking()
+		r.Findings[0].File = h
+		r.Findings[0].Component = h
+		r.Findings[0].Source = h
+		r.Findings[0].Next = h
+		out, err := Render(r)
+		if err != nil {
+			continue
+		}
+		checkSafe(t, fmt.Sprintf("finding/%d", i), out)
+	}
+	r := unknown()
+	r.Findings = nonBlocking()
+	r.Findings[0].Setting = "password: hunter2"
+	out := render(t, r)
+	has(t, out, "a setting whose name is not shown")
+	lacksFold(t, out, "hunter2")
+}
+
+// Change 3: PASS lists what was not checked and what was declared.
+
+func TestPassListsNotCheckedAndDeclared(t *testing.T) {
+	out := render(t, pass())
+	has(t, out, "Not checked:")
+	has(t, out, "other files in this pull request")
+	has(t, out, "runtime behaviour after rollout")
+	has(t, out, "Declared:")
+	has(t, out, "target kubernetes=1.34.0")
+	has(t, out, "--name=value")
+	if strings.Index(out, "Not checked:") < strings.Index(out, "api-version-served") {
+		t.Errorf("the not-checked list comes before the checks:\n%s", out)
+	}
+}
+
+func TestPassWithoutTheListsIsAnError(t *testing.T) {
+	r := pass()
+	r.NotChecked = nil
+	mustFail(t, "pass without a not-checked list", r)
+	r = pass()
+	r.Declared = nil
+	mustFail(t, "pass without a declared list", r)
+	r = pass()
+	r.NotChecked = []string{""}
+	mustFail(t, "empty not-checked entry", r)
+	r = pass()
+	r.Declared = []string{"ok", "  "}
+	mustFail(t, "blank declared entry", r)
+}
+
+func TestListsAreEscaped(t *testing.T) {
+	for i, h := range hostile {
+		r := pass()
+		r.NotChecked = []string{h}
+		r.Declared = []string{h}
+		out, err := Render(r)
+		if err != nil {
+			continue
+		}
+		checkSafe(t, fmt.Sprintf("lists/%d", i), out)
+	}
+}
+
+// Change 4: wider allow-list, longer program text, odd names do not silence.
+
+func TestColonAndEqualsSurvive(t *testing.T) {
+	r := unknown()
+	r.Unknowns[0].Missing = "address https://charts.example.invalid/repo and --name=value and kubernetes=1.34.0"
+	r.Unknowns[0].Next = "pass --kube-version=1.34.0 then re-run: it reads the file"
+	out := render(t, r)
+	has(t, out, "https://charts.example.invalid/repo")
+	has(t, out, "--name=value")
+	has(t, out, "kubernetes=1.34.0")
+	has(t, out, "--kube-version=1.34.0")
+	has(t, out, "re-run: it reads")
+}
+
+func TestDangerousInsideSpanAreReplaced(t *testing.T) {
+	r := unknown()
+	r.Unknowns[0].File = "a`b<c>d\u202ee\u200bf\x1b[0mg\u2066h"
+	out := render(t, r)
+	has(t, out, "k/a/release.yaml")
+	checkSafe(t, "span", out)
+	has(t, out, "a?b?c?d?e?f?[0mg?h")
+	// The rest of a line is not swallowed: letters around the mark stay.
+	r.Unknowns[0].File = "x@y#z&w[1](2)|~*_"
+	has(t, render(t, r), "x@y#z&w[1](2)|~*_")
+}
+
+func TestProgramTextGetsRoomStrangerTextDoesNot(t *testing.T) {
+	next := strings.Repeat("n", 300)
+	r := unknown()
+	r.Unknowns[0].Next = next
+	r.Unknowns[0].File = strings.Repeat("f", 300)
+	out := render(t, r)
+	has(t, out, next)
+	if strings.Contains(out, strings.Repeat("f", 161)) {
+		t.Errorf("stranger text got more than 160")
+	}
+	r.Unknowns[0].Next = strings.Repeat("n", 700)
+	out = render(t, r)
+	if strings.Contains(out, strings.Repeat("n", 601)) {
+		t.Errorf("program text got more than 600")
+	}
+	has(t, out, "(cut)")
 }
 
 func TestRenderIsDeterministic(t *testing.T) {
