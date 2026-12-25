@@ -123,6 +123,25 @@ func (r *kubernetesRun) removedThingGaps(from, to string, redact bool) error {
 		}
 		return !use.crossingOnly || !fromOK || fromMajor < 1 || fromMajor == 1 && fromMinor < use.minor
 	}
+	r.report.Gaps = append(r.report.Gaps, useGaps(kubernetesSlug, rows, r.workspace.Documents, applies, redact)...)
+	return nil
+}
+
+// etcdSlug is the project whose settings a kubeadm configuration carries.
+const etcdSlug = "etcd"
+
+// unreadEtcdGaps names the etcd settings of the kubeadm configurations for an
+// etcd upgrade that has no Kubernetes run to name them.
+func unreadEtcdGaps(documents []intake.Document, redact bool) []scanreport.Gap {
+	applies := func(use removedUse) bool {
+		return use.key == scanreport.GapKubeadmSettingUnread && use.component == etcdSlug
+	}
+	return useGaps(etcdSlug, nil, documents, applies, redact)
+}
+
+// useGaps is one gap of component slug for each use that applies, naming the
+// first object that has it and counting the others.
+func useGaps(slug string, rows []removedRow, documents []intake.Document, applies func(removedUse) bool, redact bool) []scanreport.Gap {
 	type found struct {
 		use    removedUse
 		source intake.Source
@@ -131,7 +150,7 @@ func (r *kubernetesRun) removedThingGaps(from, to string, redact bool) error {
 	}
 	seen := map[string]*found{}
 	var order []string
-	for _, document := range r.workspace.Documents {
+	for _, document := range documents {
 		counted := map[string]bool{}
 		for _, use := range removedUses(rows, document.Value) {
 			id := string(use.key) + "\x00" + use.what
@@ -148,20 +167,21 @@ func (r *kubernetesRun) removedThingGaps(from, to string, redact bool) error {
 		}
 	}
 	slices.Sort(order)
+	var gaps []scanreport.Gap
 	for _, id := range order {
 		f := seen[id]
 		more := ""
 		if f.count > 1 {
 			more = " (+" + strconv.Itoa(f.count-1) + " more)"
 		}
-		r.report.Gaps = append(r.report.Gaps, removedGap(f.use, f.kind, f.source, more, redact))
+		gaps = append(gaps, removedGap(slug, f.use, f.kind, f.source, more, redact))
 	}
-	return nil
+	return gaps
 }
 
 // removedGap words one gap. A kind or a path too long for the text is cut, the
 // path from the left, so the file name survives.
-func removedGap(use removedUse, kind string, source intake.Source, more string, redact bool) scanreport.Gap {
+func removedGap(slug string, use removedUse, kind string, source intake.Source, more string, redact bool) scanreport.Gap {
 	if len(kind) > 40 {
 		kind = kind[:40]
 	}
@@ -179,11 +199,11 @@ func removedGap(use removedUse, kind string, source intake.Source, more string, 
 	found := kind + " " + use.field + " in " + place + more
 	switch use.key {
 	case scanreport.GapFeatureGates:
-		return scanreport.NewGap(kubernetesSlug, nil, use.key, found, use.source)
+		return scanreport.NewGap(slug, nil, use.key, found, use.source)
 	case scanreport.GapConfigUnread:
-		return scanreport.NewGap(kubernetesSlug, nil, use.key, found)
+		return scanreport.NewGap(slug, nil, use.key, found)
 	case scanreport.GapKubeadmSettingUnread:
-		return scanreport.NewGap(kubernetesSlug, nil, use.key, found, use.component)
+		return scanreport.NewGap(slug, nil, use.key, found, use.component)
 	}
 	release := "Kubernetes 1." + strconv.FormatUint(use.minor, 10)
 	fact := use.what + ", " + use.verb + " " + release
@@ -193,7 +213,7 @@ func removedGap(use removedUse, kind string, source intake.Source, more string, 
 	case scanreport.GapRedirectedDriver:
 		fact = use.what + ", in-tree driver " + use.verb + " " + release
 	}
-	return scanreport.NewGap(kubernetesSlug, nil, use.key, fact, found, use.source)
+	return scanreport.NewGap(slug, nil, use.key, fact, found, use.source)
 }
 
 // maxWalkDepth is far above the depth intake accepts.
