@@ -73,7 +73,41 @@ func TestCompareSecretMadeAnew(t *testing.T) {
 		"changed, both old renders alike":  {one, one, three, ExitUnknown},
 		"a key that goes":                  {one, two, secretOf("", "p: cc"), ExitUnknown},
 		"a new key":                        {one, two, secretOf("", "p: cc, q: k, r: k"), ExitUnknown},
+		"the key made anew goes":           {one, two, secretOf("", "q: k"), ExitUnknown},
+		"a key made anew comes":            {secretOf("", "q: k"), two, three, ExitUnknown},
+		"an anchored copy that changes": {secretOf(", annotations: {kubectl.kubernetes.io/last-applied-configuration: &a x}", "p: a"),
+			secretOf(", annotations: {kubectl.kubernetes.io/last-applied-configuration: &a x}", "p: a"),
+			secretOf(", annotations: {kubectl.kubernetes.io/last-applied-configuration: &a y}", "p: a"), ExitUnknown},
 		"made anew beside a custom change": {nothingCustom + "---\n" + one, nothingCustom + "---\n" + two, strings.ReplaceAll(nothingCustom, "size: 1", "size: 2") + "---\n" + three, ExitUnknown},
+	} {
+		if code, out := countedRun(t, tc.old, tc.again, tc.next); code != tc.want {
+			t.Errorf("%s: %d, want %d\n%s", name, code, tc.want, out)
+		}
+	}
+}
+
+// A checksum annotation of a Secret made anew differs on every render and is no
+// change; each path is judged against the second render by itself.
+func TestCompareChecksumMadeAnew(t *testing.T) {
+	switchCompare(t)
+	workload := func(annotations string) string {
+		return strings.Replace(compareDeployment, "    metadata:\n      labels:",
+			"    metadata:\n      annotations: {"+annotations+"}\n      labels:", 1)
+	}
+	render := func(secret, annotations string) string {
+		return secretOf("", "p: "+secret) + "---\n" + workload(annotations)
+	}
+	one := func(sum string) string { return "checksum/secret: " + sum }
+	two := func(secret, config string) string { return one(secret) + ", checksum/config: " + config }
+	for name, tc := range map[string]struct {
+		old, again, next string
+		want             int
+	}{
+		"made anew":                  {render("a", one("a1")), render("b", one("b1")), render("c", one("c1")), ExitOK},
+		"changed, old renders alike": {render("a", one("a1")), render("a", one("a1")), render("a", one("c1")), ExitUnknown},
+		"another path changes":       {render("a", two("a1", "k1")), render("b", two("b1", "k1")), render("c", two("c1", "k2")), ExitUnknown},
+		"the annotation goes":        {render("a", one("a1")), render("b", one("b1")), render("c", ""), ExitUnknown},
+		"a new annotation":           {render("a", ""), render("b", one("b1")), render("c", one("c1")), ExitUnknown},
 	} {
 		if code, out := countedRun(t, tc.old, tc.again, tc.next); code != tc.want {
 			t.Errorf("%s: %d, want %d\n%s", name, code, tc.want, out)
