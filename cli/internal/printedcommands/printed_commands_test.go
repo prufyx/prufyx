@@ -110,13 +110,6 @@ func TestPrintedCommandsRunAsPrinted(t *testing.T) {
 	}
 }
 
-// runsHeader compares the number of runs the list declares in its head with the runs it holds.
-func runsHeader(raw string, list map[string]entry) string { return "" }
-
-// unparsedProblems counts, per page, the lines inside fenced blocks that hold
-// the word prufyx as a command; each must be parsed or declared in the list.
-func unparsedProblems(docs string, items []printed, list map[string]entry) []string { return nil }
-
 // checkAll compares the pages with the list and runs the listed commands.
 func checkAll(cli, program string, items []printed, list map[string]entry) []string {
 	var failures []string
@@ -128,7 +121,7 @@ func checkAll(cli, program string, items []printed, list map[string]entry) []str
 		}
 	}
 	for key, e := range list {
-		if !seen[key] {
+		if !seen[key] && (e.verb == "run" || e.verb == "skip") {
 			failures = append(failures, fmt.Sprintf("the list holds a command no page prints any more (%s): %s", e.page, e.cmd))
 		}
 	}
@@ -137,6 +130,16 @@ func checkAll(cli, program string, items []printed, list map[string]entry) []str
 	var mu sync.Mutex
 	for _, it := range items {
 		e, ok := list[it.key]
+		if ok && e.verb == "skip" && !strings.HasPrefix(e.reason, "by hand: ") {
+			// A skip counts only with the reason the check itself gives today.
+			dir, why := stage(cli, it)
+			if dir != "" {
+				os.RemoveAll(dir)
+				failures = append(failures, fmt.Sprintf("%s:%d is skipped (%q) but the check can run it: make it a run, or write a reason that begins \"by hand: \"\n  %s", it.page, it.line, e.reason, it.command))
+			} else if why != e.reason {
+				failures = append(failures, fmt.Sprintf("%s:%d the skip reason is not the one the check gives now.\n  list: %q\n  now:  %q\n  %s", it.page, it.line, e.reason, why, it.command))
+			}
+		}
 		if !ok || e.verb != "run" {
 			continue
 		}
@@ -146,7 +149,7 @@ func checkAll(cli, program string, items []printed, list map[string]entry) []str
 			gate <- struct{}{}
 			defer func() { <-gate }()
 			got := execute(cli, program, it)
-			if msg := compare(it, e, got); msg != "" {
+			if msg := compare(it, e, got, noted(list, it, e)); msg != "" {
 				mu.Lock()
 				failures = append(failures, msg)
 				mu.Unlock()
@@ -164,12 +167,24 @@ type outcome struct {
 	first string
 }
 
-func compare(it printed, e entry, got outcome) string {
+// noted reports whether a person wrote a "no first-line check" note for the
+// run, on its line or for its page.
+func noted(list map[string]entry, it printed, e entry) bool {
+	return e.reason != "" || list["note\t"+it.page].verb == "note"
+}
+
+func compare(it printed, e entry, got outcome, hasNote bool) string {
 	if got.err != "" {
 		return fmt.Sprintf("%s:%d cannot run as printed: %s\n  %s", it.page, it.line, got.err, it.command)
 	}
+	if it.stated >= 0 && it.stated != e.exit {
+		return fmt.Sprintf("%s:%d the page states exit %d, the list says %d\n  %s", it.page, it.line, it.stated, e.exit, it.command)
+	}
 	if got.exit != e.exit {
 		return fmt.Sprintf("%s:%d exit %d, the list says %d (first line: %q)\n  %s", it.page, it.line, got.exit, e.exit, got.first, it.command)
+	}
+	if it.answer == "" && !hasNote {
+		return fmt.Sprintf("%s:%d the page prints no answer under this command: the list needs a note written by hand (no first-line check: reason)\n  %s", it.page, it.line, it.command)
 	}
 	if e.first && it.answer != "" && got.first != it.answer {
 		return fmt.Sprintf("%s:%d first line differs.\n  page:    %q\n  program: %q\n  %s", it.page, it.line, it.answer, got.first, it.command)
@@ -243,10 +258,12 @@ type block struct {
 	tag   string
 	start int // index of the first body line in the page
 	body  []string
+	gap   int // lines of prose between the block before and this one
 }
 
 func parsePage(page string, lines []string) []printed {
 	var blocks []block
+	prevEnd := 0
 	for i := 0; i < len(lines); i++ {
 		trimmed := strings.TrimLeft(lines[i], " ")
 		if !strings.HasPrefix(trimmed, "```") {
@@ -257,8 +274,14 @@ func parsePage(page string, lines []string) []printed {
 		for end < len(lines) && !strings.HasPrefix(strings.TrimLeft(lines[end], " "), "```") {
 			end++
 		}
-		blocks = append(blocks, block{tag: tag, start: i + 1, body: lines[i+1 : min(end, len(lines))]})
-		i = end
+		gap := 0
+		for _, l := range lines[prevEnd:i] {
+			if strings.TrimSpace(l) != "" {
+				gap++
+			}
+		}
+		blocks = append(blocks, block{tag: tag, start: i + 1, body: lines[i+1 : min(end, len(lines))], gap: gap})
+		i, prevEnd = end, min(end+1, len(lines))
 	}
 	var out []printed
 	var earlier []string
@@ -370,7 +393,7 @@ func printedAnswer(b block, li int, blocks []block, bi int) string {
 		return ""
 	}
 	next := blocks[bi+1]
-	if next.tag != "" {
+	if next.tag != "" || next.gap > 1 {
 		return ""
 	}
 	for _, l := range next.body {
@@ -472,10 +495,24 @@ func parseList(name, text string) (map[string]entry, error) {
 				bad("skip needs a reason in words in the second field and an empty third field")
 			}
 			e.reason = f[1]
+		case "note":
+			if !strings.HasPrefix(f[1], "no first-line check: ") || f[2] != "" || f[4] != "-" {
+				bad("a page note reads: note<TAB>no first-line check: reason<TAB><TAB>page<TAB>-")
+			}
+			e.reason = f[1]
+		case "unparsed":
+			count, err := strconv.Atoi(f[1])
+			if err != nil || count < 1 || strings.TrimSpace(f[2]) == "" || f[4] != "-" {
+				bad("an unparsed line reads: unparsed<TAB>count<TAB>reason<TAB>page<TAB>-")
+			}
+			e.exit, e.reason = count, f[2]
 		default:
-			bad("the verb is run or skip")
+			bad("the verb is run, skip, note or unparsed")
 		}
 		key := e.page + "\t" + e.cmd
+		if f[0] == "note" || f[0] == "unparsed" {
+			key = f[0] + "\t" + e.page
+		}
 		if _, dup := out[key]; dup {
 			bad("duplicate command")
 		}
@@ -508,36 +545,60 @@ func regenerate(cli, program, name string, items []printed) (string, []string, i
 	if pinned != "" {
 		fmt.Fprintf(&b, "# pinned: %s\n", pinned)
 	}
+	// Lines a person wrote for a page (notes, unparsed lines) are kept as they are.
+	var keep []string
+	for key, e := range old {
+		switch e.verb {
+		case "note":
+			keep = append(keep, fmt.Sprintf("note\t%s\t\t%s\t-\n", e.reason, e.page))
+		case "unparsed":
+			keep = append(keep, fmt.Sprintf("unparsed\t%d\t%s\t%s\t-\n", e.exit, e.reason, e.page))
+		}
+		_ = key
+	}
+	sort.Strings(keep)
+	var body strings.Builder
+	runs, newSkips := 0, 0
 	done := map[string]bool{}
 	for _, it := range items {
-		if done[it.key] {
-			continue
-		}
+		first := !done[it.key] // the list line is written once; every place is checked
 		done[it.key] = true
 		o, listed := old[it.key]
 		line := func(verb, field2, field3 string) {
-			fmt.Fprintf(&b, "%s\t%s\t%s\t%s\t%s\n", verb, field2, field3, it.page, it.command)
+			if first {
+				fmt.Fprintf(&body, "%s\t%s\t%s\t%s\t%s\n", verb, field2, field3, it.page, it.command)
+				if verb == "run" {
+					runs++
+				}
+			}
+		}
+		skip := func(reason string) {
+			if first && !(listed && o.verb == "skip" && o.reason == reason) {
+				if !listed || o.verb != "skip" {
+					newSkips++
+				}
+			}
+			line("skip", reason, "")
 		}
 		if listed && o.verb == "skip" && strings.HasPrefix(o.reason, "by hand: ") {
 			line("skip", o.reason, "")
 			continue
 		}
-		if why := cannotRun(it); why != "" {
+		dir, why := stage(cli, it)
+		if dir == "" {
 			if listed && o.verb == "run" {
-				problems = append(problems, fmt.Sprintf("%s:%d is listed as run but can no longer be run: %s\n  %s", it.page, it.line, why, it.command))
+				problems = append(problems, fmt.Sprintf("%s:%d is listed as run but is not run: %s\n  %s", it.page, it.line, why, it.command))
+				line("run", strconv.Itoa(o.exit), o.reason)
+				continue
 			}
-			line("skip", why, "")
+			skip(why)
 			continue
 		}
-		got := execute(cli, program, it)
+		got := runIn(dir, program, it)
+		os.RemoveAll(dir)
 		switch {
-		case got.err != "" && listed && o.verb == "run":
-			problems = append(problems, fmt.Sprintf("%s:%d is listed as run but cannot run: %s\n  %s", it.page, it.line, got.err, it.command))
-			line("run", strconv.Itoa(o.exit), o.reason)
-		case got.err != "":
-			line("skip", got.err, "")
 		case listed && o.verb == "run":
-			if msg := compare(it, o, got); msg != "" {
+			if msg := compare(it, o, got, noted(old, it, o)); msg != "" {
 				problems = append(problems, fmt.Sprintf("%s:%d the page promises exit %d, the program gives %d (first line %q)\n  %s", it.page, it.line, o.exit, got.exit, got.first, it.command))
 			}
 			line("run", strconv.Itoa(o.exit), o.reason)
@@ -549,7 +610,79 @@ func regenerate(cli, program, name string, items []printed) (string, []string, i
 			line("run", strconv.Itoa(it.stated), "")
 		}
 	}
-	return b.String(), problems, 0
+	fmt.Fprintf(&b, "# runs: %d\n", runs)
+	b.WriteString(strings.Join(keep, ""))
+	b.WriteString(body.String())
+	return b.String(), problems, newSkips
+}
+
+// runsHeader compares the number of runs the list declares in its head with the runs it holds.
+func runsHeader(raw string, list map[string]entry) string {
+	runs := 0
+	for _, e := range list {
+		if e.verb == "run" {
+			runs++
+		}
+	}
+	m := runsLine.FindStringSubmatch(raw)
+	if m == nil {
+		return fmt.Sprintf("the list head has no \"# runs: N\" line; it holds %d runs", runs)
+	}
+	if n, _ := strconv.Atoi(m[1]); n != runs {
+		return fmt.Sprintf("the list head says %d runs, the list holds %d: a run that became a skip (or the reverse) must be changed in the head by hand", n, runs)
+	}
+	return ""
+}
+
+var runsLine = regexp.MustCompile(`(?m)^# runs: (\d+)$`)
+
+// mention is a line that holds the word prufyx as a command, at the start or
+// after a path, sudo, VAR=x, && or a similar prefix. Inline code in a sentence is
+// outside any block and is not looked at.
+var mention = regexp.MustCompile(`(^|[\s;&|(=])([A-Za-z0-9_./-]*/)?prufyx( |$)`)
+
+// unparsedProblems counts, per page, the lines inside fenced blocks (``` or ~~~,
+// behind spaces or tabs) that hold the word prufyx as a command; each must be
+// parsed or declared by hand in the list (unparsed lines).
+func unparsedProblems(docs string, items []printed, list map[string]entry) []string {
+	parsed := map[string]int{}
+	for _, it := range items {
+		parsed[it.page]++
+	}
+	var out []string
+	_ = filepath.WalkDir(docs, func(p string, d fs.DirEntry, e error) error {
+		rel, _ := filepath.Rel(docs, p)
+		if e != nil {
+			return nil
+		}
+		if d.IsDir() {
+			if rel == "generated" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(rel, ".md") || strings.HasPrefix(d.Name(), "release-notes-") {
+			return nil
+		}
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			return nil
+		}
+		inside, seen := false, 0
+		for _, l := range strings.Split(string(raw), "\n") {
+			t := strings.TrimLeft(l, " \t")
+			if strings.HasPrefix(t, "```") || strings.HasPrefix(t, "~~~") {
+				inside = !inside
+			} else if inside && mention.MatchString(l) {
+				seen++
+			}
+		}
+		if declared := list["unparsed\t"+rel].exit; seen != parsed[rel]+declared {
+			out = append(out, fmt.Sprintf("%s: %d lines inside fenced blocks hold prufyx as a command, %d are parsed and %d are declared as unparsed in the list: a form the parser does not read (~~~ fence, tab, sudo, VAR=x, a path before the name, cd x && ...) needs a line in the list", rel, seen, parsed[rel], declared))
+		}
+		return nil
+	})
+	return out
 }
 
 var pinnedLine = regexp.MustCompile(`(?m)^# pinned: (\S+)$`)
@@ -558,7 +691,13 @@ var pinnedLine = regexp.MustCompile(`(?m)^# pinned: (\S+)$`)
 // and in the list by the new one. It changes dates and nothing else. It also
 // returns the other printed lines that hold the old time or a digest, for a person.
 func rewritePinned(docs, listPath, newTime string) (touched, manual []string, undo func(), err error) {
-	undo = func() {}
+	// undo puts every changed file back: a pinned time that does not hold writes nothing.
+	originals := map[string][]byte{}
+	undo = func() {
+		for f, body := range originals {
+			_ = os.WriteFile(f, body, 0o644)
+		}
+	}
 	if _, e := time.Parse(time.RFC3339, newTime); e != nil || !strings.HasSuffix(newTime, "Z") {
 		return nil, nil, undo, fmt.Errorf("the new time %q is not a UTC RFC 3339 time", newTime)
 	}
@@ -599,8 +738,10 @@ func rewritePinned(docs, listPath, newTime string) (touched, manual []string, un
 			}
 		}
 		if text != string(body) {
+			originals[f] = body
 			if e := os.WriteFile(f, []byte(text), 0o644); e != nil {
-				return nil, nil, undo, e
+				undo()
+				return nil, nil, func() {}, e
 			}
 			touched = append(touched, filepath.Base(f))
 		}
@@ -634,26 +775,45 @@ func cannotRun(it printed) string {
 		return "needs a network"
 	}
 	for _, a := range it.args {
-		if strings.HasPrefix(a, "/") || strings.Contains(a, "..") || strings.Contains(a, "=/") {
+		flag, _, _ := strings.Cut(a, "=")
+		switch {
+		case clusterWord.MatchString(a) || flag == "--kubeconfig" || flag == "--context" || strings.HasSuffix(flag, "exec-risk"):
+			return "talks to a cluster or reads a kubeconfig, which this check never does"
+		case strings.Contains(a, "://"):
+			return "needs a network"
+		case strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.Contains(a, "/"):
+			return "names a path behind a short flag, which this check cannot place inside its folder"
+		case strings.HasPrefix(a, "/") || strings.Contains(a, "..") || strings.Contains(a, "=/"):
 			return "names a path outside its own folder"
 		}
 	}
 	return ""
 }
 
+var clusterWord = regexp.MustCompile(`^(assess|collect|capture)$`)
+
 // ---- running ----
 
-func execute(cli, program string, it printed) outcome {
+// stage makes the empty folder of a command and the input the page gives. It
+// returns the folder, or the reason the command is not run ("" folder). The
+// caller removes the folder.
+func stage(cli string, it printed) (dir, why string) {
 	if why := cannotRun(it); why != "" {
-		return outcome{err: "refused to run: " + why}
+		return "", why
 	}
 	dir, err := os.MkdirTemp("", "printed-")
 	if err != nil {
-		return outcome{err: err.Error()}
+		return "", err.Error()
 	}
-	defer os.RemoveAll(dir)
+	fail := func(why string) (string, string) {
+		os.RemoveAll(dir)
+		return "", why
+	}
+	if err := os.Mkdir(filepath.Join(dir, "empty"), 0o700); err != nil {
+		return fail(err.Error())
+	}
 	if err := prepare(cli, dir, it); err != nil {
-		return outcome{err: "the page does not give the input in a form the check can create: " + err.Error()}
+		return fail("the page does not give the input in a form the check can create: " + err.Error())
 	}
 	// Any argument that names a file or folder must exist in the folder, made
 	// from the page alone; an answer to a missing input is not a promise.
@@ -668,17 +828,32 @@ func execute(cli, program string, it printed) outcome {
 			continue
 		}
 		if _, err := os.Stat(filepath.Join(dir, path)); err != nil {
-			return outcome{err: "the page does not give the input " + path + " (the program only answers that it is missing)"}
+			return fail("the page does not give the input " + path + " (the program only answers that it is missing)")
 		}
 	}
+	return dir, ""
+}
+
+func execute(cli, program string, it printed) outcome {
+	dir, why := stage(cli, it)
+	if dir == "" {
+		return outcome{err: why}
+	}
+	defer os.RemoveAll(dir)
+	return runIn(dir, program, it)
+}
+
+// runIn runs the program in the staged folder: PATH is an empty folder inside
+// it, HOME is inside it, no KUBECONFIG and nothing else of the environment.
+func runIn(dir, program string, it printed) outcome {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, program, it.args...)
 	cmd.Dir = dir
-	cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + dir, "TZ=UTC", "LC_ALL=C", "TMPDIR=" + dir}
+	cmd.Env = []string{"PATH=" + filepath.Join(dir, "empty"), "HOME=" + dir, "TZ=UTC", "LC_ALL=C", "TMPDIR=" + dir}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	err = cmd.Run()
+	err := cmd.Run()
 	code := 0
 	if err != nil {
 		ee, ok := err.(*exec.ExitError)
