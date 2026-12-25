@@ -604,7 +604,7 @@ def main(argv=None):
     parser.add_argument("--out", required=True, help="new or empty directory for the observations")
     parser.add_argument("--report", required=True, help="what was and was not observed")
     parser.add_argument("--only", help="program names, comma separated")
-    parser.add_argument("--container", default="options-measure-run")
+    parser.add_argument("--container", default="options-measure-run-%d" % os.getpid())
     parser.add_argument("--observe", help="releases to start further, comma separated; default all")
     parser.add_argument("--keep", action="store_true", help="leave the pulled images; the caller removes them")
     parser.add_argument("--pulled", help="file that gets one line per pulled image")
