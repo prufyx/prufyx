@@ -38,8 +38,8 @@ func TestCommunityProjectWithoutDataAnswersAsBefore(t *testing.T) {
 		} else if code != ExitUsage || stdout != "" || stderr != want {
 			t.Fatalf("%s: code=%d stdout=%q stderr=%q, want %q", p.Slug, code, stdout, stderr, want)
 		}
-		// Listing routes know the project as nothing: it is not a catalogue
-		// project and has no rule.
+		// `catalog cncf` knows the project as nothing: it is not a catalogue
+		// project. `catalog checks` answers that it is listed.
 		for _, command := range [][]string{{"catalog", "cncf", "--project", p.Slug}, {"catalog", "checks", "--project", p.Slug}} {
 			code, stdout, stderr := runCNCFCLI(t, command...)
 			if sourceRules[p.Slug] && command[1] == "checks" {
@@ -47,6 +47,14 @@ func TestCommunityProjectWithoutDataAnswersAsBefore(t *testing.T) {
 				// lists its embedded rules there, and nowhere else.
 				if code != ExitOK || stderr != "" || !strings.Contains(stdout, "embedded source-rule identities: ") || !strings.Contains(stdout, p.Slug+" "+p.Slug+".") {
 					t.Fatalf("%v: source-rule project: code=%d stdout=%q stderr=%q", command, code, stdout, stderr)
+				}
+				continue
+			}
+			if command[1] == "checks" {
+				// Only `catalog checks` knows a listed project without rules:
+				// it says so (exit 0); `catalog cncf` still does not list it.
+				if code != ExitOK || stderr != "" || !strings.Contains(stdout, p.Slug+" is listed in the community catalog but has no rules yet") {
+					t.Fatalf("%v: listed without rules: code=%d stdout=%q stderr=%q", command, code, stdout, stderr)
 				}
 				continue
 			}
