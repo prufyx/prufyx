@@ -535,7 +535,7 @@ because the project is never covered; a `BLOCKED` jump is a blocked report
 (exit 10) because its rule is a finding.
 
 When no reviewed path policy covers the steps, the jump line ends with
-`custom-resource versions only; upgrade path not checked`, and in JSON the same
+`custom-resource versions only; the upgrade itself is not decided`, and in JSON the same
 words open `jump.scope`. The family result lines, and the hops of the jump that
 read `PASS`, say the same. A jump across a major line under a policy of minor
 steps says it on the jump line and on those hops, not on the family result
