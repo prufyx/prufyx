@@ -60,7 +60,7 @@ func (e *Refused) Error() string {
 		remove = "remove the directory " + root + " and run `prufyx db update`"
 	}
 	return fmt.Sprintf("KNOWLEDGE INTEGRITY FAILURE: the local knowledge database in the default store is present but cannot be used (%s); nothing was evaluated and the embedded knowledge was not used. "+
-		"Run `prufyx db update` (it replaces a database made by another prufyx version, and refuses a damaged one), %s (removing it also resets the protection against older knowledge), or force the embedded knowledge with --knowledge=embedded", e.Reason, remove)
+		"Use the knowledge built into the program with --knowledge=embedded, run `prufyx db update` (it replaces a database made by another prufyx version, and refuses a damaged one), or %s (the program then forgets which knowledge was the newest it had: do this only for a database you made with `prufyx db update`)", e.Reason, remove)
 }
 
 // Unwrap makes a Refused match ErrRefused.

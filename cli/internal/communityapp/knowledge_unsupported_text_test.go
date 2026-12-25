@@ -10,11 +10,11 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/knowledge"
 )
 
-// A package this build cannot read leaves the embedded knowledge and the
-// current local database in use, except for a database with an unfinished first
-// import: with its mark in the store, scans and checks that use it are refused
-// until a package this build can read is imported, or --knowledge=embedded is
-// given. The text follows what the command knows of the store.
+// A package this build cannot read changes nothing, and the text says what is
+// true of the local database in the state the command knows it to be in: scan
+// and check use what they used before, except for a database with a stopped
+// import, which they refuse until it is finished. Where the command did not
+// read the database it claims nothing about it.
 func TestUnsupportedAdviceFollowsTheStateOfTheStore(t *testing.T) {
 	errs := map[string]error{
 		"too new":             knowledge.ErrUnsupportedKnowledge,
@@ -23,38 +23,47 @@ func TestUnsupportedAdviceFollowsTheStateOfTheStore(t *testing.T) {
 	for name, err := range errs {
 		t.Run(name, func(t *testing.T) {
 			baseReason, base := unsupportedAdvice(err)
+			if strings.Contains(base, "database") {
+				t.Fatalf("the step says something about the database: %q", base)
+			}
 			for _, wait := range []storeWait{waitNone, waitNewer} {
-				if reason, got := unsupportedAdviceFor(err, wait); reason != baseReason || got != base {
+				reason, got := unsupportedAdviceFor(err, wait)
+				if reason != baseReason || got != base+"; "+wordsSame {
 					t.Fatalf("wait=%d: %q", wait, got)
 				}
 			}
-			// A first import that is not finished: "stay in use" would be false.
-			reason, got := unsupportedAdviceFor(err, waitFirstImport)
-			if reason != baseReason || strings.Contains(got, "stay in use") || strings.Contains(got, "stays in use") {
-				t.Fatalf("first import: %q", got)
-			}
-			for _, want := range []string{"unfinished first import", "refused until a package this build can read is imported", "--knowledge=embedded"} {
-				if !strings.Contains(got, want) {
-					t.Fatalf("first import: missing %q in %q", want, got)
+			for wait, what := range map[storeWait]string{waitFirstImport: "an unfinished first import", waitStoppedUpdate: "a stopped update"} {
+				reason, got := unsupportedAdviceFor(err, wait)
+				if reason != baseReason || !strings.HasPrefix(got, base+"; this database holds "+what+", so ") {
+					t.Fatalf("wait=%d: %q", wait, got)
+				}
+				for _, want := range []string{wordsRefused, "`prufyx db update`", "--knowledge=embedded"} {
+					if !strings.Contains(got, want) {
+						t.Fatalf("wait=%d: missing %q in %q", wait, want, got)
+					}
+				}
+				if strings.Contains(got, "use what they used before") {
+					t.Fatalf("wait=%d: %q", wait, got)
 				}
 			}
-			if !strings.HasPrefix(got, strings.TrimSuffix(base, "; the embedded knowledge and the current local database stay in use")) {
-				t.Fatalf("first import: the upgrade advice is gone: %q", got)
-			}
-			// Not read here: the old text stands, with the exception named.
-			reason, got = unsupportedAdviceFor(err, waitUnread)
-			if reason != baseReason || !strings.HasPrefix(got, base) || !strings.Contains(got, "unfinished first import") || !strings.Contains(got, "--knowledge=embedded") {
+			// Not read here: nothing is claimed about it, and `db status` shows it.
+			reason, got := unsupportedAdviceFor(err, waitUnread)
+			if reason != baseReason || !strings.HasPrefix(got, base+"; "+wordsUnread) || !strings.Contains(got, "prufyx db status") {
 				t.Fatalf("unread: %q", got)
+			}
+			for _, wait := range []storeWait{waitNone, waitNewer, waitFirstImport, waitStoppedUpdate, waitUnread} {
+				if _, got := unsupportedAdviceFor(err, wait); strings.Contains(got, "stay in use") || strings.Contains(got, "current local database") {
+					t.Fatalf("wait=%d: the old claim is back: %q", wait, got)
+				}
 			}
 		})
 	}
 }
 
-// The same exception is named for the `db import` of such a package, which does
-// not read the store.
-func TestRejectedImportOfAnUnsupportedPackageNamesTheFirstImportException(t *testing.T) {
+// `db import` does not read the store: its text claims nothing about it.
+func TestRejectedImportOfAnUnsupportedPackageClaimsNothingAboutTheStore(t *testing.T) {
 	out := rejectedKnowledgeImport(knowledge.ImportReceipt{Status: "REJECTED"}, knowledge.ErrUnsupportedKnowledge, "cncf-projects")
-	if out.ReasonCode != "KNOWLEDGE_TOO_NEW_FOR_THIS_CLIENT" || !strings.Contains(out.NextAction, "stay in use") || !strings.Contains(out.NextAction, "unfinished first import") {
+	if out.ReasonCode != "KNOWLEDGE_TOO_NEW_FOR_THIS_CLIENT" || !strings.Contains(out.NextAction, wordsUnread) || !strings.Contains(out.NextAction, "prufyx db status --profile cncf-projects") || strings.Contains(out.NextAction, "stay in use") || strings.Contains(out.NextAction, "refused") {
 		t.Fatalf("out=%+v", out)
 	}
 }

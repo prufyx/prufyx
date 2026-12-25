@@ -22,6 +22,10 @@ const (
 	// waitFirstImport: a first import was interrupted and its mark is in the
 	// store; scans and checks that use the store can be refused.
 	waitFirstImport
+	// waitStoppedUpdate: an update over a database that was good was stopped
+	// and its mark is in the store; scans and checks that use the store are
+	// refused until it is finished.
+	waitStoppedUpdate
 )
 
 // waitFromStatus maps the status read before an update to what is known. A
@@ -32,11 +36,12 @@ func waitFromStatus(status knowledge.Status) storeWait {
 	case "TRUST_ADVANCED":
 		return waitNewer
 	case "RECOVERY_REQUIRED":
-		// Only a store without any trust state is a first import. One with a
-		// state may clear its mark on the next run, and is not named here.
+		// A store without any trust state is a first import; one with a state is
+		// a stopped update. Scans and checks refuse both.
 		if status.TrustSource == "none" {
 			return waitFirstImport
 		}
+		return waitStoppedUpdate
 	case "READY", "EXPIRED", "NO_SELECTION":
 		return waitNone
 	}

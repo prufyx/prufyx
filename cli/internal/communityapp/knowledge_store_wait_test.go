@@ -21,7 +21,7 @@ func TestWaitFromStatus(t *testing.T) {
 	}{
 		{knowledge.Status{State: "TRUST_ADVANCED"}, waitNewer},
 		{knowledge.Status{State: "RECOVERY_REQUIRED", TrustSource: "none"}, waitFirstImport},
-		{knowledge.Status{State: "RECOVERY_REQUIRED", TrustSource: "OPERATOR_PROVISIONED"}, waitUnread},
+		{knowledge.Status{State: "RECOVERY_REQUIRED", TrustSource: "OPERATOR_PROVISIONED"}, waitStoppedUpdate},
 		{knowledge.Status{State: "READY"}, waitNone},
 		{knowledge.Status{State: "EXPIRED"}, waitNone},
 		{knowledge.Status{State: "NO_SELECTION"}, waitNone},

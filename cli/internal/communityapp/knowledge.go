@@ -97,7 +97,7 @@ func (r runtime) databaseVerify(args []string) int {
 		receipt, err = knowledge.Verify(req, knowledgecheck.AdmitBundle)
 	}
 	if err != nil {
-		return r.knowledgeError("knowledge package verification failed", err)
+		return r.knowledgeErrorAbout("knowledge package verification failed", err, unsupportedNoDatabase)
 	}
 	if *format == "json" {
 		return r.writeJSON(receipt, ExitOK)
@@ -221,7 +221,7 @@ func (r runtime) databaseStatus(args []string) int {
 		// Locate writes nothing: status must not create the default store.
 		root, present, err := knowledgeauto.Locate()
 		if err != nil {
-			return r.knowledgeError("knowledge database status failed", err)
+			return r.knowledgeErrorAbout("knowledge database status failed", err, unsupportedStatusChangedNothing)
 		}
 		if !present {
 			if *format == "human" {
@@ -250,7 +250,7 @@ func (r runtime) databaseStatus(args []string) int {
 		if errors.Is(err, knowledge.ErrNoSelection) {
 			return r.fail("no verified knowledge database is selected", ExitUnknown)
 		}
-		return r.knowledgeError("knowledge database status failed", err)
+		return r.knowledgeErrorAbout("knowledge database status failed", err, unsupportedStatusChangedNothing)
 	}
 	if *format == "json" {
 		return r.writeJSON(status, databaseStatusExit(status))
@@ -373,7 +373,7 @@ func expiredPackageNextAction(advanced bool, wait storeWait, what, nothing, run 
 		return head + " and the package is not used; the local database already waits for a newer package, so checks against it wait until a newer package is imported; " + run
 	case waitFirstImport:
 		return head + "; " + nothing + "; the local database holds an unfinished first import, so scans and checks that use it can stay refused until a newer package is imported (--knowledge=embedded uses the knowledge built into the program); " + run
-	case waitUnread:
+	case waitUnread, waitStoppedUpdate:
 		return head + "; " + nothing + " by this run, but the local database may still wait for a newer package if an earlier expired package left it waiting (`prufyx db status` shows it); " + run
 	}
 	return head + "; " + nothing + "; " + run
@@ -446,7 +446,7 @@ func (r runtime) externalCertManager(args externalCertRequest) int {
 		}
 		replay, err := knowledgecheck.ReplayHistorical(req, receipt)
 		if err != nil {
-			return r.knowledgeError("historical external knowledge replay failed", err)
+			return r.knowledgeErrorAbout("historical external knowledge replay failed", err, unsupportedNothingEvaluated)
 		}
 		raw, err := knowledgecheck.MarshalHistoricalReplay(replay)
 		if err != nil {
@@ -462,7 +462,7 @@ func (r runtime) externalCertManager(args externalCertRequest) int {
 
 	report, err := knowledgecheck.EvaluateCurrent(req)
 	if err != nil {
-		return r.knowledgeError("external cert-manager values check failed", err)
+		return r.knowledgeErrorAbout("external cert-manager values check failed", err, unsupportedNothingEvaluated)
 	}
 	raw, err := knowledgecheck.MarshalReport(report)
 	if err != nil {
@@ -504,6 +504,13 @@ func certClaimExit(status string) int {
 }
 
 func (r runtime) knowledgeError(message string, err error) int {
+	return r.knowledgeErrorAbout(message, err, unsupportedChangedNothing)
+}
+
+// knowledgeErrorAbout is knowledgeError with what is true of the local database
+// for the command that failed, used when the package or database cannot be read
+// by this build (exit 15).
+func (r runtime) knowledgeErrorAbout(message string, err error, aboutDatabase string) int {
 	if errors.Is(err, knowledge.ErrLayout) {
 		return r.fail(message+"; "+knowledgeLayoutNextAction, ExitUsage)
 	}
@@ -511,10 +518,10 @@ func (r runtime) knowledgeError(message string, err error) int {
 		return r.fail(message+"; recovery required: retry the exact original signed package with its original assertions and bootstrap arguments", ExitIntegrity)
 	}
 	if capabilityMismatch(err) {
-		return r.fail(message+"; KNOWLEDGE CAPABILITY MISMATCH: "+capabilityMismatchAdvice, ExitKnowledgeTooNew)
+		return r.fail(message+"; KNOWLEDGE CAPABILITY MISMATCH: "+capabilityMismatchAdvice+"; "+aboutDatabase, ExitKnowledgeTooNew)
 	}
 	if errors.Is(err, knowledge.ErrUnsupportedKnowledge) {
-		return r.fail(message+"; the knowledge is too new for this prufyx: upgrade prufyx"+tooNewVersionHint(err)+" (releases: "+upgradeReleaseURL+"); the embedded knowledge and the current local database stay in use", ExitKnowledgeTooNew)
+		return r.fail(message+"; the knowledge is too new for this prufyx: upgrade prufyx"+tooNewVersionHint(err)+" (releases: "+upgradeReleaseURL+"); "+aboutDatabase, ExitKnowledgeTooNew)
 	}
 	if errors.Is(err, knowledge.ErrInvalid) || errors.Is(err, certmanagervalues.ErrInvalid) {
 		return r.fail(message, ExitUsage)

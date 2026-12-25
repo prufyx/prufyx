@@ -440,13 +440,15 @@ func statusRecoveryNextAction(withRoot, acceptedState bool) string {
 	if withRoot {
 		same += " and bootstrap root"
 	}
+	// Until the import is finished, scan and check refuse this database (exit 3).
+	refused := "; until it is finished, scan and check refuse this database (exit 3), and --knowledge=embedded uses the knowledge built into the program"
 	if acceptedState {
 		// A first import stopped after its first trust state was accepted: the
 		// mark holds that state and no trust pointer exists. A different package
 		// is refused, so the way out is to remove the directory.
-		return same + " while it is still current and this build can read it; if it cannot finish the import, a different package is refused here, and the way out is to remove the database directory (removing it also resets its rollback protection: only do it if you trust where the database came from)"
+		return same + " while it is still current and this build can read it; if it cannot finish the import, a different package is refused here, and the way out is to remove the database directory (removing it also resets its rollback protection: only do it if you trust where the database came from)" + refused
 	}
-	return same + " while it is still current and this build can read it; if it has expired or this build cannot read it, it cannot finish the import: import a newer signed package"
+	return same + " while it is still current and this build can read it; if it has expired or this build cannot read it, it cannot finish the import: import a newer signed package" + refused
 }
 
 // projectSourceEvidenceFreshness projects the trusted receipt's aggregate

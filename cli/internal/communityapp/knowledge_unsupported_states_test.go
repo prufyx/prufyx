@@ -30,7 +30,7 @@ const (
 	wordsRefused     = "scan and check that use it are refused (exit 3)"
 	wordsUnread      = "this command changed nothing in the local database"
 	wordsNoDatabase  = "this command used no local database"
-	wordsStatusPoint = "`prufyx db status`"
+	wordsStatusPoint = "prufyx db status"
 )
 
 // unsupportedPackage is a package the pinned root signed that this build cannot
@@ -310,6 +310,10 @@ func TestUnsupportedVerifyAndImportClaimNothingAboutTheDatabase(t *testing.T) {
 			text = stdout + stderr
 			if code != ExitKnowledgeTooNew || strings.Contains(text, "stay in use") || strings.Contains(text, "current local database") || !strings.Contains(text, wordsUnread) || !strings.Contains(text, wordsStatusPoint) {
 				t.Fatalf("import: %d %q", code, text)
+			}
+			// "Changed nothing" is true: no store was made.
+			if _, err := os.Lstat(store); !os.IsNotExist(err) {
+				t.Fatalf("import left a store: %v", err)
 			}
 			if strings.Contains(text, wordsSame) || strings.Contains(text, "refused (exit 3)") {
 				t.Fatalf("import claims something about the database it did not read: %q", text)
