@@ -68,7 +68,7 @@ func TestHelmSaidReadsPieces(t *testing.T) {
 // The words of two classes say no more than helm's message tells.
 func TestHelmReasonWordsClaimNoMoreThanIsKnown(t *testing.T) {
 	for stderr, want := range map[string]string{
-		`Error: chart "loki" version "9.9.9" not found in https://c.example.com repository` + "\n":                  "the chart, or this version of it, is not in the chart repository",
+		`Error: chart "loki" version "9.9.9" not found in https://c.example.com repository` + "\n":                     "the chart, or this version of it, is not in the chart repository",
 		`Error: template: a/x.yaml:3:10: executing "a" at <.Values.a.b>: nil pointer evaluating interface {}.b` + "\n": "a template of the chart reads a field of something that is empty (an unset value or a cluster lookup)",
 	} {
 		if got := HelmReason([]byte(stderr)); got != want {
