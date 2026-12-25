@@ -16,16 +16,26 @@ import (
 //   - a string value directly under data of a v1 ConfigMap may hold ${...}
 //     and a bare {{name}} placeholder (dashboard legends). Every other {{
 //     keeps the document unread. The Kubernetes check decodes component
-//     configurations and kubeconfigs held in such values, so a value that is,
-//     or may render to, one of them keeps the document unread too (see
-//     mayRenderToConfiguration). The limit: a variable later on an ordinary
-//     line is taken as text, though it could expand to several lines.
+//     configurations and kubeconfigs held in such values, so a value that
+//     names one of their kinds or API groups, has a kind or apiVersion key, or
+//     has a line that starts with a variable or a template keeps the document
+//     unread too (see mayRenderToConfiguration).
 //   - the expr, annotations and labels strings of a PrometheusRule rule may
 //     hold ${...}; annotations and labels may also hold the Prometheus alert
 //     template actions of promActionsOnly.
 //   - the schema descriptions of a CustomResourceDefinition.
 //
-// Keys, apiVersion, kind, metadata and every other field are checked in full.
+// The Kubernetes check reads the keys of checkedKeys in any map, so data,
+// annotations and labels strings under those keys are checked in full. So are
+// keys, apiVersion, kind, metadata and every other field.
+//
+// One limit stays: a variable or placeholder later on a line is taken as plain
+// text. A substitution that adds keys, lines or objects there is not seen, also
+// when it stays on one line. The output after substitution is what to scan.
+
+// checkedKeys are the keys whose string the Kubernetes check reads in any map:
+// they give a command line, choose its component or name an API.
+var checkedKeys = map[string]bool{"command": true, "args": true, "image": true, "name": true, "apiVersion": true, "kind": true}
 
 // pathStep is one step from the object to a value: a map key, or a list item.
 type pathStep struct {
@@ -169,7 +179,7 @@ func mayRenderToConfiguration(text string) bool {
 }
 
 func configMapLiteral(path []pathStep, text string) bool {
-	if len(path) != 2 || path[0] != (pathStep{key: "data"}) || path[1].item || mayRenderToConfiguration(text) {
+	if len(path) != 2 || path[0] != (pathStep{key: "data"}) || path[1].item || checkedKeys[path[1].key] || mayRenderToConfiguration(text) {
 		return false
 	}
 	rest := placeholderRE.ReplaceAllStringFunc(text, func(match string) string {
@@ -189,7 +199,7 @@ func prometheusRuleLiteral(path []pathStep, text string) bool {
 	switch rest := path[len(rule):]; {
 	case len(rest) == 1 && rest[0] == (pathStep{key: "expr"}):
 		return !strings.Contains(text, "{{")
-	case len(rest) == 2 && (rest[0] == (pathStep{key: "annotations"}) || rest[0] == (pathStep{key: "labels"})) && !rest[1].item:
+	case len(rest) == 2 && (rest[0] == (pathStep{key: "annotations"}) || rest[0] == (pathStep{key: "labels"})) && !rest[1].item && !checkedKeys[rest[1].key]:
 		return promActionsOnly(text)
 	}
 	return false
