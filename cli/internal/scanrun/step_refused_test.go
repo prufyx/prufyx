@@ -52,7 +52,7 @@ func TestScanRefusedStepIsNeverAStepwisePass(t *testing.T) {
 	for _, c := range []struct{ slug, from, to, sentence, source string }{
 		{"longhorn", "1.11.3", "1.13.1", "The direct step from 1.11.3 to 1.13.1 is not allowed by Longhorn; go through 1.12 first.",
 			"github.com/longhorn/website/blob/8883028578bd/content/docs/1.13.1/deploy/upgrade/_index.md#L14"},
-		{"velero", "1.16.2", "1.19.0", "The direct step from 1.16.2 to 1.19.0 is not allowed by Velero; go through 1.18 first.",
+		{"velero", "1.16.2", "1.19.0", "The direct step from 1.16.2 to 1.19.0 is not allowed by Velero; go through 1.17 and then 1.18 first.",
 			"github.com/vmware-tanzu/velero/blob/2257ad89c910/site/content/docs/v1.19/upgrade-to-1.19.md#L8"},
 		{"velero", "1.17.0", "1.19.0", "The direct step from 1.17.0 to 1.19.0 is not allowed by Velero; go through 1.18 first.",
 			"upgrade-to-1.19.md#L8"},
