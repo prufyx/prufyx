@@ -157,7 +157,11 @@ OPTION_ARG = re.compile(r"-{1,2}" + NAME + r"(=" + BAD + r")?")
 IDENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,127}")
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f  ​-‏‪-‮⁦-⁩]")
-UNKNOWN_WORDING = re.compile(r"unknown (long |short |shorthand )?flag|flag provided but not defined|unexpected argument")
+# The second line is traefik's: it names one part of a dotted flag, or none, so
+# the lines would not be kept for naming what was asked.
+UNKNOWN_WORDING = re.compile(r"unknown (long |short |shorthand )?flag|flag provided but not defined|unexpected argument"
+                             r"|field not found, node: |invalid node |cannot be a standalone element"
+                             r"|incompatible deprecated install configuration option")
 
 
 class Refuse(Exception):
