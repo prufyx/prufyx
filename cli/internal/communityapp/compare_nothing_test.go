@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package communityapp
+
+import (
+	"strings"
+	"testing"
+)
+
+const nothingCustom = `apiVersion: example.io/v1
+kind: Widget
+metadata: {name: one, namespace: shop}
+spec: {size: 1}
+---
+apiVersion: example.io/v1
+kind: Widget
+metadata: {name: two, namespace: shop}
+spec: {size: 1}
+`
+
+const nothingPolicy = `apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: web, namespace: shop}
+spec: {podSelector: {}}
+`
+
+const nothingConfig = `apiVersion: v1
+kind: ConfigMap
+metadata: {name: web, namespace: shop}
+data: {level: info}
+`
+
+// A run that compared nothing is not lowered by --fail-on blocked, and says why.
+func TestCompareNothingComparedFailsUnderBlocked(t *testing.T) {
+	switchCompare(t)
+	changed := strings.ReplaceAll(nothingCustom, "size: 1", "size: 2")
+	unread := nothingCustom + "---\napiVersion: v1\nkind: ConfigMap\nmetadata: {name: {{ .Name }}}\n"
+	renamed := strings.ReplaceAll(compareDeployment, "name: web", "name: other")
+	plain := []string{"--to", "kubernetes=1.34.0", "--plain-files"}
+	for name, tc := range map[string]struct {
+		old, next string
+		args      []string
+	}{
+		"custom resources only":     {nothingCustom, changed, compareDeclared},
+		"custom, declared nothing":  {nothingCustom, changed, []string{"--to", "kubernetes=1.34.0"}},
+		"custom, plain files":       {nothingCustom, changed, plain},
+		"custom, unused image":      {nothingCustom, changed, append([]string{"--project-image", "thanos=registry.example/thanos"}, compareDeclared...)},
+		"documents not read":        {unread, unread + "# new\n", compareDeclared},
+		"built-in on one side only": {nothingCustom + "---\n" + compareDeployment, changed, compareDeclared},
+		"no object on both sides":   {compareDeployment, renamed, compareDeclared},
+		"kind the tables lack":      {nothingPolicy, nothingPolicy + "# new\n", compareDeclared},
+		"rendered for another":      {compareDeployment, compareChanged(), []string{"--to", "kubernetes=1.34.0", "--rendered-for", "1.33"}},
+	} {
+		old, next := renderFile(t, "old.yaml", tc.old), renderFile(t, "new.yaml", tc.next)
+		args := append([]string{"--old", old, "--new", next}, tc.args...)
+		if !strings.Contains(strings.Join(tc.args, " "), "--plain-files") {
+			args = append(args, "--old-again", renderFile(t, "again.yaml", tc.old))
+		}
+		for _, format := range []string{"human", "markdown", "json"} {
+			for _, policy := range []string{"blocked", "unknown"} {
+				code, stdout, stderr := compareRun(t, append(args, "--fail-on", policy, "--format", format)...)
+				if code != ExitUnknown || !strings.Contains(stdout, "nothing was compared") || !strings.Contains(stderr, "nothing was compared") || strings.Contains(stderr, "reported as exit 0") {
+					t.Errorf("%s, %s, %s: %d %q\n%s", name, format, policy, code, stderr, stdout)
+				}
+			}
+		}
+		if code, _, stderr := compareRun(t, append(args, "--fail-on", "none")...); code != ExitOK || !strings.Contains(stderr, "this is not a PASS") {
+			t.Errorf("%s, none: %d %q", name, code, stderr)
+		}
+	}
+	empty, full := renderFile(t, "empty.yaml", ""), renderFile(t, "full.yaml", compareDeployment)
+	for _, sides := range [][]string{{empty, full}, {full, empty}, {empty, empty}} {
+		if code, _, _ := compareRun(t, "--old", sides[0], "--new", sides[1], "--to", "kubernetes=1.34.0", "--fail-on", "blocked"); code != ExitUsage {
+			t.Errorf("an empty side: %d", code)
+		}
+	}
+}
+
+// A run that compared something keeps its exit.
+func TestCompareSomethingComparedKeepsItsExit(t *testing.T) {
+	switchCompare(t)
+	for name, tc := range map[string]struct{ old, next string }{
+		"one config map beside custom resources": {nothingCustom + "---\n" + nothingConfig, nothingCustom + "---\n" + strings.ReplaceAll(nothingConfig, "info", "debug")},
+		"a workload":                             {compareDeployment, compareChanged()},
+	} {
+		code, stdout, stderr := compareRun(t, "--old", renderFile(t, "old.yaml", tc.old), "--new", renderFile(t, "new.yaml", tc.next),
+			"--to", "kubernetes=1.34.0", "--fail-on", "blocked")
+		if code != ExitOK || strings.Contains(stdout, "nothing was compared") || strings.Contains(stderr, "nothing was compared") {
+			t.Errorf("%s: %d %q\n%s", name, code, stderr, stdout)
+		}
+	}
+}
