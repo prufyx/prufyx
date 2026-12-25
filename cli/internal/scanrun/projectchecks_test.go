@@ -300,6 +300,66 @@ func TestScanNamesTheArgoServerItCannotRead(t *testing.T) {
 	}
 }
 
+// The reviewed shared-store rule reads the compactor mapping only. The same
+// setting under a shipper is named as not read, never silently left.
+func TestScanNamesTheLokiShipperSharedStoreItDoesNotRead(t *testing.T) {
+	t.Parallel()
+	shipper := "storage_config:\n  boltdb_shipper:\n    shared_store: filesystem\n"
+	for name, config := range map[string]string{
+		"without compactor":      lokiConfig("", "") + shipper,
+		"with another compactor": lokiConfig("", "") + shipper + "compactor:\n  working_directory: /x\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			result := projectScan(t, map[string]string{"a.yaml": lokiBundle(lokiArgs, config)}, lokiUpgrade...)
+			requireUnread(t, result, "loki sets storage_config.boltdb_shipper.shared_store, which no reviewed check reads")
+			if n := strings.Count(projectGapText(result.Report), "which no reviewed check reads"); n != 1 {
+				t.Fatalf("named %d times:\n%s", n, projectGapText(result.Report))
+			}
+		})
+	}
+	other := projectScan(t, map[string]string{"a.yaml": lokiBundle(lokiArgs, lokiConfig("", ""))}, lokiUpgrade...)
+	if text := projectGapText(other.Report); strings.Contains(text, "no reviewed check reads") {
+		t.Fatalf("an unset field is named:\n%s", text)
+	}
+}
+
+// The closing line of a report that blocks says what was evaluated.
+func TestScanProjectCheckBlockerIsNotCalledNothingEvaluated(t *testing.T) {
+	t.Parallel()
+	result := projectScan(t, map[string]string{"a.yaml": grafanaBundle(grafanaLegacyINI)}, grafanaUpgrade...)
+	requireBlocked(t, result, grafanaBlockRule)
+	said := false
+	for _, format := range scanreport.Formats() {
+		out, err := scanreport.Render(result.Report, format, scanreport.RenderOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(out), "(nothing evaluated)") {
+			t.Fatalf("%s says nothing was evaluated:\n%s", format, out)
+		}
+		said = said || strings.Contains(string(out), "partially evaluated: the checks that found a problem in grafana")
+	}
+	if !said {
+		t.Fatal("no output says what was evaluated")
+	}
+}
+
+// With only the target declared, one line says what happened.
+func TestScanTargetOnlySaysOneThingAboutAProjectCheck(t *testing.T) {
+	t.Parallel()
+	result := projectScan(t, map[string]string{"a.yaml": grafanaBundle(grafanaLegacyINI)}, "--to", "grafana=11.0.0")
+	requireUnread(t, result, "was not run, because the current version is not declared", "--from grafana=VERSION")
+	var lines []string
+	for _, gap := range result.Report.Gaps {
+		if gap.Component == "grafana" {
+			lines = append(lines, gap.Detail)
+		}
+	}
+	if len(lines) != 1 || len(result.Report.Inventory) != 1 {
+		t.Fatalf("lines %q, inventory %+v", lines, result.Report.Inventory)
+	}
+}
+
 func argoServer(image, args string) string {
 	return "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: argo-server, namespace: argo}\nspec:\n  template:\n    spec:\n      containers:\n      - name: argo-server\n        image: " + image + "\n        args: " + args + "\n"
 }
