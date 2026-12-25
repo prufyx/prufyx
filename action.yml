@@ -186,7 +186,7 @@ runs:
     # In every other case it runs, and it refuses empty paths itself.
     - name: Scan
       id: scan
-      if: ${{ inputs.compare != 'true' || inputs.paths != '' || inputs.knowledge-db != '' || inputs.require-basis != '' || inputs.resource-scope-complete != '' || inputs.target-api-apply-required != '' || inputs.fail-on != 'blocked,unknown' || inputs.format != 'json' }}
+      if: ${{ inputs.compare != 'true' || inputs.paths != '' || inputs.knowledge-db != '' || inputs.require-basis != '' || inputs.resource-scope-complete != '' || inputs.target-api-apply-required != '' || inputs.kubelet-version-min != '' || inputs.kubelet-version-max != '' || inputs.fail-on != 'blocked,unknown' || inputs.format != 'json' }}
       shell: bash
       env:
         PRUFYX_IN_PATHS: ${{ inputs.paths }}
