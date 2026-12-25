@@ -193,7 +193,7 @@ and merges. Import into the build pipeline runs by itself within about an hour
 after the merge and is then verified as above. After the import, programs check
 what they can against your project's own sources. A new fact is accepted into our
 knowledge only when our [knowledge gate](../cli/docs/knowledge-gate.md) can
-derive it again from those sources, or with a signed approval under the rules on
+derive it again from those sources, or with a signed statement under the rules on
 that page. A signed knowledge bundle is still required before anything is
 published.
 
