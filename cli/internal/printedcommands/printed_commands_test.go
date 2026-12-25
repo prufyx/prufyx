@@ -328,15 +328,20 @@ func fence(l string) string {
 	return ""
 }
 
-// previewProgram is how some pages name the program they built: a command
-// that starts with it is the same program as `prufyx`, and the folder the page
+// previewProgram is how some pages name the program they built (also
+// ./prufyx-community): a command that starts with it is the same program as
+// `prufyx`, and the folder the page
 // calls $PREVIEW_DIR is the folder the check runs in.
 const previewProgram = `"$PREVIEW_DIR/prufyx-community"`
 
 // pageLine reads the private folder variable of the pages as the run folder.
 func pageLine(l string) string {
-	if strings.HasPrefix(strings.TrimLeft(l, " \t"), previewProgram) {
+	t := strings.TrimLeft(l, " \t")
+	switch {
+	case strings.HasPrefix(t, previewProgram):
 		l = strings.Replace(l, previewProgram, "prufyx", 1)
+	case strings.HasPrefix(t, "./prufyx-community "):
+		l = strings.Replace(l, "./prufyx-community ", "prufyx ", 1)
 	}
 	return strings.ReplaceAll(l, "$PREVIEW_DIR/", "")
 }
