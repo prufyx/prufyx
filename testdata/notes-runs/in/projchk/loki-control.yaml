@@ -1,0 +1,28 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: loki, namespace: logging}
+spec:
+  template:
+    spec:
+      containers:
+      - name: main
+        image: grafana/loki:@TO@
+        args: ["-config.file=/etc/loki/config/config.yaml", "-target=all"]
+        volumeMounts:
+        - {name: config, mountPath: /etc/loki/config}
+      volumes:
+      - name: config
+        configMap: {name: loki}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: loki, namespace: logging}
+data:
+  config.yaml: |
+    schema_config:
+      configs:
+      - from: "2022-01-01"
+        store: boltdb-shipper
+        object_store: filesystem
+        schema: v11
+        index: {prefix: index_, period: 24h}

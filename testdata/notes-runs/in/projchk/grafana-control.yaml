@@ -1,0 +1,22 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: grafana, namespace: monitoring}
+spec:
+  template:
+    spec:
+      containers:
+      - name: main
+        image: grafana/grafana:@TO@
+        volumeMounts:
+        - {name: config, mountPath: /etc/grafana}
+      volumes:
+      - name: config
+        configMap: {name: grafana}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: grafana, namespace: monitoring}
+data:
+  grafana.ini: |
+    [server]
+    http_port = 3000
