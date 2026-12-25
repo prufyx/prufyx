@@ -81,7 +81,10 @@ the following.
   whose name any other file of the folders holds, except documentation and the
   templates of a chart, is not documentation, and so is one that a template's
   `.Files` can read; a `.Files` use without a fixed name can read any file of the
-  chart. A web address does not name a file.
+  chart. A web address does not name a file. For a `README`, `CHANGELOG` or
+  `LICENSE` only a deployment file or a script that names it counts, not for
+  example `pyproject.toml`, the path filters of a CI file, or release or
+  pre-commit settings.
 - In a chart, `README.md.gotmpl` and the `.snap` files of `tests/__snapshot__`,
   outside `templates/`, unless `.Files` can read them.
 - A file that is no YAML and is on the list below.
@@ -89,10 +92,15 @@ the following.
   version.
 - With `--to`: a YAML manifest outside a chart in which the `apiVersion` of an
   object moved between two versions of the same meaning and nothing else of the
-  object changed, or a `v1` `ConfigMap`, `ServiceAccount`, `Secret` or
-  `Namespace` was added that holds no image, chart or version-like field. The
-  target must serve every object of the file, so a custom resource does not
-  count. The moves are `CronJob` `batch/v1beta1` to `v1`,
+  object changed, or an object was added that holds no image, chart or
+  version-like field. Such an object is a `v1` `ConfigMap`, `ServiceAccount`,
+  `Secret`, `Namespace` or `Service`, a `networking.k8s.io/v1` `Ingress`, an
+  `rbac.authorization.k8s.io/v1` `Role` or `RoleBinding`, a `policy/v1`
+  `PodDisruptionBudget` or an `autoscaling/v2` `HorizontalPodAutoscaler`; a
+  `NetworkPolicy` and cluster-wide RBAC fail. In `roleRef` and `subjects` of a
+  `RoleBinding` and in `scaleTargetRef` of an autoscaler only the values are
+  read. The target must serve every object of the file, so a custom resource
+  does not count. The moves are `CronJob` `batch/v1beta1` to `v1`,
   `HorizontalPodAutoscaler` `autoscaling/v2beta2` to `v2`, the RBAC kinds,
   `PriorityClass`, `RuntimeClass` and `StorageClass` from `v1beta1` to `v1`.
   Every other move fails, also one of a `PodDisruptionBudget` or from
@@ -130,7 +138,11 @@ script or a CI file names it, a build file when a script names it. A shell
 script, a file that starts with `#!`, a `Dockerfile`, a `Makefile` or a
 `package.json` fails when a line that is no comment names `helm`, `helmfile`,
 `kustomize`, `istioctl`, `cilium`, `kubeadm`, `flux`, `argocd`, `pulumi`,
-`cdk8s`, `terraform` or `tofu`, or changes something with `kubectl`. Other source
+`cdk8s`, `terraform`, `tofu`, `eksctl`, `talosctl`, `clusterctl`, `linkerd`,
+`velero`, `gcloud container`, `az aks`, `aws eks`, `INSTALL_K3S_VERSION` or
+`INSTALL_RKE2_VERSION`, or changes something with `kubectl`. A shell script or a
+file that starts with `#!` also fails when its lines that assign a variable
+whose name ends in `VERSION`, `_TAG` or `IMAGE`, or is `TAG`, differ. Other source
 fails when it runs `helm upgrade`, `install` or `template`, or `kubectl apply`,
 or imports Pulumi or cdk8s. Everything else fails, for example a manifest
 template, `.env`, `VERSION` or `.tool-versions`. That a file passes says nothing
@@ -138,9 +150,14 @@ about it: a new base image in a `Dockerfile` is not checked.
 
 A value can name a version when its field name, or that of a field above it,
 holds `version`, `tag`, `image`, `revision`, `chart`, `release`, `channel`,
-`sha`, `ref`, `hash`, `semver` or `digest` (as in `imageTag`, `image.tag` or
-`targetRevision`; `stage`, `staging`, `percentage`, `percent`,
-`imagePullPolicy`, `imagePullSecrets` and `revisionHistoryLimit` do not count),
+`sha`, `ref`, `hash`, `semver`, `digest` or `amiSelectorTerms` (as in
+`imageTag`, `image.tag` or `targetRevision`), or is `rev` or ends in `/rev` (as
+`istio.io/rev`). These do not count: `stage`, `staging`, `percentage`,
+`percent`, `imagePullPolicy`, `imagePullSecrets`, `revisionHistoryLimit`,
+`refreshInterval`, `preferredDuringScheduling...`, `prefix`, `shared` and
+`sharding` as parts of a name, and `secretKeyRef`, `secretRef`,
+`configMapKeyRef`, `secretStoreRef`, `remoteRef`, `issuerRef`, `parentRefs` and
+`backendRefs` as whole names. A value can also name a version
 when its field is `repository`, `url` or the like, or when it reads like one (a
 dotted number, a digest, an address, a name with a tag). Every other changed
 `apiVersion` or `kind`, a removed object, a template, a text of several lines and
