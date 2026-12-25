@@ -195,5 +195,8 @@ func summarize(p *Packet) {
 		if d.Decrease {
 			s.Decreases++
 		}
+		if d.Note != "" {
+			s.NotCompared++
+		}
 	}
 }

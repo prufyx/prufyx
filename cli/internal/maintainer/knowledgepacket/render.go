@@ -46,6 +46,10 @@ func (p *Packet) Markdown() string {
 	fmt.Fprintf(&b, "Approve only if UNVERIFIED=0, NON-DATA=0, TRUST-PATH=0, DIRECT=0 and DECREASES=0, or each one is understood.\n\n")
 	fmt.Fprintf(&b, "DATA=%d VERIFIED=%d UNVERIFIED=%d NON-DATA=%d TRUST-PATH=%d DIRECT=%d DECREASES=%d\n\n",
 		s.DataPRs, s.Verified, s.Unverified, s.NonData, s.TrustPath, s.DirectCommits, s.Decreases)
+	if s.NotCompared > 0 {
+		// Only when there is one, so a packet without such a row reads as before.
+		fmt.Fprintf(&b, "NOT-COMPARED=%d (README rows that were renamed or gone and not compared; each is listed below)\n\n", s.NotCompared)
+	}
 	if len(p.Entries) == 0 && len(p.DirectCommits) == 0 {
 		b.WriteString("No merged pull request in the range.\n\n")
 	}
@@ -82,6 +86,9 @@ func (p *Packet) Markdown() string {
 	for _, d := range p.Deltas.Readme {
 		if d.Decrease {
 			fmt.Fprintf(&b, "DECREASE: %s: %s -> %s\n\n", cell(d.Label), cell(d.Before), cell(d.After))
+		}
+		if d.Note != "" {
+			fmt.Fprintf(&b, "NOT COMPARED: %s: %s\n\n", cell(d.Label), cell(d.Note))
 		}
 	}
 	b.WriteString("## Pull requests\n\n| PR | Class | Gate | Review | Merge | Head | Author |\n| --- | --- | --- | --- | --- | --- | --- |\n")

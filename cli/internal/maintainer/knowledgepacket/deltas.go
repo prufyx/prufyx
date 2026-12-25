@@ -319,11 +319,13 @@ var legacyReadmeLabels = map[string]string{
 	"Projects with a rule or attestation that decides at least one of their last five minor upgrades (A, B or S below), among the projects of the release-line snapshot that the table does not mark as community": "Projects with a rule or attestation that decides at least one of their last five minor upgrades (decided or exact pair only), among the projects of the release-line snapshot that the table does not mark as community",
 }
 
-// retiredReadmeLabels are old labels with no row of the same meaning today.
-// Such a row is named in the packet, never a decrease and never silent.
+// retiredReadmeLabels are old labels with no row of the same meaning today,
+// each with the only value the retired row had. Such a row is named in the
+// packet, never a decrease and never silent. A row with that label and any
+// other value is a real row and is compared like any other.
 var retiredReadmeLabels = map[string]string{
-	// The header cell of the old table was read as a row.
-	"Executable rules": rowNotCompared,
+	// The header cell of the old table was read as a row: "Executable rules | Count".
+	"Executable rules": "Count",
 }
 
 // carryLegacyRows moves the value of an old label of base to its new label
@@ -350,16 +352,16 @@ func carryLegacyRows(base, head map[string]string) []ReadmeDelta {
 		delete(base, old)
 	}
 	var notes []ReadmeDelta
-	for old, note := range retiredReadmeLabels {
+	for old, only := range retiredReadmeLabels {
 		v, ok := base[old]
-		if !ok {
+		if !ok || v != only {
 			continue
 		}
 		if _, still := head[old]; still {
 			continue
 		}
 		delete(base, old)
-		notes = append(notes, ReadmeDelta{Label: old, Before: v, Note: note})
+		notes = append(notes, ReadmeDelta{Label: old, Before: v, Note: rowNotCompared})
 	}
 	return notes
 }
