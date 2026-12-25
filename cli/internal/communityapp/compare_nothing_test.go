@@ -59,6 +59,8 @@ func TestCompareNothingComparedFailsUnderBlocked(t *testing.T) {
 		"beside an unchanged workload":   {nothingCustom + "---\n" + compareDeployment, changed + "---\n" + compareDeployment, compareDeclared},
 		"beside an unchanged definition": {nothingDefinition + "---\n" + nothingCustom, nothingDefinition + "---\n" + changed, plain},
 		"a new object beside them":       {nothingConfig, nothingConfig + "---\n" + nothingPolicy, compareDeclared},
+		"beside an unchanged secret": {nothingCustom + "---\napiVersion: v1\nkind: Secret\nmetadata: {name: s, namespace: shop}\nstringData: {p: a}\n",
+			changed + "---\napiVersion: v1\nkind: Secret\nmetadata: {name: s, namespace: shop}\nstringData: {p: a}\n", compareDeclared},
 		"custom, declared nothing":  {nothingCustom, changed, []string{"--to", "kubernetes=1.34.0"}},
 		"custom, plain files":       {nothingCustom, changed, plain},
 		"custom, unused image":      {nothingCustom, changed, append([]string{"--project-image", "thanos=registry.example/thanos"}, compareDeclared...)},
