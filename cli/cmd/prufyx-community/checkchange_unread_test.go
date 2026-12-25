@@ -122,14 +122,14 @@ func TestArgoChangedFileOfAnUnreadSourceFails(t *testing.T) {
 			}
 			changed(sharedMap)(t, c)
 		}, sharedMap},
-		"a plugin": {"    - repoURL: https://github.com/example-org/gitops.git\n      path: manifests/extra\n      plugin: {name: cue}\n", nil, changed(sharedMap), sharedMap},
-		"kustomize options": {pathSource + "      kustomize: {namePrefix: a}\n", nil, changed(sharedMap), sharedMap},
-		"no path and no chart": {"    - repoURL: https://github.com/example-org/gitops.git\n", nil, changed(sharedMap), sharedMap},
-		"the whole repository": {strings.Replace(pathSource, "manifests/extra", ".", 1), nil, changed(sharedMap), sharedMap},
+		"a plugin":                 {"    - repoURL: https://github.com/example-org/gitops.git\n      path: manifests/extra\n      plugin: {name: cue}\n", nil, changed(sharedMap), sharedMap},
+		"kustomize options":        {pathSource + "      kustomize: {namePrefix: a}\n", nil, changed(sharedMap), sharedMap},
+		"no path and no chart":     {"    - repoURL: https://github.com/example-org/gitops.git\n", nil, changed(sharedMap), sharedMap},
+		"the whole repository":     {strings.Replace(pathSource, "manifests/extra", ".", 1), nil, changed(sharedMap), sharedMap},
 		"a path out of the folder": {strings.Replace(pathSource, "manifests/extra", "../other", 1), nil, changed(sharedMap), sharedMap},
-		"its revision changes": {pathSource, nil, func(t *testing.T, c change) { c.edit(t, grafanaApp, "targetRevision: HEAD", "targetRevision: main") }, ""},
-		"its path changes":     {pathSource, nil, func(t *testing.T, c change) { c.edit(t, grafanaApp, "path: manifests/extra", "path: shared") }, ""},
-		"its chart moves":      {chartSource, nil, func(t *testing.T, c change) { c.edit(t, grafanaApp, "targetRevision: 6.1.0", "targetRevision: 6.2.0") }, ""},
+		"its revision changes":     {pathSource, nil, func(t *testing.T, c change) { c.edit(t, grafanaApp, "targetRevision: HEAD", "targetRevision: main") }, ""},
+		"its path changes":         {pathSource, nil, func(t *testing.T, c change) { c.edit(t, grafanaApp, "path: manifests/extra", "path: shared") }, ""},
+		"its chart moves":          {chartSource, nil, func(t *testing.T, c change) { c.edit(t, grafanaApp, "targetRevision: 6.1.0", "targetRevision: 6.2.0") }, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			c := unreadApp(t, one.second, one.files)
