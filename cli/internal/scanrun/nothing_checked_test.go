@@ -77,6 +77,26 @@ func TestNothingCheckedCustomResources(t *testing.T) {
 	wantNothingChecked(t, "reviewed line, templated input", crdScan(t, reviewed, []string{templatedDoc}, versions...), true)
 	none := newAttestedCRD(t, nil)
 	wantNothingChecked(t, "no rule and no review", crdScan(t, none, []string{kafkaV1beta2Doc}, versions...), true)
+	wantNothingChecked(t, "reviewed line, set not declared complete", crdScan(t, reviewed, []string{kafkaV1beta2Doc}, versions[:len(versions)-1]...), true)
+}
+
+// TestNothingCheckedStepUpstreamDoesNotAllow: on a step an upgrade order limit
+// does not allow, no line review decides the custom resources, so they alone
+// are nothing checked. The allowed step is the control.
+func TestNothingCheckedStepUpstreamDoesNotAllow(t *testing.T) {
+	t.Parallel()
+	knowledge := embeddedKnowledge(t)
+	_, paths := files(t, map[string]string{"db.yaml": "apiVersion: k8s.mariadb.com/v1alpha1\nkind: MariaDB\nmetadata: {name: a, namespace: db}\n"})
+	step := func(to string) Result {
+		return mustScan(t, knowledge, append(append([]string{}, paths...), "--now", testNow, "--resource-scope-complete",
+			"--from", "mariadb-operator=0.34.0", "--to", "mariadb-operator="+to)...)
+	}
+	wantNothingChecked(t, "allowed step", step("0.35.0"), false)
+	skipping := step("0.36.0")
+	if skipping.Exit != scanreport.ExitUnknown {
+		t.Fatalf("skipping step: exit %d, %v", skipping.Exit, gapReasons(skipping.Report))
+	}
+	wantNothingChecked(t, "skipping step", skipping, true)
 }
 
 // TestNothingCheckedCustomResourceTargetWithoutItsObjects: an empty set counts
