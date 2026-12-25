@@ -859,7 +859,7 @@ def observed(error, shipped, before, made):
         wrong.append("not read: " + ", ".join(unread))
     if not before and not wanted and ok and not count and not error:
         end("could not run", "the run saw nothing to observe")
-    kept = len(wanted) - len(lost) - len(unread)
+    kept = len(wanted) - len(lost) - len(unread) - len(changed)
     # after a refused upgrade what stands is the old release: it says nothing of the new one's pods
     if not ok:
         state = "controller not ready"
@@ -867,9 +867,11 @@ def observed(error, shipped, before, made):
         state = controllers(count, pods)
     else:
         state = "the old release's controller still ready" if pods else "no pod scheduled"
-    facts = ["objects kept %d of %d%s" % (kept, len(wanted), ", lost " + (few(lost, 5) if made else ", ".join(lost))
-                                          if lost else "")
-             if wanted else "no object tested",
+    # "objects kept" starts the reason only when every object was read back and none was changed: readers go by it
+    counted = "objects kept %d of %d" % (kept, len(wanted)) if kept == len(wanted) else \
+        "objects not all kept: %d of %d unchanged%s" % (
+            kept, len(wanted), ", lost " + (few(lost, 5) if made else ", ".join(lost)) if lost else "")
+    facts = [counted if wanted else "no object tested",
              *(["objects=%d" % len(made)] if made else []),
              *(["changed: " + few(changed)] if changed else []),
              state,

@@ -306,7 +306,7 @@ FIXED_WORDS = ("time limit", "no verdict", "hash mismatch", "install failed", "u
                "controller ready", "no pod scheduled", "no served version removed", "served versions removed",
                "served version removed", "crds/", "definitions", "not fetched", "cluster create failed",
                "no custom-resource definitions", "pull rate limit", "ImagePullBackOff", "ErrImagePull",
-               "failed to pull", "objects kept", "no object tested", "not ready after the wait, crash loop not excluded",
+               "failed to pull", "objects kept", "objects not all kept", "no object tested", "not ready after the wait, crash loop not excluded",
                "the wait ran out")
 
 

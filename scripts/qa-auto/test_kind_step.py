@@ -530,7 +530,7 @@ class Observe(Base):
         self.observe(5, "observed-ok (no object tested; ", seed=False)
         self.observe(6, "observed-failed (objects kept 1 of 1; no controller in the release, no pod scheduled; served "
                         "versions removed: widgets.demo.io v1beta1)", FAKE_REMOVE="1")
-        self.observe(6, "observed-failed (objects kept 0 of 1, lost Widget.v1.demo.io/w; ", FAKE_LOSE="1")
+        self.observe(6, "observed-failed (objects not all kept: 0 of 1 unchanged, lost Widget.v1.demo.io/w; ", FAKE_LOSE="1")
         _, out = self.observe(6, "observed-failed (objects kept 1 of 1; ", FAKE_UPGRADE_ERR="boom")
         self.assertIn("upgrade refused: boom", out.strip().splitlines()[-1])
 
