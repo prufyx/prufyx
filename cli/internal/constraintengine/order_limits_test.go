@@ -20,7 +20,7 @@ func TestOrderLimitDataCoversTheOracleList(t *testing.T) {
 	stricter := map[string]string{"etcd-3.6": "3.5.32"}
 	extra := map[string]string{
 		"etcd-3.7": "3.6.11", "harbor-2.16": "2.14.0", "contour-1.24": "1.23.2",
-		"ceph-19.2": "17.2.0", "ceph-18.2": "16.2.0",
+		"ceph-19.2": "17.2.0", "ceph-18.2": "17.2.0",
 	}
 	floors := func(raw []byte) map[string]map[string]any {
 		var document struct {
@@ -127,7 +127,9 @@ func TestOrderLimitLaterLineFloors(t *testing.T) {
 		{contour, "1.23.1", "1.24.0", "upgrading.md#L121"},
 		{contour, "1.19.0", "1.24.0", "upgrading.md#L121"},
 		{contour, "1.23.1", "1.25.0", "upgrading.md#L121"},
-		{ceph, "15.2.17", "18.2.0", "reef.rst#L2778"},
+		{ceph, "15.2.17", "18.2.0", "reef.rst#L25"},
+		{ceph, "16.2.15", "18.2.0", "reef.rst#L25"},
+		{ceph, "16.2.15", "18.2.8", "reef.rst#L25"},
 		{ceph, "16.2.15", "19.2.0", "squid.rst#L2219"},
 		{ceph, "15.2.17", "19.2.3", "squid.rst#L2219"},
 	} {
@@ -139,7 +141,7 @@ func TestOrderLimitLaterLineFloors(t *testing.T) {
 	for _, c := range []struct{ component, from, to string }{
 		{harbor, "2.14.0", "2.16.0"}, {harbor, "2.15.2", "2.16.0"}, {harbor, "2.12.0", "2.15.2"},
 		{contour, "1.23.2", "1.24.0"}, {contour, "1.23.1", "1.23.2"},
-		{ceph, "16.2.15", "18.2.8"}, {ceph, "17.2.7", "19.2.3"}, {ceph, "18.2.4", "19.2.3"},
+		{ceph, "17.2.0", "18.2.0"}, {ceph, "17.2.9", "18.2.8"}, {ceph, "17.2.7", "19.2.3"}, {ceph, "18.2.4", "19.2.3"},
 	} {
 		if why, broken := UpgradeOrderLimit(c.component, c.from, c.to); broken {
 			t.Errorf("%s %s -> %s is allowed: %s", c.component, c.from, c.to, why)

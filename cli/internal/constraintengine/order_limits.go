@@ -10,8 +10,9 @@ import (
 
 // A rule reviews settings of one version pair. It says nothing about the order
 // in which a project wants its versions installed. The limits below are the
-// upstream limits the quality oracle probes (scripts/qa-auto/source_floors.json,
-// of which orderLimitData is an exact copy, held equal by a test). A
+// upstream limits in orderLimitData. A test holds that it has every limit the
+// quality oracle probes (scripts/qa-auto/source_floors.json), identical or
+// stricter; it may also hold limits of its own, each named in that test. A
 // pair that breaks one is never PASS: the claim becomes UNKNOWN. Nothing else
 // changes, so the limits can only tighten a report. A list, an entry or a
 // version this file cannot interpret counts as breaking the limit.
