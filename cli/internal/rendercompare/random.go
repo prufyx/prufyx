@@ -127,11 +127,15 @@ func secondOf(again *render, key identity) (intake.Document, bool) {
 	return intake.Document{}, false
 }
 
-// writePath is a path as the report writes it.
-func (c *comparison) writePath(path []step) string {
+// writePath is a path as the report writes it. The name of an entry of a list
+// is written only where the API gives the list, that is for a kind allow.go
+// knows: elsewhere it is a value of the files.
+func (c *comparison) writePath(entryNames bool, path []step) string {
 	var out strings.Builder
 	for _, one := range path {
 		switch {
+		case one.name != "" && !entryNames:
+			out.WriteString("[?]")
 		case one.name != "":
 			out.WriteString("[" + c.shownKey(one.name) + "]")
 		case one.key != "":
@@ -193,7 +197,7 @@ func (c *comparison) stable(key identity, old, next intake.Document) (map[string
 	var fields []string
 	for _, path := range paths {
 		blank(was, is, path)
-		fields = append(fields, c.writePath(path))
+		fields = append(fields, c.writePath(apiTables[key.group+"/"+key.kind] != nil, path))
 	}
 	slices.Sort(fields)
 	if fields = slices.Compact(fields); len(fields) > 0 {

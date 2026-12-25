@@ -236,9 +236,10 @@ It uses the network to download the chart from the address written in your repos
 The chart's templates run in the job. Secret data is not printed.
 
 The report is in the job log and the job artifacts. It can show image references and,
-for a changed field, the old and the new value. A short password under a name that does
-not say so may not be recognised; set `redact` to leave every changed value out (the
-input `redact: "true"`).
+for a changed field the Kubernetes API defines, an old and new number, switch, quantity
+or fixed word; no other value of your files
+([the list](render-compare.md#the-answer)). Set `redact` to leave every changed value
+out (the input `redact: "true"`).
 
 The compared files are renders. They can hold values that nobody can read in your
 repository: what `helm --set` takes from a CI secret, decrypted SOPS or external

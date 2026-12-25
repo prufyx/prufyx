@@ -149,21 +149,23 @@ Under "Changed" the report names, for each of those objects, the fields that
 differ (of a container: `ports`, the probes, `env`, `securityContext`,
 `volumeMounts` and the rest; of the pod: `volumes` and the rest; labels and
 annotations by name), and objects that are new or gone. Under a changed field
-it writes the old and the new value, at most three differences for a field, for
-example `ports changed ([http].containerPort 8989 -> 3001)`. It only says that
-a field changed, without a value, for a Secret (whose data is not compared),
-for a variable, key, argument, annotation or field whose name speaks of a
-password, key, token, secret, credential or certificate, for a URL, user info, a long or
-opaque string, unusual characters, an argument list that holds a word which is
-not a flag, for a selector or a label, and, with `--redact`, always. These tests read names and shapes: a
-secret written under a name that says nothing, short and plain, is not known as
-one, so read the report before you pass it on. A text that a Secret of any of
-the renders holds (`stringData`, or `data` decoded or not) is not written
-anywhere in the report, whatever it is named: a value equal to it, or holding
-one of six bytes or more. Elsewhere such a text reads `[withheld]`. A part of a
-longer value of a Secret is not known as one. What is added or removed is named
-without its value, except an entry of a list without names, such as a rule of a
-role.
+it writes, at most three differences for a field, what differs and, where the
+value is on the list below, the old and the new value, for example
+`ports changed ([http].containerPort 8989 -> 3001)` or
+`env changed ([MODE].value changed)`.
+
+A value is printed only if it is an image reference, an apiVersion or a kind, or, in a field the Kubernetes API itself defines, a number, true or false, a quantity (10Gi, 500m) or one of the words the API allows there (ClusterIP, Recreate); never a value from env, command, args, annotations, labels, custom resource fields, StorageClass or driver parameters, ConfigMap, Secret, webhook addresses or a field the API does not define.
+
+No option switches other values on, and `--redact` leaves changed values out.
+The fields on the list are written in the program: a field that is not there is
+only said to have changed. A text that a Secret of any of the renders holds
+(`stringData`, or `data` decoded or not) is not written anywhere in the report:
+a value equal to it, or holding one of six bytes or more; elsewhere such a text
+reads `[withheld]`. A part of a longer value of a Secret is not known as one.
+The names of objects, keys, variables and containers are written as they are,
+so read the report before you pass it on. What is added or removed is named
+without its value; an entry of a list without names, such as a rule of a role,
+is counted.
 The list holds 30 entries and says how many more there are. Where the two sides
 differ, "nothing found" is not said.
 
@@ -217,7 +219,7 @@ holds `"nothingCompared": true`, under `comparison` in the folder form; otherwis
 the field is absent.
 
 The report names objects, field paths, line numbers, image references and the names of environment variables and ConfigMap entries.
-Without `--redact` the report prints image references and, under a changed field, the old and the new value where it is not withheld as described above, so values from your configuration can appear in it; ConfigMap entries and Secret data are never printed.
+Of your values the report prints only those of the list above.
 `--redact` leaves changed values out, replaces names,
 namespaces, images, file names and entry names with digests;
 field paths stay, with the names you chose in them (map entries such as data,
