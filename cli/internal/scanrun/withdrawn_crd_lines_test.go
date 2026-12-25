@@ -22,7 +22,7 @@ var withdrawnCRDLines = []struct {
 	lines           []string
 }{
 	{"antrea", "pkg:github/antrea-io/antrea", []string{"2.6", "2.7"}},
-	{"chaosblade-operator","pkg:github/chaosblade-io/chaosblade-operator", []string{"1.5"}},
+	{"chaosblade-operator", "pkg:github/chaosblade-io/chaosblade-operator", []string{"1.5"}},
 	{"crossplane", "pkg:github/crossplane/crossplane", []string{"2.3"}},
 	{"istio", "pkg:github/istio/istio", []string{"1.30", "1.31"}},
 	{"gateway-api", "pkg:github/kubernetes-sigs/gateway-api", []string{"1.2", "1.3", "1.5"}},
