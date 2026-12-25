@@ -163,8 +163,8 @@ type comparison struct {
 	helperOpen bool
 	// found is what the two sides differ in, as the first line says it.
 	found differences
-	// noValues says that no value of the object being named is shown.
-	noValues bool
+	// api is the apiVersion and kind of the object being named.
+	api apiKind
 	// hideNames says that the field names of the object being named are digests.
 	hideNames bool
 	// held are the values of the Secrets of the renders.
