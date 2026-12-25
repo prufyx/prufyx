@@ -212,25 +212,16 @@ func (r *kubernetesRun) evaluate(from, to string) (err error) {
 	return nil
 }
 
-// addPartlyRead builds the apply set of the removed-API check. A dropped
-// document that is partly read in full stops counting as omitted there, so it
-// adds no gap of its own. It keeps counting when no document of a Kubernetes
-// group was read (nothing may pass on dropped documents alone) and when a raw
-// chart in the input holds documents that may not be rendered.
+// addPartlyRead builds the apply set of the removed-API check: the documents
+// read, and the literal apiVersion and kind of the dropped ones. The omissions
+// stay. The other checks read documents of every kind at any depth
+// (removedUses), so no dropped document may be taken as checked: it keeps its
+// gap, and it never shows that something is absent. It can show a removed API.
 func (r *kubernetesRun) addPartlyRead() {
 	objects, whole := cncfprepare.PartlyRead(r.workspace)
 	r.partly = whole
 	r.apply = r.workspace
 	r.apply.Documents = append(slices.Clone(r.workspace.Documents), objects...)
-	read := slices.ContainsFunc(r.workspace.Documents, func(document intake.Document) bool {
-		return builtInGroup(customresources.GroupOf(document.APIVersion), nil)
-	})
-	if !read || cncfprepare.ChartMayNotRender(r.workspace) {
-		return
-	}
-	r.apply.Omissions = slices.DeleteFunc(slices.Clone(r.workspace.Omissions), func(omission intake.Omission) bool {
-		return whole[omission.Source]
-	})
 }
 
 // markPartlyRead marks, in the report, the dropped documents the removed-API

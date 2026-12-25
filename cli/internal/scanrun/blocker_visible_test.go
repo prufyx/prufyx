@@ -15,12 +15,8 @@ import (
 // Documents that cannot be read as Kubernetes objects. None of them is
 // related to the removed CronJob.
 const (
-	// The kind is not literal, so nothing at all can be read from it. (A
-	// dropped document with a literal apiVersion and kind is partly read:
-	// partly_read_test.go.)
-	templatedConfigMap  = "apiVersion: v1\nkind: '{{ .Values.settingsKind }}'\nmetadata: {name: settings}\ndata: {mode: nightly}\n"
+	templatedConfigMap  = "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: '{{ .Release.Name }}-settings'}\ndata: {mode: nightly}\n"
 	unparseableTemplate = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: {{ .Release.Name }}\n"
-	literalTemplated    = "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: '{{ .Release.Name }}-settings'}\n"
 	valuesFile          = "replicas: 2\nimage: report:1.0\n"
 	nestedList          = "apiVersion: v1\nkind: List\nitems:\n- {apiVersion: v1, kind: List, items: [{apiVersion: v1, kind: Service, metadata: {name: s}}]}\n"
 	removedCronJobOnly  = "apiVersion: batch/v1beta1\nkind: CronJob\nmetadata:\n  name: nightly-report\n  namespace: default\nspec:\n  schedule: \"0 2 * * *\"\n"
@@ -199,12 +195,12 @@ func TestScanBlockerNeedingUnreadableDocumentStaysUnknown(t *testing.T) {
 	}
 
 	// With a literal apiVersion and kind the removed version is established,
-	// and nothing else of the document is.
+	// and nothing else of the document is: the gap stays.
 	t.Run("literal apiVersion and kind", func(t *testing.T) {
 		chart := "apiVersion: batch/v1beta1\nkind: CronJob\nmetadata: {name: '{{ .Release.Name }}'}\n"
 		result := scanDir(t, knowledge, map[string]string{"applyset.yaml": cronjobV1, "chart.yaml": chart}, "1.30.4")
-		if result.Exit != scanreport.ExitBlocked || len(result.Report.Findings) != 1 || result.Report.Findings[0].RuleID != cronjobRuleID || len(result.Report.Omitted) != 1 || !result.Report.Omitted[0].PartlyRead {
-			t.Fatalf("exit %d findings %+v omitted %+v", result.Exit, result.Report.Findings, result.Report.Omitted)
+		if result.Exit != scanreport.ExitBlocked || len(result.Report.Findings) != 1 || result.Report.Findings[0].RuleID != cronjobRuleID || !gapNamed(result.Report, "DOCUMENTS_TEMPLATED") {
+			t.Fatalf("exit %d findings %+v gaps %v", result.Exit, result.Report.Findings, gapReasons(result.Report))
 		}
 	})
 
@@ -306,12 +302,6 @@ func TestScanCustomResourceBlockerNotHidden(t *testing.T) {
 	served := run(map[string]string{"kafka.yaml": kafkaV1Doc, "chart.yaml": templatedConfigMap})
 	if served.Exit != scanreport.ExitUnknown || len(served.Report.Findings) != 0 || len(served.Report.Passes) != 0 || !hasComponentGap(served.Report, "strimzi", scanreport.ReasonDocumentsTemplated, "unrendered templates") {
 		t.Fatalf("served: exit %d passes %+v gaps %v", served.Exit, served.Report.Passes, gapReasons(served.Report))
-	}
-	// The partly read route is Kubernetes only: a custom-resource project
-	// still counts such a document as not read.
-	partly := run(map[string]string{"kafka.yaml": kafkaV1Doc, "chart.yaml": literalTemplated})
-	if partly.Exit != scanreport.ExitUnknown || len(partly.Report.Passes) != 0 || !hasComponentGap(partly.Report, "strimzi", scanreport.ReasonDocumentsTemplated, "unrendered templates") {
-		t.Fatalf("partly read: exit %d passes %+v gaps %v", partly.Exit, partly.Report.Passes, gapReasons(partly.Report))
 	}
 	hidden := run(map[string]string{"kafka.yaml": kafkaV1Doc, "chart.yaml": "apiVersion: kafka.strimzi.io/v1beta2\nkind: Kafka\nmetadata: {name: '{{ x }}'}\n"})
 	if hidden.Exit != scanreport.ExitUnknown || len(hidden.Report.Findings) != 0 || len(hidden.Report.Passes) != 0 {
@@ -478,7 +468,7 @@ func TestScanWitnessMustBeRenderedUnconditionally(t *testing.T) {
 	t.Parallel()
 	knowledge := newKnowledge(t, knowledgeOptions{lines: allLines, policy: "current"})
 	cron := "apiVersion: batch/v1beta1\nkind: CronJob\nmetadata: {name: legacy}\n"
-	templated := templatedConfigMap
+	templated := "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: '{{ .Release.Name }}'}\n"
 	cases := map[string]struct {
 		files   map[string]string
 		blocked bool
@@ -534,12 +524,6 @@ func TestScanWitnessMustBeRenderedUnconditionally(t *testing.T) {
 			"legacy/templates/cronjob.yaml": cron,
 		}, false},
 		"test hook as a YAML list": {map[string]string{"cron.yaml": "apiVersion: batch/v1beta1\nkind: CronJob\nmetadata:\n  name: legacy\n  annotations:\n    helm.sh/hook: [pre-install, test]\n", "chart.yaml": templated}, false},
-		"conditional subchart beside a partly read document": {map[string]string{
-			"Chart.yaml":                           "apiVersion: v2\nname: app\nversion: 1.0.0\ndependencies:\n- name: legacy\n  version: 1.0.0\n  condition: legacy.enabled\n",
-			"charts/legacy/Chart.yaml":             "apiVersion: v2\nname: legacy\nversion: 1.0.0\n",
-			"charts/legacy/templates/cronjob.yaml": cron,
-			"templates/configmap.yaml":             literalTemplated,
-		}, false},
 		"partly read document in a conditional subchart": {map[string]string{
 			"Chart.yaml":                           "apiVersion: v2\nname: app\nversion: 1.0.0\ndependencies:\n- name: legacy\n  version: 1.0.0\n  condition: legacy.enabled\n",
 			"charts/legacy/Chart.yaml":             "apiVersion: v2\nname: legacy\nversion: 1.0.0\n",
