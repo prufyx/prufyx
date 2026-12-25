@@ -729,7 +729,7 @@ func (x *Extractor) clearTrees(ctx context.Context, r extract.PinnedReader, repo
 		root, _ := treeRoot(f.Path)
 		v := verdicts[root]
 		if v == nil || v.Verdict != TreeCleared {
-			if sub := fixtureRoot(f.Path); sub != "" && verdicts[sub] != nil && verdicts[sub].Verdict == TreeCleared {
+			if sub := fixtureSubtree(f.Path); sub != "" && verdicts[sub] != nil && verdicts[sub].Verdict == TreeCleared {
 				root, v = sub, verdicts[sub]
 			}
 		}
@@ -765,10 +765,10 @@ func (x *Extractor) clearTrees(ctx context.Context, r extract.PinnedReader, repo
 // fixtureSegment names the directory of test inputs inside a test tree.
 const fixtureSegment = "fixtures"
 
-// fixtureRoot returns the directory of p up to and including the first
+// fixtureSubtree returns the directory of p up to and including the first
 // "fixtures" segment below a tree whose first default segment is "test" or
 // "tests" ("" when p lies in none).
-func fixtureRoot(p string) string {
+func fixtureSubtree(p string) string {
 	root, seg := treeRoot(p)
 	if seg != "test" && seg != "tests" {
 		return ""
@@ -834,7 +834,7 @@ func (x *Extractor) clearFixtures(ctx context.Context, r extract.PinnedReader, r
 			continue
 		}
 		root, _ := treeRoot(f.Path)
-		sub := fixtureRoot(f.Path)
+		sub := fixtureSubtree(f.Path)
 		if sub == "" || verdicts[root] == nil || verdicts[root].Reason != TreeReasonUnreadSurface {
 			continue
 		}
