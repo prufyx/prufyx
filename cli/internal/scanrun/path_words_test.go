@@ -12,7 +12,7 @@ import (
 // A family or stepwise line that rests on custom-resource versions alone says
 // so on the line, whenever no reviewed path policy covers the step.
 
-const pathWords = "custom-resource versions only; upgrade path not checked"
+const pathWords = "custom-resource versions only; the upgrade itself is not decided"
 
 // summaryLines are the family and stepwise result lines of a rendered report.
 func summaryLines(rendered string) []string {

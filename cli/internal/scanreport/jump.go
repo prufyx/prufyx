@@ -37,7 +37,7 @@ const JumpScope = "composed from the hops of the stepwise path through the named
 // custom-resource versions alone and no reviewed path policy covers the step.
 // It opens the result's scope, and its line in the rendered report repeats it.
 // It never changes a status, the verdict or the exit code.
-const PathNotChecked = "custom-resource versions only; upgrade path not checked"
+const PathNotChecked = "custom-resource versions only; the upgrade itself is not decided"
 
 // pathScopePrefix marks the scope of such a result.
 const pathScopePrefix = PathNotChecked + "; "
@@ -121,7 +121,7 @@ type JumpHop struct {
 	// Reasons are the gap reasons of an undecided hop.
 	Reasons []string `json:"reasons,omitempty"`
 	// OrderChecked: an upstream order limit checks this hop, so its row does
-	// not say that the upgrade path was not checked. Rendering only.
+	// not say that the upgrade itself is not decided. Rendering only.
 	OrderChecked bool `json:"-"`
 }
 

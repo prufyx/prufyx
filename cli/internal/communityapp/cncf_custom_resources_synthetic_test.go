@@ -132,7 +132,7 @@ func TestSyntheticCustomResourceCheckWithDerivedStrimziRules(t *testing.T) {
 }
 
 func testSyntheticCustomResourceCheck(t *testing.T, from, to string, open bool) {
-	kafkaRemoved,kafkaServed := strimziObject("kafka.strimzi.io/v1beta2", "Kafka"), strimziObject("kafka.strimzi.io/v1", "Kafka")
+	kafkaRemoved, kafkaServed := strimziObject("kafka.strimzi.io/v1beta2", "Kafka"), strimziObject("kafka.strimzi.io/v1", "Kafka")
 	topicServed, topicRemoved := strimziObject("kafka.strimzi.io/v1", "KafkaTopic"), strimziObject("kafka.strimzi.io/v1beta2", "KafkaTopic")
 	deployment, certificate := strimziObject("apps/v1", "Deployment"), strimziObject("unknown.example.invalid/v1beta1", "PostgresCluster")
 	for _, tc := range []struct {

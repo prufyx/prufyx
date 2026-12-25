@@ -125,6 +125,10 @@ It can be a blocked or undecided scan; the report headline shows which.
     of the `keda` chart from `https://kedacore.github.io/charts` is read by the
     chart versions, whose minor line is that of KEDA.
 
+  A chart version is not the release such a matter is about, so for a component
+  in this list a chart rule that would pass reads UNKNOWN, whatever the chart
+  versions are. The `keda` chart above is the one exception.
+
   This is a short list of what was seen, not a check of every project.
 - **Does not mean:** the upgrade is fine, and does not mean it is broken. It
   means the evidence did not decide, so the answer is "do not assume".
