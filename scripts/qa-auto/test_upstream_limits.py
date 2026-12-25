@@ -249,6 +249,7 @@ class Probes(unittest.TestCase):
             self.docs.append(doc)
             return code, report() if stdout is None else stdout, ["prufyx", "check"]
         with tempfile.TemporaryDirectory() as d, mock.patch.object(qalib, "NOW", now):
+            write_program_list(d, [floor("3.6", "3.5.32")])
             for rel, part, extra in ((sf.RULES, entries, attested or []), (sf.PROJECT_RULES, [rule(
                     "1.0.0", "1.1.0", component="pkg:github/x/y")], [])):
                 path = pathlib.Path(d) / rel
@@ -357,8 +358,6 @@ KNOWN = HERE / "testdata" / "known_looser"
 def load_known(root=KNOWN):
     """({(project, limit id): limit}, program list): the listed names, with the upstream limits and the program list
     as they were when the names were listed (copies, not edited). A defect raises."""
-    # program_floors falls back to another list when the copy is missing, so require the copy.
-    sf.need((root / ul.PROGRAM_GO).is_file(), "no copy of the program's list")
     then = {(p["project"], x["id"]): x for p in ul.load(str(root / "upstream_limits.json"))["projects"]
             for x in p["limits"]}
     data = sf.read_json(str(root / "names.json"))
@@ -382,11 +381,9 @@ def split_looser(data, floors, listed, then):
             for target in versions[i + 1:]:
                 if ul.program_withholds(floors, component, source, target):
                     continue
-                for n, why in ul.forbidding(p, source, target):
-                    if why == ul.UNLISTED:
-                        continue
+                for n, _ in ul.forbidding(p, source, target):
                     was = listed.get((p["project"], n))
-                    old = (was is not None and ul.violation(was, source, target) not in (None, ul.UNLISTED)
+                    old = (was is not None and ul.violation(was, source, target) is not None
                            and not ul.program_withholds(then, component, source, target))
                     pair = "%s->%s" % (ul.dotted(source), ul.dotted(target))
                     (known if old else new).setdefault((p["project"], n), []).append(pair)
@@ -395,6 +392,14 @@ def split_looser(data, floors, listed, then):
 
 def summary(found):
     return ["%s %s: %d pairs, e.g. %s" % (p, n, len(pairs), pairs[0]) for (p, n), pairs in sorted(found.items())]
+
+
+def verdict(data, floors, listed, then):
+    """(new differences, listed names the program no longer differs on): the list test wants both empty."""
+    known, new = split_looser(data, floors, listed, then)
+    for line in summary(known):
+        print("known looser: " + line, file=sys.stderr)
+    return summary(new), sorted(set(listed) - set(known))
 
 
 class Known(unittest.TestCase):
@@ -453,16 +458,11 @@ class Known(unittest.TestCase):
 
 class ProgramList(unittest.TestCase):
     """The program's list must hold every limit of the file, except the listed differences, which are only printed.
-    A name the program no longer differs on is printed too: delete its entry."""
+    A name the program no longer differs on fails too: delete its entry from names.json."""
 
     def test_program_list_is_not_looser(self):
         listed, then = load_known()
-        known, new = split_looser(ul.load(), ul.program_floors(str(ROOT)), listed, then)
-        for line in summary(known):
-            print("known looser: " + line, file=sys.stderr)
-        for name in sorted(set(listed) - set(known)):
-            print("listed but no longer looser: %s %s" % name, file=sys.stderr)
-        self.assertEqual(summary(new), [])
+        self.assertEqual(verdict(ul.load(), ul.program_floors(str(ROOT)), listed, then), ([], []))
 
 
 if __name__ == "__main__":
