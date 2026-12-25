@@ -22,7 +22,8 @@ import (
 	"time"
 )
 
-// The check: every `prufyx ...` command printed in a page of cli/docs is either
+// The check: every `prufyx ...` command printed in a page of cli/docs, in the
+// README of the repository or in the README.md of a folder of cli/examples is either
 // run with the program built from this tree, in an empty folder of its own and
 // with the input the page gives, or is skipped with a reason in words. Both
 // are written in printed_commands.list. A printed command that is in neither
@@ -299,6 +300,28 @@ func pagesOf(docs string) ([]string, error) {
 // readmePage is how the list names the README of the repository.
 const readmePage = "../README.md"
 
+// examplePagesOf lists the README.md of every folder of cli/examples, named
+// relative to docs (../examples/...), sorted. A tree without cli/examples has none.
+func examplePagesOf(docs string) ([]string, error) {
+	root := filepath.Join(docs, "..", "examples")
+	var pages []string
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			if os.IsNotExist(err) && path == root {
+				return filepath.SkipAll
+			}
+			return err
+		}
+		if !d.IsDir() && d.Name() == "README.md" {
+			rel, _ := filepath.Rel(root, path)
+			pages = append(pages, "../examples/"+filepath.ToSlash(rel))
+		}
+		return nil
+	})
+	sort.Strings(pages)
+	return pages, err
+}
+
 func collect(t *testing.T, docs string) []printed {
 	t.Helper()
 	pages, err := pagesOf(docs)
@@ -319,6 +342,19 @@ func collect(t *testing.T, docs string) []printed {
 		out = append(out, parsePage(readmePage, strings.Split(string(raw), "\n"))...)
 	} else if !os.IsNotExist(err) {
 		t.Fatal(err)
+	}
+	// The README of every example folder is a page too: it promises an answer
+	// for the input that lies next to it.
+	examples, err := examplePagesOf(docs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, page := range examples {
+		raw, err := os.ReadFile(filepath.Join(docs, page))
+		if err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, parsePage(page, strings.Split(string(raw), "\n"))...)
 	}
 	return out
 }
@@ -352,6 +388,8 @@ func pageLine(l string) string {
 		l = strings.Replace(l, previewProgram, "prufyx", 1)
 	case strings.HasPrefix(t, "./prufyx-community "):
 		l = strings.Replace(l, "./prufyx-community ", "prufyx ", 1)
+	case strings.HasPrefix(t, "prufyx-community "):
+		l = strings.Replace(l, "prufyx-community ", "prufyx ", 1)
 	}
 	return strings.ReplaceAll(l, "$PREVIEW_DIR/", "")
 }
@@ -617,7 +655,7 @@ func parseList(name, text string) (map[string]entry, error) {
 func regenerate(cli, program, name string, items []printed) (string, []string, int) {
 	var b strings.Builder
 	var problems []string
-	b.WriteString("# Every `prufyx` command printed in cli/docs, run or skipped.\n")
+	b.WriteString("# Every `prufyx` command printed in cli/docs, the README and the README.md of cli/examples, run or skipped.\n")
 	b.WriteString("# Fields (tab separated): run<TAB>promised exit code<TAB>empty or \"no first-line check: reason\"<TAB>page<TAB>command\n")
 	b.WriteString("#                         skip<TAB>reason in words<TAB>empty<TAB>page<TAB>command\n")
 	old, pinned := map[string]entry{}, ""
@@ -739,6 +777,11 @@ func rewritePinned(docs, listPath, newTime string) (touched, manual []string, un
 	if e != nil {
 		return nil, nil, undo, e
 	}
+	examples, e := examplePagesOf(docs)
+	if e != nil {
+		return nil, nil, undo, e
+	}
+	pages = append(pages, examples...)
 	files := []string{listPath}
 	for _, p := range pages {
 		files = append(files, filepath.Join(docs, p))
