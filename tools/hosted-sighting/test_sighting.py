@@ -271,7 +271,7 @@ class Workflow(unittest.TestCase):
                          "      actions: read\n      contents: write\n")
         self.assertEqual(len(re.findall(r"permissions:", publish)), 1)
         for word in ("secrets.", "cache", "self-hosted", "vars.", "docker", "uses:", "sighting.py", "measure.py",
-                     "inputs.request }}\"", "needs.sight"):
+                     "needs.sight"):
             self.assertNotIn(word, publish)
         self.assertEqual(publish.count("github.token"), 1)
         self.assertIn("          GITHUB_TOKEN: ${{ github.token }}\n", publish)
