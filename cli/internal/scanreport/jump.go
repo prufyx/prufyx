@@ -219,11 +219,14 @@ func JumpLines(component, from, to string, j Jump) []string {
 			out = append(out, fmt.Sprintf(labelJumpUnknown, component, from, to))
 		}
 	}
-	if j.StepNotAllowed != "" && j.Status != JumpUnknown {
-		out = append(out, "  "+j.StepNotAllowed)
-	}
-	if j.Scope == ChangeListPartialScope {
+	partial := j.Scope == ChangeListPartialScope
+	if partial {
 		out[0] = fmt.Sprintf("%s %s -> %s: %s in a partial listed-entry explanation; unresolved prefix remains UNKNOWN; never a pass", component, from, to, j.Status)
+	}
+	// The first line of an UNKNOWN jump holds the sentence, unless the line
+	// above replaced it.
+	if j.StepNotAllowed != "" && (partial || j.Status != JumpUnknown) {
+		out = append(out, "  "+j.StepNotAllowed)
 	}
 	for _, hop := range j.Hops {
 		text := fmt.Sprintf(labelJumpHop, hop.Index, hop.From, hop.To, hop.Status)
