@@ -455,6 +455,15 @@ def pods_of(log):
     return said if said in ("ran", "none") else "unknown"
 
 
+def examples_of(log):
+    """From the step's objects file: the number of example objects the old release took, 0 for anything else."""
+    try:
+        said = (Path(log).parent / "run" / "objects").read_text().strip() if log else ""
+    except (OSError, ValueError):
+        said = ""
+    return int(said) if re.fullmatch(r"[0-9]{1,3}", said) else 0
+
+
 def record(out, public, step, entry, inputs, result, reason, started, log, ran, cluster=None):
     if result == "could-not-run" and not ran:
         result = "not-attempted"  # "could not run" is only for a run that was tried
@@ -463,7 +472,7 @@ def record(out, public, step, entry, inputs, result, reason, started, log, ran, 
                        "answer": step["answer"], "answerSource": step["answerSource"], "result": result,
                        **({"chart": step["chart"]} if "chart" in step else {}),
                        "comparison": comparison(answer_for(public, step, releases), result), "reason": reason,
-                       "objects": objects(entry), **render_facts(log), "pods": pods_of(log), "cluster": cluster,
+                       "objects": objects(entry) + examples_of(log), **render_facts(log), "pods": pods_of(log), "cluster": cluster,
                        "definitionsApplied": ((entry or {}).get("definitionsApply") or {}).get("when"),
                        # crds/ read from the chart package, not from `helm show crds` (kind_lane.old_reading)
                        "definitionsRead": "package",
@@ -917,9 +926,10 @@ class Queue:
                 continue
             if len(self.running) >= self.args.max:
                 break
-            # local values are a stranger's: such a step shares its cluster with nobody
+            # local values are a stranger's: such a step shares its cluster with nobody, and neither does one that
+            # creates example objects, which may act on the whole cluster
             alone = not self.sharing or step["project"] in self.alone or step["id"] in self.alone_now \
-                or "localValues" in step
+                or "localValues" in step or "examples" in (entry or {})
             if not alone:
                 image, why = self.plan(step, entry)
                 if why:
@@ -970,7 +980,7 @@ class Queue:
             joins = cluster["used"] < self.args.per_cluster and any(
                 e and e.get("line") == cluster["line"] and s["project"] not in cluster["projects"]
                 and s["project"] not in self.alone and s["id"] not in self.alone_now and "localValues" not in s
-                and has_source(e)
+                and has_source(e) and "examples" not in e
                 for s, e in self.pending)
             if not joins:
                 self.close_cluster(cluster)

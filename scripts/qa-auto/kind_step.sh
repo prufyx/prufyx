@@ -30,6 +30,11 @@
 #             run in the cluster before the upgrade; ServiceAccounts, their rights and Jobs with images pinned by digest,
 #             "<namespace>" standing for the step's. The step is then judged by this script, without the controls.
 #             What crds/ holds is read from the chart packages, never from `helm show crds` (Helm 3 joins the files).
+#             examples [{url, sha256}] (chart, "observe" only): YAML files of the project's own repository at the commit
+#             of the old version (kind_examples.py). Fetched and checked before any cluster is made. After the install,
+#             only objects of a kind the installed release defines are created (each in the step's namespace; one the
+#             old release refuses is left out), read back after the upgrade, and OUT/objects holds their number. No value
+#             of an object is ever printed or logged: of a change only its name and place.
 #
 # SHARED mode (--cluster-kubeconfig FILE --namespace NS): the step runs inside a cluster the caller made and will delete.
 # FILE must be a kind cluster of our own (context kind-kind-upgrade-<id>, server on 127.0.0.1, no exec or auth plugin) of
@@ -166,7 +171,7 @@ bad = []
 text = ["id", "project", "repo", "answer", "answerSource", "line", "release", "namespace"]
 need = text + ["timeoutSeconds", "from", "to"]
 optional = ["values", "seed", "conditions", "nodePackages", "nodeImages", "definitionsBy", "definitionsApply",
-            "beforeUpgrade"]
+            "beforeUpgrade", "examples"]
 bad += ["missing field " + k for k in need if k not in s]
 bad += ["unknown field " + k for k in sorted(s) if k not in need + optional]
 observe = s.get("answer") == "observe"
@@ -265,6 +270,14 @@ if "beforeUpgrade" in s and not (isinstance(before, dict) and sorted(before) == 
         and method == "chart"):
     bad.append("field beforeUpgrade has no known form")
 
+# example files: of the project's own repository, at one commit, pinned by digest
+examples = s.get("examples")
+own = r"https://raw\.githubusercontent\.com/%s/[0-9a-f]{40}/(?!\S*\.\.)[A-Za-z0-9_./-]+\.ya?ml" % (
+    re.escape(str(s.get("repo", ""))[len("github.com/"):]))
+if "examples" in s and not (method == "chart" and observe and isinstance(examples, list) and 0 < len(examples) <= 32
+        and all(map(pinned_file, examples)) and all(re.fullmatch(own, f["url"]) for f in examples)):
+    bad.append("field examples has no known form")
+
 seed = s.get("seed", [])
 if not isinstance(seed, list):
     bad.append("field seed is not a list")
@@ -312,7 +325,9 @@ if mode == "plan":
     for o in seed:
         if isinstance(o, dict):
             print("sample object %s %s %s" % (o.get("apiVersion"), o.get("kind"), (o.get("metadata") or {}).get("name")))
-    if not seed:
+    if "examples" in s and isinstance(examples, list):
+        print("example files of %s: %d" % (s.get("repo"), len(examples)))
+    elif not seed:
         print("no sample object: the best result is agree-definitions-only")
     print("%s, then: kind delete cluster (also on failure)" % ("record what happened" if observe else
                                                               "compare with our answer"))
@@ -394,6 +409,12 @@ for n, f in enumerate((step.get("definitionsApply") or {}).get("files", [])):
     if digest != f["sha256"]:
         die("hash mismatch: a definitions file is %s, %s" % (digest, f["url"]))
     lines.append("fetched definitions %s %s" % (digest, f["url"]))
+for n, f in enumerate(step.get("examples", [])):
+    with open(tmp + "/example-%d.yaml" % n, "rb") as got:
+        digest = "sha256:" + hashlib.sha256(got.read()).hexdigest()
+    if digest != f["sha256"]:
+        die("hash mismatch: an example file is %s, %s" % (digest, f["url"]))
+    lines.append("fetched example %s %s" % (digest, f["url"]))
 json.dump(doc, open(tmp + "/extra.claims.json", "w"), indent=1)
 open(out + "/fetched.txt", "w").write("\n".join(lines) + "\n")
 print("\n".join(lines))
@@ -425,7 +446,7 @@ PY
 # kubectl and helm call names this run's kubeconfig. The last line is the verdict.
 judge_hop() {
   python3 -I - "$tmp" "$kubeconfig" "$log" "$method" "$given_ns" <<'PY'
-import glob, json, os, re, subprocess, sys, tarfile, time
+import collections, glob, json, os, re, subprocess, sys, tarfile, time
 
 tmp, kubeconfig, log_path, method, shared = sys.argv[1:6]
 step = json.load(open(tmp + "/step.json"))
@@ -439,13 +460,21 @@ PULL = re.compile(r"toomanyrequests|too many requests|pull rate limit|failed to 
 RATE = re.compile(r"toomanyrequests|too many requests|pull rate limit|rate limit exceeded|"
                   r"(?:HTTP(?:/[\d.]+)?|status(?: code)?:?) *429\b", re.I)
 
+# (namespace, name) of the workloads that the example objects made, and those objects: not the release's
+example_workloads, example_ids = set(), set()
+
+def of_examples(one):
+    about = one.get("involvedObject") or one.get("metadata", {})
+    return any(about.get("namespace") == space and str(about.get("name")).startswith(name + "-")
+               for space, name in example_workloads)
+
 def listed(kind):
     try:
         r = subprocess.run(["kubectl", "--kubeconfig", kubeconfig, "get", kind, "-A", "-o", "json"],
                            capture_output=True, text=True, timeout=60)
         # in a shared cluster only the step's own namespaces: a neighbour's image says nothing here
-        return [one for one in json.loads(r.stdout)["items"] if not shared or
-                (one.get("involvedObject") or one.get("metadata", {})).get("namespace") in spaces]
+        return [one for one in json.loads(r.stdout)["items"] if not of_examples(one) and (not shared or
+                (one.get("involvedObject") or one.get("metadata", {})).get("namespace") in spaces)]
     except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.TimeoutExpired):
         return []
 
@@ -617,6 +646,11 @@ def ready():
         where = o["metadata"]["namespace"]
         if (where, o["metadata"].get("name")) in KIND_OWN or shared and where not in spaces:
             continue
+        # a workload an example object asked for says nothing of the release
+        if (where, o["metadata"].get("name")) in example_workloads or any(
+                (ref.get("apiVersion"), ref.get("kind"), ref.get("name")) in example_ids
+                for ref in o["metadata"].get("ownerReferences", [])):
+            continue
         count += 1
         spec, st = o.get("spec", {}), o.get("status", {})
         if o["kind"] == "DaemonSet":
@@ -669,8 +703,118 @@ def resource(o):
     name = o["metadata"]["name"] if "metadata" in o else o["name"]
     return ("%s.%s.%s" % (o["kind"], version, group) if group else o["kind"]) + "/" + name
 
+# ---- the example objects of the project: of their values nothing is printed or logged ----
+
+NAME = re.compile(r"[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?")
+SECRETIVE = re.compile(r"passw|secret|token|key|cert|credential|auth", re.I)
+
+def quiet(*args, seconds=60):
+    """kubectl whose output goes nowhere: it may repeat a value."""
+    log.write("kubectl " + " ".join(args) + "\n")
+    log.flush()
+    try:
+        return subprocess.run(["kubectl", "--kubeconfig", kubeconfig, *args], capture_output=True, text=True,
+                              timeout=seconds)
+    except subprocess.TimeoutExpired:
+        return None
+
+# {(apiVersion, kind): namespaced} of what the installed release defines and serves
+def custom_kinds():
+    r = kubectl("get", "crd", "-o", "json")
+    if r.returncode:
+        end("could not run", "the definitions cannot be read")
+    return {(c["spec"]["group"] + "/" + v["name"], c["spec"]["names"]["kind"]): c["spec"]["scope"] == "Namespaced"
+            for c in json.loads(r.stdout)["items"] if not shared or c["metadata"]["name"] in owned
+            for v in c["spec"]["versions"] if v.get("served")}
+
+def candidates(kinds):
+    """At most two objects of a kind and forty in all, one of every kind before a second."""
+    found, names = [], collections.Counter()
+    for n in range(len(step["examples"])):
+        r = quiet("label", "--local", "--overwrite", "-f", tmp + "/example-%d.yaml" % n, "prufyx.io/kind-example=1",
+                  "-o", "json")
+        try:
+            docs = objects(r.stdout) if r and not r.returncode else []
+        except (ValueError, KeyError, TypeError, AttributeError):
+            continue
+        for o in docs:
+            if not isinstance(o, dict):
+                continue
+            meta, what = o.get("metadata"), (str(o.get("apiVersion")), str(o.get("kind")))
+            if what not in kinds or not isinstance(meta, dict) or not NAME.fullmatch(str(meta.get("name"))) \
+                    or len(json.dumps(o)) > 32768 or (what, meta["name"]) in [f[1] for f in found] or names[what] >= 2:
+                continue
+            kept = {k: meta[k] for k in ("name", "labels", "annotations") if k in meta}
+            if kinds[what]:
+                kept["namespace"] = ns
+            found.append((names[what], (what, meta["name"]), dict({k: v for k, v in o.items() if k != "status"},
+                                                                  metadata=kept)))
+            names[what] += 1
+    return [o for _, _, o in sorted(found, key=lambda f: f[0])][:40]
+
+def workloads():
+    r = kubectl("get", "deployments,statefulsets,daemonsets", "-A", "-o", "json")
+    if r.returncode:
+        end("could not run", "the workloads cannot be read")
+    return {(o["metadata"]["namespace"], o["metadata"]["name"]) for o in json.loads(r.stdout)["items"]}
+
+def read_back(o):
+    """(the object as the cluster has it, "") or (None, "lost" or "unread")."""
+    r = quiet("get", resource(o), "-o", "json")
+    if r is None or r.returncode:
+        return None, "lost" if r is not None and "NotFound" in r.stderr else "unread"
+    try:
+        return json.loads(r.stdout), ""
+    except ValueError:
+        return None, "unread"
+
+def create_examples():
+    """[(object, as the old release holds it)]. One the old release refuses, or does not keep, is left out."""
+    kinds, before, made, retries = custom_kinds(), workloads(), [], 6
+    for o in candidates(kinds):
+        with open(tmp + "/example.json", "w") as f:
+            json.dump(o, f)
+        r = quiet("create", "-f", tmp + "/example.json")
+        while retries and r is not None and r.returncode and "failed calling webhook" in r.stderr:
+            retries -= 1
+            time.sleep(10)
+            r = quiet("create", "-f", tmp + "/example.json")
+        if r is not None and not r.returncode:
+            made.append(o)
+    if made:
+        time.sleep(20)  # what a controller does with a new object
+        example_ids.update((o["apiVersion"], o["kind"], o["metadata"]["name"]) for o in made)
+        example_workloads.update(workloads() - before)
+    held = [(o, now) for o, now in ((o, read_back(o)[0]) for o in made) if now is not None]
+    with open(os.path.join(os.path.dirname(log_path), "objects"), "w") as f:
+        f.write("%d\n" % len(held))
+    return held
+
+def places(was, now, at=""):
+    """Where a value that was there is gone or another, never what it is. Additions are no change; metadata and status
+    are the cluster's own. Below a field that may hold a secret only that field is named."""
+    if isinstance(was, dict) and isinstance(now, dict):
+        found = []
+        for key in was:
+            if not at and key in ("metadata", "status"):
+                continue
+            here = "%s.%s" % (at, key) if at else key
+            if not re.fullmatch(r"[A-Za-z0-9_$-]{1,63}", key):
+                found += [at or "object"] if key not in now or now[key] != was[key] else []
+            elif key not in now or SECRETIVE.search(key) and now[key] != was[key]:
+                found.append(here)
+            elif not SECRETIVE.search(key):
+                found += places(was[key], now[key], here)
+        return found
+    if isinstance(was, list) and isinstance(now, list) and len(was) == len(now):
+        return [p for n, (a, b) in enumerate(zip(was, now)) for p in places(a, b, "%s[%d]" % (at, n))]
+    return [] if was == now else [at or "object"]
+
+def few(words, most=3):
+    return ", ".join(words[:most]) + (" and %d more" % (len(words) - most) if len(words) > most else "")
+
 # what happened in a step we have no answer for, from the upgrade on: facts only, nothing compared
-def observed(error, shipped, before):
+def observed(error, shipped, before, made):
     if error:  # nothing to wait for: the workloads as they stand
         ok, count, pods = ready()
         if not ok and not count:
@@ -692,11 +836,18 @@ def observed(error, shipped, before):
             wrong.append(refused)
         else:
             wanted = seed
+    wanted = wanted + [o for o, _ in made]
     lost, unread = [], []
     for o in wanted:
         r = kubectl("get", resource(o), "-o", "name")
         if r.returncode:
             (lost if "NotFound" in r.stderr else unread).append(resource(o))
+    changed = []
+    for o, was in made:
+        now = read_back(o)[0] if resource(o) not in lost + unread else None
+        where = places(was, now) if now is not None else []
+        if where:
+            changed.append("%s at %s" % (resource(o), few(where)))
     if not error:
         refused = conditions("after", False)
         if refused:
@@ -716,8 +867,11 @@ def observed(error, shipped, before):
         state = controllers(count, pods)
     else:
         state = "the old release's controller still ready" if pods else "no pod scheduled"
-    facts = ["objects kept %d of %d%s" % (kept, len(wanted), ", lost " + ", ".join(lost) if lost else "")
+    facts = ["objects kept %d of %d%s" % (kept, len(wanted), ", lost " + (few(lost, 5) if made else ", ".join(lost))
+                                          if lost else "")
              if wanted else "no object tested",
+             *(["objects=%d" % len(made)] if made else []),
+             *(["changed: " + few(changed)] if changed else []),
              state,
              "served versions removed: " + ", ".join(removed) if removed else
              "no served version removed" if before else "no custom-resource definitions seen", *wrong]
@@ -777,6 +931,7 @@ try:
         end("could not run", "the run saw no custom-resource definitions")
     create([o for o in seed if not o.get("after")], "at from")
     conditions("from")
+    made = create_examples() if step.get("examples") else []
     shipped = shipped_by("to") if method == "manifest" else set()
     r = install("to")
     error = ""
@@ -791,7 +946,7 @@ try:
     if shipped and not error:
         kubectl("wait", "--for=condition=Established", "crd", *sorted(shipped), "--timeout=120s")
     if observe:
-        observed(error, shipped, before)
+        observed(error, shipped, before, made)
     workloads, pods = stable("after the upgrade")
     state = controllers(workloads, pods)
     after = served()
@@ -918,7 +1073,10 @@ if [ "$method" = chart ]; then needed=(kubectl helm timeout); else needed=(kubec
 documented=$(python3 -I -c 'import json,sys
 for f in (json.load(open(sys.argv[1])).get("definitionsApply") or {}).get("files", []):
     print(f["url"])' "$tmp/step.json") || stop "the step cannot be read"
-[ -z "$documented" ] || needed+=(curl)
+examples=$(python3 -I -c 'import json,sys
+for f in json.load(open(sys.argv[1])).get("examples", []):
+    print(f["url"])' "$tmp/step.json") || stop "the step cannot be read"
+[ -z "$documented$examples" ] || needed+=(curl)
 if [ -z "$given" ]; then
   needed+=(kind docker)
   [ "$method" != chart ] || [ "$definitions" = here ] || needed+=("$kindval")
@@ -987,6 +1145,11 @@ done
 n=0
 for url in $documented; do  # checked above: no address holds a space
   call 300 "definitions file not fetched" curl -fsSL --proto =https --proto-redir =https -o "$tmp/definitions-$n.yaml" "$url"
+  n=$((n+1))
+done
+n=0
+for url in $examples; do  # checked above: the project's own repository at a commit
+  call 120 "example file not fetched" curl -fsS --proto =https --max-filesize 65536 -o "$tmp/example-$n.yaml" "$url"
   n=$((n+1))
 done
 pinned=$("${method}_pin" 2>>"$log") || stop "${pinned:-what was fetched cannot be read}"
