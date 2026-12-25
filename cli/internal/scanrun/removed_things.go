@@ -35,8 +35,8 @@ type removedRow struct {
 	// Release is the first release without the thing, "1.N".
 	Release string `json:"release"`
 	// Carrier is where the thing stands: volume, provisioner, host-socket,
-	// flag, flag-value, admission-plugin, config-api, config-field,
-	// scheduler-plugin or annotation.
+	// flag, flag-value, feature-gate, admission-plugin, config-api,
+	// config-field, scheduler-plugin or annotation.
 	Carrier string `json:"carrier"`
 	// Source is the upstream page or changelog that says so.
 	Source string `json:"source"`
@@ -55,6 +55,10 @@ type removedRow struct {
 	// Seen are the refusals observed for options of a flag row, or for the
 	// gates of a feature-gate row.
 	Seen []seenRefusal `json:"seen,omitempty"`
+	// KubeadmRemoves links the upstream code by which kubeadm takes the option
+	// out of the kubelet's options during an upgrade. Such an option never
+	// blocks from kubeadm extraArgs.
+	KubeadmRemoves string `json:"kubeadmRemoves,omitempty"`
 	// ConfigSeen are the gates of a feature-gate row refused from a component
 	// configuration file; DistributionSeen the refusals seen on a distribution
 	// from its own configuration file.
@@ -108,6 +112,9 @@ type removedUse struct {
 	// declared one a routeNode sighting is of.
 	route        removedRoute
 	distribution string
+	// kubeadmRemoves is that of the row, for the kubelet. held says why a use
+	// that was seen does not block, and goes into its gap.
+	kubeadmRemoves, held string
 }
 
 // featureGatesSource is the upstream list of removed feature gates.
@@ -147,7 +154,7 @@ func (r *kubernetesRun) removedThingGaps(path *scanreport.Path, from, to string,
 	seen := map[string]*found{}
 	var order []string
 	add := func(use removedUse, source intake.Source, kind string) {
-		id := string(use.key) + "\x00" + use.what
+		id := string(use.key) + "\x00" + use.what + "\x00" + use.held
 		if existing := seen[id]; existing != nil {
 			existing.count++
 			return
@@ -189,7 +196,16 @@ func (r *kubernetesRun) removedThingGaps(path *scanreport.Path, from, to string,
 			if !applies(use) {
 				continue
 			}
-			blocks := r.blocksSeen(use, from, to, upstream) && !(use.route == routeNode && nodeReplaced(nodes, use))
+			blocks := r.blocksSeen(use, from, to, upstream)
+			if blocks {
+				switch {
+				case use.route == routeKubeadm && use.kubeadmRemoves != "":
+					blocks, use.held, use.source = false, "kubeadm removes it on upgrade", use.kubeadmRemoves
+				case use.route == routeNode:
+					use.held = nodeHeld(nodes, use)
+					blocks = use.held == "" && !nodeReplaced(nodes, use)
+				}
+			}
 			if use.blockOnly && !blocks {
 				continue
 			}
@@ -204,6 +220,7 @@ func (r *kubernetesRun) removedThingGaps(path *scanreport.Path, from, to string,
 					blocking[id] = block
 				}
 				block.indirect = block.indirect || use.route != routeCommand
+				block.kubeadmKubelet = block.kubeadmKubelet || use.route == routeKubeadm && use.seen.Component == "kubelet"
 				if !slices.Contains(block.sources, document.source) {
 					block.sources = append(block.sources, document.source)
 					source, kind := document.source, document.kind
@@ -213,7 +230,7 @@ func (r *kubernetesRun) removedThingGaps(path *scanreport.Path, from, to string,
 				}
 				continue
 			}
-			id := string(use.key) + "\x00" + use.what
+			id := string(use.key) + "\x00" + use.what + "\x00" + use.held
 			if counted[id] {
 				continue
 			}
@@ -276,6 +293,9 @@ func removedGap(use removedUse, kind string, source intake.Source, more string, 
 		fact = use.what + "; dockershim was " + use.verb + " " + release
 	case scanreport.GapRedirectedDriver:
 		fact = use.what + ", in-tree driver " + use.verb + " " + release
+	}
+	if use.held != "" && use.key == scanreport.GapRemovedThing {
+		return scanreport.NewGap(kubernetesSlug, nil, scanreport.GapRemovedThingHeld, fact, found, use.held, use.source)
 	}
 	return scanreport.NewGap(kubernetesSlug, nil, use.key, fact, found, use.source)
 }
@@ -685,6 +705,9 @@ func (c *collector) arguments(component string, tokens []string, field string) {
 					if d := c.direct; d != nil && d.component == component && d.options[name] {
 						use := &c.uses[len(c.uses)-1]
 						use.route, use.distribution, use.imageMinor = c.route, d.distribution, d.minor
+						if component == "kubelet" {
+							use.kubeadmRemoves = row.KubeadmRemoves
+						}
 						if c.route == routeNode {
 							use.seen = row.seenForDistribution(d.distribution, component, name, "")
 						} else {

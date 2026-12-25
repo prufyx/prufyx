@@ -240,7 +240,8 @@ type seenBlock struct {
 	use     removedUse
 	sources []intake.Source
 	// indirect: some source is not a component's own command line.
-	indirect bool
+	// kubeadmKubelet: some source gives it to the kubelet through kubeadm.
+	indirect, kubeadmKubelet bool
 }
 
 // blocksSeen reports whether this use blocks the upgrade: a complete sighting,
@@ -275,7 +276,7 @@ func (r *kubernetesRun) blocksSeen(use removedUse, from, to string, upstream boo
 	return false
 }
 
-// addSeenFindings records one finding for each seen option, at the first hop
+// addSeenFinding records one finding for each seen option, at the first hop
 // that reaches the release, with the later hops: the component refuses the
 // option on each of them. It reports false when no planned hop reaches the
 // release, so the use stays a gap.
@@ -309,6 +310,9 @@ func (r *kubernetesRun) addSeenFinding(path *scanreport.Path, block seenBlock) b
 	title, fix, computed := text(seen.Component, seen.Name, release, seen.Accepted, seen.Refused, seen.Date, seen.Message, block.use.source)
 	if block.indirect {
 		fix = scanreport.RemovedSettingFix(seen.Component, seen.Name, release, block.use.source, block.use.isGate)
+	}
+	if block.kubeadmKubelet {
+		fix = scanreport.RemovedKubeadmKubeletFix(seen.Name, release, block.use.source, block.use.isGate)
 	}
 	digested := []string{domain, id, seen.Message, seen.Accepted, seen.Refused, seen.Date, block.use.source}
 	if block.use.route == routeNode {

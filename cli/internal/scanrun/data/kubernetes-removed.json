@@ -175,7 +175,7 @@
     {"release": "1.27", "carrier": "flag", "components": ["kube-apiserver", "kubelet"], "names": ["master-service-namespace"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.27.md", "seen": [
       {"component": "kube-apiserver", "name": "master-service-namespace", "message": "Error: unknown flag: --master-service-namespace", "accepted": "1.26.15", "refused": "1.27.0", "date": "2026-12-24"}
     ]},
-    {"release": "1.27", "carrier": "flag", "components": ["kubelet"], "names": ["container-runtime"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.27.md", "seen": [
+    {"release": "1.27", "carrier": "flag", "components": ["kubelet"], "names": ["container-runtime"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.27.md", "kubeadmRemoves": "https://github.com/kubernetes/kubernetes/blob/v1.26.0/cmd/kubeadm/app/phases/upgrade/postupgrade.go", "seen": [
       {"component": "kubelet", "name": "container-runtime", "message": "\"command failed\" err=\"failed to parse kubelet flag: unknown flag: --container-runtime\"", "accepted": "1.26.15", "refused": "1.27.16", "date": "2026-12-24"}
     ], "distributionSeen": [
       {"distribution": "k3s", "component": "kubelet", "name": "container-runtime", "message": "Error: failed to parse kubelet flag: unknown flag: --container-runtime", "accepted": "1.26.15", "refused": "1.27.16", "date": "2026-12-24"}
@@ -233,7 +233,7 @@
       {"component": "kubelet", "name": "register-schedulable", "message": "\"command failed\" err=\"failed to parse kubelet flag: unknown flag: --register-schedulable\"", "accepted": "1.33.12", "refused": "1.34.11", "date": "2026-12-24"}
     ]},
 
-    {"release": "1.35", "carrier": "flag", "components": ["kubelet"], "names": ["pod-infra-container-image"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.35.md", "seen": [
+    {"release": "1.35", "carrier": "flag", "components": ["kubelet"], "names": ["pod-infra-container-image"], "source": "https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.35.md", "kubeadmRemoves": "https://github.com/kubernetes/kubernetes/blob/v1.35.0/cmd/kubeadm/app/cmd/phases/upgrade/postupgrade.go", "seen": [
       {"component": "kubelet", "name": "pod-infra-container-image", "message": "\"command failed\" err=\"failed to parse kubelet flag: unknown flag: --pod-infra-container-image\"", "accepted": "1.34.11", "refused": "1.35.8", "date": "2026-12-24"}
     ]},
 
