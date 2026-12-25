@@ -150,21 +150,44 @@ func (c *comparison) writePath(path []step) string {
 	return out.String()
 }
 
+// listedByName reports a path to one of the entries withoutNamed takes out.
+func listedByName(path []step) bool {
+	n := len(path)
+	if n < 3 || path[n-3].key != "metadata" {
+		return false
+	}
+	return path[n-2].key == "labels" && versionLabels[path[n-1].key] ||
+		path[n-2].key == "annotations" && strings.HasPrefix(path[n-1].key, "checksum/")
+}
+
 // stable returns copies of the two versions of one object in which every field
 // that differs between two renders of the same version holds the same mark, and
 // records those fields.
 func (c *comparison) stable(key identity, old, next intake.Document) (map[string]any, map[string]any) {
 	was, _ := deepCopy(old.Value).(map[string]any)
 	is, _ := deepCopy(next.Value).(map[string]any)
-	var paths [][]step
+	var installed, paths [][]step
 	if c.again != nil {
 		if second, found := secondOf(c.again, key); found {
-			movingPaths(old.Value, second.Value, nil, &paths)
+			movingPaths(old.Value, second.Value, nil, &installed)
+		}
+	}
+	// A version label or checksum annotation that moves on the installed side is
+	// not blanked: it is listed by its name, marked as differing on its own.
+	for _, path := range installed {
+		if !listedByName(path) {
+			paths = append(paths, path)
 		}
 	}
 	if c.nextAgain != nil {
 		if second, found := secondOf(c.nextAgain, key); found {
-			movingPaths(next.Value, second.Value, nil, &paths)
+			var proposed [][]step
+			movingPaths(next.Value, second.Value, nil, &proposed)
+			for _, path := range proposed {
+				if !listedByName(path) || !slices.ContainsFunc(installed, func(other []step) bool { return slices.Equal(path, other) }) {
+					paths = append(paths, path)
+				}
+			}
 		}
 	}
 	var fields []string
