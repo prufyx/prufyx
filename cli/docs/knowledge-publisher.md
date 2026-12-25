@@ -568,7 +568,7 @@ for the capability the client compiles. The one exception is the base
 capability: the publisher writes `baseCapabilityDigest` into the index of every
 package (and refuses to build when it cannot compute it), and a client whose own
 base capability is equal reads the package although its engine capability
-differs. `v0.1.0-beta.1` and `v0.1.0-beta.2` do this; `v0.1.0-beta.0` does not
+differs. `v0.1.0-beta.1`, `v0.1.0-beta.2` and `v0.1.0-beta.3` do this; `v0.1.0-beta.0` does not
 and refuses with exit `15`. The base capability binds hand-kept names of the
 engine contract, the policy and the admission rules, not their behaviour, and
 not the fact registry or the landscape: a changed meaning under an unchanged
@@ -589,10 +589,14 @@ neither: a client below it refuses the package before it reads anything else,
 exit `15`, "the package requires prufyx X or newer". A new base capability makes
 a released client refuse the package too. If the engine capability differs as
 well, it reports the capability mismatch, exit `15`. If the engine capability is
-equal, `v0.1.0-beta.1` and `v0.1.0-beta.2` cannot tell the two apart and report
-the index as unreadable, exit `15`, "too new for this prufyx: upgrade prufyx".
-A build that has the new base capability reads the live package as a capability
-mismatch, which the publish run goes on from (step 1 below).
+equal, `v0.1.0-beta.1`, `v0.1.0-beta.2` and `v0.1.0-beta.3` cannot tell the two
+apart and report the index as unreadable, exit `15`, "too new for this prufyx:
+upgrade prufyx". A build that has the new base capability reads the live package
+as a capability mismatch, which the publish run goes on from (step 1 below). So
+after a change of the base capability alone, with the engine capability equal,
+the oldest supported client (`v0.1.0-beta.3`) cannot report a capability
+mismatch: the feed stops for it at the next run in state mode, until the pin
+moves to a release that can.
 
 A package published before the change, without the base capability, no longer
 parses under the new build. The workflow therefore handles it in three steps (steps 2 and 3 hold no secret or
@@ -741,9 +745,13 @@ unused must stay fixed for as long as any client at or above the pin cannot read
 a change to them, because those checks run before the version is known and a
 client that fails them treats the package as an integrity failure. A client
 below the pin is no longer a supported client: every package names the pin, so
-it reads the field and gets the clean refusal instead, for any change to the
-index or the targets. The oldest-client gate above enforces the constraint for
-the clients that stay: a package it refuses is not published.
+it reads the field and gets the clean refusal instead (exit `15`), for a change
+to the index. A change to the targets is not always covered: `v0.1.0-beta.1` and
+`v0.1.0-beta.2` check the targets before the index, so a package that lists a
+community project they do not know (see Community project targets below) is an
+integrity failure for them (exit `3`), not the upgrade refusal; they change
+nothing and keep their knowledge. The oldest-client gate above enforces the
+constraint for the clients that stay: a package it refuses is not published.
 
 **Provider facts.** The provider fields of a distribution record (lifecycle,
 channels, deprecations) are readable only from the first release that has them
@@ -770,8 +778,9 @@ show what a released client does.
 **Listed changelog entries.** A `changelog.listed_entries` attestation (the
 family behind the L figures) is published only for clients from
 `cncfcheck.ListedFamilyFloor` on, a build-time constant that is above every
-release that predates the family and above the oldest supported client pin. A
-client that does not know the family would fail the package as an integrity
+release that predates the family; the oldest supported client pin is at or above
+it since `v0.1.0-beta.3`, and the package then names the pin (the publication
+floor), which is not below it. A client that does not know the family would fail the package as an integrity
 failure (exit `3`), so:
 
 - while the oldest supported client pin is below the floor, or unknown, the
@@ -793,8 +802,14 @@ The pinned-client behaviour is proved in CI, not by hand: the test job
 builds the client at the commit in `cli/knowledge/oldest-supported-client.txt`
 (`git archive` of that ref, `PRUFYX_PINNED_CLIENT_SRC`) and runs
 `TestOldestClientRefusesListedFamilyTooNew`, which needs that client to exit
-`15` ("upgrade prufyx to >= ...") on a package that carries the family, and `0`
-on a package it built itself. The floor is also checked against the real release
+`0` with `VERIFIED` on a package that carries the family and names the pin as
+its minimum, and on a package it built itself. The same test builds the
+releases below the pin (`v0.1.0-beta.1`, `v0.1.0-beta.2`) from their own
+commits, read from the history the job checks out in full with its tags
+(`git archive`; a missing commit fails the test, it never skips), and needs
+each of them to exit `15` ("upgrade prufyx to >= <pin>") on the same package
+and `0` on a package its own release code signed. The step runs with `-v`, so a
+skipped test shows in the log. The floor is also checked against the real release
 tags of the checkout (`TestListedFamilyFloorAgainstTheRealTags`): a tag that
 predates the family must be below the floor, a tag that holds it at or above;
 on CI an unreadable tag list fails the job.
@@ -834,7 +849,12 @@ not from a guess: each row is checked against the custom-resource table of the
 release tag, and the row of the pinned client against its pinned source tree
 (`TestOldestClientRefusesListedFamilyTooNewCommunityRow`). An oldest client that
 is not a version, or a release below the floor without a row, is refused before
-anything is signed, so the pin cannot move without its row. A targets
+anything is signed, so the pin cannot move without its row. With the pin at
+`v0.1.0-beta.3`, the floor itself, nothing is left out: a package may list a
+community project that `v0.1.0-beta.1` or `v0.1.0-beta.2` does not know, and
+those releases, which are no longer supported, answer it with an integrity
+failure (exit `3`) because they check the targets before the minimum client;
+every other package gives them the upgrade refusal (exit `15`). A targets
 directory that was not written by the publisher is held to the same rule: every
 command that reads `--targets-dir` (`prepare-targets`, `prepare-snapshot`,
 `prepare-timestamp`, `finalize-package`, `finalize-rotated-package`) takes

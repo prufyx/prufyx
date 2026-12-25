@@ -76,9 +76,12 @@ func baseCapabilityDigest(base bundle) string {
 // text changed, the engine did not): it is a capability mismatch, exactly as an
 // index of another engine capability is, and not an integrity failure. A mark
 // that is not a digest at all is damage and stays an integrity failure. A
-// build released before this distinction (v0.1.0-beta.1, v0.1.0-beta.2)
-// cannot make it: it refuses the index as unreadable, exit 15, "too new for
-// this prufyx: upgrade prufyx". Empty values: an empty own capability is
+// build released before this distinction (v0.1.0-beta.1, v0.1.0-beta.2 and
+// v0.1.0-beta.3, the oldest supported client) cannot make it: it refuses the
+// index as unreadable, exit 15, "too new for this prufyx: upgrade prufyx".
+// After a change of the base capability alone the feed therefore stops for the
+// oldest supported client at the next run in state mode, until the pin moves to
+// a release that tells the two apart. Empty values: an empty own capability is
 // refused (it would equal an empty index capability); an empty index mark is no
 // mark; an empty index capability never equals a non-empty own one.
 func admitIndexCapability(base bundle, indexCapability, indexBase, ownCapability string) (compat bool, err error) {

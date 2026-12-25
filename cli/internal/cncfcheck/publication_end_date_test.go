@@ -12,10 +12,15 @@ import (
 // oldest supported client is: every record of a publication (a rule, a line
 // attestation, a path policy, a served-API list) must carry a validUntil that
 // is a UTC RFC 3339 time, and the publisher admits the bytes it writes with the
-// same check a client applies. So an old client never meets "no end" and needs
-// no version gate for it. These tests hold that: no end date means no
+// same checks a client applies. So an old client never meets "no end" and needs
+// no version gate for it. These tests hold that BEHAVIOUR: no end date means no
 // publication, for every client version, and the same bundle with its end dates
-// is published.
+// is published. They do not prove any single check: several layers refuse a
+// missing or malformed end date (the rule parse, the line attestations and
+// served lists, the path policies, the end-date check of the external build),
+// and taking out one of them leaves these tests green because another refuses
+// first. They have no red proof per layer, on purpose, and no layer is changed
+// by the change that added them.
 
 // setEnd replaces (or removes) evidence.validUntil of one record document.
 // how "absent" removes the key; any other value is written as the JSON text.
