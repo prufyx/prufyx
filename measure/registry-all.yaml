@@ -1,0 +1,6 @@
+repos:
+  - github.com/argoproj/argo-cd
+  - github.com/cert-manager/cert-manager
+  - github.com/cilium/cilium
+  - github.com/grafana/grafana-operator
+  - github.com/prometheus-operator/prometheus-operator
