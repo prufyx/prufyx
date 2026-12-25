@@ -273,7 +273,7 @@ func TestFallbackWarningTrustAdvancedNamesTheOrdinaryCauseFirst(t *testing.T) {
 	if !strings.Contains(got, "An ordinary cause is a package with expired signed metadata: it is not used, so run `prufyx db update` later, when a newer package is published.") || strings.Contains(got, "Most often") {
 		t.Fatalf("the ordinary cause is not worded as one cause among others: %q", got)
 	}
-	for _, still := range []string{"written by a newer prufyx", "the selection was modified", "ran no other prufyx on this store"} {
+	for _, still := range []string{"written by a newer prufyx", "the selection was modified", "no other prufyx used this store", "an automatic one included"} {
 		if !strings.Contains(got, still) {
 			t.Fatalf("the warning lost %q: %q", still, got)
 		}
