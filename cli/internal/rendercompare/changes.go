@@ -442,7 +442,7 @@ func (c *comparison) settingImages(found *differences, object Object, path []str
 			what = "an argument"
 		}
 		found.elsewhere = append(found.elsewhere, otherImage{
-			where:  fmt.Sprintf("%s of %s, container %s", what, object, c.private(container)),
+			where:  fmt.Sprintf("%s of %s, container %s", what, object, c.shownKey(container)),
 			before: c.shownImage(old.image), after: c.shownImage(next.image),
 		})
 		old.blank()
