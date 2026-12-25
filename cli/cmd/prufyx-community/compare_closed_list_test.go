@@ -10,7 +10,7 @@ import (
 // closedHelm renders a workload and its settings with a made-up word, which
 // differs between the two chart versions, in places off the list of values that
 // may be printed.
-const closedHelm =`#!/usr/bin/env bash
+const closedHelm = `#!/usr/bin/env bash
 if [ "$1" = version ]; then echo v3.99.0; exit 0; fi
 word=zqxwold
 while [ "$#" -gt 0 ]; do
