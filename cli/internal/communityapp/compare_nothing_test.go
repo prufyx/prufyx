@@ -30,6 +30,12 @@ metadata: {name: web, namespace: shop}
 data: {level: info}
 `
 
+const nothingSecret = `apiVersion: v1
+kind: Secret
+metadata: {name: s, namespace: shop}
+stringData: {p: a}
+`
+
 const nothingDefinition = `apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata: {name: widgets.example.io}
@@ -59,8 +65,11 @@ func TestCompareNothingComparedFailsUnderBlocked(t *testing.T) {
 		"beside an unchanged workload":   {nothingCustom + "---\n" + compareDeployment, changed + "---\n" + compareDeployment, compareDeclared},
 		"beside an unchanged definition": {nothingDefinition + "---\n" + nothingCustom, nothingDefinition + "---\n" + changed, plain},
 		"a new object beside them":       {nothingConfig, nothingConfig + "---\n" + nothingPolicy, compareDeclared},
-		"beside an unchanged secret": {nothingCustom + "---\napiVersion: v1\nkind: Secret\nmetadata: {name: s, namespace: shop}\nstringData: {p: a}\n",
-			changed + "---\napiVersion: v1\nkind: Secret\nmetadata: {name: s, namespace: shop}\nstringData: {p: a}\n", compareDeclared},
+		"a secret's data alone": {nothingSecret, strings.ReplaceAll(nothingSecret, "p: a", "p: b"), compareDeclared},
+		"a secret's data and labels": {nothingSecret,
+			strings.ReplaceAll(strings.ReplaceAll(nothingSecret, "p: a", "p: b"), "name: s,", "name: s, labels: {tier: web},"), compareDeclared},
+		"beside a secret's data": {nothingCustom + "---\n" + nothingSecret, changed + "---\n" + strings.ReplaceAll(nothingSecret, "p: a", "p: b"), compareDeclared},
+		"beside an unchanged secret":  {nothingCustom + "---\n" + nothingSecret, changed + "---\n" + nothingSecret, compareDeclared},
 		"custom, declared nothing":  {nothingCustom, changed, []string{"--to", "kubernetes=1.34.0"}},
 		"custom, plain files":       {nothingCustom, changed, plain},
 		"custom, unused image":      {nothingCustom, changed, append([]string{"--project-image", "thanos=registry.example/thanos"}, compareDeclared...)},

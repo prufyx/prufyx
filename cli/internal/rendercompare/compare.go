@@ -360,7 +360,7 @@ func (c *comparison) repeatNotes() []string {
 	var out []string
 	for _, repeat := range all[:min(len(all), maxNamed)] {
 		out = append(out, fmt.Sprintf("%s, line %d: the label or annotation key %s is written again at line %d; the last one is read",
-			c.private(repeat.File), repeat.First, c.shownKey(repeat.Key), repeat.Last))
+			c.private(repeat.File), repeat.First, c.fieldKey(repeat.Key), repeat.Last))
 	}
 	if more := len(all) - maxNamed; more > 0 {
 		out = append(out, fmt.Sprintf("%d more label or annotation keys are written twice; the last one is read", more))

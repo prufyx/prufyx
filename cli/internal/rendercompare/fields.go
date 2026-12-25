@@ -80,7 +80,7 @@ func (c *comparison) walkFields(prefix string, at []string, a, b map[string]any,
 		path := prefix + keyName(key)
 		// In a custom resource which names the API gives is not known.
 		if c.hideNames && prefix != "metadata." && !(prefix == "" && slices.Contains([]string{"spec", "status", "metadata"}, key)) {
-			path = prefix + c.shownKey(key)
+			path = prefix + c.fieldKey(key)
 		}
 		both := (wasMap || !inOld) && (isMap || !inNew)
 		switch {
@@ -88,7 +88,7 @@ func (c *comparison) walkFields(prefix string, at []string, a, b map[string]any,
 			for _, name := range differing(was, is) {
 				_, had := was[name]
 				_, has := is[name]
-				out = append(out, path+" "+c.shownKey(name)+" "+fieldState(had, has))
+				out = append(out, path+" "+c.fieldKey(name)+" "+fieldState(had, has))
 			}
 		case both && slices.Contains([]string{"spec", "metadata", "template", "jobTemplate"}, key):
 			out = c.walkFields(path+".", append(slices.Clip(at), key), was, is, out)

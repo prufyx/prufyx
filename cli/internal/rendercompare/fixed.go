@@ -49,7 +49,7 @@ var apiResources = []string{"cpu", "memory", "storage", "ephemeral-storage", "po
 
 // customPath shows a field path of a custom resource. Which of its names the
 // API gives is not known, so under --redact only "spec" or "status" in front
-// and the image field at the end are written; the rest is one digest.
+// and the image field at the end are written; the rest is left out.
 func (c *comparison) customPath(path string) string {
 	if !c.in.Redact {
 		return c.fieldPath(path)
@@ -65,7 +65,7 @@ func (c *comparison) customPath(path string) string {
 		shown, names = append(shown, names[0]), names[1:]
 	}
 	if len(names) > 0 {
-		shown = append(shown, c.private(strings.Join(names, ".")))
+		shown = append(shown, withheld)
 	}
 	return strings.Join(append(shown, clean(last)), ".")
 }
@@ -75,7 +75,7 @@ func (c *comparison) customPath(path string) string {
 func readsAsName(path string) bool { return isFieldName(strings.ReplaceAll(path, `"`, "")) }
 
 // fieldPath shows a field path; under --redact the names of the user in it are
-// one digest. A key that is no name, such as a flow entry written without a
+// left out. A key that is no name, such as a flow entry written without a
 // space, can hold a value: it is not printed, wherever it stands in the path.
 func (c *comparison) fieldPath(path string) string {
 	// Under a definition's schema every name is the user's.
@@ -88,7 +88,7 @@ func (c *comparison) fieldPath(path string) string {
 		if !readsAsName(rest) {
 			return clean(head) + "." + withheld
 		}
-		return clean(head) + "." + c.private(rest)
+		return clean(head) + "." + withheld
 	}
 	if !readsAsName(path) {
 		head := path[:strings.IndexAny(path+".", ".[")]
@@ -106,12 +106,11 @@ func (c *comparison) fieldPath(path string) string {
 		if open := strings.LastIndexByte(path[:cut], '['); open >= at[0] {
 			cut = open + 1
 		}
-		name := strings.Trim(path[cut:], `"]`)
 		if c.in.Redact {
-			return clean(path[:cut-1]) + "." + c.private(name)
+			return clean(path[:cut-1]) + "." + withheld
 		}
 	} else if at := keyedByUser.FindStringIndex(path); at != nil && c.in.Redact && !slices.Contains(apiResources, path[at[1]:]) {
-		return clean(path[:at[1]-1]) + "." + c.private(path[at[1]:])
+		return clean(path[:at[1]-1]) + "." + withheld
 	}
 	return clean(path)
 }
