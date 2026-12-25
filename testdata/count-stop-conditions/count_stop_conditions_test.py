@@ -196,6 +196,11 @@ class Conditions(unittest.TestCase):
         self.assertEqual(states(base())[0]["C9"], "n/d")
         self.assertEqual(states(base(), {"project": "p", "old": "1.2.4", "new": "1.2.3"})[0]["C9"], "STOP")
         self.assertEqual(states(base(), {"project": "p", "old": "1.2.4", "new": "2.0.0"})[0]["C9"], "STOP")
+        same = {"project": "p", "old": "1.2.4", "new": "1.2.4"}
+        self.assertEqual(states(base(), same)[0]["C9"], "met")  # no program changes
+        other = base()
+        programs_change(other)
+        self.assertEqual(states(other, same)[0]["C9"], "n/d")  # another program changes
         self.assertEqual(states(base(), {"project": "p", "old": "1.2.4", "new": "x"})[0]["C9"], "n/d")
         rep = base()
         rep["declared"]["from"] = "kubernetes=1.33.0"

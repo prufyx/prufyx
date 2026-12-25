@@ -445,8 +445,13 @@ def evaluate(rep, step=None):
         old, new = _semver(step.get("old")), _semver(step.get("new"))
         if not isinstance(step.get("project"), str) or not step["project"] or old is None or new is None:
             t.und("C9", "step-file-not-read")
-        elif new <= old:
+        elif new < old:
             t.stop("C9", "not-higher")
+        elif new == old:
+            # "At most one project changes its version": none is allowed when
+            # the report also shows that no program changes.
+            if not no_program:
+                t.und("C9", "same-version-but-a-program-changes")
         elif new[0] != old[0]:
             t.stop("C9", "first-number-changes")
         if len(repos) > 1:
