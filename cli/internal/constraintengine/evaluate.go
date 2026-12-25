@@ -21,7 +21,21 @@ import (
 // those components. With both present, the report enumerates per component
 // what was evaluated and what was not, and may report SCOPE_COMPLETE_PASS or
 // BLOCKED over the declared scope only.
+//
+// Evaluate reads the rules and the upgrade order limits only; it is what an
+// extractor proves its own rules with. A verdict shown to a user comes from
+// EvaluateUpgrade.
 func Evaluate(input Input, rules RuleSet, now time.Time) (Report, error) {
+	return evaluate(input, rules, now, false)
+}
+
+// EvaluateUpgrade is Evaluate for an answer about a user's upgrade: it also
+// withholds the PASS of a step with an open matter (pass_limits.go).
+func EvaluateUpgrade(input Input, rules RuleSet, now time.Time) (Report, error) {
+	return evaluate(input, rules, now, true)
+}
+
+func evaluate(input Input, rules RuleSet, now time.Time, openMatters bool) (Report, error) {
 	if !input.Valid() || !rules.Valid() || input.registryDigest == "" || input.registryDigest != rules.registryDigest || now.IsZero() || now.Location() != time.UTC || now.Nanosecond() != 0 {
 		return Report{}, fmt.Errorf("evaluation capability or clock: %w", ErrIntegrity)
 	}
@@ -45,6 +59,9 @@ func Evaluate(input Input, rules RuleSet, now time.Time) (Report, error) {
 		for _, candidate := range rules.document.Rules {
 			if candidate.ID == claims[index].RuleID {
 				claims[index] = withholdPass(input.document, packagedOrderLimits, candidate.Subject.Component, claims[index])
+				if openMatters {
+					claims[index] = withholdUnconfirmed(input.document, candidate.Subject.Component, claims[index])
+				}
 			}
 		}
 	}

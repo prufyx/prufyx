@@ -530,7 +530,11 @@ func (r *helmChartRun) hop(hop upgradepath.Hop, chart *scanreport.PathChart, onl
 			r.report.Passes = append(r.report.Passes, scanreport.Pass{RuleID: rule.Scope.ID, Component: r.slug, Hop: ref})
 		case "UNKNOWN":
 			if constraintengine.OrderLimitWithheld(claim) {
-				result.Reasons = append(result.Reasons, r.gap(&ref, scanreport.GapUpgradeOrderLimit, claim.NextAction))
+				key := scanreport.GapUpgradeOrderLimit
+				if constraintengine.PassLimitText(claim.NextAction) {
+					key = scanreport.GapUpgradeNotConfirmed
+				}
+				result.Reasons = append(result.Reasons, r.gap(&ref, key, claim.NextAction))
 			}
 			result.Reasons = append(result.Reasons, r.unknown(rule, claim, prepared, ref)...)
 		case constraintengine.StatusNoKnownIssue:

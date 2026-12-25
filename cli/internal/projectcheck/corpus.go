@@ -381,7 +381,7 @@ func assessScopeWith(b bundle, attestationRaw, inputRaw []byte, now time.Time) (
 	if err != nil {
 		return ScopeReport{}, ErrInvalid
 	}
-	result, err := constraintengine.Evaluate(input, rules, now)
+	result, err := constraintengine.EvaluateUpgrade(input, rules, now)
 	if err != nil {
 		return ScopeReport{}, ErrInvalid
 	}

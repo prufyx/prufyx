@@ -552,7 +552,7 @@ func checkWithBundleRoute(b bundle, project string, inputRaw []byte, now time.Ti
 	if err != nil {
 		return Report{}, ErrIntegrity
 	}
-	result, err := constraintengine.Evaluate(input, rules, now)
+	result, err := constraintengine.EvaluateUpgrade(input, rules, now)
 	if err != nil {
 		return Report{}, ErrInvalid
 	}
@@ -563,7 +563,11 @@ func checkWithBundleRoute(b bundle, project string, inputRaw []byte, now time.Ti
 		nextAction = "no reviewed rule matches this exact project transition; retain UNKNOWN or add independently reviewed embedded rule metadata"
 	}
 	// The engine has already withheld every PASS of such a pair; say why here
-	// too, also when no rule matches it.
+	// too, also when no rule matches it. An order limit is said before an
+	// open matter.
+	if why, open := constraintengine.UpgradePassLimit(identity.Component, from, to); open {
+		nextAction = why
+	}
 	if why, broken := constraintengine.UpgradeOrderLimit(identity.Component, from, to); broken {
 		nextAction = why
 	}

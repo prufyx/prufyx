@@ -26,14 +26,17 @@ const (
 	orderReleaseOrder = "release-order"
 )
 
-// OrderLimitText reports whether a next action is the sentence of an upgrade
-// order limit.
-func OrderLimitText(action string) bool { return strings.HasPrefix(action, orderLimitPrefix) }
+// OrderLimitText reports whether a next action is the sentence of a limit
+// that withholds a PASS: an upgrade order limit or an open matter
+// (pass_limits.go).
+func OrderLimitText(action string) bool {
+	return strings.HasPrefix(action, orderLimitPrefix) || PassLimitText(action)
+}
 
-// OrderLimitWithheld reports whether a claim is UNKNOWN because an upgrade
-// order limit withheld its PASS. It shares its reason code with rules for
-// other transitions, so a renderer must ask this before it collapses one:
-// the sentence naming the limit and its source has to stay visible.
+// OrderLimitWithheld reports whether a claim is UNKNOWN because such a limit
+// withheld its PASS. It shares its reason code with rules for other
+// transitions, so a renderer must ask this before it collapses one: the
+// sentence naming the limit and its source has to stay visible.
 func OrderLimitWithheld(claim Claim) bool {
 	return claim.Status == "UNKNOWN" && claim.ReasonCode == orderLimitReason && OrderLimitText(claim.NextAction)
 }
