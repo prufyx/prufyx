@@ -49,16 +49,15 @@ func TestBotApprovalNeverAdmitsAnAttestingTarget(t *testing.T) {
 			attestRun(t, withCore).refused(t, attestRefusal, nil)
 		})
 	}
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", ".github", "workflows", "knowledge-gate.yml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if found := regexp.MustCompile(`(?i)bot[-_]attest`).Find(raw); found != nil {
-		t.Errorf("the workflow still carries %s", found)
-	}
-	var out strings.Builder
-	if _, err := cmdVerify([]string{"--bot-attest", "on"}, DefaultLayout(), os.Getenv, &out); err == nil || !strings.Contains(err.Error(), "not defined") {
-		t.Errorf("the command still knows --bot-attest: %v", err)
+	// Neither the workflow, the command nor the document names a switch.
+	for _, p := range []string{filepath.Join("..", "..", "..", "..", ".github", "workflows", "knowledge-gate.yml"), "cli.go", filepath.Join("..", "..", "..", "docs", "knowledge-gate.md")} {
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if found := regexp.MustCompile(`(?i)bot[-_]attest`).Find(raw); found != nil {
+			t.Errorf("%s still carries %s", p, found)
+		}
 	}
 }
 
@@ -98,8 +97,8 @@ func TestBotAttestApprovalRefused(t *testing.T) {
 		opts       func(o *Options)
 	}{
 		{name: "nothing else wrong", want: attestRefusal},
-		{name: "the gate kind is paused", want: "paused", opts: func(o *Options) { o.BotSignerPausedKinds = "gatePaths" }},
-		{name: "the bot signer is paused", want: "paused", opts: func(o *Options) { o.BotSignerPaused = true }},
+		{name: "the gate kind is paused", want: attestRefusal, opts: func(o *Options) { o.BotSignerPausedKinds = "gatePaths" }},
+		{name: "the bot signer is paused", want: attestRefusal, opts: func(o *Options) { o.BotSignerPaused = true }},
 		{name: "inside the waiting time", want: attestRefusal, break_: func(c *coreRun) {
 			c.evidence.Comments[0] = c.announcementAt(gateNow.Add(-11 * time.Hour))
 		}},
