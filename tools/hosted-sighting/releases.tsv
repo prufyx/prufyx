@@ -2,6 +2,7 @@
 # Releases that chart versions of 2025-12-01 to 2026-12-25 name. Left out: prometheus-operator and
 # prometheus-config-reloader v0.95.1 (the index has several linux/amd64 entries and no linux/arm64 one),
 # so their step v0.94.2 to v0.95.2 spans a release that is not listed.
+# cert-manager: the versions its own GitHub release list shows as published in the same time.
 external-secrets	v1.1.1	sha256:134c59e0ba1f608df49c0468ad1288de2136dae7a21e20384960660fa01fe442
 external-secrets	v1.2.0	sha256:9d9ef89a7e3832345039fbf49782f89e86f36f90b2aefaad1d7e84b364f1a019
 external-secrets	v1.2.1	sha256:d08900507c391f4e92f6a1ff7e2df076b661627cf9084539f3c017630deb7d78
