@@ -14,7 +14,8 @@ spec:
     image:
       description: >-
         An image holding bash, git, helm, kustomize and a prufyx that has this
-        form of compare. No such image is published yet, so there is no default.
+        form of compare (release v0.1.0-beta.4 or later). The release publishes no
+        image, so there is no default.
     stage:
       default: test
     to:

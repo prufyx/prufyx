@@ -121,8 +121,8 @@ inputs:
       the runner's own helm and kustomize where a chart or a kustomization is
       rendered. The report goes to the job summary; nothing is written to the
       pull request. It takes to, from, config, distribution and redact from the
-      inputs of those names (check out with fetch-depth: 0). Needs a prufyx that
-      has this form of compare. Off by default. With no paths and none of the
+      inputs of those names (check out with fetch-depth: 0). Needs release
+      v0.1.0-beta.4 or later, or version: source. Off by default. With no paths and none of the
       scan's own inputs, only this check runs; with any of them the scan runs
       as well, and the job fails if either of the two fails. Without to this
       check still says what changes.
