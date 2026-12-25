@@ -13,6 +13,26 @@ name: Hosted sighting
 on:
   workflow_dispatch:
     inputs:
+      program:
+        description: the one program this run observes
+        required: true
+        type: choice
+        options:
+          - external-secrets
+          - traefik
+          - prometheus-operator
+          - prometheus-config-reloader
+          - prometheus
+          - alertmanager
+          - node-exporter
+          - kube-state-metrics
+          - loki
+          - argocd-server
+          - argocd-repo-server
+          - argocd-application-controller
+          - argocd-applicationset-controller
+          - argocd-notifications
+          - cert-manager
       platform:
         description: the one platform this run observes
         required: true
@@ -30,7 +50,7 @@ run-name: Hosted sighting ${{ inputs.platform }} ${{ inputs.request }}
 permissions: {}
 
 concurrency:
-  group: hosted-sighting-${{ inputs.platform }}
+  group: hosted-sighting-${{ inputs.platform }}-${{ inputs.program }}
   cancel-in-progress: false
 
 jobs:
@@ -62,13 +82,14 @@ jobs:
         env:
           SIGHTING_REQUEST: ${{ inputs.request }}
           PLATFORM: ${{ inputs.platform }}
+          PROGRAM: ${{ inputs.program }}
         run: |
           set -euo pipefail
           # Nothing printed while foreign programs run is read as a workflow command.
           stop="$(openssl rand -hex 16)"
           echo "::stop-commands::${stop}"
           status=0
-          python3 -I "${RUNNER_TEMP}/src/tools/hosted-sighting/sighting.py" --platform "${PLATFORM}" \
+          python3 -I "${RUNNER_TEMP}/src/tools/hosted-sighting/sighting.py" --program "${PROGRAM}" --platform "${PLATFORM}" \
             --releases "${RUNNER_TEMP}/src/tools/hosted-sighting/releases.tsv" \
             --out "${RUNNER_TEMP}/sighting" || status=$?
           echo "::${stop}::"
