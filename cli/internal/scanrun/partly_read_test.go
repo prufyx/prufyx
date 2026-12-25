@@ -74,16 +74,23 @@ func TestPartlyReadRemovedAPIBlocks(t *testing.T) {
 	}
 }
 
-// A literal document with no removed version adds no gap, is named, and is
-// not counted as read.
-func TestPartlyReadCleanAddsNoUnknown(t *testing.T) {
-	base, _ := partlyScan(t, map[string]string{"cm.yaml": partlyConfigMap})
-	result, request := partlyScan(t, map[string]string{"cm.yaml": partlyConfigMap, "web.yaml": partlyDeployment}, "--fail-on", "blocked")
-	if got, want := joinedGaps(result.Report), joinedGaps(base.Report); got != want || result.Report.Verdict != base.Report.Verdict {
-		t.Fatalf("gaps %q verdict %s, without the document %q %s", got, result.Report.Verdict, want, base.Report.Verdict)
+// wantUnread asserts that a run is UNKNOWN and keeps exit 11 under blocked.
+func wantUnread(t *testing.T, name string, manifests map[string]string) Result {
+	t.Helper()
+	result, request := partlyScan(t, manifests, "--fail-on", "blocked")
+	if code := request.ExitCode(result.Report, result.Exit); result.Report.Verdict != scanreport.VerdictUnknown || code != scanreport.ExitUnknown ||
+		result.Report.Summary.UnrenderedDocuments != 1 || !strings.Contains(joinedGaps(result.Report), scanreport.ReasonDocumentsTemplated) {
+		t.Errorf("%s: verdict %s, exit %d, unrendered %d, gaps %s", name, result.Report.Verdict, code, result.Report.Summary.UnrenderedDocuments, joinedGaps(result.Report))
 	}
+	return result
+}
+
+// A literal document with no removed version is named and keeps the run
+// UNKNOWN: only the removed-API check read it.
+func TestPartlyReadCleanStaysUnknown(t *testing.T) {
+	result := wantUnread(t, "deployment beside read", map[string]string{"cm.yaml": partlyConfigMap, "web.yaml": partlyDeployment})
 	summary := result.Report.Summary
-	if summary.DocumentsRead != 1 || summary.UnrenderedDocuments != 0 || len(result.Report.Omitted) != 1 {
+	if summary.DocumentsRead != 1 || len(result.Report.Findings) != 0 || len(result.Report.Omitted) != 1 {
 		t.Fatalf("summary %+v omitted %+v", summary, result.Report.Omitted)
 	}
 	if entry := result.Report.Omitted[0]; !entry.PartlyRead || entry.APIVersion != "apps/v1" || entry.Kind != "Deployment" {
@@ -93,16 +100,52 @@ func TestPartlyReadCleanAddsNoUnknown(t *testing.T) {
 	if !strings.Contains(human, "apps/v1 Deployment   partly read: removed-API check only") || strings.Contains(human, "${PORT}") {
 		t.Fatalf("human:\n%s", human)
 	}
-	if code := request.ExitCode(result.Report, result.Exit); code != scanreport.ExitPass {
-		t.Fatalf("exit %d", code)
+}
+
+// A document that is partly read on its own, where the gap stays, is counted
+// as not read in full: exit 11 under blocked.
+func TestPartlyReadSingleDocumentKeepsExit(t *testing.T) {
+	served := strings.Replace(partlyCronJob, "batch/v1beta1", "batch/v1", 1)
+	wantUnread(t, "served CronJob alone", map[string]string{"cron.yaml": served})
+	wantUnread(t, "Deployment alone", map[string]string{"web.yaml": partlyDeployment})
+}
+
+// The other checks read documents of every kind, so a dropped document beside
+// a read one never passes, whatever it holds.
+func TestPartlyReadUnreadByOtherChecks(t *testing.T) {
+	for name, content := range map[string]string{
+		"removed volume type":   "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: web}\nspec:\n  template:\n    spec:\n      volumes: [{name: g, gitRepo: {repository: r}}]\n      containers: [{name: web, image: 'example.invalid/web:${TAG}'}]\n",
+		"kubeadm configuration": "apiVersion: kubeadm.k8s.io/v1beta3\nkind: ClusterConfiguration\napiServer:\n  extraArgs: {feature-gates: \"${GATES}\"}\n",
+		"ConfigMap":             "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: c}\ndata: {args: 'kube-apiserver ${EXTRA}'}\n",
+		"custom kind":           "apiVersion: example.invalid/v1\nkind: Widget\nmetadata: {name: '${NAME}'}\n",
+	} {
+		wantUnread(t, name, map[string]string{"cm.yaml": partlyConfigMap, "other.yaml": content})
+	}
+}
+
+// Template text anywhere in what may be a Kubernetes object, with a kind that
+// is not a literal string, is not read: exit 11 under blocked.
+func TestPartlyReadKindNotAString(t *testing.T) {
+	for name, content := range map[string]string{
+		"kind is a map":        "apiVersion: v1\nkind: {name: \"${KIND}\"}\nmetadata: {name: n}\n",
+		"kind is a list":       "apiVersion: v1\nkind: [\"${KIND}\"]\nmetadata: {name: n}\n",
+		"kind is empty":        "apiVersion: batch/v1beta1\nkind:\nmetadata: {name: \"${N}\"}\n",
+		"no kind":              "apiVersion: batch/v1beta1\nmetadata: {name: \"{{ .N }}\"}\n",
+		"templated keys":       "\"${A}\": batch/v1beta1\n\"${K}\": CronJob\n",
+		"template text only":   "\"{{ include \\\"app.cronjob\\\" . }}\"\n",
+		"list of templates":    "- \"${DOC}\"\n",
+		"apiVersion is a map":  "apiVersion: {v: \"${V}\"}\nkind: CronJob\n",
+		"kind is a flow marker": "apiVersion: v1\nkind: {{ .Values.kind }}\n",
+	} {
+		wantUnread(t, name, map[string]string{"cm.yaml": partlyConfigMap, "other.yaml": content})
 	}
 }
 
 // Dropped documents alone never pass.
 func TestPartlyReadAloneNeverPasses(t *testing.T) {
-	result, _ := partlyScan(t, map[string]string{"web.yaml": partlyDeployment})
-	if result.Report.Verdict != scanreport.VerdictUnknown || len(result.Report.Passes) != 0 || !strings.Contains(joinedGaps(result.Report), scanreport.ReasonDocumentsTemplated) {
-		t.Fatalf("verdict %s gaps %s passes %+v", result.Report.Verdict, joinedGaps(result.Report), result.Report.Passes)
+	result := wantUnread(t, "alone", map[string]string{"web.yaml": partlyDeployment})
+	if len(result.Report.Passes) != 0 {
+		t.Fatalf("passes %+v", result.Report.Passes)
 	}
 }
 

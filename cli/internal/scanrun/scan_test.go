@@ -184,7 +184,7 @@ func TestScanPassPreconditions(t *testing.T) {
 			"apply not required":       {full, nil, []string{"--distribution", "official_upstream", "--resource-scope-complete"}, "DECLARATION_MISSING"},
 			"distribution not set":     {full, nil, []string{"--resource-scope-complete", "--target-api-apply-required"}, "DECLARATION_MISSING"},
 			"custom build":             {full, nil, []string{"--distribution", "custom_build", "--resource-scope-complete", "--target-api-apply-required"}, "DISTRIBUTION_NOT_COVERED"},
-			"one templated document":   {full, map[string]string{"chart.yaml": templatedConfigMap}, declared, "DOCUMENTS_TEMPLATED"},
+			"one templated document":   {full, map[string]string{"chart.yaml": "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: '{{ .Release.Name }}'}\n"}, declared, "DOCUMENTS_TEMPLATED"},
 			"one unparseable file":     {full, map[string]string{"chart.yaml": "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: {{ .Release.Name }}\n"}, declared, "DOCUMENTS_TEMPLATED"},
 			"one nested list":          {full, map[string]string{"list.yaml": "apiVersion: v1\nkind: List\nitems:\n- {apiVersion: v1, kind: List, items: [{apiVersion: batch/v1, kind: Job}]}\n"}, declared, "DOCUMENTS_NOT_EVALUATED"},
 			"one unresolved list":      {full, map[string]string{"list.yaml": "apiVersion: v1\nkind: List\nitems: []\n"}, declared, "DOCUMENTS_NOT_EVALUATED"},
