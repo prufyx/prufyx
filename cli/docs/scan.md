@@ -88,8 +88,8 @@ served API versions name stable (GA) versions only, so the answer also names
 `API_VERSION_NOT_REVIEWED`: it can be `BLOCKED` or "not every area checked",
 but not a pass on that basis. The knowledge built into a binary has a first and
 a last day: the pinned time must lie between the day its lists and rules were
-last reviewed and the day the first of them ends (for the beta.3 build from
-2026-12-24 to 2027-01-25, see `prufyx db status`). At a pinned time before the
+last reviewed and the day the first of them ends (for the beta.3 build after
+2026-12-24 and before 2027-01-25, see `prufyx db status`). At a pinned time before the
 first day the same command answers `UNKNOWN` (exit `11`, `PATH_POLICY_NOT_CURRENT`
 with `clock_before_review`); without `--now` the time of the run is used.
 `applyset.yaml:1` is the line of the CronJob's
