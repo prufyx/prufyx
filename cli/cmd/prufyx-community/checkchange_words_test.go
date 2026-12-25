@@ -10,7 +10,7 @@ import (
 )
 
 // compareOnly are the flags of compare that check-change does not have.
-var compareOnly = regexp.MustCompile(`--(old|new|old-again|new-again|renders-include-crds|plain-files|rendered-for|project-image|require-basis|fail-on)\b`)
+var compareOnly = regexp.MustCompile(`--(old|new|old-again|new-again|renders-include-crds|plain-files|rendered-for|project-image|require-basis)\b`)
 
 func noForeignFlag(t *testing.T, c change, args ...string) string {
 	t.Helper()

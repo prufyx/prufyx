@@ -1403,6 +1403,16 @@ var fieldName = regexp.MustCompile(`^[A-Za-z0-9._/\[\]-]*$`)
 // entry written without a space, can hold a value and is not printed.
 func isFieldName(key string) bool { return fieldName.MatchString(key) }
 
+// fieldKey is the name of a field, or a key in a path of fields, as the report
+// prints it. Under --redact it is left out: a digest of a short name can be
+// guessed.
+func (c *comparison) fieldKey(key string) string {
+	if c.in.Redact || !isFieldName(key) {
+		return withheld
+	}
+	return clean(key)
+}
+
 // shownKey is a key of a map as the report prints it.
 func (c *comparison) shownKey(key string) string {
 	if !isFieldName(key) {

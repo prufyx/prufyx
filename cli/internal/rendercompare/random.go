@@ -132,7 +132,17 @@ func secondOf(again *render, key identity) (intake.Document, bool) {
 // knows: elsewhere it is a value of the files.
 func (c *comparison) writePath(entryNames bool, path []step) string {
 	var out strings.Builder
-	for _, one := range path {
+	for index, one := range path {
+		// Under --redact which keys the user chose is not known here: only the
+		// parts every object has are written, and nothing below them.
+		if c.in.Redact && one.name == "" && one.key != "" &&
+			(index > 0 || !slices.Contains([]string{"spec", "status", "metadata", "data", "stringData", "binaryData"}, one.key)) {
+			if out.Len() > 0 {
+				out.WriteString(".")
+			}
+			out.WriteString(withheld)
+			break
+		}
 		switch {
 		case one.name != "" && !entryNames:
 			out.WriteString("[?]")
@@ -143,7 +153,7 @@ func (c *comparison) writePath(entryNames bool, path []step) string {
 				out.WriteString(".")
 			}
 			if shownKey(one.key) {
-				out.WriteString(c.private(one.key))
+				out.WriteString(clean(one.key))
 			} else {
 				out.WriteString("?")
 			}
