@@ -113,6 +113,37 @@ class Committed(unittest.TestCase):
         self.assertEqual(values, {"renovate": {"renovate": {"config": '{"token":"..."}'}},
                                   "victoria-metrics-distributed": {"fullnameOverride": "vmd"}})
 
+    def test_forced_documented_commands_are_chart_settings(self):
+        """These two projects document `kubectl apply --server-side --force-conflicts`, the command the lane runs for a
+        step with no files. Every pair of theirs whose definitions differ gets it."""
+        steps, entries = made(*(asked.one(chart, repository=repository, definitions="differ") for chart, repository in (
+            ("grafana-operator", "oci://ghcr.io/grafana/helm-charts"),
+            ("fluent-operator", "https://fluent.github.io/helm-charts"))))
+        kind_requests.apply_settings(kind_requests.read_settings(HERE / "kind_chart_settings.json"), steps, entries)
+        for step in steps.values():
+            by_hand = step["chart"].get("definitionsApply", {})
+            self.assertEqual((by_hand.get("when"), "files" in by_hand), ("before", False), step["id"])
+
+    def test_commands_documented_without_force_are_pinned_files_of_the_new_release(self):
+        """kube-prometheus-stack and ps-operator document `kubectl apply --server-side` alone: the lane must not force
+        it, so every step of theirs whose definitions differ names the files of the new release, pinned."""
+        doc = kind_requests.read(HERE / "kind_requests.json")
+        table = kind_requests.read_settings(HERE / "kind_chart_settings.json")
+        counts = {}
+        for one in doc["steps"]:
+            if one["chart"] not in ("kube-prometheus-stack", "ps-operator") or one["definitions"] != "differ":
+                continue
+            pair = "%s %s to %s" % (one["chart"], one["from"], one["to"])
+            self.assertNotIn((one["chart"], one["repository"].rstrip("/")), table, pair)
+            self.assertIn("files", one.get("definitionsApply", {}), pair)
+            # both percona charts and operators carry one version number; the stack's 96 line ships operator v0.96.0
+            version = "/v0.96.0/" if one["chart"] == "kube-prometheus-stack" else "/v%s/" % one["to"]
+            urls = [f["url"] for f in one["definitionsApply"]["files"]]
+            self.assertTrue(all(version in url for url in urls), pair)
+            self.assertEqual(len(urls), 10 if one["chart"] == "kube-prometheus-stack" else 1, pair)
+            counts[one["chart"]] = counts.get(one["chart"], 0) + 1
+        self.assertEqual(counts, {"kube-prometheus-stack": 7, "ps-operator": 10})
+
     def test_project_steps_apply_the_documented_definitions(self):
         doc = json.loads((HERE / "kind_queue_definitions.json").read_text())
         for project in ("antrea", "node-feature-discovery", "scylla-operator"):
