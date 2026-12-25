@@ -230,15 +230,6 @@ func (i Identity) Component() string {
 	return "pkg:github/" + asciiLower(display)
 }
 
-// licenseLabel is the licence as shown to a user: NOASSERTION is "not
-// identified".
-func (i Identity) licenseLabel() string {
-	if i.License == NoAssertion {
-		return "not identified"
-	}
-	return i.License
-}
-
 // check validates one row on its own.
 func (i Identity) check() *Refusal {
 	owner, name, ok := splitRepository(i.Repository)
@@ -505,12 +496,6 @@ func (t *Taken) AddComponent(source, component string) {
 // SlugSource names the source that holds slug.
 func (t Taken) SlugSource(slug string) (string, bool) {
 	source, ok := t.slugs[slug]
-	return source, ok
-}
-
-// componentSource names the source that holds component.
-func (t Taken) componentSource(component string) (string, bool) {
-	source, ok := t.components[asciiLower(component)]
 	return source, ok
 }
 

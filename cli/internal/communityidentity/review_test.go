@@ -30,8 +30,11 @@ func TestNonAsciiNameResolvesToNothing(t *testing.T) {
 	}
 	taken := NewTaken()
 	taken.AddComponent("landscape", "pkg:github/kube/state-metrics")
-	if source, held := taken.componentSource("pkg:github/" + kelvin + "ube/state-metrics"); held {
+	if source, held := taken.Components()["pkg:github/"+kelvin+"ube/state-metrics"]; held {
 		t.Errorf("a non-ASCII component was found held by %s", source)
+	}
+	if clashes := listOf(t, identityFor(t, "kube", "state-metrics", 11)).Clashes(taken); len(clashes) == 0 {
+		t.Error("the ASCII component is not held")
 	}
 }
 
@@ -58,7 +61,7 @@ func TestZeroTakenDoesNotPanic(t *testing.T) {
 	if _, held := taken.SlugSource("a"); held {
 		t.Fatal("a zero set holds a slug")
 	}
-	if _, held := taken.componentSource("pkg:github/a/b"); held {
+	if _, held := taken.Components()["pkg:github/a/b"]; held {
 		t.Fatal("a zero set holds a component")
 	}
 	taken.AddSlug("landscape", "a-b")
@@ -66,7 +69,7 @@ func TestZeroTakenDoesNotPanic(t *testing.T) {
 	if source, held := taken.SlugSource("a-b"); !held || source != "landscape" {
 		t.Fatalf("slug source %q %v", source, held)
 	}
-	if source, held := taken.componentSource("pkg:github/a/b"); !held || source != "landscape" {
+	if source, held := taken.Components()["pkg:github/a/b"]; !held || source != "landscape" {
 		t.Fatalf("component source %q %v", source, held)
 	}
 	l := listOf(t, identityFor(t, "a", "b", 5))

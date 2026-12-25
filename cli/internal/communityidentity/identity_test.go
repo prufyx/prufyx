@@ -83,9 +83,6 @@ func TestValidFileLoadsAndRoundTrips(t *testing.T) {
 	} else if reparsed, err := Parse(again); err != nil || reparsed.Len() != 1 {
 		t.Fatalf("round trip: %v", err)
 	}
-	if got := (Identity{License: NoAssertion}).licenseLabel(); got != "not identified" {
-		t.Fatalf("label %q", got)
-	}
 }
 
 func TestComponentIsLowerCaseAndDisplayKeepsSpelling(t *testing.T) {

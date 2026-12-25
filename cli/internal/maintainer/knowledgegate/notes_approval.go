@@ -50,7 +50,9 @@ var notesComponentRE = regexp.MustCompile(`^pkg:github/[a-z0-9][a-z0-9._-]{0,99}
 // errNotesApprovalID is the refusal of a component that has no approval id.
 var errNotesApprovalID = errors.New("the component has no release notes approval id")
 
-// maxNotesApprovalID is the longest id an approval record may name.
+// maxNotesApprovalID is the longest id an approval record may name (the length
+// the approval format allows for any id). A component whose id would be longer
+// has no approval and is refused with errNotesApprovalID.
 const maxNotesApprovalID = 128
 
 // NotesApprovalID is the id of the approval of the release notes record of a
@@ -77,6 +79,9 @@ func NotesApprovalID(component string) (string, error) {
 		}
 	}
 	id := b.String()
+	if len(id) > maxNotesApprovalID {
+		return "", fmt.Errorf("the component has no release notes approval id: its id would be %d bytes long, and the longest is %d (each of - . _ / counts three)", len(id), maxNotesApprovalID)
+	}
 	if !validNotesApprovalID(id) {
 		return "", errNotesApprovalID
 	}
@@ -115,7 +120,10 @@ func notesRenewal(base, head relnotes.Record) bool {
 	}
 	a, errA := json.Marshal(compared)
 	b, errB := json.Marshal(base)
-	return errA == nil && errB == nil && bytes.Equal(a, b)
+	// Both comparisons must hold: the digest covers what the JSON shows, and
+	// DeepEqual covers every field of the Go value, so a field the JSON would
+	// leave out cannot move in a renewal.
+	return errA == nil && errB == nil && bytes.Equal(a, b) && reflect.DeepEqual(compared, base)
 }
 
 // dateNotBefore reports whether to is a date that is not before from.

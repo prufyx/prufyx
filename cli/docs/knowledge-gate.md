@@ -681,7 +681,9 @@ approval binds the subject, the pack, the id, the scope and both digests:
   `pkg:github/`, where every byte that is not a lower-case letter or a digit is
   written as `-` and two lower-case hex digits (`-` itself too). It is never a
   path, holds no slash, dot or upper case, and no two components share one. The
-  file is `<approvals>/<pack>/<id>.json`.
+  file is `<approvals>/<pack>/<id>.json`. The id is at most 128 bytes, and each
+  `-`, `.`, `_` and `/` of the component counts three, so a component whose id
+  would be longer is refused with a text that names both lengths.
 - `scope` is the record's component, and the id must be the one the scope maps
   to.
 - `candidateDigest` is `relnotes.RecordDigest` of the exact record (compact JSON

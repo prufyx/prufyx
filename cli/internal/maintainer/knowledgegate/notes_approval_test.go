@@ -809,3 +809,53 @@ func TestNotesSummaryIsEscaped(t *testing.T) {
 		t.Errorf("a subject without a record shows %v", got)
 	}
 }
+
+// An id is at most 128 bytes and each separator costs three: a long, real-looking
+// name that fits has an id, and one that does not is refused with the lengths.
+func TestNotesApprovalIDLength(t *testing.T) {
+	t.Parallel()
+	fits := "pkg:github/kubernetes-sigs/" + strings.Repeat("a-", 20) + "a"
+	id, err := NotesApprovalID(fits)
+	if err != nil || len(id) > maxNotesApprovalID || !validNotesApprovalID(id) {
+		t.Fatalf("a long name that fits: %q %v", id, err)
+	}
+	// Exactly at the limit: "o" (1) + "-2f" (3) + 30 pairs "a-" (120) + "aaaa" (4) = 128.
+	if got, err := NotesApprovalID("pkg:github/o/" + strings.Repeat("a-", 30) + "aaaa"); err != nil || len(got) != maxNotesApprovalID {
+		t.Fatalf("a name at the edge: %q %v", got, err)
+	}
+	long := "pkg:github/kubernetes-sigs/" + strings.Repeat("a-", 40) + "a"
+	_, err = NotesApprovalID(long)
+	if err == nil || !strings.Contains(err.Error(), "bytes long") || !strings.Contains(err.Error(), "128") {
+		t.Fatalf("a name too long for an id: %v", err)
+	}
+}
+
+// Every field of a record, and of the types inside it, has a JSON name and is
+// exported, so RecordDigest (and so the approval) covers each.
+func TestNotesRecordFieldsAreAllInTheDigest(t *testing.T) {
+	t.Parallel()
+	var walk func(typ reflect.Type, path string)
+	walk = func(typ reflect.Type, path string) {
+		switch typ.Kind() {
+		case reflect.Slice, reflect.Array, reflect.Ptr:
+			walk(typ.Elem(), path)
+		case reflect.Struct:
+			for i := 0; i < typ.NumField(); i++ {
+				f := typ.Field(i)
+				name := strings.Split(f.Tag.Get("json"), ",")[0]
+				switch {
+				case !f.IsExported():
+					t.Errorf("%s.%s is unexported: the digest does not cover it", path, f.Name)
+				case name == "-":
+					t.Errorf("%s.%s is left out of the JSON (-)", path, f.Name)
+				case name == "" && !f.Anonymous:
+					t.Errorf("%s.%s has no json name", path, f.Name)
+				}
+				walk(f.Type, path+"."+f.Name)
+			}
+		case reflect.Map, reflect.Interface, reflect.Func, reflect.Chan:
+			t.Errorf("%s is a %s: teach the guard how the digest covers it", path, typ.Kind())
+		}
+	}
+	walk(reflect.TypeOf(relnotes.Record{}), "Record")
+}
