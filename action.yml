@@ -122,8 +122,9 @@ inputs:
       pull request. It takes to, from, config, distribution and redact from the
       inputs of those names (check out with fetch-depth: 0). Needs a prufyx that
       has this form of compare. Off by default. With no paths and none of the
-      scan's own inputs, only this check runs; without to it still says what
-      changes.
+      scan's own inputs, only this check runs; with any of them the scan runs
+      as well, and the job fails if either of the two fails. Without to this
+      check still says what changes.
     required: false
     default: "false"
   compare-cluster-matches-old:
