@@ -855,7 +855,9 @@ status:
   mirrored images give no version, so the component is indeterminate rather
   than a mismatch.
 - **Knowledge store:** `check cncf` and `scan` use a verified database that
-  `prufyx db update` installed, and refuse an invalid or expired one;
+  `prufyx db update` installed when its evidence is newer than the built-in
+  knowledge. With an expired one they use the built-in knowledge and warn; with
+  an invalid one, or one with a stopped update, they refuse (exit `3`);
   `--knowledge=embedded` forces the built-in knowledge.
 - **`check --strict-exit`:** a scoped `PASS` exits `14` instead of `0`. See
   [exit codes](cli/docs/exit-codes.md).
@@ -909,8 +911,11 @@ knowledge feed is published; `prufyx db update` fetches it.
   too new for this build (exit `15`),
   refuses a package with the same revision and a different digest, and sends no
   configuration, path or report. Nothing runs at startup.
-- **Back to embedded.** `--knowledge=embedded` on `check cncf` or `scan`, or
-  remove the store directory above.
+- **Back to embedded.** `--knowledge=embedded` on `check cncf` or `scan`, which
+  changes nothing in the store. Removing the store directory above also goes
+  back, but it deletes the database and the protection against older
+  knowledge, so an older signed package is accepted again: do it only for a
+  database you made yourself with `prufyx db update`.
 - **Air-gapped.** Carry a package over and check it with
   `prufyx db verify FILE --profile cncf-projects --bootstrap-root root.json
   --bootstrap-root-digest sha256:<digest you verified yourself>`, then
@@ -918,9 +923,12 @@ knowledge feed is published; `prufyx db update` fetches it.
   flags on a first import). Or use an HTTPS mirror you operate:
   `prufyx db update --profile cncf-projects --source https://<mirror>/cncf-projects.tar`,
   still verified against the pinned root.
-- An invalid or expired store makes `check` and `scan` stop with exit `3`; they
-  do not fall back to embedded silently. Repair it with `db update`, or use
-  `--knowledge=embedded`.
+- An invalid store, or one with a stopped update, makes `check` and `scan` stop
+  with exit `3`; they do not fall back to embedded silently. Run `prufyx db
+  update` to repair it, or use `--knowledge=embedded`. An expired store is not
+  used: they answer from the embedded knowledge and warn. The
+  [state table](cli/docs/knowledge-updates.md#automatic-use-of-the-local-database)
+  lists every case.
 
 Maintainer exports and releases use per-project targets; new single-target
 CNCF bundles and release plans are retired. Existing single-target stores and
