@@ -85,10 +85,44 @@ func wantUnread(t *testing.T, name string, manifests map[string]string) Result {
 	return result
 }
 
+// wantPartly asserts that dropped documents with a literal apiVersion and kind
+// leave the run UNKNOWN, are all named as partly read, keep exit 11 by default
+// and exit 0 under blocked.
+func wantPartly(t *testing.T, name string, manifests map[string]string) Result {
+	t.Helper()
+	result, request := partlyScan(t, manifests, "--fail-on", "blocked")
+	if code := request.ExitCode(result.Report, result.Exit); result.Report.Verdict != scanreport.VerdictUnknown || code != scanreport.ExitPass ||
+		result.Exit != scanreport.ExitUnknown || result.Report.Summary.UnrenderedDocuments != 0 || !strings.Contains(joinedGaps(result.Report), scanreport.ReasonDocumentsTemplated) {
+		t.Errorf("%s: verdict %s, exit %d under blocked, %d by default, unrendered %d, gaps %s", name, result.Report.Verdict, code, result.Exit, result.Report.Summary.UnrenderedDocuments, joinedGaps(result.Report))
+	}
+	if len(result.Report.Omitted) == 0 {
+		t.Errorf("%s: no dropped document named", name)
+	}
+	for _, entry := range result.Report.Omitted {
+		if !entry.PartlyRead {
+			t.Errorf("%s: omitted %+v", name, entry)
+		}
+	}
+	return result
+}
+
+// A rendered chart whose dropped documents hold shell or alert template text
+// keeps the exit code it has under blocked without this change: 0.
+func TestPartlyReadRenderStaysExitZero(t *testing.T) {
+	render := "---\n# Source: stack/templates/cm.yaml\n" + partlyConfigMap +
+		"---\napiVersion: v1\nkind: ConfigMap\nmetadata: {name: scripts}\ndata:\n  run.sh: 'echo ${HOME}'\n" +
+		"---\napiVersion: monitoring.coreos.com/v1\nkind: PrometheusRule\nmetadata: {name: rules}\nspec:\n  groups: [{name: g, rules: [{alert: A, expr: up == 0, annotations: {summary: '{{ $labels.instance }} down'}}]}]\n" +
+		"---\n" + partlyDeployment
+	result := wantPartly(t, "render", map[string]string{"render.yaml": render})
+	if len(result.Report.Omitted) != 3 || len(result.Report.Findings) != 0 {
+		t.Fatalf("omitted %+v findings %+v", result.Report.Omitted, result.Report.Findings)
+	}
+}
+
 // A literal document with no removed version is named and keeps the run
 // UNKNOWN: only the removed-API check read it.
 func TestPartlyReadCleanStaysUnknown(t *testing.T) {
-	result := wantUnread(t, "deployment beside read", map[string]string{"cm.yaml": partlyConfigMap, "web.yaml": partlyDeployment})
+	result := wantPartly(t, "deployment beside read", map[string]string{"cm.yaml": partlyConfigMap, "web.yaml": partlyDeployment})
 	summary := result.Report.Summary
 	if summary.DocumentsRead != 1 || len(result.Report.Findings) != 0 || len(result.Report.Omitted) != 1 {
 		t.Fatalf("summary %+v omitted %+v", summary, result.Report.Omitted)
@@ -102,16 +136,16 @@ func TestPartlyReadCleanStaysUnknown(t *testing.T) {
 	}
 }
 
-// A document that is partly read on its own, where the gap stays, is counted
-// as not read in full: exit 11 under blocked.
-func TestPartlyReadSingleDocumentKeepsExit(t *testing.T) {
+// A partly read document on its own is UNKNOWN, never a pass, and keeps exit 0
+// under blocked.
+func TestPartlyReadSingleDocument(t *testing.T) {
 	served := strings.Replace(partlyCronJob, "batch/v1beta1", "batch/v1", 1)
-	wantUnread(t, "served CronJob alone", map[string]string{"cron.yaml": served})
-	wantUnread(t, "Deployment alone", map[string]string{"web.yaml": partlyDeployment})
+	wantPartly(t, "served CronJob alone", map[string]string{"cron.yaml": served})
+	wantPartly(t, "Deployment alone", map[string]string{"web.yaml": partlyDeployment})
 }
 
-// The other checks read documents of every kind, so a dropped document beside
-// a read one never passes, whatever it holds.
+// The other checks do not read a dropped document, so it never passes,
+// whatever it holds.
 func TestPartlyReadUnreadByOtherChecks(t *testing.T) {
 	for name, content := range map[string]string{
 		"removed volume type":   "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: web}\nspec:\n  template:\n    spec:\n      volumes: [{name: g, gitRepo: {repository: r}}]\n      containers: [{name: web, image: 'example.invalid/web:${TAG}'}]\n",
@@ -119,7 +153,7 @@ func TestPartlyReadUnreadByOtherChecks(t *testing.T) {
 		"ConfigMap":             "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: c}\ndata: {args: 'kube-apiserver ${EXTRA}'}\n",
 		"custom kind":           "apiVersion: example.invalid/v1\nkind: Widget\nmetadata: {name: '${NAME}'}\n",
 	} {
-		wantUnread(t, name, map[string]string{"cm.yaml": partlyConfigMap, "other.yaml": content})
+		wantPartly(t, name, map[string]string{"cm.yaml": partlyConfigMap, "other.yaml": content})
 	}
 }
 
@@ -143,7 +177,7 @@ func TestPartlyReadKindNotAString(t *testing.T) {
 
 // Dropped documents alone never pass.
 func TestPartlyReadAloneNeverPasses(t *testing.T) {
-	result := wantUnread(t, "alone", map[string]string{"web.yaml": partlyDeployment})
+	result := wantPartly(t, "alone", map[string]string{"web.yaml": partlyDeployment})
 	if len(result.Report.Passes) != 0 {
 		t.Fatalf("passes %+v", result.Report.Passes)
 	}
