@@ -65,6 +65,40 @@ func UpgradeOrderLimit(component, from, to string) (string, bool) {
 	return packagedOrderLimits.check(component, from, to)
 }
 
+// UpgradeOrderChecked reports whether a known upstream limit checks this step
+// and the step meets it. It is for wording only: it never changes a claim.
+func UpgradeOrderChecked(component, from, to string) bool {
+	return packagedOrderLimits.checked(component, from, to)
+}
+
+// checked is false wherever it is unsure. A floor speaks for steps into its own
+// line only, a no-skip list for sources below its bound, and the release order
+// check (publication dates) says nothing about what a step passes over.
+func (l orderLimits) checked(component, from, to string) bool {
+	if _, broken := l.check(component, from, to); broken {
+		return false
+	}
+	source, _, sourceOK := looseVersion(from)
+	target, _, targetOK := looseVersion(to)
+	if !sourceOK || !targetOK {
+		return false
+	}
+	for _, entry := range l.byComponent[component] {
+		switch entry.kind {
+		case orderNoSkip:
+			if versionOrder(source, entry.below) < 0 {
+				return true
+			}
+		case orderReleaseOrder:
+		default:
+			if target[0] == entry.line[0] && target[1] == entry.line[1] {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func parseOrderLimits(raw []byte) orderLimits {
 	var document struct {
 		Schema      string                       `json:"schema"`
