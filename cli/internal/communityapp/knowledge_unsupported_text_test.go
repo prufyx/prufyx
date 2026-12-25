@@ -37,7 +37,7 @@ func TestUnsupportedAdviceFollowsTheStateOfTheStore(t *testing.T) {
 				if reason != baseReason || !strings.HasPrefix(got, base+"; this database holds "+what+", so ") {
 					t.Fatalf("wait=%d: %q", wait, got)
 				}
-				for _, want := range []string{wordsRefused, "`prufyx db update`", "--knowledge=embedded"} {
+				for _, want := range []string{wordsRefused, "`prufyx db status` says how", "--knowledge=embedded"} {
 					if !strings.Contains(got, want) {
 						t.Fatalf("wait=%d: missing %q in %q", wait, want, got)
 					}

@@ -245,7 +245,7 @@ func TestUnsupportedUpdateWordsAreTrueInEveryState(t *testing.T) {
 					if state == "stopped first import" {
 						want = "this database holds an unfinished first import"
 					}
-					for _, w := range []string{want, wordsRefused, "`prufyx db update`", "--knowledge=embedded"} {
+					for _, w := range []string{want, wordsRefused, "`prufyx db status` says how", "--knowledge=embedded"} {
 						if !strings.Contains(got, w) {
 							t.Fatalf("missing %q in %q", w, got)
 						}
