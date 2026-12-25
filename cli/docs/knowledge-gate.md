@@ -1538,8 +1538,9 @@ to one only when all of this holds; anything missing or unreadable refuses:
   repository variable `KNOWLEDGE_BOT_CORE` is exactly `on` (off by default);
 - the run is a `pull_request_target` run, on the tip of the base branch, and the
   bot signer is not paused;
-- the change touches nothing under `.github/`: such a change is approved by the
-  owner only, since its required checks come from workflows it could rewrite;
+- the change touches nothing under `.github/` or `scripts/`: such a change is
+  approved by the owner only, since its required checks come from workflows and
+  scripts it could rewrite;
 - the approval binds the v2 statement: for every gate file the base and head
   digest, and the unsigned head commit;
 - the head commit has exactly that commit as its one parent and adds only the

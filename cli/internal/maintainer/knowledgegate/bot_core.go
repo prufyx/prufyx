@@ -51,17 +51,25 @@ func botCoreSwitchControl(on bool) error {
 	return nil
 }
 
-// botCoreOwnChecksControl refuses a change of anything under .github/: the
-// required checks of the unsigned head come from workflows the change itself
-// could rewrite. The object store's list counts too: it sees a change of mode.
+// botCoreOwnCheckDirs are the directories the required checks are made of: the
+// workflows and the scripts they run.
+var botCoreOwnCheckDirs = []string{".github", "scripts"}
+
+// botCoreOwnChecksControl refuses a change of anything under .github/ or
+// scripts/: the required checks of the unsigned head come from workflows and
+// scripts the change itself could rewrite. The object store's list counts too:
+// it sees a change of mode.
 func botCoreOwnChecksControl(changed []string, changes []TreeChange) error {
 	paths := append([]string(nil), changed...)
 	for _, c := range changes {
 		paths = append(paths, c.Path)
 	}
 	for _, p := range paths {
-		if lower := strings.ToLower(p); lower == ".github" || strings.HasPrefix(lower, ".github/") {
-			return fmt.Errorf("a change that touches .github/ is approved by the owner only, it may not carry a bot signature: %s", logSafe(p))
+		lower := strings.ToLower(p)
+		for _, dir := range botCoreOwnCheckDirs {
+			if lower == dir || strings.HasPrefix(lower, dir+"/") {
+				return fmt.Errorf("a change that touches %s/ is approved by the owner only, it may not carry a bot signature: %s", dir, logSafe(p))
+			}
 		}
 	}
 	return nil
