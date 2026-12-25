@@ -133,9 +133,9 @@ func TestScanRunsTheGrafanaCheckOnTheMountedConfig(t *testing.T) {
 	subPath := "image: docker.io/grafana/grafana:10.4.0\nvolumeMounts:\n- {name: config, mountPath: /etc/grafana/grafana.ini, subPath: grafana.ini}\n"
 	items := "- name: config\n  configMap:\n    name: grafana\n    items:\n    - {key: main.ini, path: grafana.ini}\n"
 	for name, manifest := range map[string]string{
-		"directory mount": grafanaBundle(grafanaLegacyINI),
-		"subPath mount":   grafanaWorkload(subPath, grafanaVolume) + "---\n" + configMapYAML("grafana", "monitoring", "grafana.ini", grafanaLegacyINI),
-		"items mapping":   grafanaWorkload(grafanaContainer, items) + "---\n" + configMapYAML("grafana", "monitoring", "main.ini", grafanaLegacyINI),
+		"directory mount":           grafanaBundle(grafanaLegacyINI),
+		"subPath mount":             grafanaWorkload(subPath, grafanaVolume) + "---\n" + configMapYAML("grafana", "monitoring", "grafana.ini", grafanaLegacyINI),
+		"items mapping":             grafanaWorkload(grafanaContainer, items) + "---\n" + configMapYAML("grafana", "monitoring", "main.ini", grafanaLegacyINI),
 		"variable over a false key": grafanaWorkload(grafanaContainer+"env:\n- {name: GF_ALERTING_ENABLED, value: \"true\"}\n", grafanaVolume) + "---\n" + configMapYAML("grafana", "monitoring", "grafana.ini", grafanaDisabledINI),
 	} {
 		result := projectScan(t, map[string]string{"a.yaml": manifest}, grafanaUpgrade...)
@@ -210,19 +210,19 @@ func TestScanGrafanaVariableNeedsTheKeyInTheReadFile(t *testing.T) {
 		return grafanaWorkload(variable(value), grafanaVolume) + "---\n" + configMapYAML("grafana", "monitoring", "grafana.ini", ini)
 	}
 	for name, test := range map[string]struct{ manifest, want string }{
-		"no file at all":            {grafanaWorkload("image: grafana/grafana:11.0.0\nenv:\n- {name: GF_ALERTING_ENABLED, value: \"true\"}\n", ""), noFile},
-		"ConfigMap not in input":    {grafanaWorkload(variable("true"), grafanaVolume), noFile},
-		"false without a file":      {grafanaWorkload("image: grafana/grafana:11.0.0\nenv:\n- {name: GF_ALERTING_ENABLED, value: \"false\"}\n", ""), noFile},
-		"no alerting section":       {with("true", "[server]\nroot_url = /\n"), noKey},
-		"false, no section":         {with("false", "[server]\nroot_url = /\n"), noKey},
-		"section without the key":   {with("true", "[alerting]\nexecute_alerts = true\n"), noKey},
-		"unified alerting only":     {with("true", "[unified_alerting]\nenabled = true\n"), noKey},
-		"commented key":             {with("true", "[alerting]\n;enabled = true\n"), noKey},
-		"empty file":                {with("true", "\n"), noKey},
-		"empty value":               {with("true", "[alerting]\nenabled =\n"), "cannot read it exactly"},
-		"other case key":            {with("true", "[alerting]\nEnabled = true\n"), "cannot read it exactly"},
-		"false over a true key":     {with("false", grafanaLegacyINI), "found nothing to block"},
-		"no variable, no key":       {grafanaBundle("[server]\nroot_url = /\n"), "found nothing to block"},
+		"no file at all":          {grafanaWorkload("image: grafana/grafana:11.0.0\nenv:\n- {name: GF_ALERTING_ENABLED, value: \"true\"}\n", ""), noFile},
+		"ConfigMap not in input":  {grafanaWorkload(variable("true"), grafanaVolume), noFile},
+		"false without a file":    {grafanaWorkload("image: grafana/grafana:11.0.0\nenv:\n- {name: GF_ALERTING_ENABLED, value: \"false\"}\n", ""), noFile},
+		"no alerting section":     {with("true", "[server]\nroot_url = /\n"), noKey},
+		"false, no section":       {with("false", "[server]\nroot_url = /\n"), noKey},
+		"section without the key": {with("true", "[alerting]\nexecute_alerts = true\n"), noKey},
+		"unified alerting only":   {with("true", "[unified_alerting]\nenabled = true\n"), noKey},
+		"commented key":           {with("true", "[alerting]\n;enabled = true\n"), noKey},
+		"empty file":              {with("true", "\n"), noKey},
+		"empty value":             {with("true", "[alerting]\nenabled =\n"), "cannot read it exactly"},
+		"other case key":          {with("true", "[alerting]\nEnabled = true\n"), "cannot read it exactly"},
+		"false over a true key":   {with("false", grafanaLegacyINI), "found nothing to block"},
+		"no variable, no key":     {grafanaBundle("[server]\nroot_url = /\n"), "found nothing to block"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			result := projectScan(t, map[string]string{"a.yaml": test.manifest}, grafanaUpgrade...)
