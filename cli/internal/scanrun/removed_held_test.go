@@ -99,11 +99,11 @@ func TestKubeadmFixNamesTheEnvFile(t *testing.T) {
 		id    string
 		named bool
 	}{
-		"option":                {upstream123(joinPlug), "flag.kubelet.network-plugin", true},
-		"gate":                  {upstreamStep(gate, "1.26.15", "1.27.16"), "feature-gate.kubelet.CSIMigration", true},
-		"after a command line":  {upstream123(pod + "---\n" + joinPlug), "flag.kubelet.network-plugin", true},
-		"another component":     {upstream123(clusterV3 + portArgs), "flag.kube-apiserver.insecure-port", false},
-		"a command line alone":  {upstream123(pod), "flag.kubelet.network-plugin", false},
+		"option":               {upstream123(joinPlug), "flag.kubelet.network-plugin", true},
+		"gate":                 {upstreamStep(gate, "1.26.15", "1.27.16"), "feature-gate.kubelet.CSIMigration", true},
+		"after a command line": {upstream123(pod + "---\n" + joinPlug), "flag.kubelet.network-plugin", true},
+		"another component":    {upstream123(clusterV3 + portArgs), "flag.kube-apiserver.insecure-port", false},
+		"a command line alone": {upstream123(pod), "flag.kubelet.network-plugin", false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
