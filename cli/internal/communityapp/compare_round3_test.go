@@ -103,9 +103,9 @@ func TestCompareChangedListHoldsEveryCountedObject(t *testing.T) {
 	}
 }
 
-// An image given in an argument, a variable or a custom resource is named by
-// itself.
-func TestCompareNamesAnImageGivenElsewhere(t *testing.T) {
+// An image given in an argument, a variable or a custom resource is not printed:
+// the place that changes is.
+func TestCompareNamesWhereAnImageChangesElsewhere(t *testing.T) {
 	switchCompare(t)
 	side := func(tag string) string {
 		return workload3("operator", container3("operator", "quay.io/example/operator:v1.0.0",
@@ -119,17 +119,16 @@ func TestCompareNamesAnImageGivenElsewhere(t *testing.T) {
 	}
 	first, stdout, _ := opening(t, side("v0.95.2")+strings.ReplaceAll(others, "VALUE", "a"), side("v0.96.0")+strings.ReplaceAll(others, "VALUE", "b"))
 	for _, name := range []string{"reloader", "sidecar", "proxy", "gizmo"} {
-		change := "quay.io/example/" + name + ":v0.95.2 becomes quay.io/example/" + name + ":v0.96.0"
-		if !strings.Contains(first, change) {
-			t.Errorf("first line without %s: %s", name, first)
-		}
-		if !strings.Contains(stdout, "quay.io/example/"+name+":v0.95.2 -> quay.io/example/"+name+":v0.96.0") {
-			t.Errorf("Changed without %s:\n%s", name, stdout)
+		if strings.Contains(stdout, "quay.io/example/"+name) {
+			t.Errorf("the image of %s is printed:\n%s", name, stdout)
 		}
 	}
-	for _, want := range []string{"argument --config-reloader", "argument --sidecar", "variable PROXY_IMAGE", "other changes in 4 objects"} {
-		if !strings.Contains(first, want) {
-			t.Errorf("no %q in %s", want, first)
+	if !strings.Contains(first, "other changes in 6 objects") {
+		t.Errorf("first line: %s", first)
+	}
+	for _, want := range []string{"args changed", "env changed", "spec.image changed"} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("no %q in\n%s", want, stdout)
 		}
 	}
 }

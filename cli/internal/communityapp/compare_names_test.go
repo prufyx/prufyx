@@ -120,8 +120,9 @@ func TestCompareLeaksUserNames(t *testing.T) {
 	hidden := []string{"qzflagword", "qzsegword", "qzpasswordword", "qzlistword", "QZVARWORD"}
 	noName(t, args, hidden)
 	report := noLeak(t, "user names", args, []string{"qzsecretenv", "qzsecretcr"}, nil)
-	// The names are printed without --redact: the test reaches the places.
-	for _, word := range hidden {
+	// The names are printed without --redact: the test reaches the places. A
+	// flag stands in args, of which only "changed" is said.
+	for _, word := range hidden[1:] {
 		if !strings.Contains(report, word) {
 			t.Errorf("%s is not printed without --redact:\n%s", word, report)
 		}

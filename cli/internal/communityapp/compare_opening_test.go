@@ -124,7 +124,7 @@ func TestCompareOpeningWithoutOnly(t *testing.T) {
 		"unread":          {compareDeployment, image + "---\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a\ndata:\n  x: ${HOME}\n", "not read", nil},
 		"twice":           {compareDeployment, image + configMap("a") + configMap("a"), "written twice", nil},
 		"moving, same":    {compareDeployment + moving("busybox:stable"), image + moving("busybox:stable"), "busybox:stable", nil},
-		"moving, custom":  {compareDeployment + gizmo("registry.example/g:latest"), image + gizmo("registry.example/g:latest"), "registry.example/g:latest", nil},
+		"moving, custom":  {compareDeployment + gizmo("registry.example/g:latest"), image + gizmo("registry.example/g:latest"), "an image of Gizmo", nil},
 		"not a reference": {compareDeployment + moving("\"${R}/x:1.0.0\""), image + moving("\"${R}/x:1.0.0\""), "cannot be read", nil},
 	} {
 		first, stdout, code := opening(t, tc.old, tc.next, tc.extra...)
