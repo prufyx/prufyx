@@ -17,23 +17,23 @@ import (
 // A record that names an extractor identity this binary does not ship can
 // only fail, so the gate refuses it before it reads anything upstream.
 
-// countingSource counts every upstream call of the source it wraps.
-type countingSource struct {
+// upstreamCounter counts every upstream call of the source it wraps.
+type upstreamCounter struct {
 	in    Source
 	calls atomic.Int64
 }
 
-func (s *countingSource) Tags(r extract.RepoRef) ([]extract.Tag, error) {
+func (s *upstreamCounter) Tags(r extract.RepoRef) ([]extract.Tag, error) {
 	s.calls.Add(1)
 	return s.in.Tags(r)
 }
 
-func (s *countingSource) Read(r extract.RepoRef, commit, path string) ([]byte, error) {
+func (s *upstreamCounter) Read(r extract.RepoRef, commit, path string) ([]byte, error) {
 	s.calls.Add(1)
 	return s.in.Read(r, commit, path)
 }
 
-func (s *countingSource) List(r extract.RepoRef, commit, dir string) ([]extract.TreeEntry, error) {
+func (s *upstreamCounter) List(r extract.RepoRef, commit, dir string) ([]extract.TreeEntry, error) {
 	s.calls.Add(1)
 	return s.in.List(r, commit, dir)
 }
@@ -74,7 +74,7 @@ func TestStaleIdentityIsRefusedBeforeAnyRead(t *testing.T) {
 	t.Parallel()
 	for name, edit := range map[string][2]string{"code digest": {"codeDigest", zeroDigest}, "version": {"version", "99.0.0"}} {
 		base, head, entries := mechanicalTrees(t, func(entries []map[string]any) { restamp(entries, edit[0], edit[1]) })
-		src := &countingSource{in: extract.FixtureReader{Root: servedFixture}}
+		src := &upstreamCounter{in: extract.FixtureReader{Root: servedFixture}}
 		cls := onlyChanges(t, base, head, entries)
 		var changes []*Change
 		for _, c := range cls.Changes {
@@ -104,7 +104,7 @@ func TestStaleIdentityIsRefusedBeforeAnyRead(t *testing.T) {
 func TestCurrentIdentityStillDerives(t *testing.T) {
 	t.Parallel()
 	base, head, _ := mechanicalTrees(t, nil)
-	src := &countingSource{in: extract.FixtureReader{Root: servedFixture}}
+	src := &upstreamCounter{in: extract.FixtureReader{Root: servedFixture}}
 	requirePass(t, runGate(t, Options{Base: base, Head: head, Source: src, Author: DefaultBotLogin}))
 	if src.calls.Load() == 0 {
 		t.Fatal("a current record passed without reading upstream")
@@ -121,7 +121,7 @@ func TestCurrentIdentityStillDerives(t *testing.T) {
 func TestUnknownExtractorIsRefusedBeforeAnyRead(t *testing.T) {
 	t.Parallel()
 	base, head, entries := mechanicalTrees(t, func(entries []map[string]any) { restamp(entries, "id", "no.such-extractor") })
-	src := &countingSource{in: extract.FixtureReader{Root: servedFixture}}
+	src := &upstreamCounter{in: extract.FixtureReader{Root: servedFixture}}
 	cls := onlyChanges(t, base, head, entries)
 	var changes []*Change
 	for _, c := range cls.Changes {
