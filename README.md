@@ -44,18 +44,20 @@ prufyx scan
 
 `prufyx scan` refuses input files that other users can write, hence the
 `chmod`. On a clean container the install took 5 seconds. Real output (exit
-`10`; the last line, with a timestamp and digests, is left out):
+`10`; two lines are left out: the `evaluated at` line, with a timestamp and
+digests, and the last line on standard error, which names the knowledge source):
 
 ```
-BLOCKED: 1 problem must be fixed; 1 area was not checked
+BLOCKED: 1 problem must be fixed; 2 areas were not checked
 
 kubernetes 1.24.0 -> 1.25.0: 1 hop (path policy sequential_minor)
   1.24.0 -> 1.25.0   Kubernetes 1.25 stops serving CronJob through batch/v1beta1
                      rendered.yaml:1  CronJob nightly-report
                      fix: Migrate the named CronJob manifests to batch/v1. Reassess the complete target apply set. Validate admission, CRDs, stored objects, runtime clients, and API-server configuration separately.
 
-NOT CHECKED (1)
+NOT CHECKED (2)
   kubernetes   1 manifest(s) use API versions not in the Kubernetes 1.25 served list, stable (GA) versions only - check those API versions against the Kubernetes 1.25 API reference by hand
+  kubernetes 1.24.0 -> 1.25.0   the kubelet version skew of this step is not checked: the lowest kubelet version is not declared - add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true
 
 Read 1 document over 1 hop; 1 of 1 component has rules (partially evaluated). 6 checks passed (--show-passes).
 Scope limits: node and kubelet version skew not evaluated; Kubernetes: only API versions in the supplied manifests are evaluated; live cluster objects, CRDs, stored versions, admission and component configuration are not.
