@@ -116,7 +116,7 @@ func TestRejectedImportExpiredTextFollowsWhatWasRecorded(t *testing.T) {
 		t.Fatalf("plain: %+v", plain)
 	}
 	joined := rejectedKnowledgeImport(knowledge.ImportReceipt{Status: "REJECTED", TrustStateAdvanced: true}, errors.Join(knowledge.ErrExpired, knowledge.ErrRecoveryRequired), "cncf-projects")
-	if joined.ReasonCode != "KNOWLEDGE_IMPORT_RECOVERY_REQUIRED" || strings.Contains(joined.NextAction, "expired") {
+	if joined.ReasonCode != "KNOWLEDGE_IMPORT_RECOVERY_REQUIRED" || strings.Contains(joined.NextAction, "nothing was accepted") || strings.Contains(joined.NextAction, "recorded") {
 		t.Fatalf("joined: %+v", joined)
 	}
 }
