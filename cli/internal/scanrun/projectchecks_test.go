@@ -93,7 +93,7 @@ func findingIDs(report scanreport.Report) []string {
 	return out
 }
 
-func gapText(report scanreport.Report) string {
+func projectGapText(report scanreport.Report) string {
 	var out strings.Builder
 	for _, gap := range report.Gaps {
 		out.WriteString(gap.Component + " " + gap.Reason + ": " + gap.Detail + " | " + gap.Action + "\n")
