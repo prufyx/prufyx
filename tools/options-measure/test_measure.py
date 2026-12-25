@@ -365,6 +365,10 @@ class Releases(unittest.TestCase):
         here = os.path.dirname(os.path.abspath(__file__))
         self.assertTrue(m.read_releases(os.path.join(here, "releases.tsv"), None))
 
+    def test_the_traefik_binary_is_named_where_its_image_has_it(self):
+        # The image copies it to the root, which is not on the search path.
+        self.assertEqual(m.PROGRAMS["traefik"]["path"], "/traefik")
+
 
 @unittest.skipUnless(os.environ.get("PRUFYX_OPTION_RUNNER"), "PRUFYX_OPTION_RUNNER is not set")
 class RealRunner(unittest.TestCase):
