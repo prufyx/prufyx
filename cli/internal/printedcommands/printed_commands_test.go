@@ -973,6 +973,9 @@ func prepare(cli, dir string, it printed) error {
 				umask = os.FileMode(v)
 			case len(f) >= 3 && f[0] == "chmod" && f[1] == "600":
 				for _, name := range f[2:] {
+					if !strict && strings.ContainsAny(name, "$`") {
+						continue // a shell variable folder of an earlier block
+					}
 					p, err := inside(dir, filepath.Join(cwd, name))
 					if err != nil {
 						return err
@@ -996,7 +999,11 @@ func prepare(cli, dir string, it printed) error {
 					}
 					continue
 				}
-				if err := putFile(dir, filepath.Join(cwd, strings.Trim(f[2], `"'`)), raw, 0o666&^umask); err != nil {
+				dest := strings.Trim(f[2], `"'`)
+				if !strict && strings.ContainsAny(dest, "$`") {
+					continue // a copy into a shell variable folder of an earlier block
+				}
+				if err := putFile(dir, filepath.Join(cwd, dest), raw, 0o666&^umask); err != nil {
 					return err
 				}
 			case len(f) == 2 && f[0] == "cd" && strings.HasPrefix(f[1], "/tmp/prufyx-"):
