@@ -64,6 +64,48 @@ func TestHopRefusalsOfTheLabRefuseNoProbe(t *testing.T) {
 	}
 }
 
+// A server that was busy, slow, failing or unable to call a webhook did not
+// read the object: the probe could not run.
+func TestHopPassingServerStatesRefuseNoProbe(t *testing.T) {
+	const tail = `: error when creating "STDIN": `
+	for name, stderr := range map[string]string{
+		"unavailable":       `Error from server (ServiceUnavailable)` + tail + `apiserver not ready`,
+		"timeout":           `Error from server (Timeout)` + tail + `Timeout: request did not complete within the allotted timeout`,
+		"server timeout":    `Error from server (ServerTimeout)` + tail + `the server cannot complete the requested operation at this time`,
+		"too many requests": `Error from server (TooManyRequests)` + tail + `too many requests, please try again later`,
+		"internal error":    `Error from server (InternalError)` + tail + `Internal error occurred: resource quota evaluation timed out`,
+		"conflict":          `Error from server (Conflict)` + tail + `Operation cannot be fulfilled on configmaps "x": the object has been modified`,
+		"webhook":           `Error from server (InternalError)` + tail + `Internal error occurred: failed calling webhook "v.example.org": no endpoints available for service "v"`,
+		"webhook, bare":     `Error from server` + tail + `failed to call webhook: Post "https://v.demo.svc": no route to host`,
+		"no reason":         `Error from server: rpc error: code = Unknown desc = database is locked`,
+		"one of two passes": `Error from server (Invalid)` + tail + `ConfigMap "x" is invalid` + "\n" + `Error from server (Timeout)` + tail + `Timeout`,
+	} {
+		if a := answerOf(1, stderr); a.Outcome != answerError {
+			t.Errorf("%s: %+v", name, a)
+		}
+	}
+	a := answerOf(1, `Error from server`+tail+`admission webhook "v.example.org" denied the request: no`)
+	if a.Outcome != answerRejected || a.Reason != "Rejected" {
+		t.Errorf("webhook denial: %+v", a)
+	}
+}
+
+// Nor is such a state a refused upgrade.
+func TestHopPassingServerStatesRefuseNoUpgrade(t *testing.T) {
+	for name, stderr := range map[string]string{
+		"unavailable":       `Error: UPGRADE FAILED: Error from server (ServiceUnavailable): apiserver not ready`,
+		"timeout":           `Error: UPGRADE FAILED: Error from server (Timeout): request did not complete`,
+		"too many requests": `Error: UPGRADE FAILED: Error from server (TooManyRequests): slow down`,
+		"internal error":    `Error: UPGRADE FAILED: Error from server (InternalError): Internal error occurred: the object is invalid`,
+		"no reason":         `Error: UPGRADE FAILED: Error from server: rpc error: code = Unknown desc = database is locked`,
+	} {
+		out := classifyHelm(1, stderr)
+		if stage := helmStage(out, StageUpgraded, StageApplyRejected); stage != StageError {
+			t.Errorf("%s: stage %s, %+v", name, stage, out)
+		}
+	}
+}
+
 func TestHopATakenPortRefusesNoProbe(t *testing.T) {
 	a := answerOf(1, `The Service "web" is invalid: spec.ports[0].nodePort: Invalid value: 30080: provided port is already allocated`)
 	if a.Outcome != answerError {
