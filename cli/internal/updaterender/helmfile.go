@@ -43,7 +43,7 @@ func (p *planner) environments(node *yaml.Node) error {
 	}
 	for i := 1; i < len(node.Content); i += 2 {
 		if one := node.Content[i]; one.Tag != "!!null" {
-			if err := plainFields(one, environmentKeys); err != nil {
+			if err := p.plainFields(one, environmentKeys); err != nil {
 				return err
 			}
 		}
@@ -63,8 +63,8 @@ func helmfileName(file string) bool {
 }
 
 // plainFields refuses a mapping that holds another key than the known ones and
-// names it.
-func plainFields(node *yaml.Node, known []string) error {
+// names it, which --redact withholds.
+func (p *planner) plainFields(node *yaml.Node, known []string) error {
 	if node == nil {
 		return nil
 	}
@@ -74,7 +74,7 @@ func plainFields(node *yaml.Node, known []string) error {
 	for i := 0; i+1 < len(node.Content); i += 2 {
 		if name := node.Content[i].Value; !slices.Contains(known, name) {
 			refused := &Unknown{Reason: reasonHelmfile}
-			if fieldRE.MatchString(name) {
+			if !p.o.Redact && fieldRE.MatchString(name) {
 				refused.Detail = "helmfile field not read: " + name
 			}
 			return refused
@@ -99,10 +99,10 @@ func (p *planner) helmfile(h hit, docs []document, file string) (target, error) 
 	var t target
 	repositories := map[string][]*yaml.Node{}
 	for _, doc := range docs {
-		if err := plainFields(doc.node, helmfileKeys); err != nil {
+		if err := p.plainFields(doc.node, helmfileKeys); err != nil {
 			return t, err
 		}
-		if err := plainFields(child(doc.node, "helmDefaults"), installKeys); err != nil {
+		if err := p.plainFields(child(doc.node, "helmDefaults"), installKeys); err != nil {
 			return t, err
 		}
 		if err := p.environments(child(doc.node, "environments")); err != nil {
@@ -118,7 +118,7 @@ func (p *planner) helmfile(h hit, docs []document, file string) (target, error) 
 		}
 	}
 	release := h.holder
-	if err := plainFields(release, releaseKeys); err != nil {
+	if err := p.plainFields(release, releaseKeys); err != nil {
 		return t, err
 	}
 	if installed := child(release, "installed"); installed != nil && text(release, "installed") != "true" {
