@@ -361,7 +361,7 @@ def registry_get(repository, what, accept, tokens):
         return fetch(url, headers)
 
 
-def image_config(repository, digest, tokens, reads):
+def image_config(repository, digest, tokens, reads, limit=HUB_READS):
     """The Config of the linux/amd64 image behind a digest; `reads` counts docker.io."""
     accept = ", ".join(["application/vnd.oci.image.index.v1+json",
                         "application/vnd.docker.distribution.manifest.list.v2+json",
@@ -376,7 +376,7 @@ def image_config(repository, digest, tokens, reads):
 
     def counted(wanted):
         if repository.startswith("docker.io/"):
-            if len(reads) >= HUB_READS:
+            if len(reads) >= limit:
                 raise CannotDerive("not read: docker.io read limit")
             reads.append(wanted)
         return document(wanted, "manifests")
@@ -421,6 +421,7 @@ def main(argv=None):
     parser.add_argument("--charts", required=True, help="program, chart index address, chart name")
     parser.add_argument("--releases", required=True, help="the releases chosen by hand")
     parser.add_argument("--out", required=True)
+    parser.add_argument("--hub-reads", type=int, default=HUB_READS, help="docker.io manifest reads allowed")
     args = parser.parse_args(argv)
     os.makedirs(args.out, exist_ok=True)
     hand = m.read_releases(args.releases, None)
@@ -450,7 +451,7 @@ def main(argv=None):
             try:
                 if not m.DIGEST.fullmatch(digest):
                     raise CannotDerive("the hand release is a tag, not a digest")
-                config = image_config(repository, digest, tokens, reads)
+                config = image_config(repository, digest, tokens, reads, min(args.hub_reads, HUB_READS))
                 path, words = start_path(config)
             except (CannotDerive, OSError, ValueError, KeyError) as error:
                 why = str(error)[:200]
