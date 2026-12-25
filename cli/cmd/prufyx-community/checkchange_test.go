@@ -481,7 +481,8 @@ type component struct {
 		} `yaml:"spec"`
 	}
 	job struct {
-		Variables map[string]string `yaml:"variables"`
+		Rules     []map[string]string `yaml:"rules"`
+		Variables map[string]string   `yaml:"variables"`
 		Script    []string          `yaml:"script"`
 		Artifacts struct {
 			When  string   `yaml:"when"`
