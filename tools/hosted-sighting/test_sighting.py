@@ -166,14 +166,14 @@ class Sighting(unittest.TestCase):
         os.mkdir(self.out)
         self.refuses()
 
-    def test_an_image_with_a_volume_is_not_started(self):
+    def test_an_image_with_a_volume_is_started(self):
+        # Docker gives it an anonymous volume; measure.py removes it with the container.
         measure = fake()
-        s.without_volumes(measure)
+        self.sight(measure)
         digest = CHILD[AMD]
-        found = {"Os": "linux", "Architecture": "amd64", "RepoDigests": ["x@" + digest], "Size": 1, "Config": {}}
+        found = {"Os": "linux", "Architecture": "amd64", "RepoDigests": ["x@" + digest], "Size": 1,
+                 "Config": {"Volumes": {"/data": {}}}}
         self.assertEqual(measure.checked_image(found, digest), {"entrypoint": [], "args": []})
-        with self.assertRaises(M.NoObservation):
-            measure.checked_image(dict(found, Config={"Volumes": {"/data": {}}}), digest)
 
     def test_the_listed_releases(self):
         for program in s.PROGRAMS:
