@@ -108,9 +108,9 @@ type Workspace struct {
 	Encrypted []Source
 	// NodeConfigs holds, of a top-level document that names no apiVersion and
 	// no kind and hands options to a Kubernetes component as a k3s or RKE2
-	// configuration file does, the *-arg keys and nothing else: such a file
-	// also holds tokens and keys. The document is still listed as a
-	// NOT_KUBERNETES_SHAPED omission.
+	// configuration file does, the *-arg keys, which components it disables
+	// and nothing else: such a file also holds tokens and keys. The document
+	// is still listed as a NOT_KUBERNETES_SHAPED omission.
 	NodeConfigs []Document
 	// Files, Digest and Notices are filled by Open only.
 	Files []FileRecord
@@ -639,8 +639,17 @@ func (w *Workspace) retainAuxiliary(source Source, object map[string]any, api, k
 // kept; each may carry a "+" suffix.
 var nodeConfigKeys = []string{"kube-apiserver-arg", "kube-controller-manager-arg", "kube-scheduler-arg", "kubelet-arg", "kube-proxy-arg"}
 
-// retainNodeConfig keeps the component option keys of a top-level object, and
-// no other key. A value with template syntax or encryption is not kept.
+// nodeDisableKeys are the keys of such a file that stop k3s from running a
+// component, so that the component's list is not used.
+var nodeDisableKeys = []string{"disable-apiserver", "disable-controller-manager", "disable-scheduler", "disable-kube-proxy", "disable-agent"}
+
+// UnreadableValue stands in NodeConfigs for a list that has template syntax:
+// that the key is set is known, what it holds is not.
+type UnreadableValue struct{}
+
+// retainNodeConfig keeps the component option keys of a top-level object and,
+// of a disable key set to anything but false, that it is set. No other key and
+// no value with template syntax is kept; an encrypted file is not read.
 func (w *Workspace) retainNodeConfig(source Source, object map[string]any) {
 	if source.Item >= 0 || HasSOPSMetadata(object) {
 		return
@@ -648,8 +657,20 @@ func (w *Workspace) retainNodeConfig(source Source, object map[string]any) {
 	kept := map[string]any{}
 	for _, key := range nodeConfigKeys {
 		for _, spelled := range []string{key, key + "+"} {
-			if value, found := object[spelled]; found && !valueHasTemplateSyntax(value) {
+			value, found := object[spelled]
+			switch {
+			case !found:
+			case valueHasTemplateSyntax(value):
+				kept[spelled] = UnreadableValue{}
+			default:
 				kept[spelled] = value
+			}
+		}
+	}
+	for _, key := range nodeDisableKeys {
+		for _, spelled := range []string{key, key + "+"} {
+			if value, found := object[spelled]; found && value != false && value != "false" {
+				kept[key] = true
 			}
 		}
 	}

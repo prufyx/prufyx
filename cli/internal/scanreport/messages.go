@@ -103,6 +103,16 @@ func RemovedSettingFix(component, name, release, source string, gate bool) strin
 	return fmt.Sprintf(format, name, component, release, source)
 }
 
+// RemovedKubeadmKubeletFix is that fix for a kubelet setting of kubeadm
+// extraArgs: a node that already joined keeps it in a file of its own.
+func RemovedKubeadmKubeletFix(name, release, source string, gate bool) string {
+	format := labelRemovedKubeadmKubeletFix
+	if gate {
+		format = labelRemovedKubeadmKubeletGateFix
+	}
+	return fmt.Sprintf(format, name, release, source)
+}
+
 // evidenceFooter is the closing line about the evidence of the findings.
 func evidenceFooter(report Report) string {
 	for _, finding := range report.Findings {
@@ -169,6 +179,8 @@ const (
 	// The removed things of the manifests, one gap for each.
 	GapRemovedThing        GapKey = ReasonRemovedInTarget
 	GapRemovedDockerSocket GapKey = ReasonRemovedInTarget + "/docker-socket"
+	// GapRemovedThingHeld: seen to be refused, and not blocked here.
+	GapRemovedThingHeld GapKey = ReasonRemovedInTarget + "/held"
 	// GapRedirectedDriver: the in-tree driver is gone and a CSI driver the
 	// scan cannot see has to serve the object.
 	GapRedirectedDriver GapKey = ReasonRuleNotDecided + "/redirected-driver"
@@ -392,6 +404,8 @@ var gapMessages = map[GapKey]gapMessage{
 	GapRemovedThing:        {"%[1]s: %[2]s", "change it before upgrading; source: %[3]s", 3},
 	GapRemovedDockerSocket: {"%[1]s: %[2]s", "use the CRI, or check that the nodes still provide that socket; source: %[3]s", 3},
 	GapRedirectedDriver:    {"%[1]s: %[2]s", "check that the replacing CSI driver is installed on the target; source: %[3]s", 3},
+	// The third argument is why it does not block, the fourth the source.
+	GapRemovedThingHeld: {"%[1]s: %[2]s", "not blocked, %[3]s; check by hand; source: %[4]s", 4},
 	// Arguments: the object, the upstream source.
 	GapFeatureGates: {"feature gates of a Kubernetes component, which releases remove: %[1]s",
 		"check each gate for every release crossed: %[2]s", 2},
@@ -856,6 +870,9 @@ const (
 	// Arguments: option or gate, component, release, upstream source.
 	labelRemovedSettingFix      = "remove the option %s from the %s settings in this file before upgrading to Kubernetes %s; upstream: %s"
 	labelRemovedSettingGateFix  = "remove the feature gate %s from the %s settings in this file before upgrading to Kubernetes %s; upstream: %s"
+	// Short, so that the longest option name and source still fit MaxText.
+	labelRemovedKubeadmKubeletFix     = "remove %s here and from /var/lib/kubelet/kubeadm-flags.env on each node before Kubernetes %s; upstream: %s"
+	labelRemovedKubeadmKubeletGateFix = "remove gate %s here and from /var/lib/kubelet/kubeadm-flags.env on each node before Kubernetes %s; upstream: %s"
 	labelKubeletVersions        = "kubelet versions: declared min %s%s via %s; declared by you, not observed"
 	labelProvenance             = "evaluated at %s; input %s; knowledge %s %s %s"
 	labelKnowledgeStore         = "knowledge database %s; layout %s; target %s; trust receipt %s"

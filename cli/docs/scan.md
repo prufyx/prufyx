@@ -723,7 +723,18 @@ on the command line and the image are then replaced by these:
 - no `ClusterConfiguration` among the inputs (also inside Cluster API objects)
   names another `imageRepository` than `registry.k8s.io` or `k8s.gcr.io`, a
   `kubernetesVersion` that is not `v1.N.P` or `stable`, or one below the `--from`
-  minor version, and none is held in a ConfigMap that cannot be decoded.
+  minor version, and none is held in a ConfigMap that cannot be decoded;
+- kubeadm does not take the option out of the kubelet's options itself. It
+  removes `container-runtime` during the upgrade to
+  [1.26](https://github.com/kubernetes/kubernetes/blob/v1.26.0/cmd/kubeadm/app/phases/upgrade/postupgrade.go)
+  and `pod-infra-container-image` during the upgrade to
+  [1.35](https://github.com/kubernetes/kubernetes/blob/v1.35.0/cmd/kubeadm/app/cmd/phases/upgrade/postupgrade.go),
+  so these two never block from `kubeletExtraArgs` and stay a gap. A node that
+  joined with such a configuration afterwards may still have the option.
+
+The fix of a kubelet finding from `kubeletExtraArgs` also names
+`/var/lib/kubelet/kubeadm-flags.env`: kubeadm reads the configuration when a
+node is initialised or joins, so an existing node keeps the option in that file.
 
 kubeadm configuration embedded in Cluster API objects does not block. Images
 replaced by kubeadm `patches`, and a templated or unsupplied
@@ -778,8 +789,10 @@ because the other gates are not judged.
 
 Of a document without `apiVersion` and `kind`, `scan` reads the keys
 `kube-apiserver-arg`, `kube-controller-manager-arg`, `kube-scheduler-arg`,
-`kubelet-arg` and `kube-proxy-arg` (also with a `+` suffix) and nothing else.
-Removed options and feature gates in them are named in `REMOVED_IN_TARGET` gaps;
+`kubelet-arg` and `kube-proxy-arg` (also with a `+` suffix), whether
+`disable-apiserver`, `disable-controller-manager`, `disable-scheduler`,
+`disable-kube-proxy` or `disable-agent` is set to anything but `false`, and
+nothing else. Removed options and feature gates in them are named in `REMOVED_IN_TARGET` gaps;
 the document is still reported as not a Kubernetes object. They block (exit `10`)
 only when the table records, in `distributionSeen`, that the declared
 distribution refused that option or gate of that component. The other conditions
@@ -800,9 +813,11 @@ does:
 | 1.27 | gate `CSIMigration` | `pod-eviction-timeout`, gate `CSIMigration` | `container-runtime`, gate `CSIMigration` |
 
 Each was seen on k3s: one release took it from the configuration file and the
-next refused to start with it. Settings that disable a component (such as
-`disable-controller-manager`) are not read, so a list of a disabled component is
-judged like any other. RKE2 cannot be declared as a distribution, so an RKE2 file
+next refused to start with it. Nothing of a component's list blocks, and the gap
+says why, when any file of the input disables that component
+(`disable-agent` disables the kubelet and kube-proxy), because k3s then does not
+pass the list to it; or when a list of that component has template syntax and so
+cannot be read. RKE2 cannot be declared as a distribution, so an RKE2 file
 never blocks. Talos machine configuration and Kubespray variables are not read.
 
 ## One-way changes
