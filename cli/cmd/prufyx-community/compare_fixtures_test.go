@@ -29,6 +29,8 @@ case "$mode" in
   same) tag=2.1.0 ;;
 esac
 printf 'apiVersion: v1\nkind: Secret\nmetadata:\n  name: s\nstringData:\n  p: SUPERSECRET\n  image: web:%s\n  v: "%s"\n' "$tag" "$version"
+# The data of a Secret is never compared: a ConfigMap changes with it.
+printf -- '---\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: c\ndata:\n  image: web:%s\n  v: "%s"\n' "$tag" "$version"
 `
 
 var (
