@@ -137,6 +137,7 @@ func projectCensus(base bundle, indexTarget ExternalTarget, targets []ExternalTa
 }
 
 func TestProjectExportPreservesCompleteSourceProjection(t *testing.T) {
+	t.Parallel()
 	base, err := load()
 	if err != nil {
 		t.Fatal(err)

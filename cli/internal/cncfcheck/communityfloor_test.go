@@ -692,6 +692,7 @@ func TestCommunityFloorRuleCatchesAReleaseWithoutTheCode(t *testing.T) {
 // only when the publisher cannot tell what the pinned client knows. On CI the
 // report is added to the job summary.
 func TestCommunityProjectsLeftOutForThePin(t *testing.T) {
+	t.Parallel()
 	pin := communityPinVersion(t)
 	_, _, left, err := BuildEmbeddedExternalTargetsForClient("1", nil, pin)
 	if err != nil {

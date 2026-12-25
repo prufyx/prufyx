@@ -33,6 +33,7 @@ func canaryEnvelope(t *testing.T, entry Entry, canary bool) []byte {
 }
 
 func TestMariaDBExternalProfilesAndFrozenEntry(t *testing.T) {
+	t.Parallel()
 	entry, err := mariaDBCanaryEntry()
 	if err != nil {
 		t.Fatal(err)
@@ -143,6 +144,7 @@ func TestMariaDBExternalProfilesAndFrozenEntry(t *testing.T) {
 }
 
 func TestMariaDBExternalSelectedAndAbsentCanary(t *testing.T) {
+	t.Parallel()
 	entry, _ := mariaDBCanaryEntry()
 	raw := canaryEnvelope(t, entry, true)
 	b, err := ParseExternalBundle(raw)

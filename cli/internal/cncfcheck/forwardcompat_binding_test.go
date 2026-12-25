@@ -37,6 +37,7 @@ func changedFutureTarget(t *testing.T, feed futureFeed, mutate func(*externalFix
 }
 
 func TestForwardWholeSemanticDigestCannotBeWaived(t *testing.T) {
+	t.Parallel()
 	feed := buildFutureFeed(t)
 	index, err := ParseExternalIndex(feed.index)
 	if err != nil {
@@ -96,6 +97,7 @@ func TestForwardWholeSemanticDigestCannotBeWaived(t *testing.T) {
 }
 
 func TestForwardReservedKnownAndMalformedEntriesRejectBeforeDeferral(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"reserved-id", "reserved-fact", "known-type", "duplicate-id", "malformed-known-rule", "malformed-id"} {
 		t.Run(kind, func(t *testing.T) {
 			feed := buildFutureFeed(t)
@@ -134,6 +136,7 @@ func TestForwardReservedKnownAndMalformedEntriesRejectBeforeDeferral(t *testing.
 }
 
 func TestForwardOpaqueAndProfileBindings(t *testing.T) {
+	t.Parallel()
 	feed := buildFutureFeed(t)
 	missing, missingRaw := changedFutureTarget(t, feed, func(d *externalFixtureDocument) { d.Schema = "" })
 	if _, err := AdmitExternalProjectTarget(missing, feed.project, missingRaw); !errors.Is(err, ErrIntegrity) {
@@ -189,6 +192,7 @@ func baseCapabilityProfile(t *testing.T) string {
 }
 
 func TestForwardExportIsExplicitAndLegacyBytesStable(t *testing.T) {
+	t.Parallel()
 	before, targets, err := BuildEmbeddedExternalTargets("9", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -225,6 +229,7 @@ func TestForwardExportIsExplicitAndLegacyBytesStable(t *testing.T) {
 }
 
 func TestForwardExactBaseMismatchIsIntegrity(t *testing.T) {
+	t.Parallel()
 	index, _, err := BuildEmbeddedExternalTargets("9", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -238,6 +243,7 @@ func TestForwardExactBaseMismatchIsIntegrity(t *testing.T) {
 }
 
 func TestForwardOpaqueOlderTargetKeepsItsRevision(t *testing.T) {
+	t.Parallel()
 	feed := buildFutureFeed(t)
 	var target externalFixtureDocument
 	if json.Unmarshal(feed.targets[feed.project], &target) != nil {

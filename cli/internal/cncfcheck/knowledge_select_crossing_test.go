@@ -171,6 +171,7 @@ func blockedBy(report Report, ruleID string) bool {
 // check, the selected-rule check and the scan view, also when the store holds
 // no rule of the project at all (the crossing rule is then its only rule).
 func TestStoreChosenKeepsEmbeddedCrossingBlock(t *testing.T) {
+	t.Parallel()
 	empty, err := EmptyExternalBundle("7", "operator_provided")
 	if err != nil {
 		t.Fatal(err)
@@ -205,6 +206,7 @@ func TestStoreChosenKeepsEmbeddedCrossingBlock(t *testing.T) {
 // comparison no longer names the first as stale, so the store is chosen for
 // both, and the scan view names the blocker the embedded knowledge lacks.
 func TestStoreChosenForBothProjectsNamesTheBlockerOnlyTheStoreHas(t *testing.T) {
+	t.Parallel()
 	crossing := crossingFirstProjects(t)[0]
 	const (
 		other     = "strimzi"

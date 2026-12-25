@@ -122,6 +122,7 @@ func TestExcludeListedAttestations(t *testing.T) {
 
 // A malformed floor is refused on every path that reads it.
 func TestMalformedListedFloorIsRefused(t *testing.T) {
+	t.Parallel()
 	for _, floor := range []string{"", "latest", "1.0", "v1.0", "v0.1.0-"} {
 		if _, err := listedFamilyShips("v9.9.9", floor); !errors.Is(err, ErrListedFloorInvalid) {
 			t.Errorf("floor %q: ships: %v", floor, err)
@@ -152,6 +153,7 @@ func TestMalformedListedFloorIsRefused(t *testing.T) {
 // The writer: a package that carries the family names the floor; one that
 // does not leaves the field unset.
 func TestIndexMinClientFollowsTheFamily(t *testing.T) {
+	t.Parallel()
 	pack := recordsPack(t, recordSections{LineAttestations: mixedSection(t)})
 	index, targets, err := BuildExternalTargetsFromPack(pack, "5")
 	if err != nil {
@@ -173,6 +175,7 @@ func TestIndexMinClientFollowsTheFamily(t *testing.T) {
 // Pin below the floor: nothing listed ships and the index carries no floor; at
 // the floor the family ships with the floor.
 func TestPinnedBuildShipsTheFamilyOnlyFromTheFloor(t *testing.T) {
+	t.Parallel()
 	pack := recordsPack(t, recordSections{LineAttestations: mixedSection(t)})
 	for _, pin := range []string{"", "v0.1.0-beta.0"} {
 		index, targets, n, err := BuildExternalTargetsFromPackPinned(pack, "5", pin)
@@ -194,6 +197,7 @@ func TestPinnedBuildShipsTheFamilyOnlyFromTheFloor(t *testing.T) {
 
 // Same input, same digest: the exclusion depends on nothing but its input.
 func TestListedExclusionIsDeterministic(t *testing.T) {
+	t.Parallel()
 	pack := recordsPack(t, recordSections{LineAttestations: mixedSection(t)})
 	a, at, _, err := BuildExternalTargetsFromPackPinned(pack, "5", "v0.1.0-beta.0")
 	if err != nil {
@@ -228,6 +232,7 @@ func TestListedExclusionIsDeterministic(t *testing.T) {
 // A section that is present but empty is refused by the pack admission; an
 // emptied section must therefore be absent, and an absent one admitted.
 func TestEmptyVersusAbsentAttestationSection(t *testing.T) {
+	t.Parallel()
 	raw, err := packagedFiles.ReadFile("data/rules.json")
 	if err != nil {
 		t.Fatal(err)
@@ -281,6 +286,7 @@ func TestEmptyVersusAbsentAttestationSection(t *testing.T) {
 
 // The publish check refuses on every way the floor can be missing.
 func TestCheckListedFamilyShipping(t *testing.T) {
+	t.Parallel()
 	pack := recordsPack(t, recordSections{LineAttestations: mixedSection(t)})
 	good, goodTargets, _, err := BuildExternalTargetsFromPackPinned(pack, "5", ListedFamilyFloor)
 	if err != nil {
@@ -496,6 +502,7 @@ func TestListedFamilyFloorAgainstTheRealTags(t *testing.T) {
 // supported client: the family would otherwise ship to a client that does not
 // know it, and the floor would not guard it.
 func TestListedFamilyFloorIsAboveTheOtherFloorsAndThePin(t *testing.T) {
+	t.Parallel()
 	if !buildidentity.ValidVersion(ListedFamilyFloor) {
 		t.Fatalf("floor %q is not a version", ListedFamilyFloor)
 	}

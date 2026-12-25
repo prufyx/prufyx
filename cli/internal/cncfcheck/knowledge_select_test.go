@@ -92,6 +92,7 @@ func TestCompareWithEmbedded(t *testing.T) {
 // TestCompareWithEmbeddedMixedProjects: newer on one project and older on
 // another is reported as stale for the older one, with that project's dates.
 func TestCompareWithEmbeddedMixedProjects(t *testing.T) {
+	t.Parallel()
 	base, err := load()
 	if err != nil {
 		t.Fatal(err)

@@ -62,6 +62,7 @@ func TestPinnedLeaseDoorIsClosed(t *testing.T) {
 // The floor and the pin go together: with the pin below the floor every
 // publication is refused, and no knowledge is published at all.
 func TestPinnedOldestClientIsNotBelowThePublicationFloor(t *testing.T) {
+	t.Parallel()
 	pin := communityPinVersion(t)
 	if !buildidentity.ValidVersion(pin) || !buildidentity.AtLeast(pin, PublicationClientFloor) {
 		t.Fatalf("the oldest supported client %q is below the publication floor %s: every publication would be refused; move cli/knowledge/oldest-supported-client.txt with the floor", pin, PublicationClientFloor)
