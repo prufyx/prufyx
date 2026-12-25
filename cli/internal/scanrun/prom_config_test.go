@@ -436,10 +436,8 @@ func TestPromConfigProjectImage(t *testing.T) {
 	if blocked.Report.Findings[0].DeclaredEvidence != promDeclaredImage {
 		t.Fatalf("finding=%+v", blocked.Report.Findings[0])
 	}
-	passed := promScan(t, manifest.yaml(promNewJob), "2.55.1", "3.14.0", "--project-image", tie)
-	if len(passed.Report.Passes) != 1 || passed.Report.Passes[0].DeclaredEvidence != promDeclaredImage {
-		t.Fatalf("passes=%+v gaps=%+v", passed.Report.Passes, passed.Report.Gaps)
-	}
+	// Read on the declaration alone, a clean configuration passes nothing.
+	promUndecided(t, promScan(t, manifest.yaml(promNewJob), "2.55.1", "3.14.0", "--project-image", tie), "no pass is given on it alone")
 	upstream := promScan(t, promDefaultManifest("2.55.1").yaml(promOldJob), "2.55.1", "3.14.0", "--project-image", "prometheus=quay.io/prometheus/prometheus")
 	if upstream.Report.Findings[0].DeclaredEvidence != "" {
 		t.Fatalf("finding=%+v", upstream.Report.Findings[0])
