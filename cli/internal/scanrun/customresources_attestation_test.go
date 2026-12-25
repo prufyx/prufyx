@@ -114,7 +114,7 @@ func TestScanCustomResourceAttestedQuietLine(t *testing.T) {
 	}
 	f := hop.Families[0]
 	family, _ := lineattest.LookupFamily(lineattest.FamilyCustomResourceVersions)
-	if f.Family != lineattest.FamilyCustomResourceVersions || f.Line != "0.51" || f.Status != scanreport.FamilyPass || f.Scope != family.Scope() {
+	if f.Family != lineattest.FamilyCustomResourceVersions || f.Line != "0.51" || f.Status != scanreport.FamilyPass || f.Scope != scanreport.MarkPathNotChecked(family.Scope()) {
 		t.Fatalf("family %+v", f)
 	}
 	if a := hop.Attestation; a == nil || a.Family != lineattest.FamilyCustomResourceVersions || a.Basis != "mechanical" || a.Freshness != lineattest.FreshnessCurrent {
