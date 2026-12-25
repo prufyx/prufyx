@@ -3,7 +3,7 @@
 package knowledgegate
 
 import (
-	"fmt"
+	"errors"
 	"path"
 
 	"github.com/prufyx/prufyx/cli/internal/extract/crdversions"
@@ -17,17 +17,7 @@ import (
 // that adds or changes a target that attests is a gate change. It needs the
 // gate-paths approval, unless an onboarding batch of this change was admitted
 // (the batch lists the project and binds the file's bytes). A bot approval of
-// such a change is refused unless the run switches it on.
-
-// MaxBotAttestTargets bounds the attesting targets one bot approval admits.
-// The cap of core changes (MaxBotCoreChangesInWindow) bounds the approvals.
-const MaxBotAttestTargets = 5
-
-// botAttestSwitch is the value of the run's switch that admits bot approvals
-// of attesting targets. Every other value leaves them refused.
-const botAttestSwitch = "on"
-
-func botAttestOn(value string) bool { return value == botAttestSwitch }
+// such a change is always refused.
 
 // attestingTarget reports whether rel is a target file that attests in head,
 // read with the loader the extractor itself uses. A target that cannot be read
@@ -74,22 +64,17 @@ func gateChanges(layout Layout, head Tree, changed []string, onboarded bool) []s
 	return out
 }
 
-// botAttestControl holds a bot approval of attesting targets to its switch and
-// its cap, beside every control of a core change.
-func botAttestControl(layout Layout, head Tree, changed []string, on bool) error {
-	n := 0
+// botAttestControl refuses every bot approval of a change that holds an
+// attesting target: such a change is the owner's. Nothing switches this.
+func botAttestControl(layout Layout, head Tree, changed []string) error {
+	var bad []string
 	for _, p := range changed {
 		if layout.attestingTarget(head, p) {
-			n++
+			bad = append(bad, logSafe(p))
 		}
 	}
-	switch {
-	case n == 0:
-		return nil
-	case !on:
-		return fmt.Errorf("a bot approval of an attesting target is switched off: it needs the repository variable KNOWLEDGE_BOT_ATTEST set to %q", botAttestSwitch)
-	case n > MaxBotAttestTargets:
-		return fmt.Errorf("a bot approval admits at most %d attesting targets, this change has %d", MaxBotAttestTargets, n)
+	if len(bad) > 0 {
+		return errors.New("a bot approval never admits an attesting target, the owner approves it" + listDetail(bad))
 	}
 	return nil
 }

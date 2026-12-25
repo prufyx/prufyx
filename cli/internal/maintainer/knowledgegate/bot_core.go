@@ -248,7 +248,7 @@ func botCoreAdmission(opts Options, keys *ApprovalKeys, changed []string, raw []
 	if err := botReaderControl(opts.BotReaderLogin, append(reserved, keys.Bots...)); err != nil {
 		return "", err
 	}
-	if err := botAttestControl(opts.Layout, opts.Head, changed, opts.BotAttest); err != nil {
+	if err := botAttestControl(opts.Layout, opts.Head, changed); err != nil {
 		return "", err
 	}
 	if err := botCoreCapControl(opts.Layout, opts.Base, opts.Now); err != nil {
