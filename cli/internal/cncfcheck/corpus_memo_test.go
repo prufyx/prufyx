@@ -34,9 +34,9 @@ func ruleSetDigest(t *testing.T, set constraintengine.RuleSet) string {
 }
 
 // The first parse of a bundle, rules and corpus is memoized; the second call
-// returns the same valid document.
+// returns the same valid document. Not parallel: it reads the shared memo,
+// and a full memo is dropped whole, so tests beside it could empty it.
 func TestParseRulesCorpusReusesTheSameDocument(t *testing.T) {
-	t.Parallel()
 	b, rules := corpusTestBundle(t)
 	key := corpusKey(b, rules, nil)
 	corpusMemo.Lock()
