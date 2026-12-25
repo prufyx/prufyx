@@ -119,8 +119,9 @@ values do not count. The JSON report then has
 `summary.nothingChecked: true`, and `scan` prints on standard error:
 `prufyx: note: nothing of the input was checked, so --fail-on blocked keeps exit 11; only --fail-on none reports it as exit 0. Custom resources and chart values usually count only when declared complete (--resource-scope-complete, --helm-values-complete, or prufyx.yaml); declare only what is true`.
 An input in which some documents were read and checked and others were not is
-not this case: the others are named under NOT CHECKED. An input with no document
-at all (an empty directory) is refused with exit `2`, as before.
+not this case: the others are named under NOT CHECKED (a template document among
+them keeps exit `11` all the same, see below). An input with no document at all
+(an empty directory) is refused with exit `2`, as before.
 
 - Exit `0` with `--fail-on blocked` or `none` can be a blocked or undecided
   scan, so it is **not** a pass. Whenever the flag changes a non-zero verdict
