@@ -452,8 +452,9 @@ func (c *comparison) environmentOf(line scanrun.OptionLine) string {
 	if len(line.Env) > 0 {
 		out += fmt.Sprintf(". Environment variables: %d set, NOT checked: %s", len(line.Env), strings.Join(named(line.Env), ", "))
 	}
+	// The names of what is imported are values of the files: only counted.
 	if len(line.EnvFrom) > 0 {
-		out += ". Environment variables: all of " + strings.Join(named(line.EnvFrom), ", ") + ", not read"
+		out += ". Environment variables: all of " + plural(len(line.EnvFrom), "imported source") + " (envFrom), not read"
 	}
 	return out
 }

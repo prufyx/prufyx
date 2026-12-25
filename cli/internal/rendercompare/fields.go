@@ -14,7 +14,7 @@ import (
 
 // The fields in which two versions of one object differ are named, so that no
 // difference is only counted. After the name, the old and the new value are
-// written where values.go allows it.
+// written where allow.go allows it.
 
 // firstNamed are the fields of a container that are named before the others.
 var firstNamed = []string{"ports", "livenessProbe", "readinessProbe", "startupProbe"}
@@ -68,9 +68,10 @@ func keyName(key string) string {
 	return clean(key)
 }
 
-// walkFields names what differs below prefix. It goes into the parts every
-// object has; the labels and annotations are named one by one.
-func (c *comparison) walkFields(prefix string, a, b map[string]any, out []string) []string {
+// walkFields names what differs below prefix, the path at of fields. It goes into
+// the parts every object has; the labels and annotations are named one by one,
+// without their values.
+func (c *comparison) walkFields(prefix string, at []string, a, b map[string]any, out []string) []string {
 	for _, key := range differing(a, b) {
 		old, inOld := a[key]
 		next, inNew := b[key]
@@ -87,28 +88,19 @@ func (c *comparison) walkFields(prefix string, a, b map[string]any, out []string
 			for _, name := range differing(was, is) {
 				_, had := was[name]
 				_, has := is[name]
-				text := path + " " + c.shownKey(name) + " " + fieldState(had, has)
-				// A label is what a selector matches: its value is not written.
-				if key == "annotations" {
-					text += c.shownValues(name, was, is)
-				}
-				out = append(out, text)
+				out = append(out, path+" "+c.shownKey(name)+" "+fieldState(had, has))
 			}
 		case both && slices.Contains([]string{"spec", "metadata", "template", "jobTemplate"}, key):
-			// A name that speaks of a secret hides what is below it too.
-			hidden := c.noValues
-			c.noValues = hidden || marked(a) || marked(b) || marked(was) || marked(is)
-			out = c.walkFields(path+".", was, is, out)
-			c.noValues = hidden
+			out = c.walkFields(path+".", append(slices.Clip(at), key), was, is, out)
 		default:
-			out = append(out, path+" "+fieldState(inOld, inNew)+c.shownValues(key, a, b))
+			out = append(out, path+" "+fieldState(inOld, inNew)+c.shownValues(append(slices.Clip(at), key), a, b))
 		}
 	}
 	return out
 }
 
-// containerFields names what differs in the containers of one list.
-func (c *comparison) containerFields(noun string, a, b any) []string {
+// containerFields names what differs in the containers of one list, the path at.
+func (c *comparison) containerFields(noun string, at []string, a, b any) []string {
 	byName := func(list any) (map[string]map[string]any, []string) {
 		out, order := map[string]map[string]any{}, []string{}
 		entries, _ := list.([]any)
@@ -135,7 +127,7 @@ func (c *comparison) containerFields(noun string, a, b any) []string {
 			for _, key := range differing(was, is) {
 				_, had := was[key]
 				_, has := is[key]
-				fields = append(fields, keyName(key)+" "+fieldState(had, has)+c.shownValues(key, was, is))
+				fields = append(fields, keyName(key)+" "+fieldState(had, has)+c.shownValues(append(slices.Clip(at), key), was, is))
 			}
 			out = append(out, noun+" "+c.shownKey(name)+": "+strings.Join(fields, ", "))
 		}
@@ -164,7 +156,7 @@ func takePod(object map[string]any, path []string) map[string]any {
 // nothing is left to name.
 func (c *comparison) fieldChange(d intake.Document, was, is map[string]any) (Change, bool) {
 	var parts []string
-	c.noValues = secretObject(d)
+	c.api = apiKind{d.APIVersion, d.Kind}
 	c.hideNames = c.in.Redact && custom(d)
 	a, _ := deepCopy(was).(map[string]any)
 	b, _ := deepCopy(is).(map[string]any)
@@ -179,19 +171,20 @@ func (c *comparison) fieldChange(d intake.Document, was, is map[string]any) (Cha
 		old, next := takePod(a, podPath(d)), takePod(b, podPath(d))
 		var pod []string
 		for _, key := range differing(old, next) {
+			at := append(slices.Clip(podPath(d)), key)
 			if noun, listed := containerLists[key]; listed {
-				parts = append(parts, c.containerFields(noun, old[key], next[key])...)
+				parts = append(parts, c.containerFields(noun, at, old[key], next[key])...)
 				continue
 			}
 			_, had := old[key]
 			_, has := next[key]
-			pod = append(pod, keyName(key)+" "+fieldState(had, has)+c.shownValues(key, old, next))
+			pod = append(pod, keyName(key)+" "+fieldState(had, has)+c.shownValues(at, old, next))
 		}
 		if len(pod) > 0 {
 			parts = append(parts, "pod: "+strings.Join(pod, ", "))
 		}
 	}
-	if rest := c.walkFields("", a, b, nil); len(rest) > 0 {
+	if rest := c.walkFields("", nil, a, b, nil); len(rest) > 0 {
 		parts = append(parts, strings.Join(rest, ", "))
 	}
 	if len(parts) == 0 {
