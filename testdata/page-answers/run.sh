@@ -87,12 +87,12 @@ pull_to() { # id, chart, version, repo-url: helm pull, then the archive must be 
 # ---- c1: example 1, your own manifests (two files)
 prep c1
 sure c1 cp "$HERE/inputs/example1/old.yaml" "$HERE/inputs/example1/new.yaml" "$OUT/c1/" && sure c1 chmod go-w "$OUT"/c1/*.yaml &&
-run c1"$PROG" compare --old old.yaml --new new.yaml --plain-files --from kubernetes=1.34.0 --to kubernetes=1.34.0 --distribution official_upstream --cluster-matches-old
+run c1 "$PROG" compare --old old.yaml --new new.yaml --plain-files --from kubernetes=1.34.0 --to kubernetes=1.34.0 --distribution official_upstream --cluster-matches-old
 
 # ---- c1b: example 1, after "What to do": storage kept, api_version v2
 prep c1b
 sure c1b cp "$HERE/inputs/example1/old.yaml" "$OUT/c1b/old.yaml" && sure c1b cp "$HERE/inputs/example1/new-fixed.yaml" "$OUT/c1b/new.yaml" && sure c1b chmod go-w "$OUT"/c1b/*.yaml &&
-run c1b"$PROG" compare --old old.yaml --new new.yaml --plain-files --from kubernetes=1.34.0 --to kubernetes=1.34.0 --distribution official_upstream --cluster-matches-old
+run c1b "$PROG" compare --old old.yaml --new new.yaml --plain-files --from kubernetes=1.34.0 --to kubernetes=1.34.0 --distribution official_upstream --cluster-matches-old
 
 # ---- c2: example 2, kube-prometheus-stack from the community, default values
 prep c2
@@ -103,7 +103,7 @@ if sure c2 cp "$HERE/inputs/example2/values.yaml" "$OUT/c2/values.yaml" &&
    helm_to c2 old-again.yaml template monitoring "kube-prometheus-stack-$KPS_OLD.tgz" -n monitoring -f values.yaml --is-upgrade --include-crds --kube-version 1.34.0 &&
    helm_to c2 new.yaml template monitoring "kube-prometheus-stack-$KPS_NEW.tgz" -n monitoring -f values.yaml --is-upgrade --include-crds --kube-version 1.34.0; then
   sure c2 chmod go-w "$OUT"/c2/*.yaml &&
-  run c2"$PROG" compare --old old.yaml --old-again old-again.yaml --new new.yaml $RENDERED
+  run c2 "$PROG" compare --old old.yaml --old-again old-again.yaml --new new.yaml $RENDERED
 fi
 
 # ---- c3*: example 3, charts of your own: CHARTS holds the charts prometheus, thanos, argocd and vault
@@ -115,7 +115,7 @@ own() { # id chart old-set new-set
   helm_to "$id" old-again.yaml template "$chart" "$CHARTS/$chart" -n demo --set "$old" --is-upgrade --include-crds --kube-version 1.34.0 &&
   helm_to "$id" new.yaml template "$chart" "$CHARTS/$chart" -n demo --set "$new" --is-upgrade --include-crds --kube-version 1.34.0 || return
   sure "$id" chmod go-w "$OUT/$id"/*.yaml || return
-  run "$id""$PROG" compare --old old.yaml --old-again old-again.yaml --new new.yaml $RENDERED
+  run "$id" "$PROG" compare --old old.yaml --old-again old-again.yaml --new new.yaml $RENDERED
 }
 own c3a thanos tag=v0.41.0 tag=v0.42.4
 own c3b vault tag=1.21.4 tag=2.0.4
@@ -131,7 +131,7 @@ if sure c4a cp "$HERE/inputs/example2/values.yaml" "$OUT/c4a/values.yaml" &&
    helm_to c4a old-again.yaml template podinfo "podinfo-$PODINFO_OLD.tgz" -n default -f values.yaml --is-upgrade --include-crds --skip-tests --kube-version 1.34.0 &&
    helm_to c4a new.yaml template podinfo "podinfo-$PODINFO_NEW.tgz" -n default -f values.yaml --is-upgrade --include-crds --skip-tests --kube-version 1.34.0; then
   sure c4a chmod go-w "$OUT"/c4a/*.yaml &&
-  run c4a"$PROG" compare --old old.yaml --old-again old-again.yaml --new new.yaml $RENDERED
+  run c4a "$PROG" compare --old old.yaml --old-again old-again.yaml --new new.yaml $RENDERED
 fi
 
 # ---- c4b: example 4, a small kustomize folder (no --renders-include-crds: the build holds no definition)
@@ -142,7 +142,7 @@ elif [ ! -x "$KUSTOMIZE" ]; then
   red c4b "could not run: kustomize is not executable: $KUSTOMIZE"
 elif ( cd "$OUT/c4b" && "$KUSTOMIZE" build old/prod > old.yaml 2> kustomize.err && "$KUSTOMIZE" build old/prod > old-again.yaml 2>> kustomize.err && "$KUSTOMIZE" build new/prod > new.yaml 2>> kustomize.err && [ -s old.yaml ] && [ -s old-again.yaml ] && [ -s new.yaml ] ); then
   sure c4b chmod go-w "$OUT"/c4b/*.yaml &&
-  run c4b"$PROG" compare --old old.yaml --old-again old-again.yaml --new new.yaml --from kubernetes=1.34.0 --to kubernetes=1.34.0 --distribution official_upstream --rendered-for 1.34 --cluster-matches-old
+  run c4b "$PROG" compare --old old.yaml --old-again old-again.yaml --new new.yaml --from kubernetes=1.34.0 --to kubernetes=1.34.0 --distribution official_upstream --rendered-for 1.34 --cluster-matches-old
 else
   red c4b "could not run: kustomize build failed, see c4b/kustomize.err"
 fi
@@ -150,18 +150,18 @@ fi
 # ---- h1: home page, Flux HelmRelease kube-prometheus-stack 96.2.2 to 96.9.1 (the folders form; the page shows no command)
 prep h1
 sure h1 cp -r "$HERE/inputs/h1/before" "$HERE/inputs/h1/after" "$OUT/h1/" && sure h1 chmod -R go-w "$OUT/h1/before" "$OUT/h1/after" &&
-run h1"$PROG" compare --before before --after after --to kubernetes=1.34.0
+run h1 "$PROG" compare --before before --after after --to kubernetes=1.34.0
 
 # ---- h2: home page, StatefulSet Prometheus, only the image changes (the folders form; the page shows no command)
 prep h2
 sure h2 mkdir -p "$OUT/h2/before" "$OUT/h2/after" &&
 sure h2 cp "$HERE/inputs/example1/old.yaml" "$OUT/h2/before/prometheus.yaml" && sure h2 cp "$HERE/inputs/example1/new-image-only.yaml" "$OUT/h2/after/prometheus.yaml" && sure h2 chmod -R go-w "$OUT/h2/before" "$OUT/h2/after" &&
-run h2"$PROG" compare --before before --after after --from kubernetes=1.34.0 --to kubernetes=1.34.0 --distribution official_upstream --cluster-matches-old
+run h2 "$PROG" compare --before before --after after --from kubernetes=1.34.0 --to kubernetes=1.34.0 --distribution official_upstream --cluster-matches-old
 
 # ---- h2b: the same change as two files, the form of the try-it box on the home page
 prep h2b
 sure h2b cp "$HERE/inputs/example1/old.yaml" "$OUT/h2b/old.yaml" && sure h2b cp "$HERE/inputs/example1/new-image-only.yaml" "$OUT/h2b/new.yaml" && sure h2b chmod go-w "$OUT"/h2b/*.yaml &&
-run h2b"$PROG" compare --old old.yaml --new new.yaml --plain-files --from kubernetes=1.34.0 --to kubernetes=1.34.0 --distribution official_upstream --cluster-matches-old
+run h2b "$PROG" compare --old old.yaml --new new.yaml --plain-files --from kubernetes=1.34.0 --to kubernetes=1.34.0 --distribution official_upstream --cluster-matches-old
 
 echo "red cases: $RED of $N"
 if [ "$N" -ne "$WANT_CASES" ] || [ "$JUDGED" -ne "$WANT_CASES" ]; then

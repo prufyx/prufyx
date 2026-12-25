@@ -192,7 +192,7 @@ has chmod-fails "c4a RED could not run: chmod"
 has chmod-fails "c4b RED could not run: chmod"
 has chmod-fails "h1 RED could not run: chmod"
 has chmod-fails "h2b RED could not run: chmod"
-drive no-compare 2FAKE_PROG=nocompare
+drive no-compare 2 FAKE_PROG=nocompare
 has no-compare "no 'compare' command"
 drive no-helm 2 HELM=/nonexistent/helm
 has no-helm "not an executable file: /nonexistent/helm"
