@@ -499,11 +499,16 @@ refused here) and without `--knowledge-db` (embedded knowledge only):
 | `25.8.4` → `25.10.4` | `removed-field-*` (eight) | the MariaDB CRD no longer defines `spec.maxScale`, `spec.galera.primary.automaticFailover`, `spec.replication.primary.automaticFailover`, `spec.replication.primary.automaticFailoverDelay`, `spec.replication.probesEnabled`, `spec.replication.replica.connectionRetries`, `.connectionTimeout` and `.waitPoint` |
 
 ```sh
+umask 077
+cp cli/examples/projects/mariadb-operator/fixed.json mariadb-resource.json
 prufyx check project \
   --project mariadb-operator --mariadb-resource ./mariadb-resource.json \
   --from 25.8.4 --to 25.10.4 --resource-complete \
-  --now 2026-11-10T09:00:00Z
+  --now 2026-12-25T00:00:00Z
 ```
+
+That file holds none of the checked keys. The answer is UNKNOWN with exit `11`:
+all eight rules are undecided and name the upgrade order limit (see below).
 
 Each rule reads one key of one complete, caller-selected MariaDB resource (the
 presence of the key, any value including null; for `syncBinlog` only whether the
