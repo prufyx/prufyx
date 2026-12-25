@@ -214,10 +214,10 @@ func TestCustomResourceRuleOverPreparedInput(t *testing.T) {
 		"removed version, partial":      {[]string{kafka("v1beta2")}, false, "BLOCKED", "CRD_VERSION_NOT_SERVED"},
 		"removed version, unattributed": {[]string{kafka("v1beta2"), other}, true, "BLOCKED", "CRD_VERSION_NOT_SERVED"},
 		// It would pass; the step into 1.0.0 has an open matter.
-		"served version, complete":      {[]string{kafka("v1")}, true, "UNKNOWN", "RULE_TRANSITION_NOT_REVIEWED"},
-		"served version, partial":       {[]string{kafka("v1")}, false, "UNKNOWN", "RULE_SET_FACT_INCOMPLETE"},
-		"served version, unattributed":  {[]string{kafka("v1"), other}, true, "UNKNOWN", "RULE_SET_FACT_INCOMPLETE"},
-		"templated input":               {[]string{kafka("v1"), "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: {{ x }}\n"}, true, "UNKNOWN", "RULE_FACT_UNAVAILABLE"},
+		"served version, complete":     {[]string{kafka("v1")}, true, "UNKNOWN", "RULE_TRANSITION_NOT_REVIEWED"},
+		"served version, partial":      {[]string{kafka("v1")}, false, "UNKNOWN", "RULE_SET_FACT_INCOMPLETE"},
+		"served version, unattributed": {[]string{kafka("v1"), other}, true, "UNKNOWN", "RULE_SET_FACT_INCOMPLETE"},
+		"templated input":              {[]string{kafka("v1"),"apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: {{ x }}\n"}, true, "UNKNOWN", "RULE_FACT_UNAVAILABLE"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			raw := []byte(strings.Join(tc.docs, "---\n"))
