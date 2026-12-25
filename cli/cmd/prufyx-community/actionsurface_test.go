@@ -29,8 +29,9 @@ func TestActionAcceptsExactlyTheReleasedInputs(t *testing.T) {
 	}
 	inputs := []string{
 		"archive-sha256", "compare", "compare-cluster-matches-old", "compare-fail-on", "compare-format",
-		"config", "distribution", "fail-on", "format", "from", "knowledge-db", "paths", "redact",
-		"require-basis", "resource-scope-complete", "target-api-apply-required", "to", "verify-attestation", "version",
+		"config", "distribution", "fail-on", "format", "from", "knowledge-db", "kubelet-version-max",
+		"kubelet-version-min", "paths", "redact", "require-basis", "resource-scope-complete",
+		"target-api-apply-required", "to", "verify-attestation", "version",
 	}
 	if got := slices.Sorted(maps.Keys(action.Inputs)); !slices.Equal(got, inputs) {
 		t.Errorf("inputs: %q", got)
