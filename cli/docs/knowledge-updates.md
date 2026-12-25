@@ -324,7 +324,9 @@ The newer knowledge wins: the latest evidence review date in each pack is compar
 on a tie the embedded knowledge is used (identical content) unless the store differs,
 which is a correction (`store-corrected`). A store is used only when no compared project
 has older evidence in it than in the embedded knowledge; the line for an older store
-names that project. The line on standard error names both dates and which one was
+names that project. The embedded side counts only the rules a store can carry: the
+built-in removal rules of a project (which no store holds, and which apply with every
+store) do not make a store look older. The line on standard error names both dates and which one was
 used. The store is fully verified before this comparison, so a verified store is
 never used or rejected on its date alone. A correction that only removes a rule and
 keeps the review date is indistinguishable from an older store; a rule removal
