@@ -5,6 +5,10 @@
 # keeps the report as an artifact of the job. No token is used and nothing is
 # written to the merge request. The options and the report are those of the
 # GitHub step.
+#
+# GitLab's documentation says that rules in an included file do not make merge
+# request pipelines start. The project's own .gitlab-ci.yml must hold the rule of
+# this job too; cli/docs/put-in-your-repository-gitlab.md gives the lines.
 spec:
   inputs:
     image:
