@@ -7,7 +7,6 @@ package communityapp
 import (
 	"context"
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -30,31 +29,15 @@ func useStrimziCRDKnowledge(t *testing.T) {
 	useStrimziEntries(t, strimziCRDEntries(t))
 }
 
-// useMovedStrimziCRDKnowledge loads the derived rules and the reviewed Kafka
-// rule moved from 0.51.0 -> 1.0.0 to 1.0.0 -> 1.1.0. The step into 1.0.0 has
-// an open matter that withholds every pass; the moved step has none, so what a
-// passing rule does can still be stated.
+// useMovedStrimziCRDKnowledge loads the derived rules moved from
+// 0.51.0 -> 1.0.0 to 1.0.0 -> 1.1.0. The step into 1.0.0 has an open matter
+// that withholds every pass; the moved step has none, so what a passing set
+// rule does can still be stated. The reviewed Kafka rule cannot be replaced
+// by a synthetic one, so it stays on 0.51.0 -> 1.0.0 and does not decide the
+// moved step.
 func useMovedStrimziCRDKnowledge(t *testing.T) {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("..", "cncfcheck", "data", "rules.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var pack struct {
-		Entries []cncfcheck.Entry `json:"entries"`
-	}
-	if err := json.Unmarshal(raw, &pack); err != nil {
-		t.Fatal(err)
-	}
 	entries := strimziCRDEntries(t)
-	for _, entry := range pack.Entries {
-		if strings.Contains(string(entry.Rule), `"strimzi.kafka-v1beta2-api-removed.1-0"`) {
-			entries = append(entries, entry)
-		}
-	}
-	if len(entries) != 11 {
-		t.Fatalf("%d rules to move", len(entries))
-	}
 	for i := range entries {
 		var rule map[string]any
 		if err := json.Unmarshal(entries[i].Rule, &rule); err != nil {
@@ -62,6 +45,7 @@ func useMovedStrimziCRDKnowledge(t *testing.T) {
 		}
 		subject := rule["subject"].(map[string]any)
 		subject["from"], subject["to"] = "1.0.0", "1.1.0"
+		var err error
 		if entries[i].Rule, err = json.Marshal(rule); err != nil {
 			t.Fatal(err)
 		}
