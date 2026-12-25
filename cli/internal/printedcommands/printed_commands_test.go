@@ -1115,6 +1115,9 @@ func prepare(cli, dir string, it printed) error {
 				rest := strings.TrimPrefix(l, "cat > ")
 				name, tag, _ := strings.Cut(rest, " <<'")
 				tag = strings.TrimSuffix(tag, "'")
+				if example {
+					name = strings.Trim(name, `"'`)
+				}
 				var body []string
 				i++
 				for ; i < len(lines) && strings.TrimSpace(lines[i]) != tag && lines[i] != tag; i++ {
