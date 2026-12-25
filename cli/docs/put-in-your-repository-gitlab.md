@@ -3,8 +3,13 @@
 You get a report on every merge request that changes a version. The report says
 what the new version changes in what you deploy.
 
-**This is not released yet.** It is on the branch `shelf/change-core` of
-`github.com/prufyx/prufyx`. No image is published, so you build one once.
+**This is not released yet.** No release of `github.com/prufyx/prufyx` has this
+form of `prufyx compare`, and no image is published. So you build from source,
+at one commit, and you build the image once.
+
+Replace `<full commit SHA>` on this page with the full commit SHA of the Prufyx
+ref you have reviewed. It must be a commit that holds this page. Use the same
+one for the program and for the job file.
 
 **You set this up by hand, and it has not been run on a GitLab server.** The
 project's tests run the job file as a script.
@@ -15,7 +20,8 @@ You need git, Go 1.26, `helm` for charts and `kustomize` or `kubectl` for
 kustomization folders. Build prufyx once:
 
 ```sh
-git clone --depth 1 --branch shelf/change-core https://github.com/prufyx/prufyx.git prufyx-src
+git clone https://github.com/prufyx/prufyx.git prufyx-src
+git -C prufyx-src checkout --detach <full commit SHA>
 cd prufyx-src/cli
 CGO_ENABLED=0 GOFLAGS=-mod=vendor go build -trimpath -buildvcs=false -o "$HOME/prufyx-bin/prufyx" ./cmd/prufyx-community
 export PATH="$HOME/prufyx-bin:$PATH"
@@ -63,7 +69,11 @@ Save this as `Dockerfile` in an empty folder.
 ```dockerfile
 FROM golang:1.26-alpine AS build
 RUN apk add --no-cache git
-RUN git clone --depth 1 --branch shelf/change-core https://github.com/prufyx/prufyx.git /src
+ARG PRUFYX_COMMIT
+RUN test "${#PRUFYX_COMMIT}" -eq 40 \
+ && git init -q /src \
+ && git -C /src fetch -q --depth 1 https://github.com/prufyx/prufyx.git "$PRUFYX_COMMIT" \
+ && git -C /src checkout -q --detach FETCH_HEAD
 WORKDIR /src/cli
 RUN CGO_ENABLED=0 GOFLAGS=-mod=vendor go build -trimpath -buildvcs=false -o /prufyx ./cmd/prufyx-community
 
@@ -76,20 +86,20 @@ The project has not built this `Dockerfile` yet. Build it and push it to your
 registry. Use your own registry name.
 
 ```sh
-docker build -t registry.example.com/tools/prufyx:local .
+docker build --build-arg PRUFYX_COMMIT=<full commit SHA> -t registry.example.com/tools/prufyx:local .
 docker push registry.example.com/tools/prufyx:local
 ```
 
 ## 3. Add the job file
 
 Copy the file
-[`templates/compare.yml`](../../templates/compare.yml) from the branch
+[`templates/compare.yml`](../../templates/compare.yml) from the same commit
 into your repository as `.gitlab/prufyx-compare.yml`. Do not change it.
 
-## 4. Include it
+## 4. Include it and say when it runs
 
-Add this to `.gitlab-ci.yml`. Put your image name, once. After that the one
-value you change is the Kubernetes version in `to`.
+Add all of this to `.gitlab-ci.yml`. Put your image name, once. After that the
+one value you change is the Kubernetes version in `to`.
 
 ```yaml
 include:
@@ -97,7 +107,28 @@ include:
     inputs:
       image: registry.example.com/tools/prufyx:local
       to: kubernetes=1.34.0
+
+prufyx-compare:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
 ```
+
+**Do not leave out the `prufyx-compare` lines.** The job file holds the same
+rule, but GitLab's documentation says that rules in an included file do not make
+merge request pipelines start: they must be in `.gitlab-ci.yml` itself
+([merge request pipelines](https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/#configure-merge-request-pipelines)).
+
+Before you merge this into a project that already has pipelines, check two
+things. Both are from GitLab's documentation, and neither was tried here:
+
+- If your `.gitlab-ci.yml` has `workflow: rules`, they must let merge request
+  pipelines start. If they do not, this job never runs.
+- If your other jobs run in branch pipelines, a push to a merge request now
+  starts two pipelines. With **Pipelines must succeed** turned on, GitLab says
+  it checks the merge request pipeline, not the branch pipeline
+  ([two pipelines](https://docs.gitlab.com/ci/pipelines/mr_pipeline_troubleshooting/)).
+  A failed job of yours in the branch pipeline may then no longer block the
+  merge. To keep it blocking, run that job in merge request pipelines too.
 
 You can also delete the `to` line. The check still says what changes, and says
 `Kubernetes version not stated: checks that need it were not done`. The job
@@ -190,9 +221,12 @@ It uses the network to download the chart from the address written in your
 repository. The chart's templates run in the job. Secret data is not printed.
 
 This job file has been run as a script by the project's tests, not on a GitLab
-server.
+server. So it has not been tried that GitLab accepts the include and the rule,
+or that a merge request starts the job. After you set it up, open a merge
+request and see that the job `prufyx-compare` is in its pipeline. If it is not
+there, nothing was checked.
 
 ## 10. Switch it off
 
-Delete the `include` entry from `.gitlab-ci.yml`. Then delete
-`.gitlab/prufyx-compare.yml`.
+Delete the `include` entry and the `prufyx-compare` lines from
+`.gitlab-ci.yml`. Then delete `.gitlab/prufyx-compare.yml`.
