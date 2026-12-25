@@ -788,7 +788,9 @@ func (p *planner) fromManifest(dir, namespace, name, key string, kustomization *
 			}
 		}
 	}
-	if len(found) == 0 && name != "" && kustomization == nil {
+	// The named reason holds a name and a folder of the repository, which
+	// --redact withholds.
+	if len(found) == 0 && name != "" && kustomization == nil && !p.o.Redact {
 		return nil, unknown(configMapReason(name, dir))
 	}
 	if len(found) != 1 || child(at(found[0], "metadata", "annotations"), "kustomize.toolkit.fluxcd.io/substitute") != nil {
