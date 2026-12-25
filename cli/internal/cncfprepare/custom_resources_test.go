@@ -305,6 +305,9 @@ func TestCustomResourceVersionsUnresolvedSetKeepsReadMembers(t *testing.T) {
 		"values document":        {crDocs(kafkaV1beta2, "replicas: 3\nimage: x\n"), true, ReasonCustomResourcesUnresolved},
 		"not a Kubernetes kind":  {crDocs(kafkaV1beta2, "apiVersion: v1\nkind: configMap\nmetadata:\n  name: x\n"), true, ReasonCustomResourcesUnresolved},
 		"templated and unshaped": {crDocs(kafkaV1beta2, templatedScalar, "replicas: 3\n"), true, ReasonCustomResourcesRendering},
+		// A definition may name its kind in lower case; objects of such a
+		// kind are not read here, so no set beside one is complete.
+		"lower-case custom kind": {crDocs(kafkaV1beta2, "apiVersion: acid.zalan.do/v1\nkind: postgresql\nmetadata:\n  name: x\n"), true, ReasonCustomResourcesUnresolved},
 		// An object with items is left out: its own kind is no member and
 		// the objects in its items are never read.
 		"items under another kind":       {crDocs(kafkaV1beta2, "apiVersion: kafka.strimzi.io/v1\nkind: Kafkalist\nmetadata:\n  name: l\nitems:\n- apiVersion: kafka.strimzi.io/v1\n  kind: Kafka\n  metadata:\n    name: hidden\n"), true, ReasonCustomResourcesUnresolved},
