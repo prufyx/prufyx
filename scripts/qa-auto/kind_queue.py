@@ -306,11 +306,16 @@ FIXED_WORDS = ("time limit", "no verdict", "hash mismatch", "install failed", "u
                "controller ready", "no pod scheduled", "no served version removed", "served versions removed",
                "served version removed", "crds/", "definitions", "not fetched", "cluster create failed",
                "no custom-resource definitions", "pull rate limit", "ImagePullBackOff", "ErrImagePull",
-               "failed to pull", "objects kept", "no object tested", "not ready after the wait, crash loop not excluded")
+               "failed to pull", "objects kept", "no object tested", "not ready after the wait, crash loop not excluded",
+               "the wait ran out")
 
 
-# the words of a wait that ran out, of helm and kubectl
-WAIT_RAN_OUT = re.compile(r"context deadline exceeded|timed out waiting for the condition")
+# the words of a wait that ran out, of helm and kubectl. A deadline counts only as the wait's own error, straight after
+# helm's "FAILED:": a webhook or an apply that was refused may hold the same words
+WAIT_RAN_OUT = re.compile(r"FAILED: (?:client rate limiter Wait returned an error: )?context deadline exceeded"
+                          r"|timed out waiting for the condition")
+# our marker of it, for a reason of which only fixed words are kept
+RAN_OUT = "the wait ran out"
 # of kind_step.sh: a release or a condition that was not ready when the wait ended, and what was seen all the same
 NOT_READY = ("controller not ready", " not met after")
 SEEN_ANYWAY = ("served versions removed:", ", lost ", "sample object refused", "not read: ")
@@ -322,6 +327,8 @@ def timed_out(reason):
     """Did the run stop at a wait that ran out? Then nothing is said of the upgrade. Not so when something was seen all
     the same; a refused upgrade is something seen unless it was the wait that ran out."""
     text = str(reason)
+    if RAN_OUT in text and "reason withheld: local values" in text:  # judged by fixed_words() with all the words
+        return True
     if any(w in text for w in SEEN_ANYWAY):
         return False
     return bool(WAIT_RAN_OUT.search(text)) or any(w in text for w in NOT_READY) and "upgrade refused" not in text
@@ -330,13 +337,15 @@ def timed_out(reason):
 def timeout_reason(reason):
     """The reason of a run whose wait ran out, as it is recorded."""
     text = str(reason)
-    if "controller not ready" in text and not WAIT_RAN_OUT.search(text):
+    if "controller not ready" in text:
         text = "%s: %s" % (NOT_SURE, text)
     return "timeout: " + text
 
 
 def fixed_words(reason):
     low = str(reason).lower()
+    if timed_out(reason):
+        low += " " + RAN_OUT
     found = [w for w in FIXED_WORDS if w.lower() in low]
     kept = [w for w in found if not any(w != other and w in other for other in found)]
     return "; ".join(kept + ["reason withheld: local values, see the step's log"])
