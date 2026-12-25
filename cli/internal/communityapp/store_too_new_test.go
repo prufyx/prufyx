@@ -113,7 +113,7 @@ func TestAutoKnowledgeTrustAdvancedStoreFallsBackForCheckAndScan(t *testing.T) {
 	fixture := installDefaultStore(t)
 	_, nowOut, _ := runCNCFCLI(t, autoCheckArgs(t, "--format", "json", "--now", autoFixedNow)...)
 	advanceTrustBehindSelection(t, fixture)
-	want := "the local database's trust state is ahead of or differs from its selection (written by a newer prufyx, or the selection was modified); if you did not run another prufyx on this store, treat this as tampering. To continue: upgrade prufyx, or remove " + fixture.root + " and run `prufyx db update` (removing the store also resets its rollback protection: only do it if you trust where the store came from)"
+	want := "the local database's trust state is ahead of or differs from its selection. Most often a package with expired signed metadata was imported: it is not used, so run `prufyx db update` later, when a newer package is published. The same state also appears when it was written by a newer prufyx, or when the selection was modified: if you saw no expired-package message from `prufyx db update` and ran no other prufyx on this store, treat this as tampering. To continue otherwise: upgrade prufyx, or remove " + fixture.root + " and run `prufyx db update` (removing the store also resets its rollback protection: only do it if you trust where the store came from)"
 
 	code, out, stderr := runCNCFCLI(t, autoCheckArgs(t, "--format", "json")...)
 	if code == ExitIntegrity || out != nowOut || !strings.Contains(stderr, "prufyx: warning: knowledge source: embedded, "+want) {
