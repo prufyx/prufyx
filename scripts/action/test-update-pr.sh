@@ -74,6 +74,27 @@ grep -q '^+image: a:1.1.0' "$root/w/diff" && ok "diff is base to head" || bad "d
 grep -qx -- --config "$root/w/argv" && grep -qx prufyx.yaml "$root/w/argv" && grep -qx manifests "$root/w/argv" && ok "arguments" || bad "arguments" "$(cat "$root/w/argv")"
 grep -q 'UNKNOWN: fake' "$root/w/summary" && ok "summary written" || bad "summary" "$(cat "$root/w/summary")"
 
+# --- the checkout cannot hide a change from the diff --------------------------
+new_env; commit_pair
+printf '* -diff\n' >"$root/repo/.gitattributes"; g add -A; g commit -qm attrs; HEAD_SHA="$(g rev-parse HEAD)"; run_step
+grep -q '^+image: a:1.1.0' "$root/w/diff" && ! grep -q '^Binary files ' "$root/w/diff" && ok "-diff attribute ignored" || bad "-diff attribute" "$(cat "$root/w/diff" "$root/w/log")"
+
+new_env; commit_pair
+g update-index --add --cacheinfo "160000,$BASE,sub"; g commit -qm link; BASE="$(g rev-parse HEAD)"
+g update-index --cacheinfo "160000,$HEAD_SHA,sub"
+printf '[submodule "sub"]\n\tpath = sub\n\turl = ./sub\n\tignore = all\n' >"$root/repo/.gitmodules"
+g add .gitmodules; g commit -qm bump; HEAD_SHA="$(g rev-parse HEAD)"; run_step
+grep -q '^+Subproject commit ' "$root/w/diff" && ok "ignored submodule still shown" || bad "submodule" "$(cat "$root/w/diff" "$root/w/log")"
+
+# --- writing the base tree runs no global filter and smudges no LFS file ------
+new_env; printf '*.yaml filter=probe\n' >"$root/repo/manifests/.gitattributes"; commit_pair
+printf '[filter "probe"]\n\tsmudge = sed s/1.0.0/9.9.9/\n' >"$root/w/.gitconfig"; run_step
+[ "$(cat "$root/w/tree/manifests/d.yaml")" = 'image: a:1.0.0' ] && ok "no global filter" || bad "global filter" "$(cat "$root/w/tree/manifests/d.yaml" "$root/w/log")"
+
+new_env; printf '*.yaml filter=probe\n' >"$root/repo/manifests/.gitattributes"; commit_pair
+g config filter.probe.smudge "printf '%s' \"\$GIT_LFS_SKIP_SMUDGE\" >'$root/w/skip'; cat"; run_step
+[ "$(cat "$root/w/skip" 2>/dev/null)" = 1 ] && ok "LFS smudge skipped" || bad "LFS skip" "$(cat "$root/w/log")"
+
 # --- result handling ----------------------------------------------------------
 for fail_on in blocked,unknown unknown; do
   new_env; commit_pair; run_step FAKE_EXIT=11 PRUFYX_IN_FAIL_ON="$fail_on"

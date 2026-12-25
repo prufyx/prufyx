@@ -74,8 +74,10 @@ gitdir="$(git rev-parse --absolute-git-dir 2>/dev/null)" || quiet "the repositor
 
 diff="$work/update.diff"
 # head closes the pipe past the bound, so a failure here is not told apart.
+# --text and the submodule options: no .gitattributes or .gitmodules of the
+# checkout may hide what changed.
 git -c core.quotePath=true -c core.fsmonitor=false diff --no-color --no-ext-diff --no-textconv \
-  --find-renames --unified=20 --src-prefix=a/ --dst-prefix=b/ "$base...$head_sha" -- 2>/dev/null \
+  --text --ignore-submodules=none --submodule=short --find-renames --unified=20 --src-prefix=a/ --dst-prefix=b/ "$base...$head_sha" -- 2>/dev/null \
   | head -c 262145 >"$diff" || quiet "the diff cannot be made or is too large (check out with fetch-depth: 0)"
 [ -s "$diff" ] || quiet "no diff between base and head (check out with fetch-depth: 0)"
 [ "$(wc -c <"$diff" | tr -d ' ')" -le 262144 ] || quiet "the diff is larger than the reader accepts"
@@ -87,6 +89,8 @@ mkdir "$tree"
 (
   cd "$tree"
   export GIT_INDEX_FILE="$work/index"
+  # No global or system filter runs, and git-lfs fetches nothing.
+  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_LFS_SKIP_SMUDGE=1
   git --git-dir="$gitdir" --work-tree="$tree" read-tree "$base" &&
     git --git-dir="$gitdir" --work-tree="$tree" -c core.fsmonitor=false checkout-index --all --force
 ) >/dev/null 2>&1 || quiet "the base commit cannot be read (check out with fetch-depth: 0)"
