@@ -79,9 +79,16 @@ func TestOldestClientRefusesListedFamilyTooNewCommunityRow(t *testing.T) {
 	}
 }
 
-// A release below the community floor leaves out, and counts, the community
-// projects its oldest supported client does not know; every other target is
-// shipped, and no left-out project stays in the index.
+// The community floor equals the publication floor (both v0.1.0-beta.3), so a
+// release for the lowest oldest client it accepts leaves out no community
+// project, and a release for an older one is refused before anything is signed:
+// the leave-out path (a release below the community floor) cannot be reached at
+// release level without a pin below the publication floor. The leave-out is
+// proved where the floor and the table of known projects can be injected, in
+// cncfcheck (communityfloor_test.go), and not here. This test holds what is
+// left at release level: the counts agree with the index, every listed
+// community project is known to that client, and every project the knowledge
+// holds is listed.
 func TestReleaseCountsTheCommunityProjectsTheOldestClientDoesNotKnow(t *testing.T) {
 	o := projectsFixture(t)
 	o.OldestClient = cncfcheck.PublicationClientFloor
@@ -138,6 +145,23 @@ func TestReleaseRefusesAnOldestClientWithoutAReviewedCommunityList(t *testing.T)
 		o.OldestClient = oldest
 		_, err := Run(o)
 		if !errors.Is(err, ErrRejected) || !errors.Is(err, cncfcheck.ErrCommunityClientUnknown) {
+			t.Fatalf("oldest client %q: %v", oldest, err)
+		}
+		if _, statErr := os.Stat(o.OutputDir); statErr == nil {
+			t.Fatalf("oldest client %q: output written for a refused release", oldest)
+		}
+	}
+}
+
+// A release for an oldest client below the publication floor is refused before
+// anything is signed, with the one sentence of the floor, for the releases that
+// have a reviewed community list too (v0.1.0-beta.1, v0.1.0-beta.2).
+func TestReleaseRefusesAnOldestClientBelowThePublicationFloor(t *testing.T) {
+	for _, oldest := range []string{"v0.1.0-beta.1", "v0.1.0-beta.2"} {
+		o := projectsFixture(t)
+		o.OldestClient = oldest
+		_, err := Run(o)
+		if !errors.Is(err, ErrRejected) || !errors.Is(err, cncfcheck.ErrPublicationClientTooOld) {
 			t.Fatalf("oldest client %q: %v", oldest, err)
 		}
 		if _, statErr := os.Stat(o.OutputDir); statErr == nil {
