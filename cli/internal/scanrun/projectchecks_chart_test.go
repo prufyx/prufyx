@@ -61,15 +61,15 @@ func TestScanLokiChartApplicationVersionDoesNotWidenAnythingElse(t *testing.T) {
 		upgrade  []string
 		want     string
 	}{
-		"older patch":       {lokiChartBundle("grafana/loki:2.9.5", lokiChartConfig), lokiUpgrade, "no workload"},
-		"patch between":     {lokiChartBundle("grafana/loki:2.9.7", lokiChartConfig), lokiUpgrade, "no workload"},
-		"longer tag":        {lokiChartBundle("grafana/loki:2.9.60", lokiChartConfig), lokiUpgrade, "no workload"},
-		"suffixed tag":      {lokiChartBundle("grafana/loki:2.9.6-custom", lokiChartConfig), lokiUpgrade, "no workload"},
-		"other image":       {lokiChartBundle("registry.example.com/grafana/loki:2.9.6", lokiChartConfig), lokiUpgrade, "no workload"},
-		"metadata unset":    {lokiChartBundle("grafana/loki:2.9.6", strings.Replace(lokiChartConfig, "  allow_structured_metadata: true\n", "", 1)), lokiUpgrade, "--loki-schema-config FILE"},
-		"metadata off":      {lokiChartBundle("grafana/loki:2.9.6", strings.Replace(lokiChartConfig, "metadata: true", "metadata: false", 1)), lokiUpgrade, "found nothing to block"},
+		"older patch":         {lokiChartBundle("grafana/loki:2.9.5", lokiChartConfig), lokiUpgrade, "no workload"},
+		"patch between":       {lokiChartBundle("grafana/loki:2.9.7", lokiChartConfig), lokiUpgrade, "no workload"},
+		"longer tag":          {lokiChartBundle("grafana/loki:2.9.60", lokiChartConfig), lokiUpgrade, "no workload"},
+		"suffixed tag":        {lokiChartBundle("grafana/loki:2.9.6-custom", lokiChartConfig), lokiUpgrade, "no workload"},
+		"other image":         {lokiChartBundle("registry.example.com/grafana/loki:2.9.6", lokiChartConfig), lokiUpgrade, "no workload"},
+		"metadata unset":      {lokiChartBundle("grafana/loki:2.9.6", strings.Replace(lokiChartConfig, "  allow_structured_metadata: true\n", "", 1)), lokiUpgrade, "--loki-schema-config FILE"},
+		"metadata off":        {lokiChartBundle("grafana/loki:2.9.6", strings.Replace(lokiChartConfig, "metadata: true", "metadata: false", 1)), lokiUpgrade, "found nothing to block"},
 		"declared from 2.9.6": {bundle, pair("2.9.6", "3.0.0"), "scan has no knowledge about loki yet"},
-		"other target":      {bundle, pair("2.9.8", "3.1.0"), "scan has no knowledge about loki yet"},
+		"other target":        {bundle, pair("2.9.8", "3.1.0"), "scan has no knowledge about loki yet"},
 	}
 	for name, test := range cases {
 		t.Run(name, func(t *testing.T) {
