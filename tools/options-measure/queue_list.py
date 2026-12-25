@@ -41,7 +41,7 @@ def documents(roots):
     return found
 
 
-def refused(runner, found):
+def refused(runner, found, expected):
     """{(program, sub, old, new, option): (old document, new document)}.
 
     A release may have been observed more than once, with different names
@@ -51,8 +51,10 @@ def refused(runner, found):
     out = {}
     for program, releases in sorted(found.items()):
         typed = m.PROGRAMS[program]["typed"]
-        order = sorted(releases, key=c.version_key)
+        order = sorted(expected.get(program, ()), key=c.version_key)
         for old, new in zip(order, order[1:]):
+            if old not in releases or new not in releases:
+                continue
             for before in releases[old]:
                 for after in releases[new]:
                     for sub in sorted(set(before["subcommands"]) & set(after["subcommands"])):
@@ -127,9 +129,10 @@ def main(argv=None):
     parser.add_argument("--rest", required=True)
     parser.add_argument("--listed", nargs="*", default=[], metavar="PROGRAM:OPTION")
     parser.add_argument("--rest-step", action="append", default=[], metavar="PROGRAM:OLD:NEW")
+    parser.add_argument("--releases", required=True, help="the releases that should have been observed")
     args = parser.parse_args(argv)
     runner = m.load_runner(args.runner)
-    all_rows = rows(runner, refused(runner, documents(args.root)))
+    all_rows = rows(runner, refused(runner, documents(args.root), c.listed_releases(args.releases)))
     listed = set(args.listed)
     matched = set()
     main_rows, rest = [], []

@@ -44,52 +44,58 @@ def read(runner, found, typed):
     if not seen or not seen[0] or any(other.keys() != seen[0].keys() for other in seen):
         return None
     names = seen[0]
-    dash = "-" if all(not spelled.startswith("--") for spelled in names.values()) else "--"
-    starts = {tuple(start["args"][-1:]): (start["code"], "\n".join(start["lines"])) for start in found["starts"]
+    starts = {start["args"][-1]: (start["code"], "\n".join(start["lines"])) for start in found["starts"]
               if start["args"] and start["args"][-1].startswith("-")}
-
     forms = ("", "=" + m.BAD)
+    answer = starts.get
 
-    def answer(name):
-        return starts.get((dash + name,))
+    def prefix(spelled):
+        return spelled[:len(spelled) - len(spelled.lstrip("-"))]
 
-    # An invented name, alone and with a value: each form has its own control.
-    invented = [answer(m.INVENTED + form) for form in forms]
-    known = answer(typed if typed in names else sorted(names)[0])
-    shapes = [messages(runner, dash + m.INVENTED, got[1])[1] if got else set() for got in invented]
-    says = [bool(shape) and got[0] not in (0, None, 125, 126, 127) for got, shape in zip(invented, shapes)]
-    control = says[0] and known is not None and not SAYS_UNKNOWN.search(known[1])
+    def invented(spelled):
+        """An invented name spelled alike, alone and with a value: (answers, shapes, usable)."""
+        name = prefix(spelled) + m.INVENTED
+        got = [answer(name + form) for form in forms]
+        shapes = [messages(runner, name, a[1])[1] if a else set() for a in got]
+        return got, shapes, [bool(shape) and a[0] not in (0, None, 125, 126, 127) for a, shape in zip(got, shapes)]
 
-    def refused(name, at):
-        got = answer(name + forms[at])
-        if not says[at] or got is None or got[0] != invented[at][0]:
+    known = names[typed if typed in names else sorted(names)[0]]
+    knows = answer(known) is not None and not SAYS_UNKNOWN.search(answer(known)[1])
+
+    def controlled(spelled):
+        return knows and invented(spelled)[2][0]
+
+    def refused(spelled, at):
+        got = answer(spelled + forms[at])
+        controls, shapes, says = invented(spelled)
+        if not says[at] or got is None or got[0] != controls[at][0]:
             return None
-        lines, shape = messages(runner, dash + name, got[1])
+        lines, shape = messages(runner, spelled, got[1])
         return lines[0] if shape == shapes[at] else None
 
-    def verdict(name):
-        got = answer(name)
-        if not control or got is None or got[0] in (125, 126, 127):
+    def verdict(spelled):
+        got = answer(spelled)
+        if not controlled(spelled) or got is None or got[0] in (125, 126, 127):
             return "unknown", ""
-        line = refused(name, 0)
+        line = refused(spelled, 0)
         if line is not None:
-            return ("refused", line) if refused(name, 1) is not None else ("unknown", "")
-        if SAYS_UNKNOWN.search(got[1]) or runner.classify_start(dash + name, got[0], got[1])[0] != "NOT-REFUSED":
+            return ("refused", line) if refused(spelled, 1) is not None else ("unknown", "")
+        if SAYS_UNKNOWN.search(got[1]) or runner.classify_start(spelled, got[0], got[1])[0] != "NOT-REFUSED":
             return "unknown", ""
         return "accepted", ""
 
-    def taken(name):
-        """Whether this release was started with the name and did not call it unknown."""
-        if not control or not says[1]:
+    def taken(spelled):
+        """Whether this release was started with the name and did not call it unknown or removed."""
+        if not controlled(spelled) or not invented(spelled)[2][1]:
             return False
         for form in forms:
-            got = answer(name + form)
+            got = answer(spelled + form)
             if got is None or got[0] in (125, 126, 127) or SAYS_UNKNOWN.search(got[1]) \
-                    or messages(runner, dash + name, got[1])[0]:
+                    or runner.classify_start(spelled, got[0], got[1])[0] == "REFUSED":
                 return False
         return True
 
-    return names, verdict, control, taken
+    return names, verdict, controlled(known), taken
 
 
 def entry(document):
@@ -100,45 +106,72 @@ def entry(document):
     return start["entrypoint"] or start["args"][:1]
 
 
+def respelled(before, after, name):
+    """Both help texts list the name, with different dashes."""
+    return name in after[0] and after[0][name] != before[0][name]
+
+
 def judge(old, new, before, after, name):
-    """(state, message) of one name that is in the older help and not in the newer."""
-    if entry(old) is None or entry(old) != entry(new):
+    """(state, message) of one name of the older help, spelled as that help shows it."""
+    if entry(old) is None or entry(old) != entry(new) or respelled(before, after, name):
         return "unknown", ""
-    state, line = after[1](name)
-    if state == "refused" and not before[3](name):
+    state, line = after[1](before[0][name])
+    if state == "refused" and not before[3](before[0][name]):
         return "unknown", ""
     return state, line
 
 
 version_key = m.version_key
+RANK = {"refused": 2, "accepted": 1, "unknown": 0}
 
 
 def why(old, new, before, after, name):
     """The rule that keeps a name undecided."""
     if entry(old) is None or entry(old) != entry(new):
         return "entrypoint"
-    if after[1](name)[0] == "refused" and not before[3](name):
+    if respelled(before, after, name):
+        return "another-dash"
+    if after[1](before[0][name])[0] == "refused" and not before[3](before[0][name]):
         return "older-release-not-shown-to-take-it"
     if not after[2]:
         return "newer-release-without-control"
     return "newer-release-answer"
 
 
-def hints(runner, groups):
+def by_release(documents):
+    """{program: {release: document}}"""
+    out = {}
+    for document in documents:
+        out.setdefault(document["program"], {})[document["release"]] = document
+    return out
+
+
+def pairs(releases, listed):
+    """Neighbouring releases. With the listed ones, never across one that is missing."""
+    order = sorted(releases if listed is None else listed, key=version_key)
+    return [(releases[old], releases[new]) for old, new in zip(order, order[1:])
+            if old in releases and new in releases]
+
+
+def missing(documents, expected):
+    """[(program, release)] listed and not observed."""
+    found = by_release(documents)
+    return [(program, release) for program, listed in sorted(expected.items())
+            for release in sorted(listed, key=version_key) if release not in found.get(program, {})]
+
+
+def hints(runner, groups, expected=None):
     """{(program, sub, old, new): {name: (state, message)}} of names both helps list.
 
     A group holds the documents of one set of names; only names the newer
-    release was started with are counted. A refusal wins over another group.
+    release was started with are counted. Across groups refused wins over
+    accepted, and accepted over unknown.
     """
     out = {}
     for documents in groups:
-        releases = {}
-        for document in documents:
-            releases.setdefault(document["program"], []).append(document)
-        for program, listed in sorted(releases.items()):
-            listed.sort(key=lambda item: version_key(item["release"]))
+        for program, releases in sorted(by_release(documents).items()):
             typed = m.PROGRAMS[program]["typed"]
-            for old, new in zip(listed, listed[1:]):
+            for old, new in pairs(releases, (expected or {}).get(program)):
                 for sub in sorted(set(old["subcommands"]) & set(new["subcommands"])):
                     before = read(runner, old["subcommands"][sub], typed)
                     after = read(runner, new["subcommands"][sub], typed)
@@ -149,21 +182,17 @@ def hints(runner, groups):
                     found = out.setdefault((program, sub, old["release"], new["release"]), {})
                     for name in set(before[0]) & set(after[0]) & started:
                         got = judge(old, new, before, after, name)
-                        if name not in found or got[0] == "refused":
+                        if name not in found or RANK[got[0]] > RANK[found[name][0]]:
                             found[name] = got
     return out
 
 
-def steps(runner, documents):
-    """One row per program, subcommand and pair of neighbouring observed releases."""
-    releases = {}
-    for document in documents:
-        releases.setdefault(document["program"], []).append(document)
+def steps(runner, documents, expected=None):
+    """One row per program, subcommand and pair of neighbouring releases."""
     out = []
-    for program, listed in sorted(releases.items()):
-        listed.sort(key=lambda item: version_key(item["release"]))
+    for program, releases in sorted(by_release(documents).items()):
         typed = m.PROGRAMS[program]["typed"]
-        for old, new in zip(listed, listed[1:]):
+        for old, new in pairs(releases, (expected or {}).get(program)):
             for sub in sorted(set(old["subcommands"]) & set(new["subcommands"])):
                 before = read(runner, old["subcommands"][sub], typed)
                 after = read(runner, new["subcommands"][sub], typed)
@@ -192,6 +221,20 @@ def load(directories):
     return list(documents.values())
 
 
+def listed_releases(path):
+    """{program: [release]} of a releases file."""
+    out = {}
+    for name, release, _ in m.read_releases(path, None):
+        out.setdefault(name, []).append(release)
+    return out
+
+
+def unstable(runner, documents):
+    """[(program, release, subcommand)] whose two help texts differ."""
+    return [(d["program"], d["release"], sub) for d in documents for sub, found in sorted(d["subcommands"].items())
+            if read(runner, found, m.PROGRAMS[d["program"]]["typed"]) is None]
+
+
 def shown(text):
     """Foreign text on one line, without control characters."""
     return re.sub(r"[^\x20-\x7e]", " ", text)[:300]
@@ -204,11 +247,20 @@ def main(argv=None):
     parser.add_argument("--refusals", type=int, default=30)
     parser.add_argument("--still-listed", action="store_true",
                         help="count names both helps list; each --observations is DIR[,DIR] of one set of names")
+    parser.add_argument("--releases", required=True, help="the releases that should have been observed")
     args = parser.parse_args(argv)
     runner = m.load_runner(args.runner)
+    expected = listed_releases(args.releases)
     print("note\t%s" % MEANS)
+    groups = [load(group.split(",")) for group in args.observations] if args.still_listed else \
+        [load(args.observations)]
+    for number, documents in enumerate(groups, 1):
+        for program, release in missing(documents, expected):
+            print("missing\t%s\t%s\tgroup=%d" % (program, release, number))
+        for program, release, sub in unstable(runner, documents):
+            print("unstable\t%s\t%s\t%s\tgroup=%d" % (program, release, sub or "-", number))
     if args.still_listed:
-        found = hints(runner, [load(group.split(",")) for group in args.observations])
+        found = hints(runner, groups, expected)
         for key, names in sorted(found.items()):
             states = [state for state, _ in names.values()]
             print("hint-step\t%s\t%s\t%s\t%s\tlisted_tried=%d refused=%d accepted=%d unknown=%d" % (
@@ -220,7 +272,7 @@ def main(argv=None):
                     print("hint\t%s\t%s\t%s\t%s\t%s\t%s" % (key[0], key[1] or "-", key[2], key[3],
                                                             shown(name), shown(line)))
         return 0
-    documents = load(args.observations)
+    documents = groups[0]
     for document in sorted(documents, key=lambda d: (d["program"], version_key(d["release"]))):
         sizes = []
         for sub, found in sorted(document["subcommands"].items()):
@@ -228,7 +280,7 @@ def main(argv=None):
             sizes.append("%s=%s" % (sub or "-", "%d,%s" % (len(got[0]), "control" if got[2] else "nocontrol")
                                     if got else "unstable"))
         print("release\t%s\t%s\t%s" % (document["program"], document["release"], " ".join(sizes)))
-    rows = steps(runner, documents)
+    rows = steps(runner, documents, expected)
     for row in rows:
         states = [state for _, state, _ in row["gone"]]
         print("step\t%s\t%s\t%s\t%s\tgone=%d refused=%d accepted=%d unknown=%d added=%d" % (

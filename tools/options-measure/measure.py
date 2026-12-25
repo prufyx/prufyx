@@ -16,6 +16,7 @@ data.
 """
 
 import argparse
+import fcntl
 import hashlib
 import importlib.util
 import json
@@ -157,6 +158,36 @@ class Refuse(Exception):
 
 class NoObservation(Exception):
     """Nothing is written for this program and release; never half a file."""
+
+
+# ---------------------------------------------------------------- shared images
+
+# Runs on one machine share images. Whoever uses one holds a shared lock on its
+# name; removing it needs the lock alone.
+LOCKS = os.path.expanduser("~/.cache/options-measure/images")
+
+
+def lock_file(ref, directory=None):
+    os.makedirs(directory or LOCKS, exist_ok=True)
+    return open(os.path.join(directory or LOCKS, hashlib.sha256(ref.encode()).hexdigest()), "a")
+
+
+def hold(ref, directory=None):
+    """Keep an image from being removed until the returned file is closed."""
+    handle = lock_file(ref, directory)
+    fcntl.flock(handle, fcntl.LOCK_SH)
+    return handle
+
+
+def remove_unused(ref, directory=None, run=subprocess.run):
+    """Remove an image unless another run holds it."""
+    with lock_file(ref, directory) as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return False
+        run(["docker", "rmi", ref], capture_output=True)
+        return True
 
 
 # ---------------------------------------------------------------- the runner
@@ -396,47 +427,60 @@ def every_names(names, release, part):
     found = re.fullmatch(r"([1-9]\d{0,2})/([1-9]\d{0,2})", part)
     if not found or int(found.group(1)) > int(found.group(2)):
         raise Refuse("not a part: %r" % part[:20])
-    wanted = set(sorted(set().union(*names.values()))[int(found.group(1)) - 1::int(found.group(2))])
+    number, parts = int(found.group(1)), int(found.group(2))
+    # The part depends on the name alone, so a later job cuts the same way.
+    wanted = {name for name in set().union(*names.values())
+              if int(hashlib.sha256(name.encode()).hexdigest(), 16) % parts == number - 1}
     older = gone_names(names, release)[0]
     return older & wanted, names[release] & wanted
 
 
-def starts_of(spec, names, candidates, leaving=()):
+def starts_of(spec, names, candidates, leaving=(), dashes=None):
     """The arguments to try on one subcommand, fixed before any answer is known.
 
     Every name that leaves between two releases is tried on both, alone and
-    with a value nothing takes.
+    with a value nothing takes. A name is spelled with the dashes its help line
+    shows; `dashes` has them for names only an older release lists.
     """
     dash = "-" if all(info["dash"] == "-" for info in names.values()) else "--"
+
+    def spelled(name):
+        return (names[name]["dash"] if name in names else (dashes or {}).get(name, dash)) + name
+
     typed = spec["typed"] if spec["typed"] in names else None
     switch = pick_switch(names)
-    asked = [[dash + INVENTED], [dash + (typed or sorted(names)[0])]]
-    asked += [[dash + name] for name in sorted(candidates - set(names))
-              if len(name) >= 2 and OPTION_ARG.fullmatch(dash + name)]
+    asked = [[dash + INVENTED], [spelled(typed or sorted(names)[0])]]
+    asked += [[spelled(name)] for name in sorted(candidates - set(names))
+              if len(name) >= 2 and OPTION_ARG.fullmatch(spelled(name))]
     if typed:
         asked += [[dash + typed + "=" + BAD], ["-" + typed + "=" + BAD], ["--" + typed + "=" + BAD],
                   ["-" + INVENTED + "=" + BAD], ["--" + INVENTED + "=" + BAD], [dash + typed, BAD]]
     if switch:
         asked.append([dash + "no-" + switch])
-    more = []
+    more, used = [], set()
     for name in sorted(set(leaving) | (set(candidates) - set(names))):
-        if len(name) >= 2 and OPTION_ARG.fullmatch(dash + name):
-            more += [[dash + name], [dash + name + "=" + BAD]]
-    if more:
-        more.append([dash + INVENTED + "=" + BAD])
+        if len(name) >= 2 and OPTION_ARG.fullmatch(spelled(name)):
+            more += [[spelled(name)], [spelled(name) + "=" + BAD]]
+            used.add(spelled(name)[:-len(name)])
+    # Each spelling in use has its own invented name, alone and with a value.
+    if typed:
+        used.add(spelled(typed)[:-len(typed)])
+    for prefix in sorted(used):
+        more += [[prefix + INVENTED], [prefix + INVENTED + "=" + BAD]]
     for args in more:
         if args not in asked:
             asked.append(args)
     return asked
 
 
-def observe(runner, run, spec, helps, candidates, leaving=None):
+def observe(runner, run, spec, helps, candidates, leaving=None, dashes=None):
     """The version answer and, per subcommand, the help texts and the starts."""
     code, text = run([spec["version"]])
     subcommands = {}
     for sub in spec["subs"]:
         starts = []
-        for args in starts_of(spec, helps[sub]["names"], candidates[sub], (leaving or {}).get(sub, ())):
+        for args in starts_of(spec, helps[sub]["names"], candidates[sub], (leaving or {}).get(sub, ()),
+                              (dashes or {}).get(sub)):
             answered, said = run(sub.split() + args)
             starts.append({"args": sub.split() + args, "code": answered, "lines": kept_lines(runner, args, said)})
         subcommands[sub] = {"help": helps[sub]["help"], "starts": starts}
@@ -499,7 +543,8 @@ def resolved_digest(runner, repository, reference, cache):
     return digest
 
 
-def measure(runner, rows, out, report, pulled, observed_only=None, record=None, cache=None, part=None):
+def measure(runner, rows, out, report, pulled, observed_only=None, record=None, cache=None, part=None,
+            held=None, using=None):
     """Observations of the listed releases; what gets none is in the report.
 
     Every listed release has its help read, since names come from all of them;
@@ -512,6 +557,11 @@ def measure(runner, rows, out, report, pulled, observed_only=None, record=None, 
         try:
             digest = resolved_digest(runner, spec["repository"], reference, cache)
             ref = "%s@%s" % (spec["repository"], digest)
+            if held is not None:
+                held.append(hold(ref))
+            if using:
+                with open(using, "a", encoding="ascii") as handle:
+                    handle.write(ref + "\n")
             if runner.pull(ref):
                 pulled.append(ref)
                 if record:
@@ -529,12 +579,16 @@ def measure(runner, rows, out, report, pulled, observed_only=None, record=None, 
         spec = PROGRAMS[name]
         if observed_only is not None and release not in observed_only:
             continue
-        candidates, leaving = {}, {}
+        candidates, leaving, dashes = {}, {}, {}
         for sub in spec["subs"]:
             listed = {other: set(found[3][sub]["names"]) for (program, other), found in ready.items() if program == name}
             candidates[sub], leaving[sub] = every_names(listed, release, part) if part else gone_names(listed, release)
+            # The newest older release that lists a name says how it is spelled.
+            dashes[sub] = {}
+            for other in sorted((r for r in listed if version_key(r) < version_key(release)), key=version_key):
+                dashes[sub].update({n: info["dash"] for n, info in ready[(name, other)][3][sub]["names"].items()})
         try:
-            observed = observe(runner, run, spec, helps, candidates, leaving)
+            observed = observe(runner, run, spec, helps, candidates, leaving, dashes)
             write(out, document(name, release, digest, start, observed))
         except (NoObservation, subprocess.TimeoutExpired) as error:
             report.append({"program": name, "release": release, "observed": False, "why": str(error)[:200]})
@@ -558,8 +612,9 @@ def main(argv=None):
     parser.add_argument("--resolved", help="file that keeps the platform manifest of each digest read")
     parser.add_argument("--every-name", metavar="K/N",
                         help="start part K of N of all names, also those that stay listed")
+    parser.add_argument("--used", help="file that gets one line per image used, pulled or not")
     args = parser.parse_args(argv)
-    pulled, report = [], []
+    pulled, report, held = [], [], []
 
     def stop(signum, frame):
         raise SystemExit(124)
@@ -581,13 +636,15 @@ def main(argv=None):
             try:
                 measure(runner, rows, args.out, report, pulled,
                         set(args.observe.split(",")) if args.observe else None, args.pulled, args.resolved,
-                        args.every_name)
+                        args.every_name, held, args.used)
             except runner.Stop as error:
                 raise Refuse(str(error))
             finally:
                 subprocess.run(["docker", "rm", "-f", args.container], capture_output=True)
+                for handle in held:
+                    handle.close()
                 for ref in [] if args.keep else pulled:
-                    subprocess.run(["docker", "rmi", ref], capture_output=True)
+                    remove_unused(ref)
                 with open(args.report, "w", encoding="utf-8") as handle:
                     json.dump(report, handle, indent=1, sort_keys=True)
     except (Refuse, OSError) as error:

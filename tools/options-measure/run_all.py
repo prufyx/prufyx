@@ -56,10 +56,11 @@ def allowed_now(ledgers, images, now, owed=()):
 
 
 def observed(directories):
+    """{(program, release)} with an observation."""
     found = set()
     for directory in directories:
         if os.path.isdir(directory):
-            found.update(entry[:-5].split("@", 1)[1] for entry in os.listdir(directory) if entry.endswith(".json"))
+            found.update(tuple(entry[:-5].split("@", 1)) for entry in os.listdir(directory) if entry.endswith(".json"))
     return found
 
 
@@ -74,6 +75,8 @@ class Run:
         self.booked = set()
         self.every = getattr(args, "every_name", False)
         self.part = None
+        self.expected = None
+        self.held = {}
         self.owed = [tuple(int(part) for part in item.split("@")) for item in getattr(args, "owed", [])]
 
     def say(self, text):
@@ -105,12 +108,17 @@ class Run:
                     "--container", "options-measure-ls-every" if self.every else "options-measure-ls",
                     "--observe", ",".join(observe), "--keep",
                     "--pulled", os.path.join(self.args.out, name + ".pulled"),
-                    "--resolved", os.path.join(self.args.out, "resolved")]
+                    "--resolved", os.path.join(self.args.out, "resolved"),
+                    "--used", os.path.join(self.args.out, name + ".used")]
         if name in START_SECONDS:
             command += ["--start-seconds", str(START_SECONDS[name])]
         if self.part:
             command += ["--every-name", self.part]
         done = subprocess.run(command, capture_output=True, text=True)
+        # Kept from removal by another run until this program is done.
+        for ref in self.listed_in(name + ".used"):
+            if ref not in self.held:
+                self.held[ref] = m.hold(ref)
         self.say("%s job %s: exit %d" % (name, os.path.basename(out), done.returncode))
         refused = [line for line in done.stderr.splitlines() if line.startswith("refused:")]
         if refused:
@@ -124,17 +132,18 @@ class Run:
         The first `skip` directories are a probe: it saw one release alone, so
         it tried no names from the others, and it does not count here.
         """
+        wanted = {(row[0], row[1]) for row in rows if row[1] in releases}
         while True:
-            missing = [release for release in releases if release not in observed(directories[skip:])]
+            before = observed(directories[skip:])
+            missing = wanted - before
             if not missing:
                 return
             label = name + ("." + self.part.replace("/", "of") if getattr(self, "part", None) else "")
             out = os.path.join(self.args.out, "%s.%d" % (label, len(directories) + 1))
-            before = len(observed(directories[skip:]))
             directories.append(out)
-            self.job(name, rows, only, missing, out)
-            # Argo CD has several programs per release; one job settles them.
-            if name == "argo-cd" or len(observed(directories[skip:])) == before:
+            self.job(name, rows, [program for program in only if any(program == found for found, _ in missing)],
+                     [release for release in releases if any(release == found for _, found in missing)], out)
+            if observed(directories[skip:]) == before:
                 return
 
     def program(self, name, table, wanted=None):
@@ -143,6 +152,10 @@ class Run:
         releases = list(dict.fromkeys(row[1] for row in rows))
         hub = m.PROGRAMS[only[0]]["repository"].startswith("docker.io/")
         directories, skip = [], 0
+        if not (self.every and hub):
+            self.expected = os.path.join(self.args.out, name + ".expected.tsv")
+            with open(self.expected, "w", encoding="ascii") as handle:
+                handle.write("".join("\t".join(row) + "\n" for row in rows))
         if self.every:
             # No docker.io pull for this: it is a second look, not worth the allowance.
             if hub:
@@ -170,18 +183,20 @@ class Run:
     def every_name(self, name, rows, only, releases):
         """One part of the names after another; counts after each, so none is lost."""
         parts = PARTS.get(name, DEFAULT_PARTS)
-        groups = []
+        groups, reports = [], ""
         try:
             for number in range(1, parts + 1):
                 self.part = "%d/%d" % (number, parts)
                 directories = []
                 self.jobs(name, rows, only, releases, directories)
+                reports += self.reports(directories)
                 present = [directory for directory in directories if os.path.isdir(directory)]
-                if present:
-                    groups.append(",".join(present))
-                if groups:
-                    with open(os.path.join(self.args.out, name + ".counts.txt"), "w", encoding="utf-8") as handle:
-                        handle.write("parts %d of %d\n" % (number, parts) + self.counted(groups, "--still-listed"))
+                # A part with nothing observed is still counted: its releases show as missing.
+                groups.append(",".join(present or [os.path.join(self.args.out, "none")]))
+                os.makedirs(os.path.join(self.args.out, "none"), exist_ok=True)
+                with open(os.path.join(self.args.out, name + ".counts.txt"), "w", encoding="utf-8") as handle:
+                    handle.write("parts %d of %d\n" % (number, parts) + self.counted(groups, "--still-listed")
+                                 + reports)
         finally:
             self.part = None
             self.remove_pulled(name)
@@ -195,7 +210,8 @@ class Run:
         return False
 
     def counted(self, directories, *more):
-        command = [sys.executable, os.path.join(HERE, "count.py"), "--runner", self.args.runner, *more]
+        command = [sys.executable, os.path.join(HERE, "count.py"), "--runner", self.args.runner,
+                   "--releases", self.expected, *more]
         for directory in directories:
             command += ["--observations", directory]
         done = subprocess.run(command, capture_output=True, text=True, timeout=600)
@@ -204,22 +220,35 @@ class Run:
     def finish(self, name, directories):
         present = [directory for directory in directories if os.path.isdir(directory)]
         text = self.counted(present) if present else ""
-        for directory in directories:
-            report = directory + ".report.json"
-            if os.path.exists(report):
-                with open(report, encoding="utf-8") as handle:
-                    text += "report %s %s\n" % (os.path.basename(directory), " ".join(handle.read().split())[:1500])
+        text += self.reports(directories)
         with open(os.path.join(self.args.out, name + ".counts.txt"), "w", encoding="utf-8") as handle:
             handle.write(text)
         self.remove_pulled(name)
         self.say("%s done" % name)
 
+    def reports(self, directories):
+        text = ""
+        for directory in directories:
+            report = directory + ".report.json"
+            if os.path.exists(report):
+                with open(report, encoding="utf-8") as handle:
+                    text += "report %s %s\n" % (os.path.basename(directory), " ".join(handle.read().split())[:1500])
+        return text
+
+    def listed_in(self, filename):
+        path = os.path.join(self.args.out, filename)
+        if not os.path.exists(path):
+            return []
+        with open(path, encoding="ascii") as handle:
+            return list(dict.fromkeys(handle.read().split()))
+
     def remove_pulled(self, name):
-        pulled = os.path.join(self.args.out, name + ".pulled")
-        if os.path.exists(pulled):
-            with open(pulled, encoding="ascii") as handle:
-                for ref in handle.read().split():
-                    subprocess.run(["docker", "rmi", ref], capture_output=True)
+        for handle in self.held.values():
+            handle.close()
+        self.held = {}
+        for ref in self.listed_in(name + ".pulled"):
+            # Left in place when another run holds it.
+            m.remove_unused(ref)
 
 
 def main(argv=None):
