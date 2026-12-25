@@ -81,8 +81,9 @@ func TestContainerArgsProjectImage(t *testing.T) {
 	scan := func(container argsObject) Result {
 		return argsScan(t, "thanos", "0.41.0", "0.42.4", []argsObject{argsOther(container)}, option...)
 	}
+	// Read on the declaration alone, a clean image passes nothing.
 	clean := scan(argsContainer("main", argsMirror, "store", "--data-dir=/a"))
-	wantPass(t, clean, argsThanosRule)
+	wantUndecided(t, clean, argsThanosRule, "no rule passes on a declaration alone")
 	argsWant(t, clean.Report, "for the workloads recognised as thanos: monitoring/other")
 	wantBlocked(t, scan(argsContainer("main", argsMirror, "store", argsThanosFlag)), argsThanosRule)
 	wantUndecided(t, scan(argsContainer("main", "registry.example.com/obs/metrics:v0.41.0", "store", argsThanosFlag)), argsThanosRule, "target version")
