@@ -440,8 +440,8 @@ func statusRecoveryNextAction(withRoot, acceptedState bool) string {
 	if withRoot {
 		same += " and bootstrap root"
 	}
-	// Until the import is finished, scan and check refuse this database (exit 3).
-	refused := "; until it is finished, scan and check refuse this database (exit 3), and --knowledge=embedded uses the knowledge built into the program"
+	// Until the import is finished, scan and check that use this database are refused (exit 3).
+	refused := "; until it is finished, scan and check that use this database are refused (exit 3), and --knowledge=embedded uses the knowledge built into the program"
 	if acceptedState {
 		// A first import stopped after its first trust state was accepted: the
 		// mark holds that state and no trust pointer exists. A different package

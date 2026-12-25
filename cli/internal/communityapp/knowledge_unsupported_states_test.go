@@ -367,7 +367,7 @@ func TestStatusOfAStoppedImportSaysScanAndCheckRefuseIt(t *testing.T) {
 			if code != ExitUnknown || !strings.Contains(stdout, "knowledge database state: RECOVERY_REQUIRED") {
 				t.Fatalf("status: %d %q %q", code, stdout, stderr)
 			}
-			if !strings.Contains(stdout, "scan and check refuse this database") || !strings.Contains(stdout, "--knowledge=embedded") {
+			if !strings.Contains(stdout, "scan and check that use this database are refused") || !strings.Contains(stdout, "--knowledge=embedded") {
 				t.Fatalf("status words: %q", stdout)
 			}
 			if scanCode, _, scanErr := scanOfDefaultStore(t); scanCode != ExitIntegrity || !strings.Contains(scanErr, "an interrupted import needs recovery") {

@@ -321,7 +321,7 @@ names an ordinary cause first: a package with expired signed metadata, which is
 not used, so run `prufyx db update` later, when a newer package is published.
 A newer prufyx, or a selection changed by hand, looks the same. A selection file
 restored to an older, validly signed copy too, so the warning says: "if no
-`prufyx db update` on this machine, an automatic one included, reported an
+`prufyx db update` for this store, an automatic one included, reported an
 expired package, and no other prufyx used this store, treat this as tampering". The pin is checked before any fallback: a
 store of another trust root exits `3` even when it has expired. When the build
 pins a root, only a store whose initial root is that root is used; with no pin,
