@@ -56,6 +56,18 @@ type Jump struct {
 	// Missing names, for every hop that is not decided, the missing evidence
 	// and the next bounded action.
 	Missing []JumpMissing `json:"missing"`
+	// StepNotAllowed says why upstream does not allow the asked upgrade in one
+	// step. A jump that carries it is never STEPWISE_PASS.
+	StepNotAllowed string `json:"stepNotAllowed,omitempty"`
+}
+
+// Refuse records that the asked upgrade is not allowed in one step. It only
+// takes a pass word away: every other status stays.
+func (j *Jump) Refuse(sentence string) {
+	j.StepNotAllowed = sentence
+	if j.Status == JumpStepwisePass {
+		j.Status, j.DecidedBy = JumpUnknown, []int{}
+	}
 }
 
 // JumpRelease is an intermediate release of the path.
@@ -201,10 +213,20 @@ func JumpLines(component, from, to string, j Jump) []string {
 	case JumpStepwisePass:
 		out = append(out, fmt.Sprintf(labelJumpPass, component, from, to))
 	default:
-		out = append(out, fmt.Sprintf(labelJumpUnknown, component, from, to))
+		if j.StepNotAllowed != "" {
+			out = append(out, fmt.Sprintf(labelJumpRefused, component, from, to, j.StepNotAllowed))
+		} else {
+			out = append(out, fmt.Sprintf(labelJumpUnknown, component, from, to))
+		}
 	}
-	if j.Scope == ChangeListPartialScope {
+	partial := j.Scope == ChangeListPartialScope
+	if partial {
 		out[0] = fmt.Sprintf("%s %s -> %s: %s in a partial listed-entry explanation; unresolved prefix remains UNKNOWN; never a pass", component, from, to, j.Status)
+	}
+	// The first line of an UNKNOWN jump holds the sentence, unless the line
+	// above replaced it.
+	if j.StepNotAllowed != "" && (partial || j.Status != JumpUnknown) {
+		out = append(out, "  "+j.StepNotAllowed)
 	}
 	for _, hop := range j.Hops {
 		text := fmt.Sprintf(labelJumpHop, hop.Index, hop.From, hop.To, hop.Status)
@@ -263,6 +285,7 @@ const (
 	labelJumpAttention = "%s %s -> %s: ATTENTION on the stepwise path (hop %s lists changes to check); never a pass"
 	labelJumpPass      = "%s %s -> %s: STEPWISE_PASS, every hop of the stepwise path is decided; not a statement about a direct jump"
 	labelJumpUnknown   = "%s %s -> %s: UNKNOWN, at least one hop of the stepwise path is not decided; every hop is listed"
+	labelJumpRefused   = "%s %s -> %s: UNKNOWN. %s"
 	labelJumpHop       = "  hop %d %s -> %s: %s"
 	labelJumpVia       = "  path goes through %s"
 	labelJumpDecidedBy = "  decided by hop %s"

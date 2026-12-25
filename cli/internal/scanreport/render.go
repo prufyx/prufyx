@@ -75,6 +75,14 @@ func Human(report Report, options HumanOptions) []byte {
 	for _, path := range report.Paths {
 		line("")
 		line("%s", pathLabel(report, path))
+		// The answer of a step that is not allowed comes before anything a
+		// part of the way says.
+		refused := path.Jump != nil && path.Jump.StepNotAllowed != ""
+		if refused {
+			for _, text := range JumpLines(path.Component, path.From, path.To, *path.Jump) {
+				line("%s", text)
+			}
+		}
 		if options.Verbose {
 			for _, hop := range path.Hops {
 				status := hop.Status
@@ -95,7 +103,7 @@ func Human(report Report, options HumanOptions) []byte {
 		for _, text := range patchStepStatements(path) {
 			line("  %s", text)
 		}
-		if path.Jump != nil {
+		if path.Jump != nil && !refused {
 			for _, text := range JumpLines(path.Component, path.From, path.To, *path.Jump) {
 				line("%s", text)
 			}

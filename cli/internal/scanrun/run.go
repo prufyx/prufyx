@@ -533,6 +533,16 @@ func Run(request Request, options Options) (Result, error) {
 		}
 		if slug != kubernetesSlug {
 			changeListPath, changeListed := changeListJump(knowledge, now, &report, slug, component.Component, component.Current, component.Target, request.TrustPolicy)
+			// A project with no custom-resource table (etcd, Harbor) still
+			// has its upgrade order limit named.
+			if component.Current != "" {
+				if refusal, refused := refusedStep(component.Component, component.Current, component.Target); refused {
+					if changeListPath.Jump != nil {
+						changeListPath.Jump.Refuse(refusal.sentence)
+					}
+					report.Gaps = append(report.Gaps, scanreport.NewGap(slug, nil, scanreport.GapUpgradeOrderLimit, refusal.action()))
+				}
+			}
 			if changeListed {
 				report.Paths = append(report.Paths, changeListPath)
 			}

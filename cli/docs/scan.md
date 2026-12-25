@@ -535,6 +535,23 @@ verdict or exit code: a scan with `STEPWISE_PASS` stays `UNKNOWN` (exit 11)
 because the project is never covered; a `BLOCKED` jump is a blocked report
 (exit 10) because its rule is a finding.
 
+When upstream does not allow the asked upgrade in one step (for example
+Longhorn, Crossplane or Velero across two minor releases), the jump is never
+`STEPWISE_PASS`: the answer says first that the direct step is not allowed, the
+report names the source, and the jump carries the sentence in `stepNotAllowed`.
+A `BLOCKED` or `ATTENTION` jump keeps its status. The hops stay listed with
+their own status.
+
+A way to go through is named only where a pinned upstream page supports it.
+Velero goes one minor at a time; a way is named into 1.17, 1.18 and 1.19, from
+1.15 or later. For any other Velero target or source that skips a minor, and
+for a change of major that no pinned page describes, the answer says only that
+the step could not be confirmed and to read the upgrade notes. Into Crossplane
+2 only 1.20 goes.
+
+`scan` also names the upgrade order limit of a project it has no
+custom-resource table for, such as etcd and Harbor.
+
 ### Kubernetes routes
 
 A Kubernetes route of several hops carries the same jump, composed by the same
