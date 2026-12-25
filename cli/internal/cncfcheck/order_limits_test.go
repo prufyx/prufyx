@@ -37,7 +37,8 @@ func TestOrderLimitStandsInFrontOfStoreRules(t *testing.T) {
 	now := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
 	for _, c := range []struct{ from, rule, want string }{
 		{"3.4.45", rulePrefix + "3-4-45-to-3-7-1", "UNKNOWN"},
-		{"3.5.33", rulePrefix + "3-5-33-to-3-7-1", "PASS"},
+		{"3.5.33", rulePrefix + "3-5-33-to-3-7-1", "UNKNOWN"},
+		{"3.6.14", rulePrefix + "3-6-14-to-3-7-1", "PASS"},
 	} {
 		input := []byte(`{"schema":"prufyx.io/operator-declared-constraint-input/v1alpha1","authority":"OPERATOR_DECLARED_MINIMIZED",` +
 			`"current":{"components":[{"component":"pkg:github/etcd-io/etcd","version":"` + c.from + `","facts":[]}]},` +
