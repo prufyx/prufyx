@@ -779,7 +779,9 @@ reports which API versions in them a Kubernetes release on the way to the
 target stops serving. It covers Kubernetes only; other projects are reported as
 not covered, with the `prufyx check cncf` command that does cover them. It also
 names other things a release removed that it finds in the manifests, such as
-volume types or component options; it never decides them (see
+volume types, component options or feature gates; it blocks only an option or a
+feature gate that its component was seen to refuse, and decides nothing about
+the rest (see
 [removed things](cli/docs/scan.md#removed-things-other-than-api-versions)). It
 does not look at a live cluster, stored versions or admission behaviour, and it
 reads component configuration only in the places that guide lists. Node
