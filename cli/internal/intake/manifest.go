@@ -83,6 +83,12 @@ type Omission struct {
 	// open and close within one value. Such an action can span the other
 	// documents of the same file, so they may not be rendered at all.
 	OpenAction bool
+	// Templated is set when the omitted document holds template syntax and may
+	// render to an object. Declares lists the objects it declares, and
+	// DeclaresAll says that is every object it may declare.
+	Templated   bool
+	Declares    []Declared
+	DeclaresAll bool
 }
 
 // Workspace is the decoded content of one file (Decode) or of every input
@@ -106,8 +112,8 @@ type Workspace struct {
 	// kept, never the value; the document is still listed as a
 	// NOT_KUBERNETES_SHAPED omission.
 	Encrypted []Source
-	// CommentAction is set when a file holds a template control action in a
-	// comment.
+	// CommentAction is set when a file holds, in a comment, a template control
+	// action or an action that can write YAML.
 	CommentAction bool
 	// Files, Digest and Notices are filled by Open only.
 	Files []FileRecord
@@ -188,7 +194,7 @@ func decodeFile(display string, raw []byte, bounds decodeOptions) (Workspace, er
 		}
 		workspace.add(source, value, nil, "", "", itemLines)
 	}
-	workspace.CommentAction = commentActionRE.Match(raw)
+	workspace.CommentAction = commentActionRE.Match(raw) || commentMayEmit(raw)
 	return workspace, nil
 }
 
@@ -197,7 +203,9 @@ func decodeFile(display string, raw []byte, bounds decodeOptions) (Workspace, er
 func (w *Workspace) add(source Source, value any, listMetadata any, listAPI, itemKind string, itemLines []int) {
 	open := valueHasOpenAction(value)
 	omit := func(reason Reason) {
-		w.Omissions = append(w.Omissions, Omission{Source: source, Reason: reason, OpenAction: open})
+		omission := Omission{Source: source, Reason: reason, OpenAction: open, Templated: mayDeclare(value)}
+		omission.Declares, omission.DeclaresAll = declaredObjects(value)
+		w.Omissions = append(w.Omissions, omission)
 	}
 	object, ok := value.(map[string]any)
 	if !ok {
