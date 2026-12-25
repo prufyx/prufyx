@@ -152,6 +152,26 @@ func TestScanRunsTheGrafanaCheckOnTheMountedConfig(t *testing.T) {
 	}
 }
 
+// A document dropped for template syntax, or a template action in a comment,
+// may change what is applied: the setting that was read decides nothing.
+func TestScanProjectCheckDoesNotBlockBesideTemplateSyntax(t *testing.T) {
+	t.Parallel()
+	bundle := grafanaBundle(grafanaLegacyINI)
+	templated := "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: grafana, namespace: monitoring}\ndata:\n  grafana.ini: \"{{ .Values.ini }}\"\n"
+	action := "# {{- if .Values.enabled }}\n"
+	for name, manifests := range map[string]map[string]string{
+		"templated document beside":      {"a.yaml": bundle, "b.yaml": templated},
+		"action in comments":             {"a.yaml": action + bundle + "# {{- end }}\n"},
+		"action in comments of one file": {"a.yaml": bundle, "b.yaml": action + listedConfigMap + "# {{- end }}\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			requireUnread(t, projectScan(t, manifests, grafanaUpgrade...), "not rendered", "prufyx check project --project grafana --effective-config FILE")
+		})
+	}
+	// A comment that holds no control action changes nothing.
+	requireBlocked(t, projectScan(t, map[string]string{"a.yaml": "# {{ .Release.Name }}\n" + bundle}, grafanaUpgrade...), grafanaBlockRule)
+}
+
 // Each of these holds the blocking setting somewhere, or looks like it, and
 // scan must not block: it cannot show that the workload reads it.
 func TestScanGrafanaCheckDoesNotBlockWhatItCannotShowIsRead(t *testing.T) {
