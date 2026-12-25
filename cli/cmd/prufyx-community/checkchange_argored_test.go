@@ -19,6 +19,8 @@ func (c change) answersUnknown(t *testing.T, anyOf []string, args ...string) {
 	t.Helper()
 	for _, policy := range policies {
 		report, note, code := c.compareFolders(t, policy, args...)
+		head := strings.SplitN(report, "\n", 13)
+		t.Logf("--fail-on %q: exit %d\n%s", policy, code, strings.Join(head[:min(12, len(head))], "\n"))
 		want := 11
 		if policy == "none" {
 			want = 0
