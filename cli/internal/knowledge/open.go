@@ -436,10 +436,11 @@ func inspectProfile(storeRoot string, profile profileSpec) (Status, error) {
 // the same package, while it can still pass, and a newer one. withRoot is true
 // where no trust state exists yet and the initial root is needed again.
 func statusRecoveryNextAction(withRoot bool) string {
+	same := "retry the exact same signed package"
 	if withRoot {
-		return "retry the exact same signed package and bootstrap root"
+		same += " and bootstrap root"
 	}
-	return "retry the exact same signed package"
+	return same + " while it is still current and this build can read it; if it has expired or this build cannot read it, only a newer signed package finishes the import"
 }
 
 // projectSourceEvidenceFreshness projects the trusted receipt's aggregate

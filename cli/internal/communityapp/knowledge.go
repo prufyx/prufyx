@@ -372,12 +372,18 @@ func expiredPackageNextAction(advanced bool, what, nothing, run string) string {
 // must be resumed. The same package finishes it, unless that package has
 // expired: an expired package can never pass, so only a newer one can.
 func recoveryNextAction(expired bool) string {
+	if expired {
+		return "an earlier import was interrupted and this package has expired, so the same package cannot finish it; import a newer signed package (`prufyx db update` later, when the feed has one), with the original bootstrap arguments, if any"
+	}
 	return "retry the exact original signed package with the same expected revision, bundle digest, and original bootstrap arguments, if any"
 }
 
 // retainedPackageAdvice follows the recovery advice of `db update`, which keeps
 // the package it downloaded. An expired package is no use for the retry.
 func retainedPackageAdvice(expired bool) string {
+	if expired {
+		return "; the retained package has expired and is kept only to look at: a newer package is the way on"
+	}
 	return "; use db import with the retained local package, not another download"
 }
 
