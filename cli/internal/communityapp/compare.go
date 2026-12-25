@@ -225,7 +225,7 @@ func (r runtime) compare(args []string) int {
 	lowered := failOn == scanrun.FailOnNone || (failOn == scanrun.FailOnBlocked && verdict == ExitUnknown && !result.NothingCompared)
 	if result.NotServed || !lowered {
 		if result.NothingCompared && verdict == ExitUnknown {
-			fmt.Fprintf(r.stderr, "prufyx: nothing was compared (see the note and Checks in the report): exit %d; this is not a PASS\n", verdict)
+			fmt.Fprintf(r.stderr, "prufyx: nothing was compared (see the note and Checks in the report): exit %d, because no check ran\n", verdict)
 		}
 		return verdict
 	}

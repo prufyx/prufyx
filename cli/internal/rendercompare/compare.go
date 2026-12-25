@@ -72,7 +72,7 @@ type Result struct {
 }
 
 // nothingComparedNote is what the report says of such a comparison.
-const nothingComparedNote = "nothing was compared: no check held an object, a definition or a program rule of one side against the other; only --fail-on none gives exit 0 for this"
+const nothingComparedNote = "nothing was compared: no check held an object, a definition or a program rule of one side against the other; this is not a pass"
 
 // renderedForTarget reports that the sides are declared to be what the target
 // version reads: rendered for it, or not rendered at all.
