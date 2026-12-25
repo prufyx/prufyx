@@ -148,10 +148,16 @@ func TestPagesSayWhatEachFormRuns(t *testing.T) {
 			t.Fatal(err)
 		}
 		text := strings.Join(strings.Fields(string(raw)), " ")
+		// The check that runs in CI defaults to blocked: the workflow on the
+		// GitHub page, the job on the GitLab page.
+		ci := "job"
+		if strings.Contains(one.page, "github") {
+			ci = "workflow"
+		}
 		for _, want := range []string{
 			"`prufyx compare --before DIR --after DIR` RUNS `helm` and `kustomize` (or `kubectl kustomize`) on your machine.",
 			"`prufyx compare --old FILE --new FILE`, on renders you made yourself, runs no program.",
-			"Both forms take `--fail-on blocked|unknown|none`, with the meaning it has for `scan`; it defaults to `unknown`.",
+			"Both forms take `--fail-on blocked|unknown|none`, with the meaning it has for `scan`; the command defaults to `unknown`, the " + ci + " to `blocked`.",
 			"When something was there to compare and was not compared, the job fails under `blocked` and `unknown`; only `none` lets it pass.",
 			"A change with no upgrade step passes, and its report starts `no upgrade step in this change; nothing was compared`.",
 		} {

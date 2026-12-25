@@ -43,12 +43,17 @@ git worktree remove ../prufyx-after
 
 Put your base branch for `main`, your Kubernetes version for `1.34.0` and your
 repository for `OWNER/REPO`. The line that names the `helm` version can differ. The
-command ends with status 10 for `BLOCKED` and 11 for `UNKNOWN`. It RUNS `helm` and `kustomize` (or `kubectl kustomize`) on your
-machine. The other form, `prufyx compare --old FILE --new FILE`, takes renders you
-made yourself and runs no program: see [render-compare.md](render-compare.md). Both
-take `--fail-on blocked|unknown|none`, as for `scan`; the command defaults to
-`unknown`, the workflow to `blocked`. When something was there to compare and was
-not compared, only `none` lets it pass. The flags of the forms cannot be mixed.
+command ends with status 10 for `BLOCKED` and 11 for `UNKNOWN`.
+
+`prufyx compare --before DIR --after DIR` RUNS `helm` and `kustomize` (or
+`kubectl kustomize`) on your machine. `prufyx compare --old FILE --new FILE`, on
+renders you made yourself, runs no program. See [render-compare.md](render-compare.md).
+Both forms take `--fail-on blocked|unknown|none`, with the meaning it has for `scan`;
+the command defaults to `unknown`, the workflow to `blocked`. When something was there
+to compare and was not compared, the job fails under `blocked` and `unknown`; only
+`none` lets it pass. A change with no upgrade step passes, and its report starts
+`no upgrade step in this change; nothing was compared`. The flags of the two forms
+cannot be mixed otherwise.
 
 ## 2. Copy this file
 
