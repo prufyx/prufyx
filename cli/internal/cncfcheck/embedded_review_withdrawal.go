@@ -30,6 +30,7 @@ const reviewWithdrawnAt = "2026-12-06T00:00:00Z"
 // withdrawnLineReviews lists, per component, the release lines whose
 // custom-resource versions review is withdrawn.
 var withdrawnLineReviews = map[string][]string{
+	"pkg:github/antrea-io/antrea":                  {"2.6", "2.7"},
 	"pkg:github/cert-manager/cert-manager":         {"1.17", "1.18", "1.19", "1.20", "1.21"},
 	"pkg:github/chaosblade-io/chaosblade-operator": {"1.5"},
 	"pkg:github/cloudnative-pg/cloudnative-pg":     {"1.26", "1.27", "1.28", "1.29", "1.30"},

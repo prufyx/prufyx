@@ -21,6 +21,7 @@ var withdrawnCRDLines = []struct {
 	slug, component string
 	lines           []string
 }{
+	{"antrea", "pkg:github/antrea-io/antrea", []string{"2.6", "2.7"}},
 	{"chaosblade-operator", "pkg:github/chaosblade-io/chaosblade-operator", []string{"1.5"}},
 	{"crossplane", "pkg:github/crossplane/crossplane", []string{"2.3"}},
 	{"istio", "pkg:github/istio/istio", []string{"1.30", "1.31"}},
@@ -229,8 +230,8 @@ func TestScanWithdrawnCRDLinesAreUnknown(t *testing.T) {
 			}
 		}
 	}
-	if total != 9 {
-		t.Fatalf("%d withdrawn lines, want 9", total)
+	if total != 11 {
+		t.Fatalf("%d withdrawn lines, want 11", total)
 	}
 	// The control: a line that is still reviewed is found and decided by the
 	// same scan, so the checks above are not empty.
