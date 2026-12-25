@@ -641,7 +641,11 @@ var runsLine = regexp.MustCompile(`(?m)^# runs: (\d+)$`)
 // mention is a line that holds the word prufyx as a command, at the start or
 // after a path, sudo, VAR=x, && or a similar prefix. Inline code in a sentence is
 // outside any block and is not looked at.
-var mention = regexp.MustCompile(`(^|[\s;&|(=])([A-Za-z0-9_./-]*/)?prufyx( |$)`)
+var mention = regexp.MustCompile(`(^|[;&|(:]|\$\()\s*(\$ )?((sudo|env)\s+|[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*([A-Za-z0-9_./-]*/)?prufyx\s+\S`)
+
+var mentionBare = regexp.MustCompile(`^\s*(\$ )?([A-Za-z0-9_./-]*/)?prufyx\s*$`)
+
+func mentioned(l string) bool { return mention.MatchString(l) || mentionBare.MatchString(l) }
 
 // unparsedProblems counts, per page, the lines inside fenced blocks (``` or ~~~,
 // behind spaces or tabs) that hold the word prufyx as a command; each must be
@@ -676,7 +680,7 @@ func unparsedProblems(docs string, items []printed, list map[string]entry) []str
 			t := strings.TrimLeft(l, " \t")
 			if strings.HasPrefix(t, "```") || strings.HasPrefix(t, "~~~") {
 				inside = !inside
-			} else if inside && mention.MatchString(l) {
+			} else if inside && mentioned(l) {
 				seen++
 				if !programWord.MatchString(strings.TrimSpace(l)) {
 					odd = append(odd, clip(strings.TrimSpace(l)))
