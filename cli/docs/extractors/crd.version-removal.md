@@ -1,6 +1,6 @@
 # Extractor `crd.version-removal`
 
-Version 2.21.0. Derives `forbid_set_member` rules for custom-resource
+Version 2.22.0. Derives `forbid_set_member` rules for custom-resource
 versions that a project's release line no longer serves, from the
 CustomResourceDefinition manifests the project ships in its repository. It is
 deterministic, reads only upstream source pinned by full commit SHA, and
@@ -832,9 +832,11 @@ installs it. Otherwise the definition may have moved, and the pair is withheld.
 
 **A whole API group removed** is different evidence: the release ships no
 definition of any kind of the group (Traefik 3.0 and `traefik.containo.us`,
-grafana-operator 5.0 and `integreatly.org`). Each removed definition of such a
-group gets a rule that forbids the versions the earlier line served, only when
-all of these hold: the definition is attributed uniquely to the project; the
+grafana-operator 5.0 and `integreatly.org`). This is not switched on: a target
+must set `removedGroupRules`, and none does. With it, each removed definition of
+such a group gets a rule that forbids the versions the earlier line served, only
+when all of these hold: no file of a later release holds both `APIService` and
+the group name; the definition is attributed uniquely to the project; the
 rules of the pair hold for both whole lines; the target has no `remote` source
 and its lines can bound a rule; the full-tree scan is clean at every release of
 the later line; and no release of the later line defines any custom resource of
@@ -1066,6 +1068,10 @@ These field names are stable within major version 2.
   CRDs other than those under the listed paths.
 - Anything about the definitions of another repository: a Helm chart
   dependency or remote kustomize resource is found, never read.
+- What a chart or install package generated from the listed files serves when
+  the generator adds settings. External Secrets Operator charts from 1.3.0 can
+  serve `v1beta1` again (`crds.unsafeServeV1Beta1`) although the listed files say
+  `served: false`; the charts of 0.17.0 to 1.2.1 have no such setting.
 - That a repository holds no other definition where the scan does not look:
   files of other kinds, Go sources whose path does not contain `crd` (or that
   build a definition in another way than a composite literal, or hold it as
@@ -1143,6 +1149,13 @@ version must come from a full run of that project's id with this build (which
 then carries the id's own digest), not from an edit of a record that carries
 the old shared digest. From then on, a change to one target only requires
 re-deriving the records of that target's id.
+
+## Changes from version 2.21.0
+
+Version 2.22.0 can derive rules for a whole API group a later line no longer
+defines (above), for a target that sets `removedGroupRules`. No target sets it:
+output is unchanged for every target, except the extractor version and the code
+digest.
 
 ## Changes from version 2.19.0
 

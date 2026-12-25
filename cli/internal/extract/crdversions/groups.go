@@ -33,7 +33,10 @@ type removedGroupDefinition struct {
 // returns none unless every condition holds; each one only ever leaves a
 // definition without a rule:
 //
+//   - the target file asks for these rules (RemovedGroupRules);
 //   - the rules of the pair hold for both whole lines;
+//   - no release of the later line registers an APIService for the group
+//     (apiservice.go);
 //   - the target installs from one repository, under release lines that rules
 //     can bound;
 //   - the whole-repository scan is clean at every release of the later line, so
@@ -41,16 +44,18 @@ type removedGroupDefinition struct {
 //     listed paths could still supply the group;
 //   - no release of the later line defines any custom resource of the group,
 //     under the listed paths or in an install channel.
-func (x *Extractor) removedGroupDefinitions(lineWide bool, defs []DefinitionRemoval, from, to []*tagState) []removedGroupDefinition {
-	if !lineWide || x.target.Remote != nil || lineattest.CalverComponent(x.target.Component) || lineattest.PublishedLineComponent(x.target.Component) {
-		return nil
+func (x *Extractor) removedGroupDefinitions(r extract.PinnedReader, repo extract.RepoRef, lineWide bool, defs []DefinitionRemoval, from, to []*tagState) ([]removedGroupDefinition, error) {
+	if !x.target.RemovedGroupRules || !lineWide || x.target.Remote != nil || lineattest.CalverComponent(x.target.Component) || lineattest.PublishedLineComponent(x.target.Component) {
+		return nil, nil
 	}
 	for _, st := range to {
 		if !st.scanClean() {
-			return nil
+			return nil, nil
 		}
 	}
 	var out []removedGroupDefinition
+	aggregated := map[string]bool{}
+	checked := map[string]bool{}
 	for _, d := range defs {
 		var old *CRD
 		for i := len(from) - 1; i >= 0 && old == nil; i-- {
@@ -59,13 +64,29 @@ func (x *Extractor) removedGroupDefinitions(lineWide bool, defs []DefinitionRemo
 		if old == nil || len(d.Members) == 0 || !groupGone(old.Group, d.CRD, d.Members, to) {
 			continue
 		}
+		if !checked[old.Group] {
+			checked[old.Group] = true
+			for _, st := range to {
+				found, err := mentionsAPIService(r, repo, st.tag.Commit, old.Group)
+				if err != nil {
+					return nil, err
+				}
+				if found {
+					aggregated[old.Group] = true
+					break
+				}
+			}
+		}
+		if aggregated[old.Group] {
+			continue
+		}
 		rd := removedGroupDefinition{old: old, members: d.Members}
 		if d.Successor != "" {
 			rd.successor = to[0].byName[d.Successor]
 		}
 		out = append(out, rd)
 	}
-	return out
+	return out, nil
 }
 
 func groupGone(group, name string, members []string, to []*tagState) bool {
@@ -196,7 +217,7 @@ func (x *Extractor) groupCandidate(pair extract.VersionPair, fromLine, toLine *r
 	if len(next) > maxNext {
 		return extract.Candidate{}, problemf("next action for %s would be %d bytes, over %d", f.Name, len(next), maxNext)
 	}
-	what := fmt.Sprintf("No release of %s %s defines any custom resource of the API group %s: CustomResourceDefinition %s (%s), which %s served, is gone. Whether an upgraded cluster keeps the old definition or deletes it with its objects depends on the install method and is not established.", tg.Name, toLine.key(), f.Group, f.Name, f.Kind, pair.From)
+	what := fmt.Sprintf("No release of %s %s defines any custom resource of the API group %s: CustomResourceDefinition %s (%s), which %s served, is gone. Whether an upgraded cluster keeps the old definition or deletes it with its objects depends on the install method and is not established. Definitions that another repository or package installs are not read.", tg.Name, toLine.key(), f.Group, f.Name, f.Kind, pair.From)
 	basis := fmt.Sprintf("Derived from the complete CustomResourceDefinition manifests at every release of %s and %s, with a clean scan of the whole repository at each release of %s; it holds for upgrades from any %s release to any %s release.", fromLine.key(), toLine.key(), toLine.key(), fromLine.key(), toLine.key())
 	return extract.Candidate{
 		Basis:       extract.BasisMechanical,

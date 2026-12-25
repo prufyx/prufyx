@@ -96,6 +96,9 @@ type Target struct {
 	// ProfileAttestation requires exact imported CRD source artifacts when a
 	// multi-channel line review is used. It never relaxes source completeness.
 	ProfileAttestation bool
+	// RemovedGroupRules derives rules for an API group the later line no
+	// longer defines (groups.go). It is off unless a target file sets it.
+	RemovedGroupRules  bool
 	ConstructorProfile string
 	SourceGrants       []SourceGrant
 	// Remote, when set, moves the source of the target's definitions to
@@ -394,6 +397,7 @@ type targetJSON struct {
 	MaxBefore            json.RawMessage           `json:"maxBefore,omitempty"`
 	Attest               bool                      `json:"attest"`
 	ProfileAttestation   bool                      `json:"profileAttestation,omitempty"`
+	RemovedGroupRules    bool                      `json:"removedGroupRules,omitempty"`
 	Paths                []pathJSON                `json:"paths"`
 	Exclude              []exclusionJSON           `json:"exclude"`
 	Generation           []generationJSON          `json:"generation,omitempty"`
@@ -551,7 +555,7 @@ func LoadTarget(name string, raw []byte) (Target, error) {
 }
 
 func (tj targetJSON) target() (Target, error) {
-	t := Target{Project: tj.Project, Catalog: CatalogCNCF, Name: tj.Name, Repo: tj.Repo, Component: tj.Component, FactProject: tj.FactProject, TagPrefixes: tj.TagPrefixes, ReleaseScheme: tj.ReleaseScheme, Attest: tj.Attest, ProfileAttestation: tj.ProfileAttestation}
+	t := Target{Project: tj.Project, Catalog: CatalogCNCF, Name: tj.Name, Repo: tj.Repo, Component: tj.Component, FactProject: tj.FactProject, TagPrefixes: tj.TagPrefixes, ReleaseScheme: tj.ReleaseScheme, Attest: tj.Attest, ProfileAttestation: tj.ProfileAttestation, RemovedGroupRules: tj.RemovedGroupRules}
 	t.ConstructorProfile, t.SourceGrants = tj.ConstructorProfile, tj.SourceGrants
 	switch tj.Catalog {
 	case "":

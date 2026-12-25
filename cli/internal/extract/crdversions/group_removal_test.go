@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/prufyx/prufyx/cli/internal/customresources"
@@ -108,6 +109,7 @@ func TestGroupRemovalTraefik(t *testing.T) {
 	must(t, err)
 	tg, err := LoadTarget(name, raw)
 	must(t, err)
+	tg.RemovedGroupRules = true
 	checkGroupRemoval(t, tg, groupOwnership(tg, "traefik.containo.us", "traefik.io"))
 }
 
@@ -115,28 +117,82 @@ func TestGroupRemovalGrafanaOperator(t *testing.T) {
 	tg := target(t, "grafana-operator")
 	// The reviewed floor is above the removal; lower it for this run only.
 	tg.MinFrom = [2]int{4, 10}
+	tg.RemovedGroupRules = true
 	checkGroupRemoval(t, tg, groupOwnership(tg, "integreatly.org", "grafana.integreatly.org"))
 }
 
-// The reviewed target files and ownership table must reach both removals.
-func TestGroupRemovalReviewedInputs(t *testing.T) {
-	ix := customresources.DefaultIndex()
+// The rules for removed groups are not switched on: no reviewed target asks
+// for them, so no published run derives one.
+func TestGroupRemovalIsNotSwitchedOn(t *testing.T) {
+	for _, tg := range Targets {
+		if tg.RemovedGroupRules {
+			t.Errorf("%s: removedGroupRules is set", tg.Project)
+		}
+	}
+}
+
+const (
+	oldGroup = "old.synth.io"
+	newGroup = "new.synth.io"
+)
+
+// groupCRD renders one definition of a group; version is "v1" or "v1:off".
+func groupCRD(group, kind, version string) string {
+	return strings.ReplaceAll(crd(kind, version), synthGroup, group)
+}
+
+// Every condition of a removed group rule, one at a time.
+func TestGroupRemovalNoRule(t *testing.T) {
+	oldWidget := groupCRD(oldGroup, "Widget", "v1")
+	newWidget := groupCRD(newGroup, "Widget", "v1")
+	later := func(extra map[string]string) map[string]string {
+		files := map[string]string{"deploy/crds/new.yaml": newWidget}
+		for p, c := range extra {
+			files[p] = c
+		}
+		return files
+	}
+	first := release{tag: "v1.0.0", files: map[string]string{"deploy/crds/old.yaml": oldWidget}}
 	for _, tc := range []struct {
-		project, group, kind string
-		from                 [2]int
+		name     string
+		target   func(*Target)
+		releases []release
+		rules    int
 	}{
-		{"traefik", "traefik.containo.us", "IngressRoute", [2]int{2, 11}},
-		{"grafana-operator", "integreatly.org", "GrafanaDashboard", [2]int{4, 10}},
+		{name: "the group is gone", releases: []release{first, {"v2.0.0", later(nil)}}, rules: 1},
+		{name: "switched off", target: func(tg *Target) { tg.RemovedGroupRules = false }, releases: []release{first, {"v2.0.0", later(nil)}}},
+		{name: "a later patch still defines the group", releases: []release{first, {"v2.0.0", later(nil)}, {"v2.0.1", later(map[string]string{"deploy/crds/other.yaml": groupCRD(oldGroup, "Gadget", "v1:off")})}}},
+		{name: "not line-wide", releases: []release{first, {"v2.0.0", later(map[string]string{"deploy/crds/more.yaml": groupCRD(newGroup, "Gizmo", "v1")})}, {"v2.0.1", later(nil)}}},
+		{name: "unclean scan", releases: []release{first, {"v2.0.0", later(map[string]string{"deploy/kustomization.yaml": "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources:\n- https://github.com/other/project//config/crd?ref=v1.0.0\n"})}}},
+		{name: "a channel defines the group", target: func(tg *Target) {
+			tg.DeclaredChannel = "standard"
+			tg.Channels = []Channel{{Name: "extra", Paths: []PathSpec{{Path: "deploy/extra.yaml"}}}}
+		}, releases: []release{
+			{"v1.0.0", map[string]string{"deploy/crds/old.yaml": oldWidget, "deploy/extra.yaml": oldWidget}},
+			{"v2.0.0", later(map[string]string{"deploy/extra.yaml": groupCRD(oldGroup, "Gadget", "v1:off")})},
+		}},
+		{name: "a later release without definitions", releases: []release{first, {"v2.0.0", map[string]string{"README.md": "gone\n"}}}},
+		{name: "an APIService for the group", releases: []release{first, {"v2.0.0", later(map[string]string{"deploy/apiservice.yaml": "apiVersion: apiregistration.k8s.io/v1\nkind: APIService\nmetadata:\n  name: v1.old.synth.io\nspec:\n  group: old.synth.io\n  version: v1\n"})}}},
 	} {
-		tg, ok := TargetFor(tc.project)
-		switch {
-		case !ok:
-			t.Errorf("%s: no target", tc.project)
-		case tg.MinFrom[0] > tc.from[0] || (tg.MinFrom[0] == tc.from[0] && tg.MinFrom[1] > tc.from[1]):
-			t.Errorf("%s: minFrom %d.%d is above the removal from %d.%d", tc.project, tg.MinFrom[0], tg.MinFrom[1], tc.from[0], tc.from[1])
-		}
-		if owner, attr := ix.OwnerOf(tc.group, tc.kind); attr != customresources.Owned || owner != tc.project {
-			t.Errorf("%s: the table does not assign %s/%s to it", tc.project, tc.group, tc.kind)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			tg := synthTarget()
+			tg.RemovedGroupRules = true
+			if tc.target != nil {
+				tc.target(&tg)
+			}
+			s := newSynth(tc.releases...)
+			repo, err := extract.ParseRepo(tg.Repo)
+			must(t, err)
+			e := New(tg).WithIndex(groupOwnership(tg, newGroup, oldGroup))
+			out, err := extract.Run(context.Background(), e, ReleaseTags(e, s), s, extract.Options{Repo: repo, DerivedAt: derivedAt})
+			must(t, err)
+			var got []string
+			for _, entry := range out.Entries {
+				got = append(got, entry.Rule.ID)
+			}
+			if len(got) != tc.rules {
+				t.Fatalf("%d rules, want %d: %v; pairs %+v", len(got), tc.rules, got, out.Manifest.Pairs)
+			}
+		})
 	}
 }

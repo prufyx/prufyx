@@ -38,7 +38,7 @@ const (
 	// IDPrefix is followed by the project slug: one extractor id per
 	// project, since a run reads one repository.
 	IDPrefix = "crd.version-removal."
-	Version  = "2.21.0"
+	Version  = "2.22.0"
 	// SourceDir is this package's directory under the module's internal/.
 	SourceDir = "extract/crdversions"
 )
@@ -1256,7 +1256,11 @@ func (x *Extractor) Extract(ctx context.Context, r extract.PinnedReader, pair ex
 		out = append(out, c)
 	}
 	// Whole API groups the later line no longer defines (groups.go).
-	for _, d := range x.removedGroupDefinitions(lines.LineWide, defsRemoved, fromTags, toTags) {
+	groups, err := x.removedGroupDefinitions(r, pair.Repo, lines.LineWide, defsRemoved, fromTags, toTags)
+	if err != nil {
+		return withhold(err)
+	}
+	for _, d := range groups {
 		owner, attribution := x.index.OwnerOf(d.old.Group, d.old.Kind)
 		if attribution != customresources.Owned || owner != x.target.Project {
 			identity := d.old.Group + "/" + d.old.Kind

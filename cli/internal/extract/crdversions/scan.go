@@ -534,7 +534,8 @@ func (s *ScanRecord) unreadable() []Finding {
 // default-excluded directories whose content is not known. An unreadable
 // test or example file there only blocks attestation: a definition the
 // project installs does not move into one in a form the scan cannot read,
-// and a removed definition is never a rule.
+// and a removed definition is a rule only when its whole group left and
+// every later release scans clean (groups.go).
 func (s *ScanRecord) holds(name string) bool {
 	if s == nil || !s.Complete {
 		return true
