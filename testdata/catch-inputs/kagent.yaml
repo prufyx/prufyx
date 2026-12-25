@@ -1,0 +1,9 @@
+apiVersion: kagent.dev/v1alpha2
+kind: Agent
+metadata:
+  name: example
+  namespace: default
+spec:
+  type: Declarative
+  declarative:
+    systemMessage: example

@@ -1,0 +1,20 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: example-victoria-logs-single-server
+  namespace: default
+  labels:
+    helm.sh/chart: victoria-logs-single-0.11.32
+spec:
+  serviceName: example-victoria-logs-single-server
+  selector:
+    matchLabels:
+      app: server
+  template:
+    metadata:
+      labels:
+        app: server
+    spec:
+      containers:
+        - name: vlogs
+          image: victoriametrics/victoria-logs:v1.36.1

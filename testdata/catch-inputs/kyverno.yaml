@@ -1,0 +1,18 @@
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: example
+spec:
+  rules:
+    - name: require-label
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+      validate:
+        message: example
+        pattern:
+          metadata:
+            labels:
+              app: "?*"

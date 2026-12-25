@@ -1,0 +1,23 @@
+apiVersion: api.kubemod.io/v1beta1
+kind: ModRule
+metadata:
+  name: example
+  namespace: default
+spec:
+  type: Patch
+  matches:
+    - select: '$.kind'
+      matchValue: Deployment
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: kubemod-crt-job
+  namespace: kubemod-system
+spec:
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: crt
+          image: kubemod/kubemod-crt:v1.0.0

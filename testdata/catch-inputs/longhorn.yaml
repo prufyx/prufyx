@@ -1,0 +1,9 @@
+apiVersion: longhorn.io/v1beta2
+kind: Volume
+metadata:
+  name: example
+  namespace: longhorn-system
+spec:
+  size: "1073741824"
+  numberOfReplicas: 1
+  frontend: blockdev

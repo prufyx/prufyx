@@ -1,0 +1,9 @@
+apiVersion: metallb.io/v1beta1
+kind: AddressPool
+metadata:
+  name: example
+  namespace: metallb-system
+spec:
+  protocol: layer2
+  addresses:
+    - 192.0.2.10-192.0.2.20

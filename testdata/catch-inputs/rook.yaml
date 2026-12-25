@@ -1,0 +1,11 @@
+apiVersion: ceph.rook.io/v1
+kind: CephCluster
+metadata:
+  name: example
+  namespace: rook-ceph
+spec:
+  dataDirHostPath: /var/lib/rook
+  cephVersion:
+    image: quay.io/ceph/ceph:v19.2.0
+  mon:
+    count: 1
