@@ -84,7 +84,7 @@ PROGRAMS = {
                                     typed="processors-count"),
     "vault": program("docker.io/hashicorp/vault", "/bin/vault", subs=("server", "agent", "proxy"),
                      help="-help", version="-version", typed="log-rotate-max-files"),
-    "traefik": program("ghcr.io/traefik/traefik", "traefik", typed="ping.terminatingstatuscode"),
+    "traefik": program("ghcr.io/traefik/traefik", "/traefik", typed="ping.terminatingstatuscode"),
     "prometheus-operator": program("quay.io/prometheus-operator/prometheus-operator", "/bin/operator",
                                    typed="kubelet-endpoints"),
     "prometheus-config-reloader": program("quay.io/prometheus-operator/prometheus-config-reloader",
