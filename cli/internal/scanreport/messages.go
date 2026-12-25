@@ -416,16 +416,17 @@ var gapMessages = map[GapKey]gapMessage{
 		"read the %[2]s release notes of line %[1]s by hand", 2},
 	GapChangeListJumpRecord: {"%[3]s line %[1]s change-list record unusable (%[2]s); the hop into it is not decided",
 		"use knowledge with a valid current change-list record of line %[1]s, or read the %[3]s release notes by hand", 3},
-	// The chart, its two versions, then what the key names; %[5]s of the
-	// first and the last is the chart repository.
-	GapChartCRDApply: {"%[1]s chart %[2]s -> %[3]s: helm upgrade does not apply its CustomResourceDefinitions in crds/ (%[4]s)",
-		"apply them before the upgrade: helm show crds %[1]s --repo %[5]s --version %[3]s | kubectl apply --server-side -f -", 5},
-	GapChartCRDTemplates: {"%[1]s chart %[2]s -> %[3]s changes CustomResourceDefinitions its templates install (%[4]s)",
-		"after the upgrade, check that they changed: helm installs them only if the chart is set to", 4},
-	GapChartCRDRemoved: {"%[1]s chart %[2]s -> %[3]s no longer ships CustomResourceDefinitions (%[4]s)",
-		"do not delete them while objects of those kinds exist; an upgrade keeps the ones installed from crds/", 4},
-	GapChartCRDNotCompared: {"CustomResourceDefinitions of %[1]s chart %[2]s -> %[3]s were not compared: %[4]s",
-		"compare them before the upgrade, for example: helm show crds %[1]s --repo %[5]s --version %[3]s | kubectl diff --server-side -f -", 5},
+	// The chart, its target version, then what the key names; the last of
+	// four is the chart repository. The texts are short so that the command
+	// is not cut.
+	GapChartCRDApply: {"helm upgrade to %[1]s %[2]s does not apply CustomResourceDefinitions: %[3]s",
+		"helm show crds %[1]s --repo %[4]s --version %[2]s | kubectl apply --server-side -f -", 4},
+	GapChartCRDTemplates: {"%[1]s %[2]s: its templates change CustomResourceDefinitions (%[3]s)",
+		"after the upgrade, check that they changed: helm installs them only if the chart is set to", 3},
+	GapChartCRDRemoved: {"%[1]s %[2]s no longer ships CustomResourceDefinitions (%[3]s)",
+		"do not delete them while objects of those kinds exist; an upgrade keeps the ones installed from crds/", 3},
+	GapChartCRDNotCompared: {"CustomResourceDefinitions of %[1]s %[2]s were not compared: %[3]s",
+		"helm show crds %[1]s --repo %[4]s --version %[2]s | kubectl diff --server-side -f -", 4},
 	GapChartValuesOnly: {"%[1]s chart %[2]s: only its values and Kubernetes-version rules are checked, not the rest of the upgrade",
 		"verify the rest of the chart's upgrade notes and the %[1]s release notes by hand", 2},
 	GapHelmValuesNotComplete: {"%[1]s chart %[2]s: the supplied values are not declared complete, so no required key is confirmed",

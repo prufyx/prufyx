@@ -45,11 +45,7 @@ func chartCRDSteps(report *scanreport.Report) error {
 			report.Gaps = append(report.Gaps, scanreport.NewGap(component.Name, nil, key, args...))
 		}
 		notCompared := func(why, repo string) {
-			shown := from
-			if shown == "" {
-				shown = "(not declared)"
-			}
-			add(scanreport.GapChartCRDNotCompared, name, shown, to, why, repo)
+			add(scanreport.GapChartCRDNotCompared, name, to, why, repo)
 		}
 		if withSource {
 			normal, err := chartidentity.NormalizeRepoURL(source)
@@ -94,13 +90,13 @@ func chartCRDSteps(report *scanreport.Report) error {
 			removed = append(removed, d.Name)
 		}
 		if len(apply) > 0 {
-			add(scanreport.GapChartCRDApply, name, from, to, fmt.Sprintf("%d added, %d changed: %s", added, changed, firstOf(apply)), chart.Repo)
+			add(scanreport.GapChartCRDApply, name, to, fmt.Sprintf("%d added, %d changed: %s", added, changed, firstOf(apply)), chart.Repo)
 		}
 		if len(templated) > 0 {
-			add(scanreport.GapChartCRDTemplates, name, from, to, firstOf(templated))
+			add(scanreport.GapChartCRDTemplates, name, to, firstOf(templated))
 		}
 		if len(removed) > 0 {
-			add(scanreport.GapChartCRDRemoved, name, from, to, firstOf(removed))
+			add(scanreport.GapChartCRDRemoved, name, to, firstOf(removed))
 		}
 		if !diff.Complete {
 			notCompared("part of a chart could not be read", chart.Repo)
