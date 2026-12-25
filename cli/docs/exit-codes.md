@@ -76,8 +76,8 @@ table above.
 | `--fail-on` | verdict `BLOCKED` | verdict `UNKNOWN` (not every area checked) |
 | --- | --- | --- |
 | `unknown` (default) | `10` | `11` |
-| `blocked` | `10` | `0`, except `11` when manifests use an API version the target does not serve |
-| `none` | `0`, except `10` when manifests use an API version the target does not serve | `0`, except `11` for the same case |
+| `blocked` | `10` | `0`, except `11` when manifests use an API version the target does not serve or something else it removed |
+| `none` | `0`, except `10` when manifests use an API version the target does not serve or something else it removed | `0`, except `11` for the same case |
 
 - Exit `0` with `--fail-on blocked` or `none` can be a blocked or undecided
   scan, so it is **not** a pass. Whenever the flag changes a non-zero verdict
@@ -123,7 +123,18 @@ prufyx check ... --strict-exit; rc=$?
 ```
 
 Other commands (`version`, `catalog`, `prepare`, `db`) exit `0` on
-success, `2` for input not accepted and `3` for an integrity failure.
+success, `2` for input not accepted and `3` for an integrity failure. Three
+more codes exist for them:
+
+- `prepare` exits `11` when the preparation is unresolved.
+- `db status` exits `11` when no verified database is selected (with `--format
+  human` and `--format json` alike) and when the selected database is not
+  current.
+- `db update` exits `12` when the feed serves a package older than the one
+  installed (reported as `FEED_BEHIND`): nothing was changed, retry later. See
+  [knowledge-updates.md](knowledge-updates.md).
+- `db update`, `db import` and `db verify` exit `15` for a package this prufyx
+  cannot read (see the text on exit `15` above).
 
 `assess` with `--scope-input` exits with the scope aggregate: `0` for
 `SCOPE_COMPLETE_PASS`, `10` for `BLOCKED`, `11` for `UNKNOWN` (also when the

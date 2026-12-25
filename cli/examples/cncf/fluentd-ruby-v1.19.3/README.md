@@ -15,7 +15,7 @@ go build -mod=vendor -buildvcs=false -o "$work/prufyx-community" ./cmd/prufyx-co
 cp examples/cncf/fluentd-ruby-v1.19.3/blocked.json "$work/input.json"
 chmod 600 "$work/input.json"
 "$work/prufyx-community" check cncf --project fluentd --input "$work/input.json" \
-  --now 2026-09-12T08:06:00Z --format human
+  --now 2026-12-25T00:00:00Z --format human
 ```
 
 `blocked.json` declares official Fluentd 1.19.3 with Ruby 3.1 and is BLOCKED.

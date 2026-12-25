@@ -16,17 +16,19 @@ executable support, source authenticity, license clearance, compatibility, or
 runtime proof. Neither a scoped check result nor this inventory establishes a
 whole upgrade as safe.
 
-Generate from a clean checkout:
+Generate from a clean checkout. The Go module is in the `cli` directory, so
+run the commands from there:
 
 ```sh
-go run ./cli/cmd/prufyx-maintainer support-inventory \
-  --selected-source-manifest cli/docs/data/selected-source-records-v1.json \
-  --json-output cli/docs/generated/community-support-inventory.json \
-  --markdown-output cli/docs/generated/community-support-inventory.md
-go run ./cli/cmd/prufyx-maintainer support-inventory \
-  --selected-source-manifest cli/docs/data/selected-source-records-v1.json \
-  --json-output cli/docs/generated/community-support-inventory.json \
-  --markdown-output cli/docs/generated/community-support-inventory.md --check
+cd cli
+go run ./cmd/prufyx-maintainer support-inventory \
+  --selected-source-manifest docs/data/selected-source-records-v1.json \
+  --json-output docs/generated/community-support-inventory.json \
+  --markdown-output docs/generated/community-support-inventory.md
+go run ./cmd/prufyx-maintainer support-inventory \
+  --selected-source-manifest docs/data/selected-source-records-v1.json \
+  --json-output docs/generated/community-support-inventory.json \
+  --markdown-output docs/generated/community-support-inventory.md --check
 ```
 
 Maintainers refresh `data/selected-source-records-v1.json` only from a
@@ -38,11 +40,12 @@ freshness is derived from normalized committed inputs rather than the current
 Git revision or clock.
 
 ```sh
-go run ./cli/cmd/prufyx-maintainer selected-source-import \
+cd cli
+go run ./cmd/prufyx-maintainer selected-source-import \
   --corpus-root <private-reviewed-corpus-root> \
   --collection-index <private-reviewed-collection-index.json> \
   --expected-index-digest sha256:454288d0a5bcd89aee5d43864ee70c26d2ab6af8966cfe9763512cc97a2bb259 \
-  --output cli/docs/data/selected-source-records-v1.json --check
+  --output docs/data/selected-source-records-v1.json --check
 ```
 
 The importer is a maintainer refresh step, not a network collector. It must not

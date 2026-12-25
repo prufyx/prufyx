@@ -194,10 +194,12 @@ YAML
 chmod 600 manifests.yaml
 ./prufyx check cncf --project strimzi --custom-resources manifests.yaml \
   --custom-resources-complete --from 0.51.0 --to 1.0.0 \
-  --now 2026-10-20T00:00:00Z
+  --now 2026-12-25T00:00:00Z
 ```
 
-With the knowledge of this release:
+With the knowledge of this release (it has a first and a last day: the answer
+below holds for a pinned time after 2026-12-24 and before 2027-01-25, see
+[quickstart.md](quickstart.md)):
 
 ```
 BLOCKED  1 must fix · 0 undecided     strimzi 0.51.0 -> 1.0.0, 10 reviewed rules
@@ -206,7 +208,9 @@ checked: 9 rules passed; this is not a pass
 MUST FIX (1)
   Strimzi 1.0.0 no longer serves version v1beta2 of Kafka (CustomResourceDefinition kafkas.kafka.strimzi.io), which 0.51.0 served
     forbidden members present: kafka.strimzi.io/v1beta2/Kafka
-    fix: migrate stored Kafka objects to v1 and remove v1beta2 from status.storedVersions, then change apiVersion to kafka.strimzi.io/v1 before upgrading to 1.0.0
+    source: strimzi/strimzi-kafka-operator/install/cluster-operator/040-Crd-kafka.yaml @ 4836c7dd74ce, lines 1-5607, sha256:cf97d0e156ad
+    source: strimzi/strimzi-kafka-operator/install/cluster-operator/040-Crd-kafka.yaml @ 54081abf97d0, lines 4969-12707, sha256:4966bceb2f85
+    fix: verify completed storage migration before removing old status.storedVersions; migrate Kafka manifests/clients to kafka.strimzi.io/v1; for managed objects, follow supported controller migration or investigate before upgrade to 1.0.0
 
 custom-resource set: complete
 scope: only custom-resource versions named by published rules for this exact pair; check does not read line reviews, so this mode never passes (exit 11 at best); prufyx scan reports what a line review decides

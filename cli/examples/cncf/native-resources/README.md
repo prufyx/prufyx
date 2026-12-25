@@ -39,7 +39,7 @@ cp examples/cncf/native-resources/metallb/broken.json "$work/resource.json"
 chmod 600 "$work/resource.json"
 ./prufyx-community check cncf --project metallb \
   --native-resource "$work/resource.json" \
-  --from 0.12.1 --to 0.13.2 --now 2026-09-11T18:00:00Z --format human
+  --from 0.12.1 --to 0.13.2 --now 2026-12-25T00:00:00Z --format human
 ```
 
 Use the same command with `fixed.json` or `unknown.json`. Contour and KubeVirt
@@ -58,7 +58,7 @@ cp examples/cncf/native-resources/cloudnativepg/proposed-broken.json "$work/prop
 chmod 600 "$work/current.json" "$work/proposed.json"
 ./prufyx-community check cncf --project cloudnativepg \
   --current-resource "$work/current.json" --resource "$work/proposed.json" \
-  --from 1.29.0 --to 1.30.0 --now 2026-09-11T18:00:00Z --format human
+  --from 1.29.0 --to 1.30.0 --now 2026-12-25T00:00:00Z --format human
 ```
 
 For CloudNativePG, bind both raw files separately when identity matters. The
@@ -81,7 +81,7 @@ cp examples/cncf/native-resources/thanos/broken.json "$work/thanos.json"
 chmod 600 "$work/thanos.json"
 ./prufyx-community check cncf --project thanos \
   --native-resource "$work/thanos.json" \
-  --from 0.41.0 --to 0.42.0 --now 2026-09-11T19:16:43Z --format human
+  --from 0.41.0 --to 0.42.0 --now 2026-12-25T00:00:00Z --format human
 ```
 
 `broken.json` retains the removed Receive option and is a scoped blocker.
@@ -106,7 +106,7 @@ cp examples/cncf/native-resources/cortex/broken.json "$work/cortex.json"
 chmod 600 "$work/cortex.json"
 ./prufyx-community check cncf --project cortex \
   --native-resource "$work/cortex.json" \
-  --from 1.17.2 --to 1.21.1 --now 2026-09-11T23:00:00Z --format human
+  --from 1.17.2 --to 1.21.1 --now 2026-12-25T00:00:00Z --format human
 ```
 
 `broken.json` is BLOCKED because it retains the removed option. `fixed.json`
@@ -127,7 +127,7 @@ chmod 600 "$work/prometheus-scrape.yml"
 ./prufyx-community check cncf --project prometheus \
   --scrape-config "$work/prometheus-scrape.yml" --scrape-job selected-api \
   --scrape-config-complete --scrape-config-precedence-resolved \
-  --from 2.55.1 --to 3.1.0 --now 2026-09-11T23:00:00Z --format human
+  --from 2.55.1 --to 3.1.0 --now 2026-12-25T00:00:00Z --format human
 ```
 
 `broken.yml` is BLOCKED because the selected mapping retains the old key.
@@ -167,7 +167,7 @@ chmod 600 "$work/prometheus-alertmanager.yml"
 ./prufyx-community check cncf --project prometheus \
   --alertmanager-config "$work/prometheus-alertmanager.yml" \
   --alertmanager-config-complete --alertmanager-config-precedence-resolved \
-  --from 3.13.3 --to 3.14.0 --now 2026-09-12T09:03:00Z --format human
+  --from 3.13.3 --to 3.14.0 --now 2026-12-25T00:00:00Z --format human
 ```
 
 The `api_version: v1` fixture is BLOCKED. `latest-v3.14.0-alertmanager-fixed.yml`
@@ -197,7 +197,7 @@ cp examples/cncf/native-resources/nats/broken.json "$work/nats.json"
 chmod 600 "$work/nats.json"
 ./prufyx-community check cncf --project nats \
   --nats-config "$work/nats.json" \
-  --from 2.10.0 --to 2.11.0 --now 2026-09-11T20:22:53Z --format human
+  --from 2.10.0 --to 2.11.0 --now 2026-12-25T00:00:00Z --format human
 ```
 
 Run the Go-owned latest-target walkthrough to exercise scoped `BLOCKED`,
@@ -232,7 +232,7 @@ umask 077
 ./prufyx-community check cncf --project flux \
   --native-resource "$work/flux.json" \
   --from 2.8.8 --to 2.9.5 --resource-scope-complete \
-  --now 2026-09-12T10:00:00Z --format human
+  --now 2026-12-25T00:00:00Z --format human
 ```
 
 The latest target's controller versions and per-kind served API versions are
@@ -249,7 +249,7 @@ cp examples/cncf/native-resources/flux/broken.json "$work/flux.json"
 chmod 600 "$work/flux.json"
 ./prufyx-community check cncf --project flux \
   --native-resource "$work/flux.json" \
-  --from 2.6.4 --to 2.7.0 --now 2026-09-11T21:00:00Z --format human
+  --from 2.6.4 --to 2.7.0 --now 2026-12-25T00:00:00Z --format human
 ```
 
 `broken.json` has an admitted removed API and is a scoped blocker even without

@@ -89,8 +89,13 @@ Every author signs the [Contributor License Agreement](../../CLA.md) on the
 first pull request. Bundle data is licensed under
 [CC BY-SA 4.0](../../DATA-LICENSE.md). Submit only material you may
 redistribute: file names, digests, commits and short upstream quotes of a
-project whose licence allows it. Source-available licences (BUSL, ELv2, SSPL)
-and proprietary projects are not accepted.
+project whose licence allows it. Projects under BUSL, SSPL or the Elastic
+licence are accepted: only facts, versions, paths, links and short quotes that
+prove a fact are published, never their code beyond such a quote (a quote keeps
+its own licence, see [DATA-LICENSE.md](../../DATA-LICENSE.md)), and the licence
+is shown as a label. Proprietary or
+unlicensed projects are not accepted. The validator does not accept BUSL, SSPL
+or Elastic licence identifiers yet, as described below.
 
 How the validator enforces this: `project.json` declares the licence file
 (`path`, `commit`, `sha256`) and an identifier `spdxGuess`. The identifier must

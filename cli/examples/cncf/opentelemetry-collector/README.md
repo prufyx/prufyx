@@ -34,7 +34,7 @@ blocked_result=0
   --otel-collector-config "$task_dir/collector.yaml" \
   --otel-distribution official \
   --otel-config-complete --otel-config-precedence-resolved \
-  --from 0.110.0 --to 0.111.0 --now 2026-09-12T02:35:00Z --format json || blocked_result=$?
+  --from 0.110.0 --to 0.111.0 --now 2026-12-25T00:00:00Z --format json || blocked_result=$?
 test "$blocked_result" -eq 10
 
 cp cli/examples/cncf/opentelemetry-collector/native-fixed.yaml "$task_dir/collector-fixed.yaml"
@@ -43,7 +43,7 @@ fixed_output=$("$PRUFYX_BIN" check cncf --project opentelemetry \
   --otel-collector-config "$task_dir/collector-fixed.yaml" \
   --otel-distribution official \
   --otel-config-complete --otel-config-precedence-resolved \
-  --from 0.110.0 --to 0.111.0 --now 2026-09-12T02:35:00Z --format json)
+  --from 0.110.0 --to 0.111.0 --now 2026-12-25T00:00:00Z --format json)
 printf '%s\n' "$fixed_output" | grep -q '"status":"PASS"'
 
 cp cli/examples/cncf/opentelemetry-collector/native-unknown.yaml "$task_dir/collector-unknown.yaml"
@@ -53,7 +53,7 @@ unknown_result=0
   --otel-collector-config "$task_dir/collector-unknown.yaml" \
   --otel-distribution official \
   --otel-config-complete --otel-config-precedence-resolved \
-  --from 0.110.0 --to 0.111.0 --now 2026-09-12T02:35:00Z --format json || unknown_result=$?
+  --from 0.110.0 --to 0.111.0 --now 2026-12-25T00:00:00Z --format json || unknown_result=$?
 test "$unknown_result" -eq 11
 ```
 
@@ -95,7 +95,7 @@ prufyx_example_exit=0
   --otel-collector-config "$otel_dir/blocked.yaml" --otel-distribution official \
   --otel-config-complete --otel-config-precedence-resolved \
   --otel-metrics-localhost-default true --otel-metrics-remote-scrape-required true \
-  --from 0.110.0 --to 0.111.0 --now 2026-09-13T10:00:00Z --format json >"$otel_dir/blocked.json" || prufyx_example_exit=$?
+  --from 0.110.0 --to 0.111.0 --now 2026-12-25T00:00:00Z --format json >"$otel_dir/blocked.json" || prufyx_example_exit=$?
 test "$prufyx_example_exit" -eq 10
 grep -q '"status":"BLOCKED"' "$otel_dir/blocked.json"
 
@@ -103,7 +103,7 @@ grep -q '"status":"BLOCKED"' "$otel_dir/blocked.json"
   --otel-collector-config "$otel_dir/fixed.yaml" --otel-distribution official \
   --otel-config-complete --otel-config-precedence-resolved \
   --otel-metrics-localhost-default false --otel-metrics-remote-scrape-required true \
-  --from 0.110.0 --to 0.111.0 --now 2026-09-13T10:00:00Z --format json >"$otel_dir/fixed.json"
+  --from 0.110.0 --to 0.111.0 --now 2026-12-25T00:00:00Z --format json >"$otel_dir/fixed.json"
 grep -q '"status":"PASS"' "$otel_dir/fixed.json"
 
 prufyx_example_exit=0
@@ -111,7 +111,7 @@ prufyx_example_exit=0
   --otel-collector-config "$otel_dir/unknown.yaml" --otel-distribution official \
   --otel-config-complete --otel-config-precedence-resolved \
   --otel-metrics-localhost-default false --otel-metrics-remote-scrape-required true \
-  --from 0.110.0 --to 0.111.0 --now 2026-09-13T10:00:00Z --format json >"$otel_dir/unknown.json" || prufyx_example_exit=$?
+  --from 0.110.0 --to 0.111.0 --now 2026-12-25T00:00:00Z --format json >"$otel_dir/unknown.json" || prufyx_example_exit=$?
 test "$prufyx_example_exit" -eq 11
 grep -q '"status":"UNKNOWN"' "$otel_dir/unknown.json"
 ```

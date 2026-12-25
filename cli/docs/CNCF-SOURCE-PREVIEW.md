@@ -557,7 +557,7 @@ chmod 600 helm-input.json
 shasum -a 256 helm-input.json
 prufyx check cncf --project helm --input helm-input.json \
   --input-digest sha256:<digest-of-helm-input.json> \
-  --now 2026-09-08T12:10:00Z --format json
+  --now 2026-12-25T00:00:00Z --format json
 ```
 
 The `--now` value is mandatory, canonical UTC, and whole-second precision. It makes evaluation replayable without reading the system clock. The fixed time above is for the synthetic example; use the actual current UTC time for a new real assessment. Do not backdate an assessment to bypass review expiry. Packaged reviews expire after 90 days under the maintainer policy (a rule on a pinned lease does not expire on time); that interval does not establish an upstream support lifetime. A JSON report can be retained as another regular `0600` file:
@@ -565,10 +565,10 @@ The `--now` value is mandatory, canonical UTC, and whole-second precision. It ma
 ```sh
 umask 077
 prufyx check cncf --project helm --input helm-input.json \
-  --now 2026-09-08T12:10:00Z --format json > helm-report.json
+  --now 2026-12-25T00:00:00Z --format json > helm-report.json
 chmod 600 helm-report.json
 prufyx check cncf --project helm --input helm-input.json \
-  --now 2026-09-08T12:10:00Z --replay-report helm-report.json
+  --now 2026-12-25T00:00:00Z --replay-report helm-report.json
 ```
 
 Replay compares the exact prior canonical report at the supplied original time. It proves local byte-for-byte reproducibility for that input, embedded pack, and timestamp. It does not establish current source freshness, signature status, non-revocation, live observation, or runtime reproduction.

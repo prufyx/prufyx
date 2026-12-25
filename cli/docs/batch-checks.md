@@ -20,11 +20,27 @@ batch_root="$(mktemp -d)"
 cp examples/batch/kyverno.json examples/batch/loki.json "$batch_root/"
 chmod 600 "$batch_root/kyverno.json" "$batch_root/loki.json"
 prufyx check batch --plan examples/batch/embedded-mixed-plan.json \
-  --root "$batch_root" --now 2026-09-12T22:00:00Z --format human
+  --root "$batch_root" --now 2026-12-25T00:00:00Z --format human
 ```
 
-The public synthetic run reports the scoped Kyverno claim `BLOCKED`, the Loki
-claim `PASS`, the aggregate compatibility decision `UNKNOWN`, and exits `10`.
+Run in the folder of the example files (`cli`), it prints and exits `11`:
+
+```
+batch check: UNKNOWN_CLAIM
+evaluated at: 2026-12-25T00:00:00Z
+knowledge: embedded_only
+item-001: UNKNOWN (UNKNOWN_CLAIM; RULE_EVIDENCE_WITHDRAWN; knowledge embedded)
+item-002: PASS (PASS; SCOPED_CLAIMS_PASS; knowledge embedded)
+compatibility decision: UNKNOWN
+```
+
+The Kyverno claim (`item-001`) is `UNKNOWN` because the rule behind it is
+withdrawn (see [community-checks.md](community-checks.md)); the Loki claim
+(`item-002`) is a scoped `PASS`; the aggregate compatibility decision is
+`UNKNOWN`. The embedded knowledge has a first and a last day: for the beta.3
+build the example answers as printed with a pinned time after 2026-12-24 and
+before 2027-01-25; outside that window an answer may differ (see
+[quickstart.md](quickstart.md)).
 
 Signed CNCF batches declare the complete mixed knowledge policy:
 

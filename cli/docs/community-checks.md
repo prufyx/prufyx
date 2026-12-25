@@ -30,7 +30,7 @@ whose evidence basis is listed are evaluated. The default is
 of basis reviewed:
 
 ```sh
-prufyx check cncf --project containerd --input input.json --now 2026-09-20T00:00:00Z --require-basis reviewed
+prufyx check cncf --project containerd --input input.json --now 2026-12-25T00:00:00Z --require-basis reviewed
 ```
 
 A check that left out a verdict rule (any basis other than lead) prints
@@ -146,7 +146,7 @@ JSON
 chmod 600 fluentd-ruby.json
 ./prufyx check cncf --project fluentd \
   --native-resource fluentd-ruby.json \
-  --from 1.18.0 --to 1.19.3 --now 2026-09-19T00:00:00Z
+  --from 1.18.0 --to 1.19.3 --now 2026-12-25T00:00:00Z
 ```
 
 Both the distribution and the Ruby version are separate caller declarations;
@@ -217,7 +217,7 @@ chmod 600 Corefile
 ./prufyx check cncf --project coredns \
   --coredns-corefile Corefile --coredns-corefile-complete \
   --coredns-distribution official --from 1.13.2 --to 1.14.7 \
-  --now 2026-09-13T00:00:00Z
+  --now 2026-12-25T00:00:00Z
 ```
 
 The caller declares that the selected local Corefile is complete and belongs to
@@ -263,7 +263,7 @@ JSON
 chmod 600 resource.json
 ./prufyx check cncf --project flux \
   --native-resource resource.json --resource-scope-complete \
-  --from 2.6.4 --to 2.7.0 --now 2026-09-19T00:00:00Z
+  --from 2.6.4 --to 2.7.0 --now 2026-12-25T00:00:00Z
 ```
 
 A direct witness of a removed beta `apiVersion` on the selected object (or any
@@ -295,7 +295,7 @@ JSON
 chmod 600 nats-config.json
 ./prufyx check cncf --project nats \
   --nats-config nats-config.json --from 2.10.0 --to 2.11.0 \
-  --now 2026-09-19T00:00:00Z
+  --now 2026-12-25T00:00:00Z
 ```
 
 A literal ASCII space in any selected name is `BLOCKED`; a config with all
@@ -330,7 +330,7 @@ JSON
 chmod 600 workload.json
 ./prufyx check cncf --project cortex \
   --native-resource workload.json --from 1.17.2 --to 1.21.1 \
-  --now 2026-09-19T00:00:00Z
+  --now 2026-12-25T00:00:00Z
 ```
 
 The selected container must use the exact reviewed target image tag and may
@@ -360,7 +360,7 @@ chmod 600 kafka.json
 ./prufyx check cncf --project strimzi \
   --kafka-resource kafka.json --strimzi-distribution official_upstream \
   --target-kafka-crd-admission-required --from 0.51.0 --to 1.0.0 \
-  --now 2026-09-18T00:00:00Z
+  --now 2026-12-25T00:00:00Z
 ```
 
 The caller declares the proposed distribution and that the selected resources
@@ -399,9 +399,18 @@ upgrade). No such rule is shipped yet. See
 [custom-resources.md](custom-resources.md).
 
 ```sh
+umask 077
+cat > manifests.yaml <<'YAML'
+apiVersion: kafka.strimzi.io/v1beta2
+kind: Kafka
+metadata:
+  name: events
+  namespace: kafka
+YAML
+chmod 600 manifests.yaml
 ./prufyx check cncf --project strimzi --custom-resources manifests.yaml \
   --custom-resources-complete --from 0.51.0 --to 1.0.0 \
-  --now 2026-10-04T00:00:00Z
+  --now 2026-12-25T00:00:00Z
 ```
 
 ## Falco removed 0.40 CLI spellings
@@ -421,7 +430,7 @@ JSON
 chmod 600 falco-argv.json
 ./prufyx check cncf --project falco \
   --falco-argv falco-argv.json --falco-distribution official_upstream \
-  --from 0.40.0 --to 0.41.0 --now 2026-09-18T00:00:00Z
+  --from 0.40.0 --to 0.41.0 --now 2026-12-25T00:00:00Z
 ```
 
 The caller declares the proposed distribution. An argv containing a removed
@@ -462,7 +471,7 @@ JSON
 chmod 600 kumactl-argv.json
 ./prufyx check cncf --project kuma \
   --kumactl-argv kumactl-argv.json --kuma-distribution official_upstream \
-  --from 2.8.0 --to 2.9.0 --now 2026-09-18T00:00:00Z
+  --from 2.8.0 --to 2.9.0 --now 2026-12-25T00:00:00Z
 ```
 
 The caller declares the proposed distribution. An argv containing either removed
@@ -503,7 +512,7 @@ chmod 600 composition.json
 ./prufyx check cncf --project crossplane \
   --composition composition.json --crossplane-distribution official_upstream \
   --crossplane-schema-validation-required --from 1.20.0 --to 2.0.0 \
-  --now 2026-09-18T00:00:00Z
+  --now 2026-12-25T00:00:00Z
 ```
 
 The caller declares the proposed distribution and that the selected resources
@@ -550,7 +559,7 @@ chmod 600 upgrade-plan.json
 ./prufyx check cncf --project velero \
   --upgrade-plan upgrade-plan.json --velero-server-deployment velero \
   --velero-plan-order-declared --from 1.17.0 --to 1.18.0 \
-  --now 2026-09-18T00:00:00Z
+  --now 2026-12-25T00:00:00Z
 ```
 
 The caller declares that the supplied item order is the declared apply order
@@ -596,7 +605,7 @@ chmod 600 keda-scaled-object.json
 ./prufyx check cncf --project keda \
   --keda-scaled-object keda-scaled-object.json --keda-scaled-object-complete \
   --keda-legacy-tls-transport-required true \
-  --from 2.16.0 --to 2.17.0 --now 2026-09-18T00:00:00Z
+  --from 2.16.0 --to 2.17.0 --now 2026-12-25T00:00:00Z
 ```
 
 The route deliberately derives less from the document than a reader might
@@ -652,7 +661,7 @@ JSON
 chmod 600 spire-entry-argv.json
 ./prufyx check cncf --project spire \
   --spire-entry-argv spire-entry-argv.json --spire-distribution official_upstream \
-  --from 1.10.4 --to 1.11.0 --now 2026-09-18T00:00:00Z
+  --from 1.10.4 --to 1.11.0 --now 2026-12-25T00:00:00Z
 ```
 
 The caller declares the proposed distribution. An argv containing either
@@ -707,7 +716,7 @@ JSON
 chmod 600 etcd-argv.json
 ./prufyx check cncf --project etcd \
   --native-resource etcd-argv.json \
-  --from 3.5.17 --to 3.6.0 --now 2026-09-18T00:00:00Z
+  --from 3.5.17 --to 3.6.0 --now 2026-12-25T00:00:00Z
 ```
 
 Every option in the declared argv must resolve against the reviewed source
@@ -755,7 +764,7 @@ chmod 600 kyverno-workload.json
 ./prufyx check cncf --project kyverno \
   --kyverno-resource kyverno-workload.json --container reports-controller \
   --kyverno-distribution official_upstream \
-  --from 1.12.5 --to 1.13.0 --now 2026-09-18T00:00:00Z
+  --from 1.12.5 --to 1.13.0 --now 2026-12-25T00:00:00Z
 ```
 
 The caller selects exactly one container by name and declares the proposed
@@ -798,7 +807,7 @@ chmod 600 jaeger-argv.json
 ./prufyx check cncf --project jaeger \
   --jaeger-argv jaeger-argv.json \
   --non-memory-storage-required true --official-jaeger-distribution true \
-  --from 1.76.0 --to 2.20.0 --now 2026-09-18T00:00:00Z
+  --from 1.76.0 --to 2.20.0 --now 2026-12-25T00:00:00Z
 ```
 
 Non-memory storage requirement and official distribution are separate
@@ -840,7 +849,7 @@ JSON
 chmod 600 harbor-argv.json
 ./prufyx check cncf --project harbor \
   --native-resource harbor-argv.json \
-  --from 2.7.0 --to 2.8.0 --now 2026-09-18T00:00:00Z
+  --from 2.7.0 --to 2.8.0 --now 2026-12-25T00:00:00Z
 ```
 
 The adapter models no Harbor option table: it recognizes only the finite
@@ -880,7 +889,7 @@ JSON
 chmod 600 opencost-source.json
 ./prufyx check cncf --project opencost \
   --native-resource opencost-source.json \
-  --from 1.119.0 --to 1.120.0 --now 2026-09-19T00:00:00Z
+  --from 1.119.0 --to 1.120.0 --now 2026-12-25T00:00:00Z
 ```
 
 Cloud-cost enablement, source-selection completeness, and the selected
@@ -924,7 +933,7 @@ JSON
 chmod 600 cloud-custodian-policy.json
 ./prufyx check cncf --project cloud-custodian \
   --native-resource cloud-custodian-policy.json \
-  --from 0.9.50 --to 0.9.51 --now 2026-09-19T00:00:00Z
+  --from 0.9.50 --to 0.9.51 --now 2026-12-25T00:00:00Z
 ```
 
 A policy whose single filters list contains exactly one recognized
@@ -965,7 +974,7 @@ chmod 600 argocd-repository-secret.json
   --repository-secret argocd-repository-secret.json \
   --from 3.4.8 --to 3.5.2 \
   --repository-distribution official_upstream --repository-settings-resolved true --repository-uses-plain-http true \
-  --now 2026-09-19T00:00:00Z
+  --now 2026-12-25T00:00:00Z
 ```
 
 Distribution, settings-resolved, and plain-HTTP are all separate operator
@@ -1004,7 +1013,7 @@ chmod 600 linkerd-meshtls.json
   --linkerd-resource linkerd-meshtls.json \
   --from 2.13.7 --to 2.14.0 \
   --linkerd-distribution official_upstream --schema-validation required \
-  --now 2026-09-19T00:00:00Z
+  --now 2026-12-25T00:00:00Z
 ```
 
 An empty `identities` (or `identityRefs`) array is `BLOCKED`; a nonempty
@@ -1038,7 +1047,7 @@ chmod 600 karmada-policy.json
   --karmada-resource karmada-policy.json \
   --from 1.18.3 --to 1.19.0 \
   --karmada-distribution official_upstream --target-policy-crd-admission required \
-  --now 2026-09-19T00:00:00Z
+  --now 2026-12-25T00:00:00Z
 ```
 
 `Immediately` or `Graciously` is a conclusive `BLOCKED` witness. Every other
@@ -1078,7 +1087,7 @@ chmod 600 cilium-policy.json
 ./prufyx check cncf --project cilium \
   --cilium-policy cilium-policy.json \
   --from 1.18.6 --to 1.19.0 \
-  --now 2026-09-19T00:00:00Z
+  --now 2026-12-25T00:00:00Z
 ```
 
 The adapter still derives the fact from the selected document (a nonempty
@@ -1108,7 +1117,7 @@ cp bootstrap.json private-bootstrap.json
 chmod 600 private-bootstrap.json
 ./prufyx check cncf --project envoy \
   --envoy-bootstrap private-bootstrap.json --envoy-bootstrap-selected \
-  --from 1.38.4 --to 1.39.1 --now 2026-09-13T00:00:00Z
+  --from 1.38.4 --to 1.39.1 --now 2026-12-25T00:00:00Z
 ```
 
 Absent, `AUTO`, `V3`, numeric, lowercase, lower-camel aliases, malformed
@@ -1286,8 +1295,8 @@ For an actual local observation and proposed workload, use:
   --observation-root ./observation \
   --proposed-workload ./proposed.json \
   --proposed-digest sha256:... \
-  --captured-at 2026-09-07T10:00:00Z \
-  --now 2026-09-07T10:00:00Z \
+  --captured-at 2026-12-25T00:00:00Z \
+  --now 2026-12-25T00:00:00Z \
   --max-age 24h
 ```
 
@@ -1333,7 +1342,7 @@ chmod 600 config-observability.yaml
   --tekton-system-namespace tekton-pipelines \
   --tekton-config-observability-complete true \
   --retain-prometheus-metrics-required true \
-  --from 1.9.0 --to 1.10.0 --now 2026-09-19T00:00:00Z
+  --from 1.9.0 --to 1.10.0 --now 2026-12-25T00:00:00Z
 ```
 
 An exact `metrics-protocol: prometheus` data value is a scoped `PASS`. A
@@ -1388,7 +1397,7 @@ chmod 600 keadm-init-argv.json
   --keadm-init-argv keadm-init-argv.json \
   --kubeedge-distribution official_upstream \
   --keadm-argv-complete true \
-  --from 1.18.0 --to 1.19.0 --now 2026-09-19T00:00:00Z
+  --from 1.18.0 --to 1.19.0 --now 2026-12-25T00:00:00Z
 ```
 
 A literal `--profile version=<version>` selector, in either the separated or
