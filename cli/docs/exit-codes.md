@@ -116,8 +116,12 @@ echo $?   # 14 when the checked rules passed, 10 when one blocked, 11 when unkno
 
 - Accepted by every `prufyx check` route (`batch`, `cncf`, `project`,
   `cert-manager-values`, `prometheus-mode`, `spiffe-x509-svid`,
-  `cloudevents-structured-json`, `tikv-gcp-v2-wif-backup`), anywhere after
-  `check`. `--strict-exit=false` is the default.
+  `cloudevents-structured-json`, `tikv-gcp-v2-wif-backup`, `chart-fields`),
+  anywhere after `check`. `--strict-exit=false` is the default.
+- `check chart-fields` has no pass: it compares two renders of a chart that you
+  made, the installed version twice, and exits `10` when a field differs that
+  may not change in an update, and `11` otherwise. Its usage is in
+  `prufyx check chart-fields --help`.
 - It changes one thing: a result that would exit `0` exits `14`. Standard
   output, JSON and replay reports are byte-identical to the run without the
   flag, so a report produced with it replays without it.

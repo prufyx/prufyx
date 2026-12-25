@@ -37,7 +37,8 @@ Routes:
   cncf                          one CNCF project (about 50), by --project SLUG
   project                       airflow, grafana, kibana, loki, opensearch, fluent-bit, ceph
   cert-manager-values           cert-manager Helm values
-  batch                         run a plan file of checks
+  chart-fields                  two chart renders: fields an update may not change (never a PASS)
+  batch                        run a plan file of checks
   prometheus-mode               Prometheus mode observation
   spiffe-x509-svid              a SPIFFE X.509 SVID certificate
   cloudevents-structured-json   a CloudEvents structured JSON event

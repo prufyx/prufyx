@@ -31,6 +31,7 @@ const checkHelpLegacy = `Usage:
   prufyx check project --project fluent-bit --effective-config FILE --from 3.2.10|4.0.14|4.1.2|4.2.8|5.0.10 --to 5.1.2 --effective-config-complete --require-http2 --now RFC3339 [--effective-config-digest SHA256] [--format human|json]
   prufyx check cert-manager-values --from VERSION --to VERSION --values FILE [--schema-validation required|disabled] [--values-digest SHA256] [--format human|json]
   prufyx check batch --plan FILE --root DIR (--now RFC3339 | --knowledge-db DIR) [--format human|json] [--exit-mode legacy|detailed]
+  prufyx check chart-fields --old FILE --old-again FILE --new FILE --kube-minor MINOR --rendered-for MINOR [--format human|json]
   prufyx check prometheus-mode --demo [--format human|json]
   prufyx check prometheus-mode --observation-root DIR --proposed-workload FILE --proposed-digest SHA256 --captured-at RFC3339 --now RFC3339 --max-age DURATION [--format human|json]
   prufyx check spiffe-x509-svid --certificate FILE --now RFC3339 [--certificate-digest SHA256] [--format human|json]
@@ -42,6 +43,7 @@ const checkHelpLegacy = `Usage:
 
 Exit status for check cncf and check project: 0 scoped PASS, 10 scoped BLOCKED, 11 UNKNOWN, 2 invalid input, 3 integrity failure. Exit 0 is not a whole-upgrade PASS: add --strict-exit to any check to exit 14 instead of 0 on a scoped PASS (see cli/docs/exit-codes.md).
 Exit status for check cert-manager-values: 0 scoped PASS, 10 scoped BLOCKED, 11 UNKNOWN, 2 invalid input, 3 integrity failure.
+Exit status for check chart-fields: 10 BLOCKED, 11 UNKNOWN, 2 invalid input, 3 integrity failure; it has no PASS and does not exit 0 with a result.
 Exit status for check prometheus-mode: 0 scoped PASS, 11 ATTENTION or UNKNOWN. The legacy alias always exits 11 because its aggregate remains UNKNOWN.
 Exit status for check spiffe-x509-svid: 0 scoped PASS, 10 scoped FAIL, 11 UNKNOWN, 2 invalid input, 3 integrity failure.
 Exit status for check cloudevents-structured-json: 0 scoped PASS, 10 scoped FAIL, 11 UNKNOWN, 2 invalid input, 3 integrity failure.

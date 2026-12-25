@@ -183,13 +183,15 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, version s
 		return r.versionCommand(args[1:])
 	case "check":
 		if len(args) < 2 {
-			return r.usage("Usage: prufyx check <batch|cert-manager-values|prometheus-mode|cncf|project|spiffe-x509-svid|cloudevents-structured-json|tikv-gcp-v2-wif-backup> [flags]")
+			return r.usage("Usage: prufyx check <batch|cert-manager-values|chart-fields|prometheus-mode|cncf|project|spiffe-x509-svid|cloudevents-structured-json|tikv-gcp-v2-wif-backup> [flags]")
 		}
 		switch args[1] {
 		case "batch":
 			return r.pinnedNowGuard(args[2:], batchEmbeddedAge, runtime.batch)
 		case "cncf":
 			return r.checkCNCF(args[2:])
+		case "chart-fields":
+			return r.chartFields(args[2:])
 		case "project":
 			return r.pinnedNowGuard(args[2:], projectcheck.EmbeddedKnowledgeAge, runtime.project)
 		case "cert-manager-values":

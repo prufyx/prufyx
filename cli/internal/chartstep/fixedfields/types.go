@@ -45,45 +45,45 @@ type Input struct {
 
 // Object identifies one object.
 type Object struct {
-	APIVersion string
-	Kind       string
-	Namespace  string
-	Name       string
+	APIVersion string `json:"apiVersion"`
+	Kind       string `json:"kind"`
+	Namespace  string `json:"namespace"`
+	Name       string `json:"name"`
 }
 
 // Position is where a field is written in one render.
 type Position struct {
 	// Present is false when the render does not write the field.
-	Present bool
+	Present bool `json:"present"`
 	// Document is the 0-based index among the non-empty documents.
-	Document int
+	Document int `json:"document"`
 	// Item is the 0-based index inside a list document, or -1.
-	Item int
+	Item int `json:"item"`
 	// Line is the 1-based line of the field, or of the object when the field
 	// is not written.
-	Line int
+	Line int `json:"line"`
 }
 
 // Evidence is the place in the Kubernetes source that refuses the change.
 type Evidence struct {
-	File string
+	File string `json:"file"`
 	// Line is a line, a range ("902-920") or a list ("184,186").
-	Line   string
-	Tag    string
-	Commit string
+	Line   string `json:"line"`
+	Tag    string `json:"tag"`
+	Commit string `json:"commit"`
 }
 
 // Finding is one field that differs and may not change.
 type Finding struct {
-	Object   Object
-	Path     string
-	Rule     string
-	Old      Position
-	New      Position
-	Evidence Evidence
+	Object   Object   `json:"object"`
+	Path     string   `json:"path"`
+	Rule     string   `json:"rule"`
+	Old      Position `json:"old"`
+	New      Position `json:"new"`
+	Evidence Evidence `json:"evidence"`
 	// Repeated is true when a second render of the installed version was
 	// given and wrote this field the same way.
-	Repeated bool
+	Repeated bool `json:"repeated"`
 }
 
 // Reason says why something was not compared.
@@ -128,19 +128,19 @@ const (
 // Gap is one thing that was not compared. Object is empty when the gap is not
 // about one object.
 type Gap struct {
-	Object Object
-	Path   string
-	Rule   string
-	Reason Reason
+	Object Object `json:"object"`
+	Path   string `json:"path"`
+	Rule   string `json:"rule"`
+	Reason Reason `json:"reason"`
 	// Side and Document locate an unread document: "old", "old-again", "new".
-	Side     string
-	Document int
+	Side     string `json:"side"`
+	Document int    `json:"document"`
 }
 
 // Unfixed is a checked object of a kind in which no field is fixed.
 type Unfixed struct {
-	Object   Object
-	Evidence Evidence
+	Object   Object   `json:"object"`
+	Evidence Evidence `json:"evidence"`
 }
 
 // Result is what a comparison saw.
@@ -148,19 +148,19 @@ type Result struct {
 	// Checked names the built-in objects written by both renders whose kind is
 	// in the tables. A field of one of them that was not compared is listed in
 	// NotChecked.
-	Checked []Object
+	Checked []Object `json:"checked"`
 	// NoFixedField names those of Checked whose kind has no fixed field beyond
 	// its name and namespace, with the check of an update that shows it.
-	NoFixedField []Unfixed
-	Findings     []Finding
+	NoFixedField []Unfixed `json:"noFixedField"`
+	Findings     []Finding `json:"findings"`
 	// NotCovered names the changed custom resources: objects of an API group
 	// the Kubernetes project does not ship. The tables say nothing about them.
-	NotCovered []Object
-	NotChecked []Gap
+	NotCovered []Object `json:"notCovered"`
+	NotChecked []Gap    `json:"notChecked"`
 	// LeftOut names the objects that are created anew, not updated.
-	LeftOut []Gap
+	LeftOut []Gap `json:"leftOut"`
 	// Added and Removed name the objects written by one side only. A renamed
 	// object appears in both.
-	Added   []Object
-	Removed []Object
+	Added   []Object `json:"added"`
+	Removed []Object `json:"removed"`
 }
