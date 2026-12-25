@@ -144,24 +144,47 @@ func TestReadmeVisiblePartLabelsAndQuestion(t *testing.T) {
 		"**Is your project in?**",
 		"`prufyx catalog checks --project NAME`",
 		"The column Decided says how many of its counted upgrades (the last five minor ones, or fewer if it has fewer) are decided.",
-		"If it is not in the list, ask `prufyx catalog checks --project NAME`; a name it does not know is refused.",
-		"Some decided upgrades have no rule.",
+		"Search the table under \"More figures, the terms, the dates and the table of projects\" (below) for its name.",
+		"If it is not in the table, ask `prufyx catalog checks --project NAME`; a name it does not know is refused.",
+		"Some decided upgrades are covered by a release-line record and not by a rule; for these `scan` can give at most a PASS within one family of changes, never BLOCKED.",
 		"`UNKNOWN`",
 		"| What | Count |",
-		"| Active rules for projects of the main rule pack | ",
-		"| Active rules for other projects | ",
+		"| Active rules for CNCF projects (the CNCF source-rule pack) | ",
+		"| Active rules for other projects (a separate registry; CNCF status not asserted) | ",
 		"| Projects with a published CRD rule or line attestation | ",
 		"| Upgrades counted: the last five minor upgrades of each tracked project | ",
-		"| Decided: a rule or a reviewed line record covers every version of both release lines | ",
-		"| Kubernetes API version checks only (another kind of answer, never added to the row above) | ",
+		"| Decided: a rule or a release-line record, checked in our own process (mostly by automated programs), covers every version of both release lines | ",
+		"| Kubernetes API version checks only (another kind of answer, not part of the Decided figure) | ",
 		"| No answer yet | ",
 	} {
 		if !strings.Contains(vis, want) {
 			t.Errorf("the visible part lacks %q:\n%s", want, vis)
 		}
 	}
-	if strings.Contains(vis, "CNCF") {
-		t.Error("the visible part says CNCF; the data does not prove it for each project of the pack")
+	// CNCF may stand only in the labels of the two rule rows (the inventory
+	// scope says "CNCF source-rule pack" and "CNCF membership is not
+	// asserted"); everywhere else the data does not prove it.
+	rest := strings.ReplaceAll(vis, readmeRulesMainLabel, "")
+	rest = strings.ReplaceAll(rest, readmeRulesOtherLabel, "")
+	if strings.Contains(rest, "CNCF") {
+		t.Error("the visible part says CNCF outside the two rule rows; the data does not prove it for each project")
+	}
+}
+
+// The sentence about decided upgrades without a rule is written only when the
+// report holds such upgrades; the fold is named by its real heading.
+func TestReadmeFindSentenceFollowsTheData(t *testing.T) {
+	t.Parallel()
+	none := readmeFind(Report{})
+	if strings.Contains(none, "release-line record and not by a rule") {
+		t.Errorf("no upgrade is decided without a rule, the sentence says so: %s", none)
+	}
+	if !strings.Contains(none, "\""+readmeFoldTitle+"\"") || !strings.HasSuffix(none, "the answer is `UNKNOWN`.") {
+		t.Errorf("the find sentence lost the fold heading or the UNKNOWN end: %s", none)
+	}
+	some := readmeFind(Report{split: decidedSplit{noBlock: []familyCount{{families: "x", pairs: 1}}}})
+	if !strings.Contains(some, "release-line record and not by a rule") {
+		t.Errorf("upgrades decided without a rule exist, the sentence is missing: %s", some)
 	}
 }
 

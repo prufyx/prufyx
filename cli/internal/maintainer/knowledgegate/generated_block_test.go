@@ -48,8 +48,8 @@ func editREADME(t *testing.T, tr Tree, edit func(s string) string) {
 // alterBlockDigit changes one digit inside the generated block.
 func alterBlockDigit(s string) string {
 	i := strings.Index(s, coveragereport.READMEBegin)
-	j := strings.Index(s[i:], "| Active rules for projects of the main rule pack | ")
-	k := i + j + len("| Active rules for projects of the main rule pack | ")
+	j := strings.Index(s[i:], "| Active rules for CNCF projects (the CNCF source-rule pack) | ")
+	k := i + j + len("| Active rules for CNCF projects (the CNCF source-rule pack) | ")
 	d := s[k]
 	repl := byte('1')
 	if d == '1' {

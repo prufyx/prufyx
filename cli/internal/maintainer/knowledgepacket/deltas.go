@@ -314,8 +314,8 @@ const rowNotCompared = "row renamed or gone, not compared"
 // to the label of the same row today. An entry stands only where the figure
 // means the same; the value format is unchanged.
 var legacyReadmeLabels = map[string]string{
-	"CNCF source rules, active":            "Active rules for projects of the main rule pack",
-	"Rules for further, non-CNCF projects": "Active rules for other projects",
+	"CNCF source rules, active":            "Active rules for CNCF projects (the CNCF source-rule pack)",
+	"Rules for further, non-CNCF projects": "Active rules for other projects (a separate registry; CNCF status not asserted)",
 	"Projects with a rule or attestation that decides at least one of their last five minor upgrades (A, B or S below), among the projects of the release-line snapshot that the table does not mark as community": "Projects with a rule or attestation that decides at least one of their last five minor upgrades (decided or exact pair only), among the projects of the release-line snapshot that the table does not mark as community",
 }
 

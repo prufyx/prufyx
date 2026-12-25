@@ -11,8 +11,8 @@ const (
 	oldPackLabel  = "CNCF source rules, active"
 	oldOtherLabel = "Rules for further, non-CNCF projects"
 	oldWithLabel  = "Projects with a rule or attestation that decides at least one of their last five minor upgrades (A, B or S below), among the projects of the release-line snapshot that the table does not mark as community"
-	newPackLabel  = "Active rules for projects of the main rule pack"
-	newOtherLabel = "Active rules for other projects"
+	newPackLabel  = "Active rules for CNCF projects (the CNCF source-rule pack)"
+	newOtherLabel = "Active rules for other projects (a separate registry; CNCF status not asserted)"
 	newWithLabel  = "Projects with a rule or attestation that decides at least one of their last five minor upgrades (decided or exact pair only), among the projects of the release-line snapshot that the table does not mark as community"
 )
 
@@ -32,7 +32,7 @@ func newBlock(with string) string {
 		"| " + newPackLabel + " | 265 across 53 projects (15 withdrawn, not used) |\n" +
 		"| " + newOtherLabel + " | 51 across 10 projects |\n" +
 		"| Projects with a published CRD rule or line attestation | 48 |\n" +
-		"| Decided: a rule or a reviewed line record covers every version of both release lines | 116 |\n" +
+		"| Decided: a rule or a release-line record, checked in our own process (mostly by automated programs), covers every version of both release lines | 116 |\n" +
 		"<details>\n\n| Other figures | Count |\n| --- | --- |\n" +
 		"| Projects with at least one executable check | 67 |\n" +
 		"| " + newWithLabel + " | " + with + " of 258 |\n</details>\n<!-- coverage:end -->\n"

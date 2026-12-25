@@ -134,7 +134,7 @@ func RenderREADMEBlock(r Report, inventoryJSON []byte, now time.Time) (string, e
 
 	// The visible part: short and plain. Nothing in it is typed by hand.
 	w("Generated on %s by `scripts/readme-coverage.sh` (do not edit this block by hand).\n\n", now.UTC().Format("2006-01-02"))
-	w("%s\n\n", readmeFindSentence)
+	w("%s\n\n", readmeFind(r))
 	w("| What | Count |\n| --- | --- |\n")
 	w("| "+readmeRulesMainLabel+" | %d across %d projects (%d withdrawn, not used) |\n", c["cncfSourceRules"], c["cncfRuleProjects"], c["cncfSourceRulesWithdrawn"])
 	w("| "+readmeRulesOtherLabel+" | %d across %d projects |\n", c["communityProjectSourceRules"], c["communityProjectRuleProjects"])
@@ -147,7 +147,7 @@ func RenderREADMEBlock(r Report, inventoryJSON []byte, now time.Time) (string, e
 	w("Decided does not mean that the whole upgrade is safe.\n\n")
 
 	// The fold: the other figures, the terms, the clock and the table.
-	w("<details>\n<summary>More figures, the terms, the dates and the table of projects</summary>\n\n")
+	w("<details>\n<summary>"+readmeFoldTitle+"</summary>\n\n")
 	if clock := strings.TrimSpace(readmeClockText(r)); clock != "" {
 		w("Dates: %s\n\n", clock)
 	}
@@ -188,17 +188,28 @@ func RenderREADMEBlock(r Report, inventoryJSON []byte, now time.Time) (string, e
 // the release-packet reader finds the same rows each time. No label holds a
 // figure: a figure in a label would make every change look like a dropped row.
 const (
-	readmeRulesMainLabel  = "Active rules for projects of the main rule pack"
-	readmeRulesOtherLabel = "Active rules for other projects"
+	readmeRulesMainLabel  = "Active rules for CNCF projects (the CNCF source-rule pack)"
+	readmeRulesOtherLabel = "Active rules for other projects (a separate registry; CNCF status not asserted)"
 	readmeCountedLabel    = "Upgrades counted: the last five minor upgrades of each tracked project"
-	readmeDecidedLabel    = "Decided: a rule or a reviewed line record covers every version of both release lines"
-	readmeAPILabel        = "Kubernetes API version checks only (another kind of answer, never added to the row above)"
+	readmeDecidedLabel    = "Decided: a rule or a release-line record, checked in our own process (mostly by automated programs), covers every version of both release lines"
+	readmeAPILabel        = "Kubernetes API version checks only (another kind of answer, not part of the Decided figure)"
 	readmeNoAnswerLabel   = "No answer yet"
 )
 
-// readmeFindSentence is the answer to "is my project in". It is the same
-// text in every render: it names no figure.
-const readmeFindSentence = "**Is your project in?** Search the list below for its name. The column Decided says how many of its counted upgrades (the last five minor ones, or fewer if it has fewer) are decided. If it is not in the list, ask `prufyx catalog checks --project NAME`; a name it does not know is refused. Some decided upgrades have no rule. Where nothing decides, the answer is `UNKNOWN`."
+// readmeFoldTitle is the heading of the fold. The find sentence names it, so
+// both read it from here.
+const readmeFoldTitle = "More figures, the terms, the dates and the table of projects"
+
+// readmeFind is the answer to "is my project in". It names no figure. The
+// sentence about decided upgrades without a rule is written only when the
+// report holds such upgrades (the same condition as noBlockSentence).
+func readmeFind(r Report) string {
+	s := "**Is your project in?** Search the table under \"" + readmeFoldTitle + "\" (below) for its name. The column Decided says how many of its counted upgrades (the last five minor ones, or fewer if it has fewer) are decided. If it is not in the table, ask `prufyx catalog checks --project NAME`; a name it does not know is refused."
+	if len(r.split.noBlock) > 0 {
+		s += " Some decided upgrades are covered by a release-line record and not by a rule; for these `scan` can give at most a PASS within one family of changes, never BLOCKED."
+	}
+	return s + " Where nothing decides, the answer is `UNKNOWN`."
+}
 
 // readmeDecidedSentence is decidedSentence in words, for the block: the same
 // counts, the same cells of the forms table, without the letter codes.
