@@ -368,7 +368,7 @@ for run in run_scan nojq_run; do
     done
   done
   new_env; "$run" PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 FAKE_STDOUT="$MARKED"
-  grep -q 'nothing of the input was read or checked' "$root/w/log" && ! grep -q 'no blocker in the checks that ran' "$root/w/log" && ok "$run nothing-checked log line" || bad "$run nothing-checked log" "$(cat "$root/w/log")"
+  grep -q 'nothing of the input was checked' "$root/w/log" && grep -q 'input resource-scope-complete, or declarations in prufyx.yaml); declare only what is true' "$root/w/log" && ! grep -q 'read or checked' "$root/w/log" && ! grep -q 'no blocker in the checks that ran' "$root/w/log" && ok "$run nothing-checked log line" || bad "$run nothing-checked log" "$(cat "$root/w/log")"
   new_env; "$run" PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 PRUFYX_IN_FORMAT=sarif FAKE_CONFIRM_SET=1 FAKE_CONFIRM_EXIT=11 FAKE_CONFIRM_STDOUT="$MARKED"
   [ "$RC" -ne 0 ] && ok "$run confirming scan finds nothing-checked" || bad "$run confirm nothing-checked" "rc=$RC"
 done

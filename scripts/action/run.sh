@@ -299,8 +299,8 @@ case "$code" in
         die "manifests use things the target release removed (REMOVED_IN_TARGET, exit 11); the report names them. The step outputs stay verdict=unknown and exit-code=11."
       fi
       if [ "$notserved" = 3 ]; then
-        echo "Prufyx: UNKNOWN: nothing of the input was read or checked; check that 'paths' names rendered manifests. The report names what was not read."
-        die "nothing of the input was read or checked (exit 11); only fail-on: none passes this. The step outputs stay verdict=unknown and exit-code=11."
+        echo "Prufyx: UNKNOWN: nothing of the input was checked; check that 'paths' names rendered manifests. Custom resources and chart values usually count only when declared complete (input resource-scope-complete, or declarations in prufyx.yaml); declare only what is true. The report names what was not checked."
+        die "nothing of the input was checked (exit 11); only fail-on: none passes this. The step outputs stay verdict=unknown and exit-code=11."
       fi
       echo "Prufyx: UNKNOWN: no blocker in the checks that ran, but some areas were not checked."
       if [ "$fail_unknown" != 1 ]; then

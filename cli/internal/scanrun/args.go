@@ -106,7 +106,7 @@ func (r Request) ExitNote(report scanreport.Report, verdict int) string {
 	code := r.ExitCode(report, verdict)
 	if code == verdict {
 		if r.FailOn == FailOnBlocked && verdict == scanreport.ExitUnknown && report.Summary.NothingChecked && !ReportHasNotServedGap(report) {
-			return "prufyx: note: nothing of the input was read or checked, so --fail-on blocked keeps exit 11; only --fail-on none reports it as exit 0"
+			return "prufyx: note: nothing of the input was checked, so --fail-on blocked keeps exit 11; only --fail-on none reports it as exit 0. Custom resources and chart values usually count only when declared complete (--resource-scope-complete, --helm-values-complete, or prufyx.yaml); declare only what is true"
 		}
 		return ""
 	}

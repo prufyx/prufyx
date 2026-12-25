@@ -160,7 +160,7 @@ func TestScanZeroKubernetesObjectsFailOn(t *testing.T) {
 	_, paths := files(t, map[string]string{"applyset.yaml": fooDoc})
 	result := mustScan(t, knowledge, args(paths, "--from", "kubernetes=1.29.6", "--to", "kubernetes=1.30.4")...)
 	notes := map[string]string{
-		FailOnBlocked: "prufyx: note: nothing of the input was read or checked, so --fail-on blocked keeps exit 11; only --fail-on none reports it as exit 0",
+		FailOnBlocked: "prufyx: note: nothing of the input was checked, so --fail-on blocked keeps exit 11; only --fail-on none reports it as exit 0. Custom resources and chart values usually count only when declared complete (--resource-scope-complete, --helm-values-complete, or prufyx.yaml); declare only what is true",
 		FailOnNone:    "prufyx: note: verdict UNKNOWN (exit 11) reported as exit 0 by --fail-on none; this is not a PASS",
 	}
 	for failOn, want := range map[string]int{FailOnUnknown: scanreport.ExitUnknown, FailOnBlocked: scanreport.ExitUnknown, FailOnNone: scanreport.ExitPass} {
