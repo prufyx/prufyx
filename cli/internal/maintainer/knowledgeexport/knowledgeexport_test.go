@@ -11,9 +11,22 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/cncfcheck"
 )
 
-// pinnedClient is a release below the community floor with a reviewed list of
-// the community projects it knows (cncfcheck communityKnownByClient).
-const pinnedClient = "v0.1.0-beta.1"
+// pinnedClient is the oldest client a publication may name.
+const pinnedClient = cncfcheck.PublicationClientFloor
+
+// An export for a client below the floor, or for none, is refused and leaves
+// no directory behind, as the release refuses it.
+func TestWriteRefusesClientBelowPublicationFloor(t *testing.T) {
+	for _, client := range []string{"v0.1.0-beta.1", "v0.1.0-beta.2", ""} {
+		output := filepath.Join(t.TempDir(), "targets")
+		if err := Write(Options{Revision: "73", Output: output, OldestClient: client}); !errors.Is(err, ErrRejected) {
+			t.Fatalf("client %q: %v", client, err)
+		}
+		if _, err := os.Stat(output); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("client %q: refused export left output: %v", client, err)
+		}
+	}
+}
 
 func TestRetiredSingleExportDoesNotCreateOutput(t *testing.T) {
 	output := filepath.Join(t.TempDir(), "constraints.v1.json")

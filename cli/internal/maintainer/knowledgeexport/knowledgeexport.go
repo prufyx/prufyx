@@ -25,11 +25,11 @@ type Options struct {
 	// index; only the cncf-projects profile reads it. Projects whose target
 	// bytes are unchanged keep their previous revision.
 	PreviousIndex string
-	// OldestClient is the oldest supported client version: below the
-	// listed-family floor, or empty, listed attestations are left out of the
-	// targets, and the targets of community projects that client does not know
-	// too (an unknown client is refused), exactly as the release does, so both
-	// give the same digests.
+	// OldestClient is the oldest supported client version. Empty, or below
+	// cncfcheck.PublicationClientFloor, is refused. Below the listed-family
+	// floor listed attestations are left out of the targets, and the targets of
+	// community projects that client does not know too (an unknown client is
+	// refused), exactly as the release does, so both give the same digests.
 	OldestClient string
 }
 
