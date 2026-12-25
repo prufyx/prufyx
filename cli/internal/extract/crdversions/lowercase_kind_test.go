@@ -64,6 +64,23 @@ func TestKindStaysBounded(t *testing.T) {
 	}
 }
 
+// The templated spec include reads its joined definition with the same
+// reader, so it takes the same kinds.
+func TestSpecIncludeLowerCaseKind(t *testing.T) {
+	sh := &specIncludeShape{CRD: "widgets." + synthGroup, Path: "hack/widgets_spec.yaml", Indent: 2}
+	frag := func(kind string) []byte {
+		return []byte("group: " + synthGroup + "\nnames:\n  kind: " + kind + "\n  plural: widgets\nscope: Namespaced\nversions:\n- name: v1\n  served: true\n  storage: true\n")
+	}
+	if crds := joinSpecInclude(sh, "hack/widgets_spec.yaml", frag("widget")); len(crds) != 1 || crds[0].Kind != "widget" {
+		t.Fatalf("crds %+v", crds)
+	}
+	for _, kind := range []string{"9widget", "wid-get", "wid_get"} {
+		if crds := joinSpecInclude(sh, "hack/widgets_spec.yaml", frag(kind)); crds != nil {
+			t.Fatalf("kind %q read: %+v", kind, crds)
+		}
+	}
+}
+
 // A removed version of a lower-case kind is a member under the kind's own
 // bytes: never re-cased.
 func TestLowerCaseKindRemoval(t *testing.T) {

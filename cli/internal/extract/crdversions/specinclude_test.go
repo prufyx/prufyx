@@ -339,7 +339,7 @@ func TestSpecIncludeRefusals(t *testing.T) {
 		{"spec is a list", func(f map[string]string) { f[specFragPath] = "- a\n- b\n" }, syntax, nil},
 		{"empty spec", func(f map[string]string) { f[specFragPath] = "" }, syntax, nil},
 		{"spec with an anchor", fragEdit("scope: Namespaced\n", "scope: &s Namespaced\n"), syntax, nil},
-		{"spec with an invalid kind", fragEdit("  kind: Widget\n", "  kind: widget\n"), syntax, nil},
+		{"spec with an invalid kind", fragEdit("  kind: Widget\n", "  kind: 9widget\n"), syntax, nil},
 		{"spec with a name that is not its names", fragEdit("plural: widgets", "plural: gadgets"), syntax, nil},
 		{"spec without versions", func(f map[string]string) {
 			f[specFragPath] = "group: " + synthGroup + "\nnames:\n  kind: Widget\n  plural: widgets\nscope: Namespaced\n"
