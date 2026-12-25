@@ -221,6 +221,11 @@ written to the report. `airflow`, `ceph`, `fluent-bit`, `kibana`, `mariadb`
 and `opensearch` checks, and the MariaDB Operator prerequisite of 26.6, are not
 read from manifests; the gap names the command.
 
+The Loki shared-store check reads the `compactor` mapping only. `shared_store`
+or `shared_store_key_prefix` under `storage_config.boltdb_shipper` or
+`storage_config.tsdb_shipper` is named in a gap as a setting that no reviewed
+check reads. With only `--to`, a project check is not run, and one gap says so.
+
 A name in none of these lists (a typing error such as `cillium`, or a project
 Prufyx does not list) is refused with exit 2, the whole call, and the three
 closest names are listed. A chart name such as `kube-prometheus-stack` is not a

@@ -224,6 +224,9 @@ const (
 	// GapProjectCheckNoCurrent: a project check exists for the target, and the
 	// current version is not declared.
 	GapProjectCheckNoCurrent GapKey = ReasonComponentNotCovered + "/project-check-no-current"
+	// GapProjectFieldNotRead: the configuration a project check read holds a
+	// field that no reviewed check reads.
+	GapProjectFieldNotRead GapKey = ReasonComponentNotCovered + "/project-field-not-read"
 )
 
 // Reason is the gap reason of the key.
@@ -285,8 +288,10 @@ var gapMessages = map[GapKey]gapMessage{
 		"read the %[1]s release notes by hand", 2},
 	GapProjectCheckOpen: {"rule %[1]s: %[2]s",
 		"run, declaring only what is true: %[3]s", 3},
-	GapProjectCheckNoCurrent: {"a %[1]s check exists for upgrades to %[2]s, and the current version is not declared",
+	GapProjectCheckNoCurrent: {"a %[1]s check exists for upgrades to %[2]s and was not run, because the current version is not declared",
 		"declare it with --from %[1]s=VERSION or under current: in prufyx.yaml", 2},
+	GapProjectFieldNotRead: {"%[1]s sets %[2]s, which no reviewed check reads, so its effect on this upgrade is not known",
+		"read the %[1]s release notes about %[2]s by hand", 2},
 	GapProjectNotInKnowledge: {"the selected knowledge database has no knowledge for %[1]s, so nothing about it was checked",
 		"update the knowledge database to a revision that covers %[1]s, or verify its upgrade notes by hand", 1},
 	GapProjectRulesDeferred: {"rules of %[1]s in the knowledge database need facts this prufyx does not know; supported findings remain scoped and incomplete",
@@ -800,6 +805,7 @@ const (
 	labelComponentsRulesMany    = "%d of %d components have rules"
 	labelPartiallyEvaluated     = " (partially evaluated)"
 	labelNothingEvaluated       = " (nothing evaluated)"
+	labelBlockerChecksEvaluated = " (partially evaluated: the checks that found a problem in %s)"
 	labelPassCount              = " %d checks passed (--show-passes)."
 	labelPassCountOne           = " 1 check passed (--show-passes)."
 	labelNotEvaluated           = "Scope limits: %s."

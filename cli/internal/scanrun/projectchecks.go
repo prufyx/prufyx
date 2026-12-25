@@ -4,11 +4,14 @@ package scanrun
 
 import (
 	"encoding/json"
+	"maps"
 	"path"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"gopkg.in/yaml.v3"
 
 	"github.com/prufyx/prufyx/cli/internal/cncfcheck"
 	"github.com/prufyx/prufyx/cli/internal/constraintengine"
@@ -84,8 +87,9 @@ func runProjectChecks(report *scanreport.Report, manifests intake.Workspace, u U
 		if !toTarget {
 			return false, nil
 		}
+		// One line says what happened: not the general "no knowledge" one.
 		if !listed {
-			addSetAside(report, u)
+			addProjectComponent(report, u)
 		}
 		report.Gaps = append(report.Gaps, scanreport.NewGap(u.Component, nil, scanreport.GapProjectCheckNoCurrent, u.Component, u.target))
 		return true, nil
@@ -98,10 +102,7 @@ func runProjectChecks(report *scanreport.Report, manifests intake.Workspace, u U
 		return false, ErrIntegrity
 	}
 	if !listed {
-		report.Inventory = append(report.Inventory, scanreport.Component{
-			Name: u.Component, Current: u.current, CurrentSource: u.currentSource,
-			Target: u.target, TargetSource: u.targetSource,
-		})
+		addProjectComponent(report, u)
 		report.Gaps = append(report.Gaps, scanreport.NewGap(u.Component, nil, scanreport.GapProjectChecksOnly, u.Component, spanOf(u)))
 	}
 
@@ -120,8 +121,10 @@ func runProjectChecks(report *scanreport.Report, manifests intake.Workspace, u U
 		}
 	}
 	packNoted := false
+	// fields are the settings the read configurations hold that no check reads.
+	fields := map[string]bool{}
 	for _, rule := range rules {
-		readings, unread := readProjectFacts(manifests, u, rule.RuleID)
+		readings, unread := readProjectFacts(manifests, u, rule.RuleID, fields)
 		for _, reason := range unread {
 			leave(rule.RuleID, reason)
 		}
@@ -169,6 +172,9 @@ func runProjectChecks(report *scanreport.Report, manifests intake.Workspace, u U
 			}
 		}
 	}
+	for _, field := range slices.Sorted(maps.Keys(fields)) {
+		report.Gaps = append(report.Gaps, scanreport.NewGap(u.Component, nil, scanreport.GapProjectFieldNotRead, u.Component, field))
+	}
 	for _, key := range order {
 		names := open[key][0]
 		if n := len(open[key]); n > 1 {
@@ -177,6 +183,20 @@ func runProjectChecks(report *scanreport.Report, manifests intake.Workspace, u U
 		report.Gaps = append(report.Gaps, scanreport.NewGap(u.Component, nil, scanreport.GapProjectCheckOpen, names, key.reason, key.command))
 	}
 	return true, nil
+}
+
+// addProjectComponent puts a component that only a project check knows in the
+// inventory, never covered.
+func addProjectComponent(report *scanreport.Report, u UnknownComponent) {
+	component := scanreport.Component{
+		Name: u.Component, Current: u.current, CurrentSource: u.currentSource,
+		Target: u.target, TargetSource: u.targetSource,
+	}
+	if isCommunity(u.Component) {
+		component.Catalog = cncfcheck.CatalogCommunity
+		report.Notes = append(report.Notes, scanreport.Text(scanreport.NoteCommunityCatalog, u.Component))
+	}
+	report.Inventory = append(report.Inventory, component)
 }
 
 // declaredOfComponent is the declaration of an inventory entry.
@@ -256,13 +276,13 @@ func projectCommand(u UnknownComponent, rule string) string {
 
 // readProjectFacts reads the facts of one rule from the manifests: the inputs
 // to evaluate, and why something could not be read.
-func readProjectFacts(manifests intake.Workspace, u UnknownComponent, rule string) ([]projectReading, []string) {
+func readProjectFacts(manifests intake.Workspace, u UnknownComponent, rule string, fields map[string]bool) ([]projectReading, []string) {
 	var read func() ([]projectReading, []string)
 	switch {
 	case u.Component == projectprepare.GrafanaProject:
 		read = func() ([]projectReading, []string) { return readGrafana(manifests, u) }
 	case u.Component == projectprepare.LokiProject:
-		read = func() ([]projectReading, []string) { return readLoki(manifests, u, rule) }
+		read = func() ([]projectReading, []string) { return readLoki(manifests, u, rule, fields) }
 	case u.Component == projectprepare.ArgoWorkflowsProject:
 		read = func() ([]projectReading, []string) { return readArgoWorkflows(manifests, u) }
 	case u.Component == projectprepare.MariaDBOperatorProject && projectprepare.IsMariaDBOperatorCRDPair(u.current, u.target):
@@ -646,7 +666,26 @@ func lokiConfigPath(container map[string]any) (string, bool) {
 	return file, true
 }
 
-func readLoki(manifests intake.Workspace, u UnknownComponent, rule string) ([]projectReading, []string) {
+// lokiUnreadFields notes the shipper settings of the shared store, which the
+// reviewed rule (the compactor mapping only) does not read. Only the fixed
+// field names are kept, never a value.
+func lokiUnreadFields(content string, fields map[string]bool) {
+	var config map[string]any
+	if yaml.Unmarshal([]byte(content), &config) != nil {
+		return
+	}
+	storage, _ := config["storage_config"].(map[string]any)
+	for _, shipper := range []string{"boltdb_shipper", "tsdb_shipper"} {
+		settings, _ := storage[shipper].(map[string]any)
+		for _, name := range []string{"shared_store", "shared_store_key_prefix"} {
+			if _, set := settings[name]; set {
+				fields["storage_config."+shipper+"."+name] = true
+			}
+		}
+	}
+}
+
+func readLoki(manifests intake.Workspace, u UnknownComponent, rule string, fields map[string]bool) ([]projectReading, []string) {
 	containers := runningContainers(manifests, u, "docker.io/grafana/loki")
 	return collect(manifests, containers, func(running runningContainer) (projectReading, string) {
 		file, ok := lokiConfigPath(running.container)
@@ -657,6 +696,7 @@ func readLoki(manifests intake.Workspace, u UnknownComponent, rule string) ([]pr
 		if reason != "" {
 			return projectReading{}, reason
 		}
+		lokiUnreadFields(content, fields)
 		var prepared projectprepare.Prepared
 		var err error
 		if rule == projectprepare.LokiStructuredMetadataRuleID {
