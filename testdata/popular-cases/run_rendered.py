@@ -334,15 +334,9 @@ def main():
     put(os.path.join(runner.out, "HEAD"), head + "\n")
     put(os.path.join(runner.out, "cases", "HEAD"), head + "\n")
 
-    for chart, repo, patch, major in make_cases.CHARTS:
-        for step, form, (old, new) in [
-                ("patch", "dep", patch), ("major", "dep", major),
-                ("patch", "flux", patch), ("major", "flux", major),
-                ("patch", "readme", patch)]:
-            name = f"{chart}-{step}-{form}"
-            runner.case(os.path.join(runner.out, "cases", name), name, chart,
-                        repo, old, new, form)
-    runner.loki_extra()
+    for name, chart, repo, old, new, values in make_cases.CATCH:
+        runner.case(os.path.join(runner.out, "cases", name), name, chart,
+                    repo, old, new, "flux", values)
     runner.index(head)
     print("done", len(runner.rows), flush=True)
 
