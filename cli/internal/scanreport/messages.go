@@ -382,7 +382,7 @@ var gapMessages = map[GapKey]gapMessage{
 	GapUpgradeOrderLimit: {"%[1]s",
 		"take the steps the project supports, or check by hand against the cited source", 1},
 	GapUpgradeNotConfirmed: {"%[1]s",
-		"do what the cited source asks before upgrading, or check this step by hand", 1},
+		"do what the line above says before upgrading, or check this step by hand against the cited source", 1},
 	GapRuleStatusNotUnderstood: {"rule %[1]s returned a result this version of scan does not understand (%[2]s)",
 		"use a newer Prufyx release, or check by hand", 2},
 	GapCustomResourcesOnly: {"scan checks %[1]s only for custom-resource versions its target release no longer serves; nothing else about it is evaluated yet",
