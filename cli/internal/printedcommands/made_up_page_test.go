@@ -48,7 +48,7 @@ func TestAnswerAfterProseIsCompared(t *testing.T) {
 		t.Errorf("same output after prose: want green, got %q", got)
 	}
 	cli, program, items = madeUp(t, page, 10, "UNKNOWN  0 must fix")
-	if got := checkAll(cli, program, items, list); len(got) != 1 || !strings.Contains(got[0], "first line differs") {
+	if got := checkAll(cli, program, items, list); len(got) != 1 || !strings.Contains(got[0], "printed output differs") {
 		t.Errorf("changed output after three lines of prose: want red, got %q", got)
 	}
 	// A tagged block in between is not the answer; the next printed command ends the search.
@@ -71,6 +71,81 @@ func TestShortenedOutputMustStandAsAWholeLine(t *testing.T) {
 	cli, program, items = madeUp(t, page, 10, "header\nBLOCKED  2 must fix")
 	if got := checkAll(cli, program, items, list); len(got) != 1 {
 		t.Errorf("a changed line must be red, got %q", got)
+	}
+}
+
+// Every printed line is held against the output: a wrong line anywhere, a line
+// the page leaves out without an ellipsis, lines in another order, lines after
+// the last printed one, and a mark other than a line of three dots are all red.
+func TestWholePrintedOutputIsCompared(t *testing.T) {
+	const out = "one\ntwo\nthree\nfour"
+	run := func(page, program string) []string {
+		t.Helper()
+		page = "```sh\nprufyx check x --from 1.0.0 --to 2.0.0\n```\n\n```\n" + page + "\n```\n"
+		cli, prog, items := madeUp(t, page, 10, program)
+		return checkAll(cli, prog, items, listOf(t, "run\t10\t\tp.md\t"+items[0].command))
+	}
+	for name, c := range map[string]struct {
+		page, program string
+		red           bool
+	}{
+		"same":                      {"one\ntwo\nthree\nfour", out, false},
+		"wrong third line":          {"one\ntwo\nTHREE\nfour", out, true},
+		"missing line":              {"one\ntwo\nfour", out, true},
+		"wrong order":               {"one\nthree\ntwo\nfour", out, true},
+		"extra line":                {"one\ntwo\nthree\nfour\nfive", out, true},
+		"ends early":                {"one\ntwo", out, true},
+		"starts late":               {"two\nthree\nfour", out, true},
+		"ellipsis in the middle":    {"one\n...\nfour", out, false},
+		"ellipsis at the end":       {"one\ntwo\n...", out, false},
+		"ellipsis at the start":     {"...\nthree\nfour", out, false},
+		"ellipsis, wrong order":     {"one\n...\nthree\n...\ntwo", out, true},
+		"ellipsis, wrong line":      {"one\n...\nthree\n...\nFOUR", out, true},
+		"ellipsis, nothing missing": {"one\n...\ntwo\nthree\nfour", out, false},
+		"a part of a line":          {"one\ntw\nthree\nfour", out, true},
+		"brackets are no wildcard":  {"one\n[...]\nfour", out, true},
+		"dots and a word":           {"one\n... and more\nfour", out, true},
+	} {
+		got := run(c.page, c.program)
+		if c.red && len(got) != 1 || !c.red && len(got) != 0 {
+			t.Errorf("%s: red=%v, got %q", name, c.red, got)
+		}
+		if c.red && len(got) == 1 && !strings.Contains(got[0], "printed output differs") {
+			t.Errorf("%s: unexpected message %q", name, got[0])
+		}
+	}
+}
+
+// The digest of the embedded knowledge at the end of the "evaluated at" line may
+// be written "sha256:..." on a page and then stands for 64 hex digits; nowhere
+// else is that text open, and a pinned digest that is no longer the program's is red.
+func TestKnowledgeDigestMayBeLeftOpenInOnePlaceOnly(t *testing.T) {
+	in := strings.Repeat("a", 64)
+	k1, k2 := strings.Repeat("b", 64), strings.Repeat("c", 64)
+	line := func(input, knowledge string) string {
+		return "evaluated at 2026-12-25T00:00:00Z; input sha256:" + input + "; knowledge embedded cncf-2026-09-13.8 sha256:" + knowledge
+	}
+	for name, c := range map[string]struct {
+		page, program string
+		red           bool
+	}{
+		"open digest, any 64 hex":      {"BLOCKED\n" + line(in, "..."), "BLOCKED\n" + line(in, k1), false},
+		"another build, another value": {"BLOCKED\n" + line(in, "..."), "BLOCKED\n" + line(in, k2), false},
+		"pinned and equal":             {"BLOCKED\n" + line(in, k1), "BLOCKED\n" + line(in, k1), false},
+		"pinned and stale":             {"BLOCKED\n" + line(in, k1), "BLOCKED\n" + line(in, k2), true},
+		"open digest, 63 digits":       {"BLOCKED\n" + line(in, "..."), "BLOCKED\n" + line(in, k1[1:]), true},
+		"open digest, not hex":         {"BLOCKED\n" + line(in, "..."), "BLOCKED\n" + line(in, strings.Repeat("g", 64)), true},
+		"open digest, more text":       {"BLOCKED\n" + line(in, "..."), "BLOCKED\n" + line(in, k1) + " x", true},
+		"input digest still exact":     {"BLOCKED\n" + line(in, "..."), "BLOCKED\n" + line(strings.Repeat("d", 64), k1), true},
+		"another line is no wildcard":  {"BLOCKED\nvalues digest: sha256:...", "BLOCKED\nvalues digest: sha256:" + k1, true},
+		"the knowledge name is exact":  {"BLOCKED\n" + line(in, "..."), "BLOCKED\n" + strings.Replace(line(in, k1), "cncf-2026-09-13.8", "cncf-2026-09-14.1", 1), true},
+	} {
+		page := "```sh\nprufyx check x --from 1.0.0 --to 2.0.0\n```\n\n```\n" + c.page + "\n```\n"
+		cli, prog, items := madeUp(t, page, 10, c.program)
+		got := checkAll(cli, prog, items, listOf(t, "run\t10\t\tp.md\t"+items[0].command))
+		if c.red && len(got) != 1 || !c.red && len(got) != 0 {
+			t.Errorf("%s: red=%v, got %q", name, c.red, got)
+		}
 	}
 }
 
@@ -184,7 +259,7 @@ func TestReadmeBlockIsRunAndItsAnswerCompared(t *testing.T) {
 		t.Errorf("want green, got %q", got)
 	}
 	_, program, _ = madeUp(t, "no command here\n", 10, "BLOCKED: 2 problems")
-	if got := checkAll(cli, program, items, list); len(got) != 1 || !strings.Contains(got[0], "first line differs") {
+	if got := checkAll(cli, program, items, list); len(got) != 1 || !strings.Contains(got[0], "printed output differs") {
 		t.Errorf("an old answer must be red, got %q", got)
 	}
 }
