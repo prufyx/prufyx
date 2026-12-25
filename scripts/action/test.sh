@@ -279,6 +279,19 @@ new_env; nojq_run PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 FAKE_STDOUT="$NOGAPS"
 [ "$RC" -eq 0 ] && ok "no jq: plain UNKNOWN stays green" || bad "no jq plain unknown" "rc=$RC $(cat "$root/w/log")"
 new_env; nojq_run PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 FAKE_STDOUT="garbage"
 [ "$RC" -ne 0 ] && ok "no jq: non-JSON report fails closed" || bad "no jq garbage" "rc=$RC"
+# A template document no check read fails the step the same way, with and
+# without jq; only fail-on none passes it. A count of zero does not.
+UNREAD='{"summary":{"unrenderedDocuments":2},"gaps":[{"reason":"DOCUMENTS_TEMPLATED"}]}'
+new_env; run_scan PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 FAKE_STDOUT="$UNREAD"
+[ "$RC" -ne 0 ] && grep -q 'not read' "$root/w/log" && ok "unread template fails under blocked" || bad "unread blocked" "rc=$RC"
+new_env; nojq_run PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 FAKE_STDOUT="$UNREAD"
+[ "$RC" -ne 0 ] && grep -q 'not read' "$root/w/log" && ok "no jq: unread template fails" || bad "no jq unread" "rc=$RC $(cat "$root/w/log")"
+new_env; run_scan FAKE_EXIT=11 FAKE_STDOUT="$UNREAD" PRUFYX_IN_FAIL_ON=none
+[ "$RC" -eq 0 ] && ok "unread template passes under fail-on none" || bad "unread none" "rc=$RC"
+new_env; run_scan PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 FAKE_STDOUT='{"summary":{"unrenderedDocuments":0},"gaps":[]}'
+[ "$RC" -eq 0 ] && ok "no unread template stays green" || bad "unread zero" "rc=$RC"
+new_env; nojq_run PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 FAKE_STDOUT='{"summary":{"unrenderedDocuments":0},"gaps":[]}'
+[ "$RC" -eq 0 ] && ok "no jq: no unread template stays green" || bad "no jq unread zero" "rc=$RC"
 # Not-served: format json confirms from the first report, no second scan.
 new_env; run_scan PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 FAKE_STDOUT="$NOTSERVED" PRUFYX_IN_FORMAT=json
 calls="$(grep -c '^--call--$' "$root/w/argv")"

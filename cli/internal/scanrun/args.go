@@ -91,7 +91,7 @@ func (r Request) ExitCode(report scanreport.Report, verdict int) int {
 	switch {
 	case r.FailOn == FailOnNone:
 		return scanreport.ExitPass
-	case r.FailOn == FailOnBlocked && verdict == scanreport.ExitUnknown:
+	case r.FailOn == FailOnBlocked && verdict == scanreport.ExitUnknown && report.Summary.UnrenderedDocuments == 0:
 		return scanreport.ExitPass
 	}
 	return verdict

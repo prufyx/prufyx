@@ -83,6 +83,16 @@ type Omission struct {
 	// open and close within one value. Such an action can span the other
 	// documents of the same file, so they may not be rendered at all.
 	OpenAction bool
+	// APIVersion and Kind are those of a document omitted as TEMPLATED, set
+	// only when both are literal strings. Objects holds the objects such a
+	// document declares with literal apiVersion and kind (each carries nothing
+	// else of the document), and WholeLiteral says that is all of them.
+	APIVersion, Kind string
+	Objects          []Document
+	WholeLiteral     bool
+	// CommentAction is set when the file holds a template control action in a
+	// comment.
+	CommentAction bool
 }
 
 // Workspace is the decoded content of one file (Decode) or of every input
@@ -185,6 +195,11 @@ func decodeFile(display string, raw []byte, bounds decodeOptions) (Workspace, er
 		}
 		workspace.add(source, value, nil, "", "", itemLines)
 	}
+	if commentActionRE.Match(raw) {
+		for index := range workspace.Omissions {
+			workspace.Omissions[index].CommentAction = true
+		}
+	}
 	return workspace, nil
 }
 
@@ -224,6 +239,13 @@ func (w *Workspace) add(source Source, value any, listMetadata any, listAPI, ite
 	}
 	if templated {
 		omit(ReasonTemplated)
+		omission := &w.Omissions[len(w.Omissions)-1]
+		if literalAPI, ok := literalString(api); ok {
+			if literalKind, ok := literalString(kind); ok && !templatedKey(object) {
+				omission.APIVersion, omission.Kind = literalAPI, literalKind
+			}
+		}
+		omission.Objects, omission.WholeLiteral = literalObjects(source, object, itemLines)
 		return
 	}
 	_, hasItems := object["items"]
