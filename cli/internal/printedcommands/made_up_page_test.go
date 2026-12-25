@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // These tests use a small made-up page and a program that only prints a line
@@ -29,6 +30,80 @@ func madeUp(t *testing.T, page string, exit int, out string) (cli, program strin
 		t.Fatal(err)
 	}
 	return cli, program, collect(t, docs)
+}
+
+// checkAll is checkRuns with the calendar rule off.
+func checkAll(cli, program string, items []printed, list map[string]entry) []string {
+	failures, _ := checkRuns(cli, program, items, list, false)
+	return failures
+}
+
+// The answer is the next untagged block before the next printed command, however
+// much prose lies between; a changed output is red.
+func TestAnswerAfterProseIsCompared(t *testing.T) {
+	page := "```sh\nprufyx check x --from 1.0.0 --to 2.0.0\n```\n\nOne.\nTwo.\nThree.\n\n```\nBLOCKED  1 must fix\n```\n"
+	cli, program, items := madeUp(t, page, 10, "BLOCKED  1 must fix")
+	list := listOf(t, "run\t10\t\tp.md\t"+items[0].command)
+	if got := checkAll(cli, program, items, list); len(got) != 0 {
+		t.Errorf("same output after prose: want green, got %q", got)
+	}
+	cli, program, items = madeUp(t, page, 10, "UNKNOWN  0 must fix")
+	if got := checkAll(cli, program, items, list); len(got) != 1 || !strings.Contains(got[0], "first line differs") {
+		t.Errorf("changed output after three lines of prose: want red, got %q", got)
+	}
+	// A tagged block in between is not the answer; the next printed command ends the search.
+	two := "```sh\nprufyx check a --from 1.0.0 --to 2.0.0\n```\n\n```json\n{}\n```\n\n```sh\nprufyx check b --from 1.0.0 --to 2.0.0\n```\n\n```\nBLOCKED\n```\n"
+	_, _, items = madeUp(t, two, 10, "BLOCKED")
+	if items[0].answer != "" || items[1].answer != "BLOCKED" {
+		t.Errorf("answers %q and %q", items[0].answer, items[1].answer)
+	}
+}
+
+// A page that shortens the output with an ellipsis: the first printed line that
+// is not an ellipsis must stand in the program output as a whole line.
+func TestShortenedOutputMustStandAsAWholeLine(t *testing.T) {
+	page := "```sh\nprufyx check x --from 1.0.0 --to 2.0.0\n```\n\n```\n...\nBLOCKED  1 must fix\n```\n"
+	cli, program, items := madeUp(t, page, 10, "header\nBLOCKED  1 must fix")
+	list := listOf(t, "run\t10\t\tp.md\t"+items[0].command)
+	if got := checkAll(cli, program, items, list); len(got) != 0 {
+		t.Errorf("want green, got %q", got)
+	}
+	cli, program, items = madeUp(t, page, 10, "header\nBLOCKED  2 must fix")
+	if got := checkAll(cli, program, items, list); len(got) != 1 {
+		t.Errorf("a changed line must be red, got %q", got)
+	}
+}
+
+// After the end of the knowledge the runs that promise exit 0 are logged, not
+// compared; before it they are compared as always. Dates are made up.
+func TestExitZeroRunsAfterTheEndOfTheKnowledge(t *testing.T) {
+	status := "embedded knowledge: the earliest active rule ends 2030-05-01\n"
+	day := func(s string) time.Time { v, _ := time.Parse("2006-01-02", s); return v }
+	for _, c := range []struct {
+		now   string
+		ended bool
+	}{{"2030-04-30", false}, {"2030-05-01", true}, {"2031-01-01", true}} {
+		got, _, err := endReached(status, day(c.now))
+		if err != nil || got != c.ended {
+			t.Errorf("%s: ended %v, err %v", c.now, got, err)
+		}
+	}
+	if _, _, err := endReached("no such line\n", day("2030-01-01")); err == nil {
+		t.Error("a status without the end must be refused")
+	}
+	page := "```sh\nprufyx check x --from 1.0.0 --to 2.0.0\n```\n\n```\nPASS\n```\n"
+	cli, program, items := madeUp(t, page, 11, "UNKNOWN")
+	list := listOf(t, "run\t0\t\tp.md\t"+items[0].command)
+	if failures, n := checkRuns(cli, program, items, list, false); len(failures) != 1 || n != 0 {
+		t.Errorf("before the end the run is compared: %q %d", failures, n)
+	}
+	if failures, n := checkRuns(cli, program, items, list, true); len(failures) != 0 || n != 1 {
+		t.Errorf("after the end the run is logged, not compared: %q %d", failures, n)
+	}
+	list = listOf(t, "run\t10\t\tp.md\t"+items[0].command)
+	if failures, _ := checkRuns(cli, program, items, list, true); len(failures) != 1 {
+		t.Errorf("a run that promises another code is still compared: %q", failures)
+	}
 }
 
 func listOf(t *testing.T, lines ...string) map[string]entry {
