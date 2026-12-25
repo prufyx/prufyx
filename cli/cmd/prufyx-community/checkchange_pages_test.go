@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -249,17 +250,24 @@ func pageExample(t *testing.T) change {
 }
 
 // The include of the GitLab page gives the component only inputs it declares,
-// and the job runs with them.
+// and the job runs with them. The page's own file repeats the rules of the job:
+// GitLab does not start merge request pipelines for rules in an included file.
 func TestGitLabPageInclude(t *testing.T) {
 	var pipeline struct {
 		Include []struct {
 			Local  string
 			Inputs map[string]string
 		}
+		Job struct {
+			Rules []map[string]string
+		} `yaml:"prufyx-compare"`
 	}
 	pageBlock(t, "put-in-your-repository-gitlab.md", &pipeline)
 	if len(pipeline.Include) != 1 || pipeline.Include[0].Local != ".gitlab/prufyx-compare.yml" || pipeline.Include[0].Inputs["image"] == "" {
 		t.Fatalf("include: %+v", pipeline.Include)
+	}
+	if rules := readComponent(t).job.Rules; len(rules) == 0 || !reflect.DeepEqual(pipeline.Job.Rules, rules) {
+		t.Fatalf("rules of the page %v, of the component %v", pipeline.Job.Rules, rules)
 	}
 	inputs := pipeline.Include[0].Inputs
 	declared := readComponent(t).spec.Spec.Inputs
