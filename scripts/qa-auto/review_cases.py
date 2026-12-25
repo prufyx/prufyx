@@ -191,11 +191,11 @@ for cid, res, frm, to, named in (
 # The native-resource route is still asked about the same served files, on the same steps: its negative cases above would
 # also be satisfied by a route that reports the removal whatever it is given.
 def says_served(stdout):
-    """True only for a report with claims that blocks nothing and names no API version gap."""
+    """True only for a report with at least one claim that blocks nothing and names no API version gap."""
     try:
         report = json.loads(stdout)
         claims = report["check"]["claims"]
-        return (isinstance(claims, list) and all(c["status"] != "BLOCKED" for c in claims)
+        return (isinstance(claims, list) and len(claims) > 0 and all(c["status"] != "BLOCKED" for c in claims)
                 and report.get("apiVersionGaps", []) == [])
     except (ValueError, KeyError, TypeError, AttributeError):
         return False
