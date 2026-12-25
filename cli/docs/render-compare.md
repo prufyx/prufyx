@@ -205,12 +205,22 @@ through `--fail-on blocked` or `--fail-on none`, with a note on standard error,
 though not while the new side uses an API version the target does not serve without
 a BLOCKED finding for it.
 
+`blocked` lowers only the UNKNOWN of a comparison. When nothing was compared,
+it does not: the exit status stays 11, and only `none` gives 0. The report and
+standard error say "nothing was compared". That is the case when no check held
+the fields of an object, a definition or a program rule of one side against the
+other, for one with custom resources only, or with no object that both sides
+write. The list of images and the API versions, which are read from the new side
+alone, do not count.
+
 The report names objects, field paths, line numbers, image references and the names of environment variables and ConfigMap entries.
 Without `--redact` the report prints image references and, under a changed field, the old and the new value where it is not withheld as described above, so values from your configuration can appear in it; ConfigMap entries and Secret data are never printed.
 `--redact` leaves changed values out, replaces names,
 namespaces, images, file names and entry names with digests;
 field paths stay, with the names you chose in them (map entries such as data,
-label and annotation keys) replaced too.
+label and annotation keys) replaced too. Flag and variable names are digests as
+well, and in a custom resource only `spec` or `status` and the image field stay.
+The kinds and API groups of custom resources are written as they are.
 
 ## A program compare has no rule for
 
