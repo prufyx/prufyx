@@ -625,7 +625,7 @@ func Run(request Request, options Options) (Result, error) {
 	}
 	if options.Charts != nil {
 		chartNames.effective = effective
-		chartNames.labelNotes(chartLabels(manifests.Documents))
+		chartNames.labelNotes(chartLabels(manifests.Documents), unknown)
 	}
 	report.CustomResources = customResourceReport(manifests, inventory, func(slug string) bool { _, ok := declaredCharts[slug]; return ok }, crRuns)
 	if !options.SkipUnknown {

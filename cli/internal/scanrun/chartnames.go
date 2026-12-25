@@ -285,8 +285,16 @@ func switchedOff(values map[string]any, condition string) (string, bool) {
 // labelNotes names what a chart seen in the helm.sh/chart label of a workload
 // installs. A label says nothing about the repository or about a version of a
 // component, so it gives notes only and never changes the answer. A component
-// whose current version is known is not named again.
-func (r chartRun) labelNotes(labels []string) {
+// whose current version is known, or that the call set aside, is not named
+// again. It reads effective as it stands after detection.
+func (r chartRun) labelNotes(labels []string, setAside []UnknownComponent) {
+	named := map[string]bool{}
+	for name := range r.effective.Current {
+		named[name] = true
+	}
+	for _, u := range setAside {
+		named[u.Component] = true
+	}
 	sort.Strings(labels)
 	for _, label := range slices.Compact(labels) {
 		name, version, ok := r.splitLabel(label)
@@ -304,7 +312,7 @@ func (r chartRun) labelNotes(labels []string) {
 			continue
 		}
 		for _, component := range components {
-			if _, declared := r.effective.Current[component.Name]; declared {
+			if named[component.Name] {
 				continue
 			}
 			switch {
