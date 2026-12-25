@@ -230,6 +230,54 @@ func TestGateNewNotesRecordNeedsAnApproval(t *testing.T) {
 		}
 	})
 
+	t.Run("a record removed in one change and added again in the next: the second change is refused without an approval", func(t *testing.T) {
+		// First change: the base holds the record, the head holds none. A
+		// removal shows fewer addresses and needs no approval.
+		base1, head1 := trees(t)
+		withNotes(t, base1, rec)
+		withNotes(t, head1, rec)
+		editPack(t, head1, cncfRulesPath, func(p *packDoc) {
+			delete(p.fields, relnotes.PackMember)
+		})
+		removal := notesChangeOf(t, runGate(t, Options{Base: base1, Head: head1, Source: gitTags(""), Author: DefaultBotLogin}))
+		if !removal.OK || removal.Proof != ProofNoneRequired || removal.Class != ClassTightening || len(removal.Kinds) != 1 || removal.Kinds[0] != KindRemove {
+			t.Fatalf("the removal: %+v", removal)
+		}
+		// Second change: the head of the first is the base, the record
+		// comes back. It is a new record and is refused without an approval.
+		head2 := copyKnowledge(t)
+		withNotes(t, head2, rec)
+		key := newApprovalKey(t)
+		key.pinBoth(t, head1, head2, "airstand")
+		again := notesChangeOf(t, runGate(t, Options{Base: head1, Head: head2, Source: gitTags(""), Author: DefaultBotLogin}))
+		if again.OK || again.Proof != "" || again.Class != ClassLoosening || len(again.Kinds) != 1 || again.Kinds[0] != KindNew || !strings.Contains(again.Detail, "no owner approval") {
+			t.Fatalf("the record added again: %+v", again)
+		}
+	})
+
+	t.Run("an approval file at a wrong path: not accepted, and the record is refused", func(t *testing.T) {
+		id, err := NotesApprovalID(rec.Component)
+		if err != nil {
+			t.Fatal(err)
+		}
+		approvalDir := filepath.FromSlash(DefaultLayout().ApprovalDir)
+		for _, c := range []struct{ name, rel string }{
+			{"no pack folder", id + ".json"},
+			{"a folder that is no pack", filepath.Join("nowhere", id+".json")},
+			{"not a .json file", filepath.Join("cncf", id+".txt")},
+		} {
+			g := newNotesGate(t, nil, rec)
+			writeFile(t, filepath.Join(g.head.Root, approvalDir, c.rel), notesApprovalFile(t, g.key, rec, nil, nil))
+			r := g.run(t, gitTags(""))
+			if n := notesChangeOf(t, r); n.OK || n.Proof != "" || !strings.Contains(n.Detail, "no owner approval") {
+				t.Errorf("%s: the approval was found at a wrong path: %+v", c.name, n)
+			}
+			if k, _ := check(r, "knowledge-records"); k.OK || !strings.Contains(k.Detail, "not <pack>/<rule id>.json") {
+				t.Errorf("%s: the file at the wrong path was accepted: %+v", c.name, k)
+			}
+		}
+	})
+
 	t.Run("a stray approval file without a record to approve: the change is refused", func(t *testing.T) {
 		g := newNotesGate(t, nil, rec)
 		// An approval for a record the change does not carry.
