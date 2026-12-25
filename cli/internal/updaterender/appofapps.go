@@ -374,5 +374,5 @@ func (p *planner) generated(h hit, b bump) (target, error) {
 	}
 	p.reads = append(p.reads, set.file)
 	p.notes = append(p.notes, "the application is made by an ApplicationSet; its other applications and its sync settings are not read")
-	return p.argo(hit{doc: app, holder: chosen})
+	return p.argo(hit{doc: app, holder: chosen}, set.file, "spec.template.spec")
 }
