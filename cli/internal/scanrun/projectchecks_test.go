@@ -1,0 +1,340 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package scanrun
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/prufyx/prufyx/cli/internal/scanreport"
+)
+
+const projectCheckNow = "2026-12-25T08:00:00Z"
+
+const (
+	grafanaBlockRule   = "grafana.legacy-alerting-config.10-4-to-11-0"
+	lokiSharedRule     = "loki.compactor-shared-store.2-9-to-3-0"
+	lokiSchemaRule     = "loki.structured-metadata-tsdb-v13.2-9-8-to-3-0-0"
+	argoBaseHrefRule   = "argo-workflows.server-basehref.3-5-to-3-6"
+	mariaMaxScaleRule  = "mariadb-operator.removed-field-embedded-max-scale.25-8-4-to-25-10-4"
+	grafanaLegacyINI   = "[alerting]\nenabled = true\n"
+	grafanaDisabledINI = "[alerting]\nenabled = false\n"
+)
+
+// indent shifts every non-empty line of text by n spaces.
+func indent(text string, n int) string {
+	var out strings.Builder
+	for _, line := range strings.Split(strings.TrimRight(text, "\n"), "\n") {
+		out.WriteString(strings.Repeat(" ", n) + line + "\n")
+	}
+	return out.String()
+}
+
+func configMapYAML(name, namespace, key, content string) string {
+	return "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: " + name + ", namespace: " + namespace + "}\ndata:\n  " + key + ": |\n" + indent(content, 4)
+}
+
+// workloadYAML is a workload with one container; container and volumes are
+// YAML at column 0.
+func workloadYAML(kind, name, namespace, container, volumes string) string {
+	text := "apiVersion: apps/v1\nkind: " + kind + "\nmetadata: {name: " + name + ", namespace: " + namespace + "}\nspec:\n  template:\n    spec:\n      containers:\n      - name: main\n" + indent(container, 8)
+	if volumes != "" {
+		text += "      volumes:\n" + indent(volumes, 6)
+	}
+	return text
+}
+
+const (
+	grafanaContainer = "image: grafana/grafana:11.0.0\nvolumeMounts:\n- {name: config, mountPath: /etc/grafana}\n"
+	grafanaVolume    = "- name: config\n  configMap: {name: grafana}\n"
+)
+
+func grafanaWorkload(container, volumes string) string {
+	return workloadYAML("Deployment", "grafana", "monitoring", container, volumes)
+}
+
+func grafanaBundle(ini string) string {
+	return grafanaWorkload(grafanaContainer, grafanaVolume) + "---\n" + configMapYAML("grafana", "monitoring", "grafana.ini", ini)
+}
+
+var grafanaUpgrade = []string{"--from", "grafana=10.4.0", "--to", "grafana=11.0.0"}
+
+func projectScan(t *testing.T, manifests map[string]string, extra ...string) Result {
+	t.Helper()
+	_, paths := files(t, manifests)
+	result, err := scan(t, nil, append(append(append([]string{}, paths...), "--now", projectCheckNow), extra...)...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkInvariants(t, result.Report)
+	if result.Exit == scanreport.ExitPass || result.Report.Verdict == scanreport.VerdictPass {
+		t.Fatal("a scan of a project check alone passed")
+	}
+	if len(result.Report.Passes) != 0 {
+		t.Fatalf("a project check gave a pass: %+v", result.Report.Passes)
+	}
+	for _, component := range result.Report.Inventory {
+		if component.Covered {
+			t.Fatalf("%s is reported as covered", component.Name)
+		}
+	}
+	return result
+}
+
+func findingIDs(report scanreport.Report) []string {
+	var out []string
+	for _, finding := range report.Findings {
+		out = append(out, finding.RuleID)
+	}
+	slices.Sort(out)
+	return out
+}
+
+func gapText(report scanreport.Report) string {
+	var out strings.Builder
+	for _, gap := range report.Gaps {
+		out.WriteString(gap.Component + " " + gap.Reason + ": " + gap.Detail + " | " + gap.Action + "\n")
+	}
+	return out.String()
+}
+
+func requireBlocked(t *testing.T, result Result, rules ...string) {
+	t.Helper()
+	slices.Sort(rules)
+	if result.Exit != scanreport.ExitBlocked || result.Report.Verdict != scanreport.VerdictBlocked || !slices.Equal(findingIDs(result.Report), rules) {
+		t.Fatalf("exit %d findings %v, want BLOCKED %v\n%s", result.Exit, findingIDs(result.Report), rules, gapText(result.Report))
+	}
+	for _, finding := range result.Report.Findings {
+		if len(finding.Locations) == 0 || finding.Title == "" || finding.Fix == "" || len(finding.Citations) == 0 || finding.RuleDigest == "" {
+			t.Fatalf("finding is incomplete: %+v", finding)
+		}
+	}
+}
+
+// requireUnread holds an UNKNOWN with no finding whose gaps say want.
+func requireUnread(t *testing.T, result Result, want ...string) {
+	t.Helper()
+	if result.Exit != scanreport.ExitUnknown || len(result.Report.Findings) != 0 {
+		t.Fatalf("exit %d findings %v, want UNKNOWN", result.Exit, findingIDs(result.Report))
+	}
+	text := gapText(result.Report)
+	for _, part := range want {
+		if !strings.Contains(text, part) {
+			t.Fatalf("the gaps do not say %q:\n%s", part, text)
+		}
+	}
+}
+
+func TestScanRunsTheGrafanaCheckOnTheMountedConfig(t *testing.T) {
+	t.Parallel()
+	subPath := "image: docker.io/grafana/grafana:10.4.0\nvolumeMounts:\n- {name: config, mountPath: /etc/grafana/grafana.ini, subPath: grafana.ini}\n"
+	items := "- name: config\n  configMap:\n    name: grafana\n    items:\n    - {key: main.ini, path: grafana.ini}\n"
+	for name, manifest := range map[string]string{
+		"directory mount": grafanaBundle(grafanaLegacyINI),
+		"subPath mount":   grafanaWorkload(subPath, grafanaVolume) + "---\n" + configMapYAML("grafana", "monitoring", "grafana.ini", grafanaLegacyINI),
+		"items mapping":   grafanaWorkload(grafanaContainer, items) + "---\n" + configMapYAML("grafana", "monitoring", "main.ini", grafanaLegacyINI),
+		"environment":     grafanaWorkload("image: grafana/grafana:11.0.0\nenv:\n- {name: GF_ALERTING_ENABLED, value: \"true\"}\n", ""),
+	} {
+		result := projectScan(t, map[string]string{"a.yaml": manifest}, grafanaUpgrade...)
+		t.Run(name, func(t *testing.T) {
+			requireBlocked(t, result, grafanaBlockRule)
+			if result.Report.Findings[0].Component != "grafana" {
+				t.Fatalf("component %q", result.Report.Findings[0].Component)
+			}
+			// The rest of the upgrade stays open beside the blocker.
+			if !strings.Contains(gapText(result.Report), "only the project checks of grafana") {
+				t.Fatalf("gaps:\n%s", gapText(result.Report))
+			}
+		})
+	}
+}
+
+// Each of these holds the blocking setting somewhere, or looks like it, and
+// scan must not block: it cannot show that the workload reads it.
+func TestScanGrafanaCheckDoesNotBlockWhatItCannotShowIsRead(t *testing.T) {
+	t.Parallel()
+	configMap := configMapYAML("grafana", "monitoring", "grafana.ini", grafanaLegacyINI)
+	with := func(extra string) string {
+		return grafanaWorkload(grafanaContainer+extra, grafanaVolume) + "---\n" + configMap
+	}
+	cases := map[string]struct {
+		manifests map[string]string
+		want      string
+	}{
+		"disabled":            {map[string]string{"a.yaml": grafanaBundle(grafanaDisabledINI)}, "found nothing to block"},
+		"config map alone":    {map[string]string{"a.yaml": configMap}, "no workload"},
+		"not mounted":         {map[string]string{"a.yaml": grafanaWorkload("image: grafana/grafana:11.0.0\n", "") + "---\n" + configMap}, "no ConfigMap is mounted"},
+		"other namespace":     {map[string]string{"a.yaml": grafanaWorkload(grafanaContainer, grafanaVolume) + "---\n" + configMapYAML("grafana", "other", "grafana.ini", grafanaLegacyINI)}, "ConfigMap is not in the input"},
+		"other key":           {map[string]string{"a.yaml": grafanaWorkload(grafanaContainer, grafanaVolume) + "---\n" + configMapYAML("grafana", "monitoring", "other.ini", grafanaLegacyINI)}, "ConfigMap is not in the input"},
+		"other version":       {map[string]string{"a.yaml": grafanaWorkload(strings.Replace(grafanaContainer, "11.0.0", "9.5.0", 1), grafanaVolume) + "---\n" + configMap}, "no workload"},
+		"other image":         {map[string]string{"a.yaml": grafanaWorkload(strings.Replace(grafanaContainer, "grafana/grafana:", "registry.example.com/grafana/grafana:", 1), grafanaVolume) + "---\n" + configMap}, "no workload"},
+		"digest only":         {map[string]string{"a.yaml": grafanaWorkload(strings.Replace(grafanaContainer, ":11.0.0", "@sha256:"+strings.Repeat("a", 64), 1), grafanaVolume) + "---\n" + configMap}, "no workload"},
+		"args":                {map[string]string{"a.yaml": with("args: [\"cfg:default.alerting.enabled=false\"]\n")}, "command or arguments"},
+		"command":             {map[string]string{"a.yaml": with("command: [\"/bin/start\"]\n")}, "command or arguments"},
+		"envFrom":             {map[string]string{"a.yaml": with("envFrom:\n- secretRef: {name: s}\n")}, "environment"},
+		"env false":           {map[string]string{"a.yaml": with("env:\n- {name: GF_ALERTING_ENABLED, value: \"false\"}\n")}, "found nothing to block"},
+		"env from a secret":   {map[string]string{"a.yaml": with("env:\n- {name: GF_ALERTING_ENABLED, valueFrom: {secretKeyRef: {name: s, key: k}}}\n")}, "environment"},
+		"env config path":     {map[string]string{"a.yaml": with("env:\n- {name: GF_PATHS_CONFIG, value: /tmp/x.ini}\n")}, "environment"},
+		"env file":            {map[string]string{"a.yaml": with("env:\n- {name: GF_ALERTING_ENABLED__FILE, value: /tmp/x}\n")}, "environment"},
+		"secret volume":       {map[string]string{"a.yaml": grafanaWorkload(grafanaContainer, "- name: config\n  secret: {secretName: grafana}\n") + "---\napiVersion: v1\nkind: Secret\nmetadata: {name: grafana, namespace: monitoring}\nstringData:\n  grafana.ini: |\n    [alerting]\n    enabled = true\n"}, "not a ConfigMap volume"},
+		"deeper mount":        {map[string]string{"a.yaml": with("- {name: other, mountPath: /etc/grafana/grafana.ini}\n")}, "mount"},
+		"two workloads named": {map[string]string{"a.yaml": grafanaBundle(grafanaLegacyINI), "b.yaml": grafanaWorkload(grafanaContainer, grafanaVolume)}, "more than once"},
+		"two config maps":     {map[string]string{"a.yaml": grafanaBundle(grafanaLegacyINI), "b.yaml": configMapYAML("grafana", "monitoring", "grafana.ini", grafanaDisabledINI)}, "more than once"},
+		"kustomization":       {map[string]string{"a.yaml": grafanaBundle(grafanaLegacyINI), "kustomization.yaml": "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources: [a.yaml]\n"}, "not rendered"},
+		"chart":               {map[string]string{"a.yaml": grafanaBundle(grafanaLegacyINI), "Chart.yaml": "apiVersion: v2\nname: x\nversion: 1.0.0\n"}, "not rendered"},
+	}
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			result := projectScan(t, test.manifests, grafanaUpgrade...)
+			requireUnread(t, result, test.want, "prufyx check project --project grafana --effective-config FILE")
+		})
+	}
+}
+
+func lokiConfig(shared, allow string) string {
+	text := "schema_config:\n  configs:\n  - from: \"2022-01-01\"\n    store: boltdb-shipper\n    object_store: filesystem\n    schema: v11\n    index: {prefix: index_, period: 24h}\n"
+	if shared != "" {
+		text += "compactor:\n  shared_store: " + shared + "\n"
+	}
+	if allow != "" {
+		text += "limits_config:\n  allow_structured_metadata: " + allow + "\n"
+	}
+	return text
+}
+
+func lokiBundle(args, config string) string {
+	container := "image: grafana/loki:3.0.0\n" + args + "volumeMounts:\n- {name: config, mountPath: /etc/loki/config}\n"
+	return workloadYAML("StatefulSet", "loki", "logging", container, "- name: config\n  configMap: {name: loki}\n") + "---\n" + configMapYAML("loki", "logging", "config.yaml", config)
+}
+
+const lokiArgs = "args: [\"-config.file=/etc/loki/config/config.yaml\", \"-target=all\"]\n"
+
+var lokiUpgrade = []string{"--from", "loki=2.9.8", "--to", "loki=3.0.0"}
+
+func TestScanRunsBothLokiChecksOnTheMountedConfig(t *testing.T) {
+	t.Parallel()
+	both := projectScan(t, map[string]string{"a.yaml": lokiBundle(lokiArgs, lokiConfig("filesystem", "true"))}, lokiUpgrade...)
+	requireBlocked(t, both, lokiSharedRule, lokiSchemaRule)
+	split := projectScan(t, map[string]string{"a.yaml": lokiBundle("args: [-config.file, /etc/loki/config/config.yaml]\n", lokiConfig("", "true"))}, lokiUpgrade...)
+	requireBlocked(t, split, lokiSchemaRule)
+	// The target default is never assumed.
+	defaulted := projectScan(t, map[string]string{"a.yaml": lokiBundle(lokiArgs, lokiConfig("", ""))}, lokiUpgrade...)
+	requireUnread(t, defaulted, "--loki-schema-config FILE", "--effective-config FILE")
+}
+
+func TestScanLokiCheckDoesNotBlockWhatItCannotShowIsRead(t *testing.T) {
+	t.Parallel()
+	config := lokiConfig("filesystem", "true")
+	cases := map[string]struct{ args, want string }{
+		"override flag": {"args: [\"-config.file=/etc/loki/config/config.yaml\", \"-validation.allow-structured-metadata=false\"]\n", "command or arguments"},
+		"other file":    {"args: [\"-config.file=/etc/loki/other/config.yaml\"]\n", "no ConfigMap is mounted"},
+		"default file":  {"", "no ConfigMap is mounted"},
+		"two files":     {"args: [\"-config.file=/etc/loki/config/config.yaml\", \"-config.file=/x.yaml\"]\n", "command or arguments"},
+		"variable":      {"args: [\"-config.file=$(CONFIG)\"]\n", "command or arguments"},
+	}
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			requireUnread(t, projectScan(t, map[string]string{"a.yaml": lokiBundle(test.args, config)}, lokiUpgrade...), test.want, "--loki-schema-config FILE")
+		})
+	}
+}
+
+func argoServer(image, args string) string {
+	return "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: argo-server, namespace: argo}\nspec:\n  template:\n    spec:\n      containers:\n      - name: argo-server\n        image: " + image + "\n        args: " + args + "\n"
+}
+
+func TestScanRunsTheArgoWorkflowsCheckOnTheServerWorkload(t *testing.T) {
+	t.Parallel()
+	upgrade := []string{"--from", "argo-workflows=3.5.0", "--to", "argo-workflows=3.6.0"}
+	blocked := projectScan(t, map[string]string{"a.yaml": argoServer("quay.io/argoproj/argocli:v3.6.0", "[server, --basehref=/argo/]")}, upgrade...)
+	requireBlocked(t, blocked, argoBaseHrefRule)
+	for _, manifest := range []string{
+		argoServer("quay.io/argoproj/argocli:v3.6.0", "[server, --base-href=/argo/]"),
+		argoServer("quay.io/argoproj/argocli:v3.5.0", "[server, --basehref=/argo/]"),
+		listedConfigMap,
+	} {
+		requireUnread(t, projectScan(t, map[string]string{"a.yaml": manifest}, upgrade...), "--workload FILE")
+	}
+}
+
+func TestScanRunsTheMariaDBOperatorFieldChecksOnTheResource(t *testing.T) {
+	t.Parallel()
+	upgrade := []string{"--from", "mariadb-operator=25.8.4", "--to", "mariadb-operator=25.10.4"}
+	resource := func(spec string) string {
+		return "apiVersion: k8s.mariadb.com/v1alpha1\nkind: MariaDB\nmetadata: {name: db, namespace: data}\nspec: " + spec + "\n"
+	}
+	requireBlocked(t, projectScan(t, map[string]string{"a.yaml": resource("{maxScale: {enabled: true}}")}, upgrade...), mariaMaxScaleRule)
+	requireUnread(t, projectScan(t, map[string]string{"a.yaml": resource("{replicas: 3}")}, upgrade...), "found nothing to block", "--mariadb-resource FILE")
+	requireUnread(t, projectScan(t, map[string]string{"a.yaml": listedConfigMap}, upgrade...), "--mariadb-resource FILE")
+}
+
+// A check whose facts manifests do not carry names the command and the flag.
+func TestScanNamesTheFlagOfACheckItCannotFeed(t *testing.T) {
+	t.Parallel()
+	for slug, test := range map[string]struct{ from, to, flag string }{
+		"airflow":    {"3.0.6", "3.1.0", "--effective-config FILE"},
+		"ceph":       {"17.2.7", "18.2.0", "--selected-osd-metadata FILE"},
+		"fluent-bit": {"3.2.0", "4.0.0", "--effective-config FILE"},
+		"kibana":     {"8.18.0", "9.0.0", "--effective-config FILE"},
+		"mariadb":    {"10.11.8", "11.4.2", "--effective-config FILE"},
+		"opensearch": {"2.19.7", "3.0.0", "--effective-config FILE"},
+	} {
+		result := projectScan(t, map[string]string{"a.yaml": listedConfigMap}, "--from", slug+"="+test.from, "--to", slug+"="+test.to)
+		requireUnread(t, result, "prufyx check project --project "+slug+" "+test.flag, "--from "+test.from+" --to "+test.to)
+	}
+}
+
+func TestScanProjectCheckNeedsBothDeclaredVersions(t *testing.T) {
+	t.Parallel()
+	manifests := map[string]string{"a.yaml": grafanaBundle(grafanaLegacyINI)}
+	requireUnread(t, projectScan(t, manifests, "--to", "grafana=11.0.0"), "--from grafana=VERSION")
+	// A pair without a reviewed check is answered as before.
+	other := projectScan(t, manifests, "--from", "grafana=10.4.1", "--to", "grafana=11.0.0")
+	requireUnread(t, other, "scan has no knowledge about grafana yet")
+}
+
+// An expired or not yet reviewed rule blocks nothing.
+func TestScanProjectCheckOutsideItsReviewWindowBlocksNothing(t *testing.T) {
+	t.Parallel()
+	_, paths := files(t, map[string]string{"a.yaml": grafanaBundle(grafanaLegacyINI)})
+	for _, at := range []string{"2027-06-01T00:00:00Z", "2026-01-01T00:00:00Z"} {
+		result, err := scan(t, nil, append(append(append([]string{}, paths...), "--now", at), grafanaUpgrade...)...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if result.Exit != scanreport.ExitUnknown || len(result.Report.Findings) != 0 || !strings.Contains(gapText(result.Report), grafanaBlockRule) {
+			t.Fatalf("%s: exit %d\n%s", at, result.Exit, gapText(result.Report))
+		}
+	}
+}
+
+// Nothing of a config, a variable or a Secret reaches any output, not even a
+// digest; --redact hides the names too.
+func TestScanProjectCheckPrintsNoConfigurationValue(t *testing.T) {
+	t.Parallel()
+	ini := grafanaLegacyINI + "[database]\npassword = hunter2-ini\n"
+	container := grafanaContainer + "env:\n- {name: GF_SECURITY_ADMIN_PASSWORD, value: hunter2-env}\n"
+	manifest := grafanaWorkload(container, grafanaVolume) + "---\n" + configMapYAML("grafana", "monitoring", "grafana.ini", ini)
+	sum := sha256.Sum256([]byte(ini))
+	for _, extra := range [][]string{nil, {"--redact"}} {
+		result := projectScan(t, map[string]string{"a.yaml": manifest}, append(append([]string{}, grafanaUpgrade...), extra...)...)
+		requireBlocked(t, result, grafanaBlockRule)
+		for _, format := range scanreport.Formats() {
+			out, err := scanreport.Render(result.Report, format, scanreport.RenderOptions{Verbose: true, ShowPasses: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, secret := range []string{"hunter2", hex.EncodeToString(sum[:])} {
+				if strings.Contains(string(out), secret) {
+					t.Fatalf("%s prints %q", format, secret)
+				}
+			}
+			if len(extra) > 0 && strings.Contains(string(out), "monitoring") {
+				t.Fatalf("%s prints a name under --redact", format)
+			}
+		}
+	}
+}
