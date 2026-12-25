@@ -37,6 +37,11 @@ var passLimits = []passLimit{
 	{"pkg:github/kubemod/kubemod", [3]int{0, 19, 0},
 		"applying the release bundle over an older install can fail on Job kubemod-crt-job (immutable); delete it first",
 		"https://github.com/kubemod/kubemod/blob/97d0b9847e09/README.md#L67"},
+	// 2.18.0 turns the deprecated `type` setting of these two scalers into an
+	// error, and no check reads the triggers of a ScaledObject.
+	{"pkg:github/kedacore/keda", [3]int{2, 18, 0},
+		"2.18.0 refuses the type setting of cpu and memory scaler triggers, which are not checked; use metricType",
+		"https://github.com/kedacore/keda/blob/559e73850876/pkg/scalers/cpu_memory_scaler.go#L24"},
 	// 1.0.0 drops a stored version from the definitions. An API server refuses
 	// that while status.storedVersions still lists it, and no check reads it.
 	{"pkg:github/strimzi/strimzi-kafka-operator", [3]int{1, 0, 0},
