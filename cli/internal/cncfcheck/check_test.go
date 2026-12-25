@@ -196,8 +196,21 @@ func TestReviewedTransitionCorpus(t *testing.T) {
 				for _, claim := range report.Check.Claims {
 					if claim.RuleID == vector.RuleID {
 						found = true
-						if claim.Status != scenario.Status {
-							t.Fatalf("status %s, want %s", claim.Status, scenario.Status)
+						// Every reviewed pass of Strimzi is a step into
+						// 1.0.0, which is not confirmed while
+						// status.storedVersions is not checked: the vector's
+						// PASS is reported as UNKNOWN.
+						want := scenario.Status
+						if vector.Project == "strimzi" && want == "PASS" {
+							want = "UNKNOWN"
+							if !constraintengine.PassLimitText(claim.NextAction) {
+								t.Fatalf("withheld pass says %q", claim.NextAction)
+							}
+						} else if constraintengine.PassLimitText(claim.NextAction) {
+							t.Fatalf("unexpected open matter: %q", claim.NextAction)
+						}
+						if claim.Status != want {
+							t.Fatalf("status %s, want %s", claim.Status, want)
 						}
 						if len(claim.Sources) == 0 || claim.NextAction == "" {
 							t.Fatal("missing evidence or bounded action")
