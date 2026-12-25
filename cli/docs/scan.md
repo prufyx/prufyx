@@ -89,9 +89,10 @@ served API versions name stable (GA) versions only, so the answer also names
 but not a pass on that basis. The knowledge built into a binary has a first and
 a last day: the pinned time must lie between the day its lists and rules were
 last reviewed and the day the first of them ends (for the beta.3 build after
-2026-12-24 and before 2027-01-25, see `prufyx db status`). At a pinned time before the
-first day the same command answers `UNKNOWN` (exit `11`, `PATH_POLICY_NOT_CURRENT`
-with `clock_before_review`); without `--now` the time of the run is used.
+2026-12-24 and before 2027-01-25, see `prufyx db status`). At a pinned time
+of 2026-12-24T00:00:00Z or earlier the same command answers `UNKNOWN` (exit
+`11`, `PATH_POLICY_NOT_CURRENT` with `clock_before_review`); without `--now` the
+time of the run is used.
 `applyset.yaml:1` is the line of the CronJob's
 `apiVersion`; for a document without a known line the location is
 `file#document` (and `/item` for an object inside a `List`).
@@ -151,9 +152,10 @@ before the real date, `prufyx scan` prints a warning on standard error naming th
 `--now`, today's date and the number of rules that expired. The report then holds an `EVIDENCE_EXPIRED` gap, so it cannot be a PASS (exit 11). A run
 with `--knowledge-db` cannot pin `--now` and gets no warning.
 
-Example commands in these docs pin `--now`. Once the embedded knowledge
-expires, a command with an earlier pinned `--now` warns and answers UNKNOWN;
-change the date in the example to the current time, or drop `--now`.
+Example commands in these docs pin `--now`. For the beta.3 build they answer as
+printed with a pinned time after 2026-12-24 and before 2027-01-25. Outside that
+window an answer may differ or be UNKNOWN. Without `--now` the time of the run
+is used.
 
 A component version is `X.Y.Z` with no prefix, suffix or leading zeros.
 

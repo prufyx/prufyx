@@ -122,12 +122,11 @@ saved report (`--replay-report`) and runs with `--knowledge-db` keep their
 recorded time and get no warning.
 
 Example commands in these docs pin `--now`. The embedded knowledge has a first
-and a last day: the pinned time must lie after the last review of its rules and
-lists and before the first rule ends (for the beta.3 build after 2026-12-24 and before
-2027-01-25; `prufyx db status` names the end). A command with a pinned `--now`
-before the first day answers UNKNOWN (`clock_before_review`), and one after the
-end warns and answers UNKNOWN; change the date in the example to the current
-time, or drop `--now` where the command allows it.
+and a last day. For the beta.3 build the examples answer as printed with a
+pinned time after 2026-12-24 and before 2027-01-25 (`prufyx db status` names
+the end). Outside that window an answer may differ or be UNKNOWN. Without
+`--now` the time of the run is used. Change the date in an example to a time
+inside the window, or drop `--now` where the command allows it.
 
 ## 4. Run the check: Kubernetes 1.24 → 1.25
 
