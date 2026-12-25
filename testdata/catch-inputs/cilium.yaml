@@ -1,0 +1,11 @@
+apiVersion: cilium.io/v2alpha1
+kind: CiliumNodeConfig
+metadata:
+  name: example
+  namespace: kube-system
+spec:
+  nodeSelector:
+    matchLabels:
+      example: "true"
+  defaults:
+    debug: "true"
