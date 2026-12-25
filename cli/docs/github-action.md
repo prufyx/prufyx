@@ -74,6 +74,21 @@ forks. Run the workflow on `pull_request`. The action is
 written for code that has been checked out with read-only permissions and is
 not documented for `pull_request_target`.
 
+### Before the first run
+
+- **Helm charts and Kustomize folders: render them first.** The scan reads
+  manifests; it does not run Helm or Kustomize. Render in an earlier step of the
+  job, for example with `helm template` or `kustomize build`, write the result
+  into a file, and name that file in `paths`. A document that still holds
+  template text is not checked, and the report says so. The rendered file can hold
+  Secrets: do not keep it as a job artifact.
+- **Expect a red job at first.** An answer of `UNKNOWN` fails the step by
+  default, and most scans answer `UNKNOWN` today. The report names each area that
+  was not checked and what would settle it. For a Kubernetes upgrade, start with
+  `kubelet-version-min`.
+- **Names for `from` and `to`** are explained under
+  [component names](scan.md#component-names).
+
 ## Inputs
 
 | Input | Required | Meaning |
