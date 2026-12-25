@@ -61,7 +61,7 @@ type entry struct {
 }
 
 func TestPrintedCommandsRunAsPrinted(t *testing.T) {
-	cli := cliRoot(t)
+	cli, _ := filepath.Abs(filepath.Join("..", ".."))
 	docs := filepath.Join(cli, "docs")
 	listPath := "printed_commands.list"
 	undo := func() {}
@@ -97,7 +97,10 @@ func TestPrintedCommandsRunAsPrinted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	list := readList(t, listPath)
+	list, err := parseList(listPath, string(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
 	program := build(t, cli)
 	status, err := programStatus(program)
 	if err != nil {
@@ -235,18 +238,6 @@ func compare(it printed, e entry, got outcome) string {
 	return ""
 }
 
-func cliRoot(t *testing.T) string {
-	t.Helper()
-	dir, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if info, err := os.Stat(filepath.Join(dir, "go.mod")); err != nil || !info.Mode().IsRegular() {
-		t.Fatalf("go.mod not found in %s", dir)
-	}
-	return dir
-}
-
 func build(t *testing.T, cli string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "prufyx")
@@ -263,29 +254,31 @@ func build(t *testing.T, cli string) string {
 
 var programWord = regexp.MustCompile(`^(\$ )?(\./|/tmp/)?prufyx( |$)`)
 
-func collect(t *testing.T, docs string) []printed {
-	t.Helper()
+// pagesOf lists the pages under docs (relative, sorted), without generated/ and release notes.
+func pagesOf(docs string) ([]string, error) {
 	var pages []string
 	err := filepath.WalkDir(docs, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
 		rel, _ := filepath.Rel(docs, path)
-		if d.IsDir() {
-			if rel == "generated" {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if strings.HasSuffix(rel, ".md") && !strings.HasPrefix(filepath.Base(rel), "release-notes-") {
+		switch {
+		case err != nil:
+			return err
+		case d.IsDir() && rel == "generated":
+			return filepath.SkipDir
+		case !d.IsDir() && strings.HasSuffix(rel, ".md") && !strings.HasPrefix(d.Name(), "release-notes-"):
 			pages = append(pages, rel)
 		}
 		return nil
 	})
+	sort.Strings(pages)
+	return pages, err
+}
+
+func collect(t *testing.T, docs string) []printed {
+	t.Helper()
+	pages, err := pagesOf(docs)
 	if err != nil {
 		t.Fatal(err)
 	}
-	sort.Strings(pages)
 	var out []printed
 	for _, page := range pages {
 		raw, err := os.ReadFile(filepath.Join(docs, page))
@@ -511,19 +504,6 @@ func splitCommand(s string) ([]string, string) {
 
 // ---- the list ----
 
-func readList(t *testing.T, name string) map[string]entry {
-	t.Helper()
-	raw, err := os.ReadFile(name)
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, err := parseList(name, string(raw))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return out
-}
-
 func parseList(name, text string) (map[string]entry, error) {
 	out := map[string]entry{}
 	var failure error
@@ -697,17 +677,14 @@ func rewritePinned(docs, listPath, newTime string) (touched, manual []string, un
 		return nil, nil, undo, fmt.Errorf("%s has no \"# pinned: TIME\" line", listPath)
 	}
 	oldTime := m[1]
+	pages, e := pagesOf(docs)
+	if e != nil {
+		return nil, nil, undo, e
+	}
 	files := []string{listPath}
-	_ = filepath.WalkDir(docs, func(p string, d fs.DirEntry, e error) error {
-		rel, _ := filepath.Rel(docs, p)
-		if e == nil && d.IsDir() && rel == "generated" {
-			return filepath.SkipDir
-		}
-		if e == nil && !d.IsDir() && strings.HasSuffix(p, ".md") && !strings.HasPrefix(d.Name(), "release-notes-") {
-			files = append(files, p)
-		}
-		return nil
-	})
+	for _, p := range pages {
+		files = append(files, filepath.Join(docs, p))
+	}
 	for _, f := range files {
 		body, e := os.ReadFile(f)
 		if e != nil {
