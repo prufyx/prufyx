@@ -1,49 +1,36 @@
 # How do I put it into my repository: GitLab CI
 
-You get a report on every merge request that changes a version. The report says
-what the new version changes in what you deploy.
+You get a report on every merge request that changes a version. You build one image,
+add one file and edit `.gitlab-ci.yml`. The report says what the new version changes
+in what you deploy.
 
-**This is not released yet.** No release of `github.com/prufyx/prufyx` has this
-form of `prufyx compare`, and no image is published. So you build from source,
-at one commit, and you build the image once.
+This page is for release `v0.1.0-beta.4`. The release publishes the program as files
+with checksums and no container image, so you build one small image once (section 2).
 
-Replace `<full commit SHA>` on this page with the full commit SHA of the Prufyx
-ref you have reviewed. It must be a commit that holds this page. Use the same
-one for the program and for the job file.
+**Before you start** you need a registry your runners can pull from, a GitLab that
+accepts `spec: inputs` with `include` (GitLab documents this from 17.0), a runner that
+runs images, and permission to edit `.gitlab-ci.yml`. **You set this up by hand, and it
+has not been run on a GitLab server.** The project's tests run the job file as a
+script.
 
-**You set this up by hand, and it has not been run on a GitLab server.** The
-project's tests run the job file as a script.
+## 1. Try it on your own machine (optional)
 
-## 1. Try it on your own machine first
-
-You need git, Go 1.26, `helm` for charts and `kustomize` or `kubectl` for
-kustomization folders. Build prufyx once:
+Sections 2 to 4 are all needed; this one is not. You need git 2.41 or newer, `helm`
+for charts and `kustomize` or `kubectl` for kustomization folders. Install prufyx once
+(Linux amd64; for another system take the file with its name from the release page).
+This checks the file against the release's `SHA256SUMS` before it unpacks anything:
 
 ```sh
-git clone https://github.com/prufyx/prufyx.git prufyx-src
-git -C prufyx-src checkout --detach <full commit SHA>
-cd prufyx-src/cli
-CGO_ENABLED=0 GOFLAGS=-mod=vendor go build -trimpath -buildvcs=false -o "$HOME/prufyx-bin/prufyx" ./cmd/prufyx-community
-export PATH="$HOME/prufyx-bin:$PATH"
+v=v0.1.0-beta.4; f=prufyx_${v}_linux_amd64.tar.gz; u=https://github.com/prufyx/prufyx/releases/download/$v; curl -fsSLO $u/$f && curl -fsSL $u/SHA256SUMS | grep " $f\$" | sha256sum -c - && tar xzf $f && mkdir -p ~/.local/bin && install prufyx_${v}_linux_amd64/prufyx ~/.local/bin/
+export PATH="$HOME/.local/bin:$PATH"
+prufyx help compare
 ```
 
-Then go to the top folder of your own repository, on the branch with the change,
-and commit it. These commands make the same two folders as the job does:
+`SHA256SUMS` comes from the same release, so it finds a damaged file but not a
+wrongly built one.
 
-`prufyx compare` has two forms, and they differ in what they run:
-
-- `prufyx compare --before DIR --after DIR` RUNS `helm` and `kustomize` (or
-  `kubectl kustomize`) on your machine. This page and the job use it.
-- `prufyx compare --old FILE --new FILE`, on renders you made yourself, runs no
-  program. See [render-compare.md](render-compare.md).
-
-Both forms take `--fail-on blocked|unknown|none`, with the meaning it has for
-`scan`; it defaults to `unknown`. The job below passes `blocked`.
-When something was there to compare and was not compared, the job fails under
-`blocked` and `unknown`; only `none` lets it pass. A change with no upgrade
-step passes, and its report starts
-`no upgrade step in this change; nothing was compared`. The flags of the two
-forms cannot be mixed otherwise.
+Go to the top folder of your own repository, on the branch with the change, with the
+change committed. These commands write the same two folders as the job:
 
 ```sh
 git fetch --quiet origin
@@ -56,56 +43,81 @@ git worktree remove ../prufyx-before
 git worktree remove ../prufyx-after
 ```
 
-Put your branch for `main`, your Kubernetes version for `1.34.0` and the web
-address of your project for `https://gitlab.example.com/GROUP/PROJECT`. You get
-the report of the job, from the same flags. The line that names the `helm`
-version can differ. The command ends with status 10 for `BLOCKED` and 11 for
-`UNKNOWN`. It takes any two folders, so git is not needed for them.
+Put your branch for `main`, your Kubernetes version for `1.34.0` and the web address
+of your project for `https://gitlab.example.com/GROUP/PROJECT`. The line that names
+the `helm` version can differ. The command ends with status 10 for `BLOCKED` and 11
+for `UNKNOWN`. It RUNS `helm` and `kustomize` (or
+`kubectl kustomize`) on your machine. The other form,
+`prufyx compare --old FILE --new FILE`, takes renders you made yourself and runs no
+program: see [render-compare.md](render-compare.md). Both take
+`--fail-on blocked|unknown|none`, as for `scan`; the command defaults to `unknown`,
+the job to `blocked`. When something was there to compare and was not compared, only
+`none` lets it pass. The flags of the forms cannot be mixed.
 
 ## 2. Build an image
 
-Save this as `Dockerfile` in an empty folder.
+Save this as `Dockerfile` in an empty folder. It takes the release file by version and
+checks it against the release's `SHA256SUMS`. The build stops if the version is not
+set, the machine is not known, the checksum line is missing or doubled, the file does
+not match, or the program does not know `compare`.
 
 ```dockerfile
-FROM golang:1.26-alpine AS build
-RUN apk add --no-cache git
-ARG PRUFYX_COMMIT
-RUN test "${#PRUFYX_COMMIT}" -eq 40 \
- && git init -q /src \
- && git -C /src fetch -q --depth 1 https://github.com/prufyx/prufyx.git "$PRUFYX_COMMIT" \
- && git -C /src checkout -q --detach FETCH_HEAD
-WORKDIR /src/cli
-RUN CGO_ENABLED=0 GOFLAGS=-mod=vendor go build -trimpath -buildvcs=false -o /prufyx ./cmd/prufyx-community
-
 FROM alpine:3.22
-RUN apk add --no-cache bash git helm kustomize
-COPY --from=build /prufyx /usr/local/bin/prufyx
+RUN apk add --no-cache bash git helm kustomize curl
+ARG PRUFYX_VERSION
+RUN set -eu; \
+    case "${PRUFYX_VERSION}" in v[0-9]*) ;; *) echo "set PRUFYX_VERSION, for example v0.1.0-beta.4" >&2; exit 1 ;; esac; \
+    case "$(uname -m)" in x86_64) a=amd64 ;; aarch64) a=arm64 ;; *) echo "unsupported machine" >&2; exit 1 ;; esac; \
+    f="prufyx_${PRUFYX_VERSION}_linux_${a}.tar.gz"; \
+    u="https://github.com/prufyx/prufyx/releases/download/${PRUFYX_VERSION}"; \
+    cd /tmp; \
+    curl -fsSLO "$u/$f"; \
+    curl -fsSLO "$u/SHA256SUMS"; \
+    grep " ${f}\$" SHA256SUMS > sum.txt; \
+    test "$(wc -l < sum.txt)" -eq 1; \
+    sha256sum -c sum.txt; \
+    tar xzf "$f"; \
+    install "prufyx_${PRUFYX_VERSION}_linux_${a}/prufyx" /usr/local/bin/prufyx; \
+    rm -rf /tmp/*; \
+    prufyx help compare > /dev/null
 ```
 
-The project has not built this `Dockerfile` yet. Build it and push it to your
-registry. Use your own registry name.
+The project has not built this `Dockerfile` with this release yet. Build it and push
+it to your registry. Use your own registry name.
 
 ```sh
-docker build --build-arg PRUFYX_COMMIT=<full commit SHA> -t registry.example.com/tools/prufyx:local .
-docker push registry.example.com/tools/prufyx:local
+docker build --build-arg PRUFYX_VERSION=v0.1.0-beta.4 -t registry.example.com/tools/prufyx:v0.1.0-beta.4 .
+docker push registry.example.com/tools/prufyx:v0.1.0-beta.4
 ```
 
 ## 3. Add the job file
 
-Copy the file
-[`templates/compare.yml`](../../templates/compare.yml) from the same commit
-into your repository as `.gitlab/prufyx-compare.yml`. Do not change it.
+Copy `templates/compare.yml` of the release into your repository as
+`.gitlab/prufyx-compare.yml`. Do not change it. Take it from the full commit of the
+release: a tag name can be moved later; a full commit cannot. This page is part of
+that commit, so it cannot print it. Look it up once:
+
+```sh
+git ls-remote https://github.com/prufyx/prufyx 'refs/tags/v0.1.0-beta.4^{}' 'refs/tags/v0.1.0-beta.4'
+```
+
+The commit is the 40 characters at the start of the line that ends in
+`refs/tags/v0.1.0-beta.4^{}`, or of the only line if one comes back. The release page
+(https://github.com/prufyx/prufyx/releases/tag/v0.1.0-beta.4) shows the same commit.
+If the two differ, or you get no line, stop. Read the file at
+`https://raw.githubusercontent.com/prufyx/prufyx/<full commit SHA of v0.1.0-beta.4>/templates/compare.yml`
+before you commit it.
 
 ## 4. Include it and say when it runs
 
-Add all of this to `.gitlab-ci.yml`. Put your image name, once. After that the
-one value you change is the Kubernetes version in `to`.
+Add all of this to `.gitlab-ci.yml`. Put your image name, once. After that the one
+value you change is the Kubernetes version in `to`.
 
 ```yaml
 include:
   - local: .gitlab/prufyx-compare.yml
     inputs:
-      image: registry.example.com/tools/prufyx:local
+      image: registry.example.com/tools/prufyx:v0.1.0-beta.4
       to: kubernetes=1.34.0
 
 prufyx-compare:
@@ -113,40 +125,41 @@ prufyx-compare:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
 ```
 
-**Do not leave out the `prufyx-compare` lines.** The job file holds the same
-rule, but GitLab's documentation says that rules in an included file do not make
-merge request pipelines start: they must be in `.gitlab-ci.yml` itself
+**Do not leave out the `prufyx-compare` lines.** The job file holds the same rule, but
+GitLab's documentation says that rules in an included file do not make merge request
+pipelines start: they must be in `.gitlab-ci.yml` itself
 ([merge request pipelines](https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/#configure-merge-request-pipelines)).
 
-Before you merge this into a project that already has pipelines, check two
-things. Both are from GitLab's documentation, and neither was tried here:
+Before you merge this into a project that already has pipelines, check two things.
+Both are from GitLab's documentation, and neither was tried here:
 
 - If your `.gitlab-ci.yml` has `workflow: rules`, they must let merge request
   pipelines start. If they do not, this job never runs.
-- If your other jobs run in branch pipelines, a push to a merge request now
-  starts two pipelines. With **Pipelines must succeed** turned on, GitLab says
-  it checks the merge request pipeline, not the branch pipeline
+- If your other jobs run in branch pipelines, a push to a merge request now starts two
+  pipelines. With **Pipelines must succeed** turned on, GitLab says it checks the
+  merge request pipeline, not the branch pipeline
   ([two pipelines](https://docs.gitlab.com/ci/pipelines/mr_pipeline_troubleshooting/)).
-  A failed job of yours in the branch pipeline may then no longer block the
-  merge. To keep it blocking, run that job in merge request pipelines too.
+  A failed job of yours in the branch pipeline may then no longer block the merge. To
+  keep it blocking, run that job in merge request pipelines too.
 
 You can also delete the `to` line. The check still says what changes, and says
-`Kubernetes version not stated: checks that need it were not done`. The job
-needs no folder list and no other job before it.
+`Kubernetes version not stated: checks that need it were not done`. The job needs no
+folder list and no other job before it. It is in the stage `test`; if your pipeline
+has no such stage, add the input `stage` with one of yours.
 
-The job is in the stage `test`. If your pipeline has no such stage, add the
-input `stage` with one of yours. The job runs in merge request pipelines only.
+Then open a merge request that changes a chart version, and see that the job
+`prufyx-compare` is in its pipeline. If it is not there, nothing was checked: the job
+file has been run as a script by the project's tests, not on a GitLab server, so it
+has not been tried that GitLab accepts the include and the rule.
 
 ## 5. What you see
 
-The job log shows the report. The merge request links it as
-`Prufyx change check`. Its first line starts with `Prufyx change check:`. Under
-it you find:
-
-- which images and fields change, for one version step;
-- `Checks done:` how many of the checks could run;
-- reasons for each check that did not run, each with a next step;
-- `What was rendered`: which files and which step were used.
+Open the merge request, then the pipeline, then the job `prufyx-compare`. The report
+is in the job log and under `Prufyx change check` in the job artifacts; GitLab may
+also link it from the merge request. The first line starts with
+`Prufyx change check:`. Under it: which images and fields change, for one version
+step; `Checks done:`, how many of the checks could run; a reason and a next step for
+each check that did not run; and `What was rendered`, the files and the step used.
 
 ## 6. What the words mean
 
@@ -157,19 +170,23 @@ it you find:
 | `Nothing was compared` | the change was not understood or could not be rendered. It is not a pass |
 | `not done` | this check did not run. The line says why |
 
-The answer is never "safe".
+The answer is never "safe". Most reports will say `UNKNOWN`: the normal answer, with
+the list of what was not checked. Read each `Next step`.
 
-The job fails on `BLOCKED`, when something was not compared, on an API version
-the target does not serve, and on errors. It does not fail on the `UNKNOWN` of a
-comparison. **A green job is not a pass.** To also fail on that `UNKNOWN`, add
-the input `fail-on: unknown`. That includes a further Argo CD source beside the
-chart, which is named as not read: with the default the job does not fail for
-it, unless the change also touches a file that source can read.
+The job fails on `BLOCKED`, when something was not compared, on an API version the
+target does not serve, and on errors. It does not fail on the `UNKNOWN` of a
+comparison. **A green job is not a pass.** To also fail on that `UNKNOWN`, add the
+input `fail-on: unknown` (on GitLab the input is `fail-on`; on GitHub it is
+`compare-fail-on`). That includes a further Argo CD source beside the chart, which is
+named as not read: with the default the job does not fail for it, unless the change
+also touches a file that source can read. The job does not stop a merge by itself: to
+stop merges on a failed job, turn on **Pipelines must succeed** in the project's merge
+request settings (a setting of GitLab, not tried here).
 
 ## 7. When no chart is found
 
-The check looks for one version step. When the change holds none, for example
-only a replica count changes, the job passes and the report is:
+The check looks for one version step. When the change holds none, for example only a
+replica count changes, the job passes and the report is:
 
 ```text
 no upgrade step in this change; nothing was compared
@@ -186,15 +203,25 @@ Nothing was compared. This is not a pass: no check ran.
 not compared: settings.yaml
 ```
 
-There the job fails, by default too; only `fail-on: none` lets it pass. The
-same holds when a changed file cannot be read well enough to say which of the
-two cases it is. It also fails when a version step was compared and another
-changed file was not: the report names it.
+There the job fails, by default too; only `fail-on: none` lets it pass. The same holds
+when a changed file cannot be read well enough to say which of the two cases it is. It
+also fails when a version step was compared and another changed file was not: the
+report names it.
 
-## 8. What it reads, and what it does not
+## 8. Switch it off
 
-One version step per merge request. helmfile is not run, and no chart template
-of your repository is run to find an Argo CD application.
+Delete the `include` entry and the `prufyx-compare` lines from `.gitlab-ci.yml`. Then
+delete `.gitlab/prufyx-compare.yml`.
+
+## Reference
+
+If your change is not one of these, the answer is `UNKNOWN` and the report says what
+to do.
+
+### What it reads, and what it does not
+
+One version step per merge request. helmfile is not run, and no chart template of your
+repository is run to find an Argo CD application.
 
 | Read | Not read: the answer is `UNKNOWN` |
 |---|---|
@@ -207,28 +234,17 @@ of your repository is run to find an Argo CD application.
 | your own chart: a dependency version in `Chart.yaml`, or an image tag in `values.yaml` | a change of its templates in the same request; a dependency from a private repository or registry |
 | the image of a `Deployment` or `StatefulSet` that no tool renders | the image of other kinds of workload that no tool renders |
 
-A private chart repository, two version steps in one request and a renamed or
-binary file also give `UNKNOWN`. For an Argo CD values file or a `git`
-generator, the command needs `--repository-url` and `--branch`; the job gives
-both. More detail is in [compare-repository.md](compare-repository.md#what-it-reads).
+A private chart repository, two version steps in one request and a renamed or binary
+file also give `UNKNOWN`. For an Argo CD values file or a `git` generator, the command
+needs `--repository-url` and `--branch`; the job gives both. More detail is in
+[compare-repository.md](compare-repository.md#what-it-reads).
 
-## 9. What it never does
+### What it never does
 
 - It posts no comment on your merge request.
 - It uses no access token.
 - It does not talk to your cluster.
 - It changes no file in your repository.
 
-It uses the network to download the chart from the address written in your
-repository. The chart's templates run in the job. Secret data is not printed.
-
-This job file has been run as a script by the project's tests, not on a GitLab
-server. So it has not been tried that GitLab accepts the include and the rule,
-or that a merge request starts the job. After you set it up, open a merge
-request and see that the job `prufyx-compare` is in its pipeline. If it is not
-there, nothing was checked.
-
-## 10. Switch it off
-
-Delete the `include` entry and the `prufyx-compare` lines from
-`.gitlab-ci.yml`. Then delete `.gitlab/prufyx-compare.yml`.
+It uses the network to download the chart from the address written in your repository.
+The chart's templates run in the job. Secret data is not printed.

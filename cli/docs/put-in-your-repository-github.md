@@ -1,46 +1,34 @@
 # How do I put it into my repository: GitHub Actions
 
-You get a report on every pull request that changes a version. The report says
-what the new version changes in what you deploy.
+You get a report on every pull request that changes a version. You add one file to
+your repository. It takes about five minutes, and you change two values in it. The
+report says what the new version changes in what you deploy.
 
-**This is not released yet.** No release of `github.com/prufyx/prufyx` has this
-form of `prufyx compare`. So the command and the workflow below build it from
-source, at one commit.
+This page is for release `v0.1.0-beta.4`. The workflow installs that release and
+checks the download against the release's checksums and its build attestation.
+Nothing is built from source. **This has not been run on GitHub itself yet.** The
+project's tests run the action's scripts.
 
-Replace `<full commit SHA>` on this page with the full commit SHA of the Prufyx
-ref you have reviewed. It must be a commit that holds this page. Use the same
-one for the program and for the workflow.
+## 1. Try it on your own machine (optional)
 
-## 1. Try it on your own machine first
-
-You need git, Go 1.26, `helm` for charts and `kustomize` or `kubectl` for
-kustomization folders. Build prufyx once:
+Skip to section 2 if you only want the workflow. You need git 2.41 or newer, `helm`
+for charts and `kustomize` or `kubectl` for kustomization folders. Install prufyx
+once (Linux amd64; for another system take the file with its name from the release
+page). This checks the file against the release's `SHA256SUMS` before it unpacks
+anything:
 
 ```sh
-git clone https://github.com/prufyx/prufyx.git prufyx-src
-git -C prufyx-src checkout --detach <full commit SHA>
-cd prufyx-src/cli
-CGO_ENABLED=0 GOFLAGS=-mod=vendor go build -trimpath -buildvcs=false -o "$HOME/prufyx-bin/prufyx" ./cmd/prufyx-community
-export PATH="$HOME/prufyx-bin:$PATH"
+v=v0.1.0-beta.4; f=prufyx_${v}_linux_amd64.tar.gz; u=https://github.com/prufyx/prufyx/releases/download/$v; curl -fsSLO $u/$f && curl -fsSL $u/SHA256SUMS | grep " $f\$" | sha256sum -c - && tar xzf $f && mkdir -p ~/.local/bin && install prufyx_${v}_linux_amd64/prufyx ~/.local/bin/
+export PATH="$HOME/.local/bin:$PATH"
+prufyx help compare
 ```
 
-Then go to the top folder of your own repository, on the branch with the change,
-and commit it. These commands make the same two folders as the workflow does:
+`SHA256SUMS` comes from the same release, so it finds a damaged file but not a
+wrongly built one. To check who built the file, run
+`gh attestation verify "$f" --repo prufyx/prufyx` before you unpack it.
 
-`prufyx compare` has two forms, and they differ in what they run:
-
-- `prufyx compare --before DIR --after DIR` RUNS `helm` and `kustomize` (or
-  `kubectl kustomize`) on your machine. This page and the workflow use it.
-- `prufyx compare --old FILE --new FILE`, on renders you made yourself, runs no
-  program. See [render-compare.md](render-compare.md).
-
-Both forms take `--fail-on blocked|unknown|none`, with the meaning it has for
-`scan`; it defaults to `unknown`. The workflow below passes `blocked`.
-When something was there to compare and was not compared, the job fails under
-`blocked` and `unknown`; only `none` lets it pass. A change with no upgrade
-step passes, and its report starts
-`no upgrade step in this change; nothing was compared`. The flags of the two
-forms cannot be mixed otherwise.
+Go to the top folder of your own repository, on the branch with the change, with
+the change committed. These commands write the same two folders as the workflow:
 
 ```sh
 git fetch --quiet origin
@@ -53,11 +41,14 @@ git worktree remove ../prufyx-before
 git worktree remove ../prufyx-after
 ```
 
-Put the base branch of the pull request in place of `main`, your Kubernetes version for `1.34.0` and your
-repository for `OWNER/REPO`. You get the change check of the workflow, from the
-same flags. The line that names the `helm` version can differ. The command
-ends with status 10 for `BLOCKED` and 11 for `UNKNOWN`. It takes any
-two folders, so git is not needed for them.
+Put your base branch for `main`, your Kubernetes version for `1.34.0` and your
+repository for `OWNER/REPO`. The line that names the `helm` version can differ. The
+command ends with status 10 for `BLOCKED` and 11 for `UNKNOWN`. It RUNS `helm` and `kustomize` (or `kubectl kustomize`) on your
+machine. The other form, `prufyx compare --old FILE --new FILE`, takes renders you
+made yourself and runs no program: see [render-compare.md](render-compare.md). Both
+take `--fail-on blocked|unknown|none`, as for `scan`; the command defaults to
+`unknown`, the workflow to `blocked`. When something was there to compare and was
+not compared, only `none` lets it pass. The flags of the forms cannot be mixed.
 
 ## 2. Copy this file
 
@@ -80,38 +71,52 @@ jobs:
           fetch-depth: 0 # the job needs the commit before and after
           persist-credentials: false # the token does not stay in the folder
 
-      - uses: prufyx/prufyx@<full commit SHA>
+      - uses: prufyx/prufyx@<full commit SHA of v0.1.0-beta.4> # v0.1.0-beta.4
         with:
-          version: source
+          version: v0.1.0-beta.4
           to: kubernetes=1.34.0 # the Kubernetes version you run or plan
           compare: "true"
 ```
 
-A runner of your own needs git 2.41 or newer.
+A runner of your own needs git 2.41 or newer and the GitHub CLI (`gh`), which the
+action uses to check the build attestation. Without `gh` the install stops. After
+you add the file, open a pull request that changes a chart version, and see that
+the job `compare` is in its checks. If it is not there, nothing was checked.
 
-## 3. Change one value
+## 3. Change two things
 
-Put the Kubernetes version your cluster runs or will run in `to`. The only other
-thing to fill in is `<full commit SHA>`.
+1. `to`: the Kubernetes version you move to. Leave the line out to check without
+   it: the check still says what changes, the checks that need the version are not
+   done, and the report says
+   `Kubernetes version not stated: checks that need it were not done`.
+2. The commit after `prufyx/prufyx@`. Pin the action to the full commit of the
+   release, and keep the version after it as a comment. A tag name can be moved
+   later; a full commit cannot. This page is part of that commit, so it cannot
+   print it. Look it up once:
 
-You can also delete the `to` line. The check still says what changes; the checks
-that need the version are then not done, and the report says
-`Kubernetes version not stated: checks that need it were not done`.
+```sh
+git ls-remote https://github.com/prufyx/prufyx 'refs/tags/v0.1.0-beta.4^{}' 'refs/tags/v0.1.0-beta.4'
+```
 
-The action can also scan folders of plain YAML (`paths`). This workflow gives
-no `paths` and no other input of the scan, so no scan runs.
+The commit is the 40 characters at the start of the line that ends in
+`refs/tags/v0.1.0-beta.4^{}`, or of the only line if one comes back. The release page
+(https://github.com/prufyx/prufyx/releases/tag/v0.1.0-beta.4) shows the same commit.
+If the two differ, or you get no line, stop: nothing is pinned.
+
+The change check is set only with `compare-fail-on`, not with `fail-on`. The inputs
+`fail-on`, `format`, `paths`, `knowledge-db`, `require-basis`,
+`resource-scope-complete` and `target-api-apply-required` belong to the scan of
+plain YAML folders. Give none, and no scan runs. Give one, and the scan runs too
+and the job fails if either fails; without `paths` the scan refuses its input.
 
 ## 4. What you see
 
-Open the run and look at the job summary. The report's first line starts with
-`Prufyx change check:`. Under it you find:
-
-- which images and fields change, for one version step;
-- `Checks done:` how many of the checks could run;
-- reasons for each check that did not run, each with a next step;
-- `What was rendered`: which files and which step were used.
-
-When the change holds no upgrade step, the report starts differently: see
+Open Actions in your repository, the run of `Prufyx change check`, then Summary.
+The same text is in the job log. The first line starts with
+`Prufyx change check:`. Under it: which images and fields change, for one version
+step; `Checks done:`, how many of the checks could run; a reason and a next step
+for each check that did not run; and `What was rendered`, the files and the step
+used. When the change holds no upgrade step the report starts differently: see
 [section 6](#6-when-no-chart-is-found).
 
 ## 5. What the words mean
@@ -123,9 +128,13 @@ When the change holds no upgrade step, the report starts differently: see
 | `Nothing was compared` | the change was not understood or could not be rendered. It is not a pass |
 | `not done` | this check did not run. The line says why |
 
-The answer is never "safe".
+The answer is never "safe". Most reports will say `UNKNOWN`: the normal answer, with
+the list of what was not checked. Read each `Next step`. If the job is red, open the
+summary and read the first line. `BLOCKED`: the new version breaks something you
+deploy, and the report names it. `Nothing was compared`: the change was not
+understood; render both versions yourself and use the other form of the command.
 
-What you see, and what the job does:
+What the job does:
 
 | The pull request | Report | Job with the default |
 |---|---|---|
@@ -139,15 +148,17 @@ What you see, and what the job does:
 | moves the chart version of an Argo CD application that has a further source, such as a git `path` | `UNKNOWN`, the chart is compared and the other source is named as not read | does not fail, unless the change also touches a file that source can read; fails with `compare-fail-on: unknown` |
 | changes or renders a manifest with an API version that the Kubernetes in `to` does not serve | the manifest or the finding is named | fails under every value |
 
-**A green job is not a pass.** It means that no blocker was found by the checks
-that ran, if any ran. The report names what was not checked. To also fail on the
-`UNKNOWN` of a comparison, add `compare-fail-on: unknown`; a change with no
-upgrade step still passes. The job also fails on errors.
+**A green job is not a pass.** It means that no blocker was found by the checks that
+ran, if any ran. To also fail on the `UNKNOWN` of a comparison, add
+`compare-fail-on: unknown`; a change with no upgrade step still passes. The job also
+fails on errors. It does not stop a merge by itself: to stop merges on `BLOCKED`,
+make the job `compare` a required check in your branch protection (a setting of
+GitHub, not tried here).
 
 ## 6. When no chart is found
 
-The check looks for one version step. When the change holds none, for example
-only a replica count changes, the job passes and the report is:
+The check looks for one version step. When the change holds none, for example only a
+replica count changes, the job passes and the report is:
 
 ```text
 no upgrade step in this change; nothing was compared
@@ -164,15 +175,24 @@ Nothing was compared. This is not a pass: no check ran.
 not compared: settings.yaml
 ```
 
-There the job fails, by default too; only `compare-fail-on: none` lets it pass.
-The same holds when a changed file cannot be read well enough to say which of
-the two cases it is. Which files count is in
+There the job fails, by default too; only `compare-fail-on: none` lets it pass. The
+same holds when a changed file cannot be read well enough to say which of the two
+cases it is. Which files count is in
 [compare-repository.md](compare-repository.md#no-upgrade-step-or-not-checked).
 
-## 7. What it reads, and what it does not
+## 7. Switch it off
 
-One version step per pull request. helmfile is not run, and no chart template
-of your repository is run to find an Argo CD application.
+Delete the file `.github/workflows/prufyx.yml`. That removes everything.
+
+## Reference
+
+If your change is not one of these, the answer is `UNKNOWN` and the report says what
+to do.
+
+### What it reads, and what it does not
+
+One version step per pull request. helmfile is not run, and no chart template of your
+repository is run to find an Argo CD application.
 
 | Read | Not read: the answer is `UNKNOWN` |
 |---|---|
@@ -185,34 +205,30 @@ of your repository is run to find an Argo CD application.
 | your own chart: a dependency version in `Chart.yaml`, or an image tag in `values.yaml` | a change of its templates in the same request; a dependency from a private repository or registry |
 | the image of a `Deployment` or `StatefulSet` that no tool renders | the image of other kinds of workload that no tool renders |
 
-A private chart repository, two version steps in one request and a renamed or
-binary file also give `UNKNOWN`. For an Argo CD values file or a `git`
-generator, the command needs `--repository-url` and `--branch`; the workflow
-gives both. More detail is in [compare-repository.md](compare-repository.md#what-it-reads).
+A private chart repository, two version steps in one request and a renamed or binary
+file also give `UNKNOWN`. For an Argo CD values file or a `git` generator, the
+command needs `--repository-url` and `--branch`; the workflow gives both. More
+detail is in [compare-repository.md](compare-repository.md#what-it-reads).
 
-## 8. What it never does
+### What it never does
 
 **What runs on the runner.** The job runs `helm` and `kustomize` (or
-`kubectl kustomize`) from the runner. It uses the network to set up Go, to build
-prufyx and to download charts. A chart address in your files is used only when
-it is an `https` address or an OCI registry with a public host name; where that
-repository sends `helm` for the chart file is for `helm` to follow. The
-templates of the chart run in the job, with an empty kubeconfig, no cluster
-access given, and none of the job's environment variables but `PATH`. Your own
-files are read as they were before the change, with only the new version put
-in, so a template that the pull request changes is not run.
+`kubectl kustomize`) from the runner. It uses the network to download prufyx and its
+checksums from github.com, and to download charts. A chart address in your files is
+used only when it is an `https` address or an OCI registry with a public host name;
+where that repository sends `helm` for the chart file is for `helm` to follow. The
+templates of the chart run in the job, with an empty kubeconfig, no cluster access
+given, and none of the job's environment variables but `PATH`. Your own files are
+read as they were before the change, with only the new version put in, so a template
+that the pull request changes is not run.
 
-**What the report shows.** It goes to the job summary and to the job log, so
-everybody who can read the run can read it. It can show image references and,
-for a changed field, the old and the new value. Secret data and ConfigMap
-entries are not printed. With `redact: "true"` changed values are left out, and
-names and paths are replaced or left out.
+**What the report shows.** It goes to the job summary and to the job log, so everybody
+who can read the run can read it. It can show image references and, for a changed
+field, the old and the new value. Secret data and ConfigMap entries are not printed.
+With `redact: "true"` changed values are left out, and names and paths are replaced
+or left out.
 
-**What it may do.** It needs `contents: read` and no secret of yours. It posts
-no comment, writes nothing to the pull request, changes no file in your
-repository and does not talk to your cluster. The action hands the token of the
-job to its installation only.
-
-## 9. Switch it off
-
-Delete the file `.github/workflows/prufyx.yml`. That removes everything.
+**What it may do.** It needs `contents: read` and no secret of yours. It posts no
+comment, writes nothing to the pull request, changes no file in your repository and
+does not talk to your cluster. The action hands the token of the job to its
+installation only, for the attestation check.
