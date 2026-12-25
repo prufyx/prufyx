@@ -80,6 +80,9 @@ type Prepared struct {
 	State              State
 	Reason             Reason
 	Omissions          []string
+	// UnreadSettings are the fields of the input that are set and that no
+	// rule reads (Kubernetes component configuration only). Names, no values.
+	UnreadSettings []KubeadmUnreadSetting
 }
 
 // PrepareKyverno remains for callers using the original signature. It validates
