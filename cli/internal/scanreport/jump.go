@@ -232,7 +232,7 @@ func JumpLines(component, from, to string, j Jump) []string {
 	scope, unchecked := splitPathMark(j.Scope)
 	out[0] += unchecked
 	for _, hop := range j.Hops {
-		text := fmt.Sprintf(labelJumpHop,hop.Index, hop.From, hop.To, hop.Status)
+		text := fmt.Sprintf(labelJumpHop, hop.Index, hop.From, hop.To, hop.Status)
 		switch {
 		case len(hop.RuleIDs) > 0:
 			text += " " + strings.Join(hop.RuleIDs, ", ")
