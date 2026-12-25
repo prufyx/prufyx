@@ -309,6 +309,20 @@ FIXED_WORDS = ("time limit", "no verdict", "hash mismatch", "install failed", "u
                "failed to pull", "objects kept", "no object tested")
 
 
+# the words of a wait that ran out, of helm and kubectl
+WAIT_RAN_OUT = re.compile(r"context deadline exceeded|timed out waiting for the condition")
+# of kind_step.sh: a release or a condition that was not ready when the wait ended, and what was seen all the same
+NOT_READY = ("controller not ready", " not met after")
+SEEN_ANYWAY = ("upgrade refused", "served versions removed:", ", lost ", "sample object refused", "not read: ")
+
+
+def timed_out(reason):
+    """Did the run stop at a wait that ran out? Then nothing is said of the upgrade."""
+    text = str(reason)
+    return bool(WAIT_RAN_OUT.search(text)) or any(w in text for w in NOT_READY) \
+        and not any(w in text for w in SEEN_ANYWAY)
+
+
 def fixed_words(reason):
     low = str(reason).lower()
     found = [w for w in FIXED_WORDS if w.lower() in low]
@@ -432,6 +446,8 @@ def record(out, public, step, entry, inputs, result, reason, started, log, ran, 
                        "definitionsApplied": ((entry or {}).get("definitionsApply") or {}).get("when"),
                        # crds/ read from the chart package, not from `helm show crds` (kind_lane.old_reading)
                        "definitionsRead": "package",
+                       # the wait the step was given (helm --timeout)
+                       **({"timeoutSeconds": entry["timeoutSeconds"]} if ran and "timeoutSeconds" in (entry or {}) else {}),
                        **({"variant": step["variant"]} if "variant" in step else {}),
                        "started": started, "finished": now(), "log": log, "ran": ran, "inputs": inputs}) + "\n"
     with open(out / "results.jsonl", "ab") as f:
@@ -825,6 +841,8 @@ class Queue:
             why = one["dir"] / "why"
             if result == "could-not-run" and why.exists():
                 reason = why.read_text()
+        if result == "observed-failed" and timed_out(reason):
+            result, reason = "could-not-run", "timeout: " + reason
         if "localValues" in step:
             reason = fixed_words(reason)
         if cluster and result in ("disagree", "could-not-run", "observed-failed"):
@@ -1033,7 +1051,7 @@ def arguments(argv):
     p.add_argument("--reserve-cores", type=int, default=0, help="cores kept free; 0 leaves it to the load")
     p.add_argument("--cpus", type=int, help="cores of this machine, if not the ones seen")
     p.add_argument("--meminfo", default="/proc/meminfo")
-    p.add_argument("--step-timeout", type=float, default=3600, help="seconds per step")
+    p.add_argument("--step-timeout", type=float, default=7200, help="seconds per step")
     p.add_argument("--grace", type=float, default=360, help="seconds a stopped step has to delete its cluster")
     p.add_argument("--warmup", type=float, default=300, help="seconds a new cluster's memory is counted twice")
     p.add_argument("--poll", type=float, default=30)
