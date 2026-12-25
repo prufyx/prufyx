@@ -358,10 +358,10 @@ func TestCheckReleaseNotesShipping(t *testing.T) {
 	}
 }
 
-// The floor is v0.1.0-beta.4 and nothing below it holds the section; a
+// The floor is v0.1.0-beta.5 and nothing below it holds the section; a
 // release at or above it does.
 func TestReleaseNotesFloorValueAndTags(t *testing.T) {
-	if ReleaseNotesFloor != "v0.1.0-beta.4" {
+	if ReleaseNotesFloor != "v0.1.0-beta.5" {
 		t.Fatalf("the release notes floor is %q", ReleaseNotesFloor)
 	}
 	if !buildidentity.AtLeast(ReleaseNotesFloor, ListedFamilyFloor) {

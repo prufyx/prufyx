@@ -18,11 +18,11 @@ import (
 // it reads any project target. It is a build-time constant: raising it is a
 // code change, and it must be above every release tag that predates the
 // section and above the oldest supported client. A test pins these rules
-// against the release tags: v0.1.0-beta.3 does not hold the section. If this
-// code is not part of v0.1.0-beta.4, this constant (and the value its test
-// pins) must become v0.1.0-beta.5 before the first package that carries the
+// against the release tags: v0.1.0-beta.4 does not hold the section. If this
+// code is not part of v0.1.0-beta.5, this constant (and the value its test
+// pins) must become the next release before the first package that carries the
 // section is signed.
-const ReleaseNotesFloor = "v0.1.0-beta.4"
+const ReleaseNotesFloor = "v0.1.0-beta.5"
 
 // ErrNotesFloorInvalid is joined with ErrIntegrity when the release notes
 // floor, or the oldest supported client version it is compared with, is not a
