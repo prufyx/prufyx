@@ -33,7 +33,9 @@ import (
 // arguments and passed; a command with a pipe, a redirection, an expansion,
 // an absolute path or a word that means a network is never run.
 
-var update = flag.Bool("update-printed-list", false, "rewrite printed_commands.list from the pages and the program")
+var update = flag.Bool("update-printed-list", false, "add the new printed commands to printed_commands.list; it never changes a listed exit code and never writes a first-line note")
+
+var setPinned = flag.String("set-pinned-date", "", "replace the pinned --now time in all pages and in the list with this UTC time (RFC 3339), then run the check")
 
 type printed struct {
 	page    string   // path relative to cli/docs
@@ -45,6 +47,7 @@ type printed struct {
 	earlier []string // the lines of the earlier blocks of the page
 	answer  string   // first line the page prints under the command; empty when none
 	line    int
+	stated  int // exit code the page states under the command; -1 when it states none
 }
 
 type entry struct {
@@ -58,32 +61,32 @@ type entry struct {
 
 func TestPrintedCommandsRunAsPrinted(t *testing.T) {
 	cli := cliRoot(t)
-	items := collect(t, filepath.Join(cli, "docs"))
+	docs := filepath.Join(cli, "docs")
 	listPath := "printed_commands.list"
+	if *setPinned != "" {
+		touched, manual, err := rewritePinned(docs, listPath, *setPinned)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("changed the pinned time in: %s", strings.Join(touched, ", "))
+		for _, m := range manual {
+			t.Logf("for a person (not rewritten): %s", m)
+		}
+	}
+	items := collect(t, docs)
 	if *update {
-		writeList(t, cli, listPath, items)
+		text, problems := regenerate(cli, build(t, cli), listPath, items)
+		for _, p := range problems {
+			t.Error(p)
+		}
+		if len(problems) == 0 {
+			if err := os.WriteFile(listPath, []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
 		return
 	}
 	list := readList(t, listPath)
-
-	seen := map[string]bool{}
-	for _, it := range items {
-		seen[it.key] = true
-		if _, ok := list[it.key]; !ok {
-			t.Errorf("%s:%d prints a command that is neither run nor skipped in %s:\n  %s", it.page, it.line, listPath, it.command)
-		}
-	}
-	for key, e := range list {
-		if !seen[key] {
-			t.Errorf("%s lists a command no page prints any more (%s): %s", listPath, e.page, e.cmd)
-		}
-	}
-	var runs []printed
-	for _, it := range items {
-		if list[it.key].verb == "run" {
-			runs = append(runs, it)
-		}
-	}
 	listed := 0
 	for _, e := range list {
 		if e.verb == "run" {
@@ -93,19 +96,40 @@ func TestPrintedCommandsRunAsPrinted(t *testing.T) {
 	if listed < 20 {
 		t.Fatalf("only %d commands are run; the list must keep the examples that can be run", listed)
 	}
-	program := build(t, cli)
+	for _, m := range checkAll(cli, build(t, cli), items, list) {
+		t.Error(m)
+	}
+}
+
+// checkAll compares the pages with the list and runs the listed commands.
+func checkAll(cli, program string, items []printed, list map[string]entry) []string {
+	var failures []string
+	seen := map[string]bool{}
+	for _, it := range items {
+		seen[it.key] = true
+		if _, ok := list[it.key]; !ok {
+			failures = append(failures, fmt.Sprintf("%s:%d prints a command that is neither run nor skipped in the list:\n  %s", it.page, it.line, it.command))
+		}
+	}
+	for key, e := range list {
+		if !seen[key] {
+			failures = append(failures, fmt.Sprintf("the list holds a command no page prints any more (%s): %s", e.page, e.cmd))
+		}
+	}
 	gate := make(chan struct{}, max(2, runtime.NumCPU()))
 	var wg sync.WaitGroup
 	var mu sync.Mutex
-	var failures []string
-	for _, it := range runs {
+	for _, it := range items {
+		e, ok := list[it.key]
+		if !ok || e.verb != "run" {
+			continue
+		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			gate <- struct{}{}
 			defer func() { <-gate }()
-			e := list[it.key]
-			got := execute(t, cli, program, it)
+			got := execute(cli, program, it)
 			if msg := compare(it, e, got); msg != "" {
 				mu.Lock()
 				failures = append(failures, msg)
@@ -115,9 +139,7 @@ func TestPrintedCommandsRunAsPrinted(t *testing.T) {
 	}
 	wg.Wait()
 	sort.Strings(failures)
-	for _, f := range failures {
-		t.Error(f)
-	}
+	return failures
 }
 
 type outcome struct {
@@ -225,6 +247,10 @@ func parsePage(page string, lines []string) []printed {
 	var out []printed
 	var earlier []string
 	for bi, b := range blocks {
+		stated := -1
+		if commands := countCommands(b.body); commands == 1 {
+			stated = statedExit(lines[min(b.start+len(b.body)+1, len(lines)):])
+		}
 		var prep []string
 		for li := 0; li < len(b.body); li++ {
 			text := b.body[li]
@@ -239,7 +265,7 @@ func parsePage(page string, lines []string) []printed {
 				joined = strings.TrimSuffix(joined, `\`) + " " + strings.TrimSpace(b.body[li])
 			}
 			joined = strings.TrimSpace(strings.TrimPrefix(joined, "$ "))
-			it := printed{page: page, line: b.start + start + 1, prep: append([]string(nil), prep...), earlier: append([]string(nil), earlier...)}
+			it := printed{page: page, stated: stated, line: b.start + start + 1, prep: append([]string(nil), prep...), earlier: append([]string(nil), earlier...)}
 			words, why := splitCommand(joined)
 			if len(words) > 0 {
 				words[0] = "prufyx"
@@ -258,6 +284,37 @@ func parsePage(page string, lines []string) []printed {
 		earlier = append(earlier, b.body...)
 	}
 	return out
+}
+
+func countCommands(body []string) int {
+	n := 0
+	for _, l := range body {
+		if programWord.MatchString(strings.TrimSpace(l)) {
+			n++
+		}
+	}
+	return n
+}
+
+var exitWord = regexp.MustCompile("(?i)\\bexits?(?: code)?(?: is(?: again)?)? `?([0-9]{1,3})`?")
+
+// statedExit is the one exit code the prose after a block names (up to the next
+// block, at most 14 lines); -1 when it names none or more than one.
+func statedExit(after []string) int {
+	found := -1
+	for i, l := range after {
+		if i >= 14 || strings.HasPrefix(strings.TrimLeft(l, " "), "```") {
+			break
+		}
+		for _, m := range exitWord.FindAllStringSubmatch(l, -1) {
+			n, _ := strconv.Atoi(m[1])
+			if found != -1 && found != n {
+				return -1
+			}
+			found = n
+		}
+	}
+	return found
 }
 
 // printedAnswer is the first line the page prints for the command at body line
@@ -345,15 +402,29 @@ func readList(t *testing.T, name string) map[string]entry {
 	if err != nil {
 		t.Fatal(err)
 	}
+	out, err := parseList(name, string(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func parseList(name, text string) (map[string]entry, error) {
 	out := map[string]entry{}
-	for n, line := range strings.Split(string(raw), "\n") {
+	var failure error
+	for n, line := range strings.Split(text, "\n") {
 		if strings.TrimSpace(line) == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
 		f := strings.Split(line, "\t")
-		bad := func(why string) { t.Fatalf("%s:%d: %s", name, n+1, why) }
+		bad := func(why string) {
+			if failure == nil {
+				failure = fmt.Errorf("%s:%d: %s", name, n+1, why)
+			}
+		}
 		if len(f) != 5 {
 			bad("want 5 tab-separated fields: verb, exit or reason, note, page, command")
+			continue
 		}
 		e := entry{verb: f[0], reason: f[2], page: f[3], cmd: f[4]}
 		switch f[0] {
@@ -381,19 +452,32 @@ func readList(t *testing.T, name string) map[string]entry {
 		}
 		out[key] = e
 	}
-	return out
+	return out, failure
 }
 
-func writeList(t *testing.T, cli, name string, items []printed) {
-	t.Helper()
-	program := build(t, cli)
+// regenerate returns the new text of the list and the problems that stop it.
+// A listed run keeps its exit code and its note: when the program or the first
+// line no longer agrees, that is a problem naming page, promised and got, never
+// a change of the list. A command that is new gets the exit code the page
+// states; when the page states none it is left out and a person writes it.
+// A first-line note is only ever written by hand.
+func regenerate(cli, program, name string, items []printed) (string, []string) {
 	var b strings.Builder
+	var problems []string
 	b.WriteString("# Every `prufyx` command printed in cli/docs, run or skipped.\n")
 	b.WriteString("# Fields (tab separated): run<TAB>promised exit code<TAB>empty or \"no first-line check: reason\"<TAB>page<TAB>command\n")
 	b.WriteString("#                         skip<TAB>reason in words<TAB>empty<TAB>page<TAB>command\n")
-	old := map[string]entry{}
-	if _, err := os.Stat(name); err == nil {
-		old = readList(t, name)
+	old, pinned := map[string]entry{}, ""
+	if raw, err := os.ReadFile(name); err == nil {
+		if list, err := parseList(name, string(raw)); err == nil {
+			old = list
+		}
+		if m := pinnedLine.FindStringSubmatch(string(raw)); m != nil {
+			pinned = m[1]
+		}
+	}
+	if pinned != "" {
+		fmt.Fprintf(&b, "# pinned: %s\n", pinned)
 	}
 	done := map[string]bool{}
 	for _, it := range items {
@@ -401,33 +485,104 @@ func writeList(t *testing.T, cli, name string, items []printed) {
 			continue
 		}
 		done[it.key] = true
-		// A skip written by hand ("by hand: reason") is kept.
-		if o, ok := old[it.key]; ok && o.verb == "skip" && strings.HasPrefix(o.reason, "by hand: ") {
-			fmt.Fprintf(&b, "skip\t%s\t\t%s\t%s\n", o.reason, it.page, it.command)
+		o, listed := old[it.key]
+		line := func(verb, field2, field3 string) {
+			fmt.Fprintf(&b, "%s\t%s\t%s\t%s\t%s\n", verb, field2, field3, it.page, it.command)
+		}
+		if listed && o.verb == "skip" && strings.HasPrefix(o.reason, "by hand: ") {
+			line("skip", o.reason, "")
 			continue
 		}
 		if why := cannotRun(it); why != "" {
-			fmt.Fprintf(&b, "skip\t%s\t\t%s\t%s\n", why, it.page, it.command)
+			if listed && o.verb == "run" {
+				problems = append(problems, fmt.Sprintf("%s:%d is listed as run but can no longer be run: %s\n  %s", it.page, it.line, why, it.command))
+			}
+			line("skip", why, "")
 			continue
 		}
-		got := execute(t, cli, program, it)
+		got := execute(cli, program, it)
 		switch {
+		case got.err != "" && listed && o.verb == "run":
+			problems = append(problems, fmt.Sprintf("%s:%d is listed as run but cannot run: %s\n  %s", it.page, it.line, got.err, it.command))
+			line("run", strconv.Itoa(o.exit), o.reason)
 		case got.err != "":
-			fmt.Fprintf(&b, "skip\t%s\t\t%s\t%s\n", got.err, it.page, it.command)
-		case it.answer != "" && got.first != it.answer:
-			fmt.Fprintf(&b, "run\t%d\tno first-line check: the page prints %q, the program prints %q\t%s\t%s\n", got.exit, clip(it.answer), clip(got.first), it.page, it.command)
+			line("skip", got.err, "")
+		case listed && o.verb == "run":
+			if msg := compare(it, o, got); msg != "" {
+				problems = append(problems, fmt.Sprintf("%s:%d the page promises exit %d, the program gives %d (first line %q)\n  %s", it.page, it.line, o.exit, got.exit, got.first, it.command))
+			}
+			line("run", strconv.Itoa(o.exit), o.reason)
+		case it.stated < 0:
+			problems = append(problems, fmt.Sprintf("%s:%d new command, the page states no exit code: write the promised exit code by hand\n  %s", it.page, it.line, it.command))
+		case got.exit != it.stated || (it.answer != "" && got.first != it.answer):
+			problems = append(problems, fmt.Sprintf("%s:%d the page promises exit %d and %q, the program gives %d and %q\n  %s", it.page, it.line, it.stated, it.answer, got.exit, got.first, it.command))
 		default:
-			fmt.Fprintf(&b, "run\t%d\t\t%s\t%s\n", got.exit, it.page, it.command)
+			line("run", strconv.Itoa(it.stated), "")
 		}
 	}
-	if err := os.WriteFile(name, []byte(b.String()), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	return b.String(), problems
 }
 
+var pinnedLine = regexp.MustCompile(`(?m)^# pinned: (\S+)$`)
+
+// rewritePinned replaces the pinned --now time of the list header in all pages
+// and in the list by the new one. It changes dates and nothing else. It also
+// returns the other printed lines that hold the old time or a digest, for a person.
+func rewritePinned(docs, listPath, newTime string) (touched, manual []string, err error) {
+	if _, e := time.Parse(time.RFC3339, newTime); e != nil || !strings.HasSuffix(newTime, "Z") {
+		return nil, nil, fmt.Errorf("the new time %q is not a UTC RFC 3339 time", newTime)
+	}
+	raw, err := os.ReadFile(listPath)
+	if err != nil {
+		return nil, nil, err
+	}
+	m := pinnedLine.FindStringSubmatch(string(raw))
+	if m == nil {
+		return nil, nil, fmt.Errorf("%s has no \"# pinned: TIME\" line", listPath)
+	}
+	oldTime := m[1]
+	files := []string{listPath}
+	_ = filepath.WalkDir(docs, func(p string, d fs.DirEntry, e error) error {
+		rel, _ := filepath.Rel(docs, p)
+		if e == nil && d.IsDir() && rel == "generated" {
+			return filepath.SkipDir
+		}
+		if e == nil && !d.IsDir() && strings.HasSuffix(p, ".md") && !strings.HasPrefix(d.Name(), "release-notes-") {
+			files = append(files, p)
+		}
+		return nil
+	})
+	for _, f := range files {
+		body, e := os.ReadFile(f)
+		if e != nil {
+			return nil, nil, e
+		}
+		text := string(body)
+		if f == listPath {
+			text = strings.ReplaceAll(text, oldTime, newTime)
+		} else {
+			text = strings.ReplaceAll(text, "--now "+oldTime, "--now "+newTime)
+			for n, l := range strings.Split(text, "\n") {
+				if strings.Contains(l, oldTime) || digestLine.MatchString(l) {
+					manual = append(manual, fmt.Sprintf("%s:%d %s", filepath.Base(f), n+1, clip(l)))
+				}
+			}
+		}
+		if text != string(body) {
+			if e := os.WriteFile(f, []byte(text), 0o644); e != nil {
+				return nil, nil, e
+			}
+			touched = append(touched, filepath.Base(f))
+		}
+	}
+	return touched, manual, nil
+}
+
+var digestLine = regexp.MustCompile(`^(evaluated at |.*knowledge embedded .* sha256:)`)
+
 func clip(s string) string {
-	if len(s) > 70 {
-		return s[:70] + "..."
+	if len(s) > 110 {
+		return s[:110] + "..."
 	}
 	return s
 }
@@ -458,15 +613,15 @@ func cannotRun(it printed) string {
 
 // ---- running ----
 
-func execute(t *testing.T, cli, program string, it printed) outcome {
-	t.Helper()
+func execute(cli, program string, it printed) outcome {
 	if why := cannotRun(it); why != "" {
 		return outcome{err: "refused to run: " + why}
 	}
-	dir := t.TempDir()
-	if err := os.Chmod(dir, 0o700); err != nil {
+	dir, err := os.MkdirTemp("", "printed-")
+	if err != nil {
 		return outcome{err: err.Error()}
 	}
+	defer os.RemoveAll(dir)
 	if err := prepare(cli, dir, it); err != nil {
 		return outcome{err: "the page does not give the input in a form the check can create: " + err.Error()}
 	}
@@ -484,7 +639,7 @@ func execute(t *testing.T, cli, program string, it printed) outcome {
 	cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + dir, "TZ=UTC", "LC_ALL=C", "TMPDIR=" + dir}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	err := cmd.Run()
+	err = cmd.Run()
 	code := 0
 	if err != nil {
 		ee, ok := err.(*exec.ExitError)
