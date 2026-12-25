@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/prufyx/prufyx/cli/internal/chartidentity"
+	"github.com/prufyx/prufyx/cli/internal/imageidentity"
 	"github.com/prufyx/prufyx/cli/internal/scanreport"
 	"github.com/prufyx/prufyx/cli/internal/scanrun"
 )
@@ -183,6 +185,58 @@ func TestDecideMapsTheScanAnswer(t *testing.T) {
 	}})
 	if !errors.Is(err, scanrun.ErrIntegrity) {
 		t.Fatalf("integrity failure was swallowed: %v", err)
+	}
+}
+
+// Whatever is changed and not counted as a step keeps a PASS of the scan from
+// becoming a PASS of the pull request.
+func TestUncountedChangesGiveNoPass(t *testing.T) {
+	clean := string(fixture(t, "image-manifest"))
+	section := func(header ...string) string {
+		return "diff --git a/s.sh b/s.sh\n" + strings.Join(header, "\n") + "\n"
+	}
+	bare := "--- a/e.yaml\n+++ b/e.yaml\n"
+	for name, diff := range map[string]string{
+		"mode only":           clean + section("old mode 100644", "new mode 100755"),
+		"mode only first":     section("old mode 100644", "new mode 100755") + clean,
+		"added empty file":    clean + section("new file mode 100644", "index 0000000..e69de29"),
+		"deleted empty file":  clean + section("deleted file mode 100644", "index e69de29..0000000"),
+		"index only":          clean + section("index 1111111..2222222 100644"),
+		"header only":         clean + "diff --git a/s.sh b/s.sh\n",
+		"header only first":   "diff --git a/s.sh b/s.sh\n" + clean,
+		"names without hunk":  bare + clean,
+		"mode beside a hunk":  strings.Replace(clean, "\n--- ", "\nold mode 100644\nnew mode 100755\n--- ", 1),
+		"comment in a scalar": clean + hunk("c.yaml", " data:", "   run.sh: |", "-    # exit 1", "+    # exit 0"),
+		"comment, no header":  clean + hunk("c.yaml", "     set -e", "-    # exit 1", "+    exit 1"),
+		"added comment":       clean + hunk("c.yaml", " a: 1", "+# b"),
+		"removed blank line":  clean + hunk("c.yaml", " a: |", "   x", "-", "   y"),
+		"added blank line":    clean + hunk("c.yaml", " a: |", "   x", "+", "   y"),
+	} {
+		reading, err := Read([]byte(diff))
+		if err != nil || len(reading.Steps) != 1 || !reading.OtherChanges {
+			t.Errorf("%s: %+v %v", name, reading, err)
+			continue
+		}
+		if got := decide(t, []byte(diff), fakeRun(scanreport.VerdictPass, "")); got.Status != StatusUnknown {
+			t.Errorf("%s: %s %q", name, got.Status, got.Lines)
+		}
+	}
+	if reading, err := Read([]byte(clean)); err != nil || reading.OtherChanges {
+		t.Fatalf("the plain update: %+v %v", reading, err)
+	}
+}
+
+// A built-in identity table that cannot be loaded is an integrity failure.
+func TestDecideBrokenIdentityTable(t *testing.T) {
+	charts, images := chartTable, imageTable
+	t.Cleanup(func() { chartTable, imageTable = charts, images })
+	chartTable = func() (*chartidentity.SourceTable, error) { return nil, chartidentity.ErrInvalid }
+	imageTable = func() (*imageidentity.Table, error) { return nil, imageidentity.ErrInvalid }
+	for _, name := range []string{"helm-dependency", "image-manifest"} {
+		answer, err := Decide(fixture(t, name), Options{Root: t.TempDir(), Now: testNow, Run: fakeRun(scanreport.VerdictPass, "")})
+		if !errors.Is(err, scanrun.ErrIntegrity) || answer.Status != "" {
+			t.Errorf("%s: %+v %v", name, answer, err)
+		}
 	}
 }
 

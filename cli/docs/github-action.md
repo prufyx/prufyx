@@ -170,6 +170,9 @@ a pass.
 - The added step reads only the diff from the base commit to the pull request
   head, and the base commit's files named by `paths` and `config` (both relative
   to the repository root). Check out with `fetch-depth: 0`.
+- A `pass` is given only when nothing but the version changes: another changed
+  line, also a comment or a blank line, a file mode change or an added empty
+  file makes the answer `UNKNOWN`.
 - It never fails a step for `UNKNOWN` alone. A `blocked` answer fails it unless
   `fail-on` is `none`. A refused input or an error fails it.
 - The scan step is unchanged: it still scans the checkout, still needs its own

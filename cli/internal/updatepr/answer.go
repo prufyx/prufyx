@@ -86,23 +86,45 @@ func unknownAnswer(format string, args ...any) Answer {
 // versions.
 type target struct{ slug, chart, source, from, to string }
 
-// mapStep names the project of a step through the reviewed identity tables.
-func mapStep(step Step, now time.Time) (target, string) {
+// The built-in identity tables; variables so that a test can break them.
+var (
+	chartTable = func() (*chartidentity.SourceTable, error) {
+		sources, _, err := chartidentity.LoadEmbedded()
+		return sources, err
+	}
+	imageTable = imageidentity.Load
+)
+
+// mapStep names the project of a step through the reviewed identity tables. A
+// table that cannot be loaded is an integrity failure, never "not in the
+// table".
+func mapStep(step Step, now time.Time) (target, string, error) {
+	broken := func() (target, string, error) {
+		return target{}, "", fmt.Errorf("built-in identity table: %w", scanrun.ErrIntegrity)
+	}
 	if step.Kind != KindImage {
 		if step.Repo == "" {
-			return target{}, "the chart's repository is not in the diff"
+			return target{}, "the chart's repository is not in the diff", nil
 		}
-		found, ok, err := chartidentity.ComponentFor(step.Repo, step.Name, now)
+		table, err := chartTable()
+		if err != nil || table == nil {
+			return broken()
+		}
+		found, ok, err := table.ComponentFor(step.Repo, step.Name, now)
 		if err != nil || !ok {
-			return target{}, "the chart is not in the reviewed chart-source table"
+			return target{}, "the chart is not in the reviewed chart-source table", nil
 		}
-		return target{slug: found.Project, chart: step.Name, source: step.Repo, from: step.From, to: step.To}, ""
+		return target{slug: found.Project, chart: step.Name, source: step.Repo, from: step.From, to: step.To}, "", nil
 	}
-	before, after := imageidentity.Match(step.OldRef, now), imageidentity.Match(step.Ref, now)
+	table, err := imageTable()
+	if err != nil || table == nil {
+		return broken()
+	}
+	before, after := table.Match(step.OldRef, now), table.Match(step.Ref, now)
 	if after.Kind != imageidentity.KindMatched || before.Project != after.Project || !constraintengine.SameVersion(before.Version, step.From) || !constraintengine.SameVersion(after.Version, step.To) {
-		return target{}, "the image and both tags are not identified by the reviewed image registry"
+		return target{}, "the image and both tags are not identified by the reviewed image registry", nil
 	}
-	return target{slug: after.Project, from: step.From, to: step.To}, ""
+	return target{slug: after.Project, from: step.From, to: step.To}, "", nil
 }
 
 func local(root, name string) (string, error) {
@@ -145,7 +167,10 @@ func Decide(diff []byte, o Options) (Answer, error) {
 	}
 	var targets []target
 	for _, step := range reading.Steps {
-		mapped, reason := mapStep(step, now)
+		mapped, reason, err := mapStep(step, now)
+		if err != nil {
+			return Answer{}, err
+		}
 		if reason != "" {
 			return unknownAnswer("%s", reason), nil
 		}

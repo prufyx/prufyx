@@ -344,7 +344,9 @@ func (r *Reading) hunk(base string, body []string) error {
 				if slices.Contains(versionKeys, a.key) {
 					return refuse(reasonUnpaired)
 				}
-				r.OtherChanges = r.OtherChanges || !a.blank
+				// Comment and blank lines count too: inside a block scalar
+				// they are content, and a hunk cannot show that it is not in one.
+				r.OtherChanges = true
 			}
 		}
 		for n, j := range added {
@@ -354,7 +356,7 @@ func (r *Reading) hunk(base string, body []string) error {
 			if slices.Contains(versionKeys, newSide[j].key) {
 				return refuse(reasonUnpaired)
 			}
-			r.OtherChanges = r.OtherChanges || !newSide[j].blank
+			r.OtherChanges = true
 		}
 		removed, added = nil, nil
 		return nil
@@ -424,6 +426,9 @@ func read(diff []byte) (Reading, error) {
 	}
 	// oldName and newName only classify a file; nothing opens them.
 	oldName, newName, files := "", "", 0
+	// noHunk is true while a file section has shown no hunk: what such a
+	// section changes (a mode, an empty file) is not one of the steps.
+	noHunk := false
 	for i := 0; i < len(lines); i++ {
 		text := lines[i]
 		has := func(prefixes ...string) bool {
@@ -432,6 +437,8 @@ func read(diff []byte) (Reading, error) {
 		switch {
 		case has("diff --git "):
 			oldName, newName = "", ""
+			r.OtherChanges = r.OtherChanges || noHunk
+			noHunk = true
 			if files++; files > maxFiles {
 				return r, refuse(reasonTooLarge)
 			}
@@ -441,15 +448,22 @@ func read(diff []byte) (Reading, error) {
 		case has("rename ", "copy ", "Binary files ", "GIT binary patch"):
 			return r, refuse(reasonRename)
 		case has("--- "):
+			// A new pair of names ends a section that had names and no hunk.
+			r.OtherChanges = r.OtherChanges || noHunk && newName != ""
+			noHunk = true
 			oldName, newName = strings.TrimPrefix(text, "--- "), ""
 		case has("+++ ") && oldName != "":
 			newName = strings.TrimPrefix(text, "+++ ")
-		case has("index ", "new file mode ", "deleted file mode ", "old mode ", "new mode ", "similarity index ", "dissimilarity index ", `\ `):
+		case has("new file mode ", "deleted file mode ", "old mode ", "new mode "):
+			// A mode change is never a step, with or without a hunk.
+			r.OtherChanges = true
+		case has("index ", "similarity index ", "dissimilarity index ", `\ `):
 		case has("@@ "):
 			m := hunkRE.FindStringSubmatch(text)
 			if m == nil || newName == "" {
 				return r, refuse(reasonMalformed)
 			}
+			noHunk = false
 			count := func(s string) int {
 				if s == "" {
 					return 1
@@ -504,5 +518,6 @@ func read(diff []byte) (Reading, error) {
 			return r, refuse(reasonMalformed)
 		}
 	}
+	r.OtherChanges = r.OtherChanges || noHunk
 	return r, nil
 }
