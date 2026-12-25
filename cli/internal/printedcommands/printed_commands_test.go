@@ -286,6 +286,37 @@ type outcome struct {
 	exit  int
 	first string
 	lines []string // every non-blank line of the output, both streams
+	// whole is the output as lines with their indentation and the blank lines
+	// between them (trailing spaces off; no blank line at its start or end):
+	// standard output, then standard error. stdoutLines of them are standard output.
+	whole       []string
+	stdoutLines int
+}
+
+// wholeOutput reads the two streams as one list of lines, stdout first.
+func wholeOutput(stdout, stderr string) ([]string, int) {
+	split := func(s string) []string {
+		var out []string
+		for _, l := range strings.Split(strings.TrimSuffix(s, "\n"), "\n") {
+			out = append(out, strings.TrimRight(l, " \t\r"))
+		}
+		if len(out) == 1 && out[0] == "" {
+			return nil
+		}
+		return out
+	}
+	o, e := split(stdout), split(stderr)
+	all := append(append([]string(nil), o...), e...)
+	lead := 0
+	for lead < len(all) && all[lead] == "" {
+		lead++
+	}
+	all = all[lead:]
+	n := max(len(o)-lead, 0)
+	for len(all) > 0 && all[len(all)-1] == "" {
+		all = all[:len(all)-1]
+	}
+	return all, min(n, len(all))
 }
 
 func compare(it printed, e entry, got outcome, ended bool) string {
@@ -308,7 +339,7 @@ func compare(it printed, e entry, got outcome, ended bool) string {
 		return fmt.Sprintf("%s:%d the page prints an answer, so the note switches off a check that can be made: take the note away\n  %s", it.page, it.line, it.command)
 	}
 	if e.first && !ended && !answerOK(it, got) {
-		return fmt.Sprintf("%s:%d printed output differs: %s\n  page:    %q\n  program: %q\n  %s", it.page, it.line, shownDiff(it.shown, got.lines), it.shown, got.lines, it.command)
+		return fmt.Sprintf("%s:%d printed output differs: %s\n  page:    %q\n  program: %q\n  %s", it.page, it.line, shownDiff(it.shown, got.whole, got.stdoutLines), it.shown, got.whole, it.command)
 	}
 	return ""
 }
@@ -651,28 +682,50 @@ func statedExit(after []string) int {
 // stands for any number of lines. No page uses another mark, so no other is read.
 var ellipsis = regexp.MustCompile(`^\.\.\.$`)
 
-// shownLines are the non-blank lines (trimmed) up to the next printed command;
-// it gives nothing when they hold only ellipses.
+// shownLines are the lines up to the next printed command, with the blank lines
+// between them (none at the start or end) and with the left margin common to
+// all printed lines taken away, so that the indentation inside the block is
+// kept. A line of dots stands as "...". It gives nothing when the lines hold
+// only ellipses.
 func shownLines(lines []string) []string {
 	var out []string
 	real := false
 	for _, l := range lines {
-		l = strings.TrimSpace(l)
-		switch {
-		case isCmd(l):
-			l = ""
-		case l == "":
-			continue
-		case !ellipsis.MatchString(l):
-			real = true
-		}
-		if l == "" {
+		if isCmd(l) {
 			break
+		}
+		l = strings.TrimRight(l, " \t\r")
+		if t := strings.TrimLeft(l, " \t"); t != "" && !ellipsis.MatchString(t) {
+			real = true
 		}
 		out = append(out, l)
 	}
 	if !real {
 		return nil
+	}
+	for len(out) > 0 && strings.TrimSpace(out[0]) == "" {
+		out = out[1:]
+	}
+	for len(out) > 0 && strings.TrimSpace(out[len(out)-1]) == "" {
+		out = out[:len(out)-1]
+	}
+	margin := -1
+	for _, l := range out {
+		t := strings.TrimLeft(l, " \t")
+		if t != "" && !ellipsis.MatchString(t) && (margin < 0 || len(l)-len(t) < margin) {
+			margin = len(l) - len(t)
+		}
+	}
+	for i, l := range out {
+		t := strings.TrimLeft(l, " \t")
+		switch {
+		case t == "":
+			out[i] = ""
+		case ellipsis.MatchString(t):
+			out[i] = "..."
+		default:
+			out[i] = l[min(margin, len(l)-len(t)):]
+		}
 	}
 	return out
 }
@@ -705,8 +758,8 @@ func printedAnswer(blocks []block, bi, li int) []string {
 // firstShown is the first line a page prints that is not an ellipsis.
 func firstShown(shown []string) string {
 	for _, l := range shown {
-		if !ellipsis.MatchString(l) {
-			return l
+		if l != "" && !ellipsis.MatchString(l) {
+			return strings.TrimSpace(l)
 		}
 	}
 	return ""
@@ -1098,35 +1151,46 @@ func runIn(dir, program string, it printed) outcome {
 	if len(lines) > 0 {
 		first = lines[0]
 	}
-	return outcome{exit: code, first: first, lines: lines}
+	whole, nOut := wholeOutput(stdout.String(), stderr.String())
+	return outcome{exit: code, first: first, lines: lines, whole: whole, stdoutLines: nOut}
 }
 
 // answerOK: every line the page prints under the command is a whole line of the
 // output, in the same order. A line that is only an ellipsis stands for any
 // number of lines, also none; nothing else is a wildcard. Without an ellipsis
 // at its start the page begins at the first line of the output, and without
-// one at its end it ends at the last.
+// one at its end it ends at the last. Indentation counts (after the margin the
+// whole printed block has in common is taken away), and so does a blank line
+// between two printed lines: it must stand where the program prints one.
 func answerOK(it printed, got outcome) bool {
-	return shownDiff(it.shown, got.lines) == ""
+	return shownDiff(it.shown, got.whole, got.stdoutLines) == ""
 }
 
-// shownDiff is "" when shown holds in lines, else the first place it does not.
-func shownDiff(shown, lines []string) string {
+// shownDiff is "" when shown holds in lines (the first nOut of them are
+// standard output, the rest standard error), else the first place it does not.
+func shownDiff(shown, lines []string, nOut int) string {
 	var segs [][]string
 	var cur []string
+	flush := func() {
+		for len(cur) > 0 && cur[0] == "" {
+			cur = cur[1:]
+		}
+		for len(cur) > 0 && cur[len(cur)-1] == "" {
+			cur = cur[:len(cur)-1]
+		}
+		if len(cur) > 0 {
+			segs = append(segs, cur)
+		}
+		cur = nil
+	}
 	for _, l := range shown {
 		if ellipsis.MatchString(l) {
-			if len(cur) > 0 {
-				segs = append(segs, cur)
-				cur = nil
-			}
+			flush()
 			continue
 		}
 		cur = append(cur, l)
 	}
-	if len(cur) > 0 {
-		segs = append(segs, cur)
-	}
+	flush()
 	if len(segs) == 0 {
 		return ""
 	}
@@ -1161,7 +1225,7 @@ func shownDiff(shown, lines []string) string {
 			pos = at + len(seg)
 			continue
 		}
-		return describeMiss(seg, lines, pos, first, last)
+		return describeMiss(seg, lines, pos, nOut, first, last)
 	}
 	return ""
 }
@@ -1192,7 +1256,18 @@ func sameLines(page, got []string) bool {
 
 // describeMiss names the first printed line of seg that does not stand where
 // the segment has to stand, and the line the program has there.
-func describeMiss(seg, lines []string, pos int, first, last bool) string {
+func describeMiss(seg, lines []string, pos, nOut int, first, last bool) string {
+	msg, idx := missText(seg, lines, pos, first, last)
+	if nOut < len(lines) && idx >= nOut {
+		msg += " (the output is read as stdout first, then stderr)"
+	}
+	return msg
+}
+
+// missText gives the words of the miss and the index of the first line of the
+// output that is involved in it.
+func missText(seg, lines []string, pos int, first, last bool) (string, int) {
+	const fix = "add a line of three dots where lines are left out"
 	best, bestN := pos, 0
 	for p := pos; p <= len(lines); p++ {
 		if first && p > 0 || !first && last && p != max(len(lines)-len(seg), pos) {
@@ -1206,14 +1281,29 @@ func describeMiss(seg, lines []string, pos int, first, last bool) string {
 			best, bestN = p, n
 		}
 	}
-	if bestN == len(seg) {
-		return fmt.Sprintf("the page ends or begins where the program goes on (page %d line(s) there, program %d line(s) in all)", len(seg), len(lines))
+	idx := best + bestN
+	if bestN == len(seg) && idx < len(lines) {
+		return fmt.Sprintf("the page ends before the output ends: %s (the next output line is %q)", fix, lines[idx]), idx
+	}
+	if first && bestN == 0 {
+		for q := 1; q < len(lines); q++ {
+			if sameLine(seg[0], lines[q]) {
+				return fmt.Sprintf("the page begins after the start of the output: %s (the output starts with %q)", fix, lines[0]), 0
+			}
+		}
+	}
+	if last && !first {
+		for q := pos; q < len(lines)-1; q++ {
+			if sameLine(seg[len(seg)-1], lines[q]) {
+				return fmt.Sprintf("the page ends before the output ends: %s (the next output line is %q)", fix, lines[q+1]), q + 1
+			}
+		}
 	}
 	got := "(the output ends)"
-	if best+bestN < len(lines) {
-		got = strconv.Quote(lines[best+bestN])
+	if idx < len(lines) {
+		got = strconv.Quote(lines[idx])
 	}
-	return fmt.Sprintf("page line %q is not what the program prints there: %s", seg[bestN], got)
+	return fmt.Sprintf("page line %q is not what the program prints there: %s", seg[bestN], got), idx
 }
 
 // prepare creates the files the page gives, in dir: heredoc files of the
