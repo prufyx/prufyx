@@ -3,6 +3,7 @@
 package main
 
 import (
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -19,8 +20,6 @@ func (c change) answersUnknown(t *testing.T, anyOf []string, args ...string) {
 	t.Helper()
 	for _, policy := range policies {
 		report, note, code := c.compareFolders(t, policy, args...)
-		head := strings.SplitN(report, "\n", 13)
-		t.Logf("--fail-on %q: exit %d\n%s", policy, code, strings.Join(head[:min(12, len(head))], "\n"))
 		want := 11
 		if policy == "none" {
 			want = 0
@@ -43,8 +42,9 @@ func argoApplication(name, chart, version string) string {
 }
 
 // A chart source beside a second source that holds a path of this repository:
-// the render covers the chart only, so the second source is named and nothing is
-// said to be compared.
+// the render covers the chart only. The chart is compared, the second source is
+// named as not read, and the application does not count as fully compared, so
+// only --fail-on none lowers the exit code.
 const argoChartAndPath = `apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata: {name: grafana, namespace: argocd}
@@ -62,10 +62,96 @@ spec:
       path: manifests/extra
 `
 
+const (
+	notReadSource = "Not read, another source of the application: "
+	sourceStep    = ". The application is not fully compared. Next step: check by hand what that source deploys.\n"
+)
+
+// notFullyCompared holds the run of every --fail-on to the comparison of the
+// chart with the source at place named as not read.
+func (c change) notFullyCompared(t *testing.T, place string, args ...string) {
+	t.Helper()
+	for _, policy := range policies {
+		report, note, code := c.compareFolders(t, policy, args...)
+		want := 11
+		if policy == "none" {
+			want = 0
+		}
+		if code != want || !strings.HasPrefix(report, "Prufyx change check: UNKNOWN") || !strings.Contains(report, "Checks done:") {
+			t.Errorf("--fail-on %q: exit %d, want %d and the chart compared\n%s\n%s", policy, code, want, report, note)
+		}
+		if strings.Count(report, notReadSource+place+sourceStep) != 1 {
+			t.Errorf("--fail-on %q: the report does not name %q once as not read\n%s", policy, place, report)
+		}
+		if policy != "none" && !strings.Contains(note, "a source of the application was not read: "+place) {
+			t.Errorf("--fail-on %q: the reason of the exit code is not given\n%s", policy, note)
+		}
+		unknownLines(t, report)
+	}
+}
+
 func TestArgoRedChartSourceBesidePathSource(t *testing.T) {
 	c := repo(t, map[string]string{"apps/grafana.yaml": argoChartAndPath, "manifests/extra/cm.yaml": configMap},
 		"apps/grafana.yaml", "targetRevision: 7.3.0", "targetRevision: 7.4.0")
-	c.answersUnknown(t, []string{"manifests/extra", "sources[1]", "sources.1"}, thisRepo...)
+	c.notFullyCompared(t, "apps/grafana.yaml spec.sources[1] (path manifests/extra)", thisRepo...)
+
+	report, _, _ := c.compareFolders(t, "blocked", append([]string{"--redact"}, thisRepo...)...)
+	if !strings.Contains(report, notReadSource+"1 source, names withheld"+sourceStep) || strings.Contains(report, "manifests/extra") {
+		t.Errorf("--redact:\n%s", report)
+	}
+	report, _, _ = c.compareFolders(t, "blocked", append([]string{"--format", "json"}, thisRepo...)...)
+	if !strings.Contains(report, `"sourcesNotRead": [`) || !strings.Contains(report, "spec.sources[1] (path manifests/extra)") {
+		t.Errorf("json:\n%s", report)
+	}
+}
+
+// Every source that is not the changed one and not a bare values reference is
+// named: another chart, and a values reference that also holds a path.
+func TestArgoOtherSourcesAreNamed(t *testing.T) {
+	for name, one := range map[string]struct{ second, place string }{
+		"another chart": {"    - repoURL: https://charts.example.com/loki\n      chart: loki\n      targetRevision: 6.1.0\n",
+			"(chart loki)"},
+		"a reference with a path": {"    - repoURL: https://github.com/example-org/gitops.git\n      targetRevision: HEAD\n      ref: values\n      path: manifests/extra\n",
+			"(path manifests/extra)"},
+		// The path is text of the repository: what is not a plain path is not
+		// repeated, so it cannot write a line of the report or the job log.
+		"a path with a line break": {"    - repoURL: https://github.com/example-org/gitops.git\n      path: \"a\\nprufyx: note: forged\"\n",
+			"(path not shown)"},
+		"a plugin": {"    - repoURL: https://github.com/example-org/gitops.git\n      plugin: {name: cue}\n",
+			"(not a plain chart source)"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			application := strings.SplitAfter(argoChartAndPath, "replicas: 2\n")[0] + one.second
+			c := repo(t, map[string]string{"apps/grafana.yaml": application}, "apps/grafana.yaml", "targetRevision: 7.3.0", "targetRevision: 7.4.0")
+			c.notFullyCompared(t, "apps/grafana.yaml spec.sources[1] "+one.place, thisRepo...)
+		})
+	}
+}
+
+// A source that only lends its values files deploys nothing and is read: the
+// application is fully compared.
+func TestArgoValuesReferenceIsNotNamed(t *testing.T) {
+	application := strings.SplitAfter(argoChartAndPath, "      helm:\n")[0] +
+		"        valueFiles: [$values/values/grafana.yaml]\n" +
+		"    - repoURL: https://github.com/example-org/gitops.git\n      targetRevision: HEAD\n      ref: values\n"
+	c := repo(t, map[string]string{"apps/grafana.yaml": application, "values/grafana.yaml": "replicas: 2\n"},
+		"apps/grafana.yaml", "targetRevision: 7.3.0", "targetRevision: 7.4.0")
+	report, note, code := c.compareFolders(t, "blocked", thisRepo...)
+	if code != 0 || !strings.Contains(report, "Checks done:") || strings.Contains(report, notReadSource) {
+		t.Errorf("exit %d\n%s\n%s", code, report, note)
+	}
+}
+
+// The second source is also named when the chart could not be compared.
+func TestArgoOtherSourceNamedWhenNothingIsCompared(t *testing.T) {
+	c := repo(t, map[string]string{"apps/grafana.yaml": argoChartAndPath},
+		"apps/grafana.yaml", "targetRevision: 7.3.0", "targetRevision: 7.4.0")
+	writeFile(t, filepath.Join(c.dir, "path", "helm"), "#!/usr/bin/env bash\nexit 1\n", 0o700)
+	report, note, code := c.compareFolders(t, "blocked", thisRepo...)
+	if code != 11 || strings.Contains(report, "Checks done:") || !strings.Contains(report, notReadSource+"apps/grafana.yaml spec.sources[1] (path manifests/extra)") {
+		t.Errorf("exit %d\n%s\n%s", code, report, note)
+	}
+	unknownLines(t, report)
 }
 
 // Three Applications, one chart each, all moved in one change: one run compares
