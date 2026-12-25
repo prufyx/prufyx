@@ -413,7 +413,7 @@ test cluster and will not certify an upgrade of yours.
 <!-- coverage:begin -->
 Generated on 2026-12-24 by `scripts/readme-coverage.sh` (do not edit this block by hand).
 
-**Is your project in?** Open the list below and search for its name. The column Decided says how many of its counted upgrades (the last five minor ones, or fewer if it has fewer) are decided. `prufyx catalog checks --project NAME` shows its rules; an upgrade can be decided without one. Where nothing decides, the answer is `UNKNOWN`.
+**Is your project in?** Search the list below for its name. The column Decided says how many of its counted upgrades (the last five minor ones, or fewer if it has fewer) are decided. If it is not in the list, ask `prufyx catalog checks --project NAME`; a name it does not know is refused. Some decided upgrades have no rule. Where nothing decides, the answer is `UNKNOWN`.
 
 | What | Count |
 | --- | --- |
@@ -441,7 +441,7 @@ Dates: 9 projects were appended to the snapshot with their own capture dates; th
 | Projects catalogued with retained public sources | 58 (12 of them source-only, no check) |
 | Projects with reviewed CRD targets (a reviewed `crd.custom_resource_versions` target) | 118 |
 
-The counted upgrades are the last five minor upgrades of each of the 258 projects of the release-line snapshot that the table does not mark as community (1216 upgrades between consecutive release lines); they are counted, not checked one by one. Each upgrade is counted once, under its strongest kind, in this order: decided, then Kubernetes API version checks only, then exact pair only, then listed only, then no answer yet. Only decided is called decided: a valid rule or attestation covers every version of both release lines. Kubernetes API version checks only is an answer from the Kubernetes served-API family alone. Exact pair only is a rule for one exact version pair only. Listed only is listed, not judged: the change is listed, the answer is ATTENTION, never PASS. No answer yet is a gap, with its reason. There is no total over the kinds.
+The counted upgrades are the last five minor upgrades of each of the 258 projects of the release-line snapshot that the table does not mark as community (1216 upgrades between consecutive release lines); they are counted, not checked one by one. Each upgrade is counted once, under its strongest kind, in this order: decided, then Kubernetes API version checks only, then exact pair only, then listed only, then no answer yet. Only decided is called decided: a valid rule or attestation covers every version of both release lines. Kubernetes API version checks only is an answer from the Kubernetes served-API family alone. Exact pair only is a rule for one exact version pair only. Listed only is listed, not judged: the change is listed, the answer is ATTENTION, never PASS. No answer yet is a gap, with its reason. The kinds are different answers. They are added up only to show that no upgrade is left out; there is no share over them.
 
 Decided: 116 of 1216 upgrades. Of all upgrades, 1061 belong to 221 projects whose release list is known but that have no decided upgrade. 5 of the 1216 upgrades are Kubernetes API version checks only, counted separately.
 

@@ -279,6 +279,7 @@ func readmeDeltas(ctx context.Context, r repo, base, head string) ([]ReadmeDelta
 		}
 		sides[i] = rows
 	}
+	notes := carryLegacyRows(sides[0], sides[1])
 	labels := map[string]bool{}
 	for l := range sides[0] {
 		labels[l] = true
@@ -302,6 +303,63 @@ func readmeDeltas(ctx context.Context, r repo, base, head string) ([]ReadmeDelta
 		}
 		out = append(out, d)
 	}
+	out = append(out, notes...)
 	sort.Slice(out, func(i, j int) bool { return out[i].Label < out[j].Label })
 	return out, nil
+}
+
+const rowNotCompared = "row renamed or gone, not compared"
+
+// legacyReadmeLabels maps a label of the coverage table before the short block
+// to the label of the same row today. An entry stands only where the figure
+// means the same; the value format is unchanged.
+var legacyReadmeLabels = map[string]string{
+	"CNCF source rules, active":            "Active rules for projects of the main rule pack",
+	"Rules for further, non-CNCF projects": "Active rules for other projects",
+	"Projects with a rule or attestation that decides at least one of their last five minor upgrades (A, B or S below), among the projects of the release-line snapshot that the table does not mark as community": "Projects with a rule or attestation that decides at least one of their last five minor upgrades (decided or exact pair only), among the projects of the release-line snapshot that the table does not mark as community",
+}
+
+// retiredReadmeLabels are old labels with no row of the same meaning today.
+// Such a row is named in the packet, never a decrease and never silent.
+var retiredReadmeLabels = map[string]string{
+	// The header cell of the old table was read as a row.
+	"Executable rules": rowNotCompared,
+}
+
+// carryLegacyRows moves the value of an old label of base to its new label
+// when head has the new label and not the old one, so that the two are compared
+// as one row. An old label that is retired and missing in head leaves base and
+// is returned as a named, uncompared row. Anything else is left alone: a row
+// that is gone without a mapping is still a decrease.
+func carryLegacyRows(base, head map[string]string) []ReadmeDelta {
+	for old, now := range legacyReadmeLabels {
+		v, ok := base[old]
+		if !ok {
+			continue
+		}
+		if _, still := head[old]; still {
+			continue
+		}
+		if _, taken := base[now]; taken {
+			continue
+		}
+		if _, there := head[now]; !there {
+			continue
+		}
+		base[now] = v
+		delete(base, old)
+	}
+	var notes []ReadmeDelta
+	for old, note := range retiredReadmeLabels {
+		v, ok := base[old]
+		if !ok {
+			continue
+		}
+		if _, still := head[old]; still {
+			continue
+		}
+		delete(base, old)
+		notes = append(notes, ReadmeDelta{Label: old, Before: v, Note: note})
+	}
+	return notes
 }
