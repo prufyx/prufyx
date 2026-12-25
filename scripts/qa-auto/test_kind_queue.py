@@ -11,6 +11,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 QUEUE = HERE / "kind_queue.py"
@@ -77,6 +78,23 @@ case "$behave" in
   *) echo "verdict: agree"; exit 0 ;;
 esac
 """
+
+
+# the step script picks the node image by the machine it runs on, and the committed entries and the pins of a
+# Kubernetes line are given for amd64 only: a test that asks whether an entry is complete says that it asks about amd64
+AMD64_UNAME = "#!/bin/sh\necho x86_64\n"
+
+
+def as_amd64(case):
+    """For a test that runs the step script with this process's environment: uname answers x86_64 until it ends."""
+    tmp = tempfile.TemporaryDirectory()
+    case.addCleanup(tmp.cleanup)
+    uname = Path(tmp.name) / "uname"
+    uname.write_text(AMD64_UNAME)
+    uname.chmod(0o700)
+    patched = mock.patch.dict(os.environ, {"PATH": tmp.name + os.pathsep + os.environ["PATH"]})
+    patched.start()
+    case.addCleanup(patched.stop)
 
 
 def entry(step_id, **change):
@@ -1023,6 +1041,8 @@ class RealStepScript(Base):
         _, entries = kind_queue.apply_rows(kind_queue.read_queue(COMMITTED), rows)
         steps = self.dir / "entries.json"
         steps.write_text(json.dumps({"schema": "prufyx.io/kind-step-steps/v1", "steps": list(entries.values())}))
+        (self.bin / "uname").unlink()  # a link to the host's own
+        self.executable("uname", AMD64_UNAME)
         complete = 0
         for step_id, one in entries.items():
             r = subprocess.run([str(self.bin / "bash"), str(HERE / "kind_step.sh"), "--step", step_id, "--dry-run",

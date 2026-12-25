@@ -10,6 +10,7 @@ from unittest import mock
 import kind_found
 import kind_lane
 import kind_queue
+import test_kind_queue as base
 
 HERE = Path(__file__).resolve().parent
 SHA, SHB = "sha256:" + "a" * 64, "sha256:" + "b" * 64
@@ -144,6 +145,7 @@ class Convert(unittest.TestCase):
         self.assertIn("not cover", self.left(record(), steps=steps))
 
     def test_the_step_script_has_every_value_of_an_entry(self):
+        base.as_amd64(self)
         for one in (record(), record(manifest("1.0.3"), manifest("1.1.0"))):
             self.assertTrue(kind_found.complete(self.convert([one])[0]["demo.1.0-to-1.1"]))
 

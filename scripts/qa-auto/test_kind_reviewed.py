@@ -24,6 +24,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import kind_queue as kq  # noqa: E402
 import kind_requests  # noqa: E402
+import test_kind_queue as base  # noqa: E402
 
 SIDES = ("from", "to")
 CHART_TYPE = "application/vnd.cncf.helm.chart.content.v1.tar+gzip"
@@ -56,6 +57,7 @@ class Reviewed(unittest.TestCase):
         # as the queue hands them to the step script: project, repository and answer are the queue's own
         loaded = kq.load(kq.arguments(["--out", "unused", "--base-inputs", "none"]))[2]
         entries = [loaded[one["id"]] for one in reviewed()]
+        base.as_amd64(self)
         with tempfile.TemporaryDirectory() as tmp:
             steps = Path(tmp) / "steps.json"
             steps.write_text(json.dumps({"schema": kq.INPUTS_SCHEMA, "steps": entries}))
