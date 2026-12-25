@@ -228,7 +228,7 @@ upgrade step passes under every value, unless `--to` is given and a manifest in
 it uses an API version the target does not serve. When nothing was compared the report says so. A job
 that does not fail is not a pass.
 
-Of your values the report prints only those of the closed list in [render-compare.md](render-compare.md): image references, apiVersion and kind, and numbers, switches, quantities and fixed words in fields the Kubernetes API defines. `--redact` leaves changed values out.
+Of your values the report prints only those of the closed list in [render-compare.md](render-compare.md): the image references of containers, apiVersion and kind, and numbers, switches, quantities and fixed words in fields the Kubernetes API defines. `--redact` leaves changed values out.
 Flag names and environment variable names can be printed.
 
 ## What it reads
