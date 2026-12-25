@@ -82,7 +82,7 @@ func runProjectChecks(report *scanreport.Report, manifests intake.Workspace, u U
 		if identity.Project != u.Component || identity.Kind != "" {
 			continue
 		}
-		toTarget = toTarget || identity.To == u.target
+		toTarget = toTarget || identity.Transition().MatchesTo(u.target)
 		if u.current != "" && identity.Transition().Match(u.current, u.target) != constraintengine.MatchNone {
 			rules = append(rules, identity)
 		}
