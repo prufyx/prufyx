@@ -267,7 +267,9 @@ func TestScanRunsTheMariaDBOperatorFieldChecksOnTheResource(t *testing.T) {
 		return "apiVersion: k8s.mariadb.com/v1alpha1\nkind: MariaDB\nmetadata: {name: db, namespace: data}\nspec: " + spec + "\n"
 	}
 	requireBlocked(t, projectScan(t, map[string]string{"a.yaml": resource("{maxScale: {enabled: true}}")}, upgrade...), mariaMaxScaleRule)
-	requireUnread(t, projectScan(t, map[string]string{"a.yaml": resource("{replicas: 3}")}, upgrade...), "found nothing to block", "--mariadb-resource FILE")
+	// The pair's order limit withholds every pass, so a clean resource is read
+	// and left open.
+	requireUnread(t, projectScan(t, map[string]string{"a.yaml": resource("{replicas: 3}")}, upgrade...), "neither blocked nor passed", "--mariadb-resource FILE")
 	requireUnread(t, projectScan(t, map[string]string{"a.yaml": listedConfigMap}, upgrade...), "--mariadb-resource FILE")
 }
 

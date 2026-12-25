@@ -46,6 +46,7 @@ const (
 	unreadShape           = "the configuration was found but the check cannot read it exactly (form, version pair or an omitted setting)"
 	unreadNoResource      = "no MariaDB resource of k8s.mariadb.com is in the input"
 	unreadNothingBlocking = "what the workload reads was read and this rule found nothing to block, which is not a pass"
+	unreadNoAnswer        = "what the workload reads was read; the rule neither blocked nor passed"
 )
 
 // projectReading is one set of facts read from the manifests: the canonical
@@ -158,7 +159,9 @@ func runProjectChecks(report *scanreport.Report, manifests intake.Workspace, u U
 				case reasonOutcomes[claim.ReasonCode].gap == scanreport.GapEvidenceExpired:
 					report.Gaps = append(report.Gaps, scanreport.NewGap(u.Component, nil, scanreport.GapEvidenceExpired, rule.RuleID, claim.ReasonCode))
 				default:
-					leave(rule.RuleID, unreadShape)
+					// The facts were read, and the engine still gives no
+					// answer (an order limit withholds every pass, say).
+					leave(rule.RuleID, unreadNoAnswer+" ("+claim.ReasonCode+")")
 				}
 			}
 			if !decided {
