@@ -18,10 +18,44 @@ func TestPublicationFloorIsAVersionAtOrAboveTheOtherFloors(t *testing.T) {
 	if !buildidentity.ValidVersion(PublicationClientFloor) {
 		t.Fatalf("floor %q is not a version", PublicationClientFloor)
 	}
-	for name, other := range map[string]string{"listed family": ListedFamilyFloor, "community targets": CommunityTargetFloor, "provider facts": ProviderFactsMinClientVersion, "pinned lease": PinnedLeaseMinClientVersion} {
+	for name, other := range map[string]string{"listed family": ListedFamilyFloor, "community targets": CommunityTargetFloor, "provider facts": ProviderFactsMinClientVersion} {
 		if !buildidentity.AtLeast(PublicationClientFloor, other) {
 			t.Errorf("the publication floor %s is below the %s floor %s", PublicationClientFloor, name, other)
 		}
+	}
+}
+
+// The pinned-lease door is closed on purpose (lease.go): the knowledge gate
+// admits a pinned rule only when the oldest supported client of the base and
+// of the head is at least PinnedLeaseMinClientVersion, using this very
+// comparison. No pin that exists or can follow from later releases reaches it,
+// so the pin moving to beta.3 or far beyond opens nothing. Opening the door is
+// a decision of its own and changes this test with it.
+func TestPinnedLeaseDoorIsClosed(t *testing.T) {
+	t.Parallel()
+	if !buildidentity.ValidVersion(PinnedLeaseMinClientVersion) {
+		t.Fatalf("the pinned-lease floor %q is not a version", PinnedLeaseMinClientVersion)
+	}
+	pins := []string{PublicationClientFloor, "v0.1.0-beta.3", "v0.1.0-beta.4", "v0.1.0-beta.100", "v0.1.0", "v0.2.0", "v1.0.0", "v2.5.7", "v99.99.99", "v998.999.999"}
+	// The pin the repository holds now, and the one the community floor tests read.
+	pins = append(pins, communityPinVersion(t))
+	for _, pin := range pins {
+		if !buildidentity.ValidVersion(pin) {
+			t.Fatalf("pin %q is not a version", pin)
+		}
+		if buildidentity.AtLeast(pin, PinnedLeaseMinClientVersion) {
+			t.Errorf("a pin at %s reaches the pinned-lease floor %s: the door is open; opening it is a decision of its own", pin, PinnedLeaseMinClientVersion)
+		}
+	}
+	// A pin that cannot be read never reaches it either (the gate refuses).
+	for _, pin := range []string{"", "latest", "v1", "0.1.0-beta.3"} {
+		if buildidentity.AtLeast(pin, PinnedLeaseMinClientVersion) {
+			t.Errorf("an unreadable pin %q reaches the pinned-lease floor", pin)
+		}
+	}
+	// The floor is above the version this build publishes for.
+	if buildidentity.AtLeast(PublicationClientFloor, PinnedLeaseMinClientVersion) {
+		t.Errorf("the publication floor %s reaches the pinned-lease floor %s", PublicationClientFloor, PinnedLeaseMinClientVersion)
 	}
 }
 
