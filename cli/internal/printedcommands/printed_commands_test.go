@@ -114,7 +114,7 @@ func TestPrintedCommandsRunAsPrinted(t *testing.T) {
 	}
 	failures, notCompared := checkRuns(cli, program, items, list, ended)
 	if ended {
-		t.Logf("the embedded knowledge ends %s and today is on or after it: %d runs that promise exit 0 are not compared", end, notCompared)
+		t.Logf("the embedded knowledge ends %s and today is on or after it: %d runs that promise exit 0 are not compared and no first line is compared; exit codes still are", end, notCompared)
 	}
 	if m := runsHeader(string(raw), list); m != "" {
 		failures = append(failures, m)
@@ -171,7 +171,7 @@ func checkRuns(cli, program string, items []printed, list map[string]entry, ende
 			gate <- struct{}{}
 			defer func() { <-gate }()
 			got := execute(cli, program, it)
-			if msg := compare(it, e, got); msg != "" {
+			if msg := compare(it, e, got, ended); msg != "" {
 				mu.Lock()
 				failures = append(failures, msg)
 				mu.Unlock()
@@ -216,7 +216,7 @@ type outcome struct {
 	lines []string // every non-blank line of the output, both streams
 }
 
-func compare(it printed, e entry, got outcome) string {
+func compare(it printed, e entry, got outcome, ended bool) string {
 	if got.err != "" {
 		return fmt.Sprintf("%s:%d cannot run as printed: %s\n  %s", it.page, it.line, got.err, it.command)
 	}
@@ -232,7 +232,7 @@ func compare(it printed, e entry, got outcome) string {
 	if it.answer != "" && !e.first {
 		return fmt.Sprintf("%s:%d the page prints an answer, so the note switches off a check that can be made: take the note away\n  %s", it.page, it.line, it.command)
 	}
-	if e.first && !answerOK(it, got) {
+	if e.first && !ended && !answerOK(it, got) {
 		return fmt.Sprintf("%s:%d first line differs.\n  page:    %q\n  program: %q\n  %s", it.page, it.line, it.answer, got.first, it.command)
 	}
 	return ""
@@ -615,7 +615,7 @@ func regenerate(cli, program, name string, items []printed) (string, []string, i
 		os.RemoveAll(dir)
 		switch {
 		case listed && o.verb == "run":
-			if msg := compare(it, o, got); msg != "" {
+			if msg := compare(it, o, got, false); msg != "" {
 				problems = append(problems, fmt.Sprintf("%s:%d the page promises exit %d, the program gives %d (first line %q): %s", it.page, it.line, o.exit, got.exit, got.first, msg))
 			}
 			line("run", strconv.Itoa(o.exit), o.reason)
