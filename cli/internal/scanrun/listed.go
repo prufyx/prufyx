@@ -41,9 +41,13 @@ func addSetAside(report *scanreport.Report, u UnknownComponent) {
 		key = scanreport.GapNoScanKnowledgeProjectCheck
 	}
 	report.Gaps = append(report.Gaps, scanreport.NewGap(u.Component, nil, key, u.Component, spanOf(u)))
-	// The missing knowledge says nothing about the order of versions. When
-	// the project has an upgrade order limit that the asked step does not
-	// keep, the limit is named too, as check project names it.
+	addOrderLimit(report, u)
+}
+
+// addOrderLimit names the upgrade order limit that the asked step does not
+// keep, as check project names it. Neither missing knowledge nor a project
+// check says anything about the order of versions, so both paths call it.
+func addOrderLimit(report *scanreport.Report, u UnknownComponent) {
 	if why, broken := setAsideOrderLimit(u); broken {
 		report.Gaps = append(report.Gaps, scanreport.NewGap(u.Component, nil, scanreport.GapUpgradeOrderLimit, why))
 	}

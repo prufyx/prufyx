@@ -642,6 +642,8 @@ func Run(request Request, options Options) (Result, error) {
 			}
 			if !ran {
 				addSetAside(&report, u)
+			} else {
+				addOrderLimit(&report, u)
 			}
 		}
 	}
