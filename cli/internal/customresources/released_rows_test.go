@@ -32,13 +32,15 @@ import (
 //
 //	released_rows_v0.1.0-beta.1.ndjson          every row of v0.1.0-beta.1
 //	released_rows_v0.1.0-beta.2_added.ndjson    rows v0.1.0-beta.2 added to those
+//	released_rows_v0.1.0-beta.3_added.ndjson    rows v0.1.0-beta.3 added to both
 //
 // They were made from the table.json of each tag with
 //
 //	git show <tag>:cli/internal/customresources/table.json | jq -c '.projects[] |
 //	  {slug, groups: [.groups[] | ({name} + (if .kinds then {kinds} else {} end))]}'
 //
-// (for beta.2 only the lines that are not in the beta.1 output). Nothing else
+// (for beta.2 and beta.3 only the lines that are not in the output of the
+// release before). Nothing else
 // is read from the table: provenance, component and fact names are not rows
 // in this sense. A release that adds rows adds its own file; no line is ever
 // edited or removed.
@@ -144,7 +146,7 @@ func lostRows(index Index, rows []releasedRow) []string {
 }
 
 func releasedRowFiles() []string {
-	return []string{"released_rows_v0.1.0-beta.1.ndjson", "released_rows_v0.1.0-beta.2_added.ndjson"}
+	return []string{"released_rows_v0.1.0-beta.1.ndjson", "released_rows_v0.1.0-beta.2_added.ndjson", "released_rows_v0.1.0-beta.3_added.ndjson"}
 }
 
 func readReleasedRows(t *testing.T, name string) []releasedRow {
