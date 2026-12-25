@@ -243,7 +243,7 @@ func TestNeutralItemsAreNeverErrors(t *testing.T) {
 	if len(log.Runs[0].Results) != len(report.Gaps) {
 		t.Fatalf("%d results for %d gaps", len(log.Runs[0].Results), len(report.Gaps))
 	}
-	want := map[string]string{kindGap: "warning", kindUnsupported: "warning", kindNotice: "note", kindLead: "note"}
+	want := map[string]string{kindGap: "warning", kindUnsupported: "warning", kindNotice: "note", kindLead: "note", kindDropped: "warning"}
 	seen := map[string]int{}
 	for _, n := range log.Runs[0].Invocations[0].Notifications {
 		if n.Level != want[n.Properties.Kind] {
@@ -251,7 +251,7 @@ func TestNeutralItemsAreNeverErrors(t *testing.T) {
 		}
 		seen[n.Properties.Kind]++
 	}
-	if seen[kindGap] != 3 || seen[kindNotice] != 2 || seen[kindLead] != 1 || seen[kindUnsupported] != 1 {
+	if seen[kindGap] != 3 || seen[kindNotice] != 2 || seen[kindLead] != 1 || seen[kindUnsupported] != 1 || seen[kindDropped] != 1 {
 		t.Fatalf("notifications %v", seen)
 	}
 }
@@ -304,7 +304,7 @@ func TestSARIFCounts(t *testing.T) {
 			results++
 			ids[gapRuleID(g)] = true
 		}
-		notifications := len(f.report.Gaps) + len(f.report.Notices) + len(f.report.Leads) + len(f.report.Unsupported)
+		notifications := len(f.report.Gaps) + len(f.report.Notices) + len(f.report.Leads) + len(f.report.Unsupported) + len(droppedDocuments(f.report))
 		if len(run.Results) != results || len(run.Invocations[0].Notifications) != notifications || len(run.Tool.Driver.Rules) != len(ids) {
 			t.Errorf("%s: results %d/%d notifications %d/%d rules %d/%d", f.name, len(run.Results), results, len(run.Invocations[0].Notifications), notifications, len(run.Tool.Driver.Rules), len(ids))
 		}
