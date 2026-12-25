@@ -125,6 +125,9 @@ func (c *comparison) fixedStep(f fixedfields.Finding, old, next *Place) string {
 	switch {
 	case f.Repeated && c.in.ClusterMatchesOld && !c.renderedForTarget():
 		return c.renderAgain() + "\nif it is then BLOCKED: " + first
+	case !f.Repeated && c.in.OldAgain != nil:
+		// A second render was given: it is not to be added, it lacks the object.
+		return c.compareOld() + ": --old-again does not hold this object once; render both the same way and run again\nif it is then BLOCKED: " + first
 	case !f.Repeated:
 		return c.secondRender() + "\nif it is then BLOCKED: " + first
 	case !c.in.ClusterMatchesOld:
