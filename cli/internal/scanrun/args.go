@@ -84,8 +84,8 @@ const (
 // version the target no longer serves) or a REMOVED_IN_TARGET gap (they use
 // something else it removed) always keeps its verdict code: those are the
 // gaps the GitHub Action also fails on, whatever fail-on says. An UNKNOWN report
-// that checked nothing of the input keeps exit 11 under blocked too: only none
-// passes it.
+// that checked nothing of the input, or that has a template document not read in
+// full, keeps exit 11 under blocked too: only none passes it.
 func (r Request) ExitCode(report scanreport.Report, verdict int) int {
 	if verdict == scanreport.ExitPass || ReportHasNotServedGap(report) {
 		return verdict
@@ -93,7 +93,7 @@ func (r Request) ExitCode(report scanreport.Report, verdict int) int {
 	switch {
 	case r.FailOn == FailOnNone:
 		return scanreport.ExitPass
-	case r.FailOn == FailOnBlocked && verdict == scanreport.ExitUnknown && !report.Summary.NothingChecked:
+	case r.FailOn == FailOnBlocked && verdict == scanreport.ExitUnknown && !report.Summary.NothingChecked && report.Summary.UnrenderedDocuments == 0:
 		return scanreport.ExitPass
 	}
 	return verdict

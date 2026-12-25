@@ -974,7 +974,11 @@ func splitConfigDocuments(workspace intake.Workspace, report *scanreport.Report,
 		manifests.Documents = append(manifests.Documents, document)
 	}
 	for _, omission := range workspace.Omissions {
-		report.Omitted = append(report.Omitted, omitted(omission.Source, string(omission.Reason)))
+		entry := omitted(omission.Source, string(omission.Reason))
+		if cncfprepare.ValidObjectIdentity(omission.APIVersion, omission.Kind) {
+			entry.APIVersion, entry.Kind = omission.APIVersion, omission.Kind
+		}
+		report.Omitted = append(report.Omitted, entry)
 	}
 	return manifests
 }

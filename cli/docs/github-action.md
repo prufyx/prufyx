@@ -121,7 +121,10 @@ confirm the gap the action reads a JSON report (the report itself when
 confirming scan does not exit `11`, the step fails rather than passing. The gap
 `REMOVED_IN_TARGET` (something else the target removed, see
 [scan.md](scan.md#removed-things-other-than-api-versions)) fails the step in the
-same way. The default `fail-on` already stops the job until a person has reviewed
+same way. So does a template document or file that no check read
+(`summary.unrenderedDocuments` in the JSON report; an older installed release
+does not write it): render the manifests and scan the output.
+The default `fail-on` already stops the job until a person has reviewed
 the gaps (see [answers and exit codes](scan.md#answers-and-exit-codes)).
 Invalid input (exit `2`) and a knowledge integrity failure (exit `3`) always
 fail the step, whatever `fail-on` says. Because `scan` rarely answers PASS

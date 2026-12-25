@@ -134,6 +134,9 @@ at all (an empty directory) is refused with exit `2`, as before.
 - A report with a gap `REMOVED_IN_TARGET` (the manifests use something else the
   target removed, see [scan.md](scan.md#removed-things-other-than-api-versions))
   keeps its exit code in the same way.
+- `--fail-on blocked` also keeps exit `11` when a template document or file was
+  not read at all (`summary.unrenderedDocuments`). A document that is partly
+  read (removed-API check only) does not.
 - Usage (`2`) and integrity (`3`) errors are never changed.
 
 ## `--strict-exit`

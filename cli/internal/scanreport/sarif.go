@@ -67,6 +67,7 @@ const (
 	kindNotice      = "notice"
 	kindLead        = "lead"
 	kindUnsupported = "unsupported"
+	kindDropped     = "dropped-document"
 )
 
 type sarifLog struct {
@@ -573,6 +574,19 @@ func sarifNotifications(report Report, index map[string]int) []sarifNotification
 			Level: sarifNote, Message: sarifText{cut(fmt.Sprintf(labelLeadMessage, l.Text), sarifMessageMax)},
 			Descriptor: sarifReference{l.RuleID}, AssociatedRule: &sarifRuleRef{l.RuleID, index[l.RuleID]},
 			Properties: sarifNoticeProps{Kind: kindLead, Component: l.Component, Hop: hopLabel(l.Hop)}}})
+	}
+	for _, d := range droppedDocuments(report) {
+		level := sarifWarning
+		if d.entry.PartlyRead {
+			level = sarifNote
+		}
+		text := d.place + ": " + d.status
+		if d.object != "" {
+			text = d.place + " " + d.object + ": " + d.status
+		}
+		rows = append(rows, sarifNoteRow{"", -1, 4, d.entry.Reason, sarifNotification{
+			Level: level, Message: sarifText{cut(Sanitize(text), sarifMessageMax)},
+			Descriptor: sarifReference{d.entry.Reason}, Properties: sarifNoticeProps{Kind: kindDropped}}})
 	}
 	sort.SliceStable(rows, func(i, j int) bool {
 		a, b := rows[i], rows[j]

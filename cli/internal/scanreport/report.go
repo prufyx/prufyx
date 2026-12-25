@@ -113,7 +113,11 @@ type Summary struct {
 	// DocumentsAllowlistSkipped counts directory entries skipped by name
 	// because they cannot carry a Kubernetes object; they are not gaps.
 	DocumentsAllowlistSkipped int `json:"documentsAllowlistSkipped,omitempty"`
-	Notices                   int `json:"notices"`
+	// UnrenderedDocuments counts the documents and files dropped for template
+	// syntax that no check read. Any of them keeps the verdict from PASS and
+	// keeps exit 11 under --fail-on blocked.
+	UnrenderedDocuments int `json:"unrenderedDocuments,omitempty"`
+	Notices                  int `json:"notices"`
 	Leads                     int `json:"leads"`
 	Unsupported               int `json:"unsupported"`
 	// NothingChecked is true on an UNKNOWN report when nothing of the input
@@ -442,6 +446,33 @@ type Omitted struct {
 	Item     int    `json:"item"`
 	Line     int    `json:"line,omitempty"`
 	Reason   string `json:"reason"`
+	// APIVersion and Kind name a document dropped for template syntax, when
+	// both are literal.
+	APIVersion string `json:"apiVersion,omitempty"`
+	Kind       string `json:"kind,omitempty"`
+	// PartlyRead is true when the removed-API check read the document; nothing
+	// else of it was checked.
+	PartlyRead bool `json:"partlyRead,omitempty"`
+}
+
+// Reasons of omitted documents. The first two are template drops.
+const (
+	omittedTemplated   = "TEMPLATED"
+	omittedUnparseable = "UNPARSEABLE"
+	omittedNotShaped   = "NOT_KUBERNETES_SHAPED"
+	omittedNestedList  = "NESTED_LIST"
+	omittedListShape   = "LIST_SHAPE_UNRESOLVED"
+)
+
+// unrendered counts the template drops no check read.
+func unrendered(omitted []Omitted) int {
+	n := 0
+	for _, entry := range omitted {
+		if (entry.Reason == omittedTemplated || entry.Reason == omittedUnparseable) && !entry.PartlyRead {
+			n++
+		}
+	}
+	return n
 }
 
 // Custom resource states and typed reasons.
@@ -608,6 +639,7 @@ func Finalize(report *Report) {
 		report.Summary.Hops += len(path.Hops)
 	}
 	report.Summary.DocumentsOmitted = len(report.Omitted)
+	report.Summary.UnrenderedDocuments = unrendered(report.Omitted)
 	report.Summary.Notices = len(report.Notices)
 	report.Summary.Leads = len(report.Leads)
 	report.Summary.Unsupported = len(report.Unsupported)
@@ -629,7 +661,7 @@ func verdict(report Report) string {
 	if len(report.Findings) > 0 {
 		return VerdictBlocked
 	}
-	if len(report.Gaps) > 0 || len(report.Paths) == 0 {
+	if len(report.Gaps) > 0 || len(report.Paths) == 0 || unrendered(report.Omitted) > 0 {
 		return VerdictUnknown
 	}
 	for _, path := range report.Paths {

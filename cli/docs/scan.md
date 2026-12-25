@@ -622,6 +622,24 @@ Every gap has a reason, a detail and an action.
 | `EVIDENCE_EXPIRED` | The review of a rule is stale, withdrawn or not yet valid at `--now`. | Use a release with current knowledge, or check by hand. |
 | `RULE_NOT_DECIDED` | A rule that applies could not reach a verdict, needs evidence `scan` does not collect, rests on consensus evidence that found nothing, or was left out by `--require-basis`; for a chart hop, also a Kubernetes version that was not declared, or values rules that name more keys than a set can hold. | Run the matching `prufyx check cncf` route, or check by hand. |
 
+A document with template syntax (`{{` or `${` in a string) is not read in full.
+Every dropped document is named in the report with its file and line, and with
+its `apiVersion` and `kind` when both are literal:
+
+- **`partly read: removed-API check only`**: `apiVersion` and `kind` are
+  literal (for a `List`, those of every item), and the Kubernetes upgrade was
+  checked. Only the removed-API check reads it. A removed version in it blocks
+  or is reported like one in any other document; finding none adds nothing to
+  the verdict, and nothing else is concluded from the document. It still counts
+  as unrendered templates when no other document of a Kubernetes API group was
+  read, when a raw chart in the input holds documents that may not be rendered,
+  and for custom-resource and chart checks.
+- **`not read`**: `apiVersion` or `kind` is not literal, the file does not
+  parse, the document may never be rendered (see below, and any file with a
+  template action in a comment), or no Kubernetes upgrade was checked. The
+  answer is `UNKNOWN` and `--fail-on blocked` keeps exit `11`. Render the
+  manifests and scan the output.
+
 When an input document cannot be read as part of the apply set (for example a
 templated document next to rendered ones), a removed API version used by a
 document that was read is still a blocker, as long as that document is applied
@@ -637,8 +655,8 @@ rendered at all is not used as evidence:
   not list as a dependency without a `condition`, `tags` or an `alias`;
 - a Helm test hook (`helm.sh/hook: test...`), which only `helm test` applies.
 
-Template actions in YAML comments are not seen; pass rendered output to be
-sure. Absence is never concluded from a partial set, so every other
+Template actions in YAML comments are not seen in a document that was read;
+pass rendered output to be sure. Absence is never concluded from a partial set, so every other
 removed-API fact stays undecided, a rule that also depends on what the
 unreadable documents contain stays undecided, the unreadable documents are
 listed as omitted with their gap, and the answer is never a pass. This is the
