@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/prufyx/prufyx/cli/internal/buildidentity"
+	"github.com/prufyx/prufyx/cli/internal/chartidentity"
 	"github.com/prufyx/prufyx/cli/internal/cncfcheck"
 	"github.com/prufyx/prufyx/cli/internal/cncfknowledge"
 	"github.com/prufyx/prufyx/cli/internal/cncfprepare"
@@ -50,6 +51,9 @@ type Options struct {
 	Stdin io.Reader
 	// Knowledge, when nil, is the embedded knowledge.
 	Knowledge Knowledge
+	// Charts says what published charts install; nil means no chart name is
+	// recognised this way.
+	Charts chartidentity.ChartContents
 	// Clock gives the current time when the request has no --now.
 	Clock func() time.Time
 	// Build, when nil, is this binary's build identity.
