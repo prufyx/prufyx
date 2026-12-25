@@ -111,9 +111,25 @@ func stagedFirstImport(t *testing.T, f *projectsFixture, cut, retry string) (str
 		if done, err := firstImportAt(t, copied, pkg, cutAt, nil); err != nil || done.Status != "IMPORTED" {
 			t.Fatalf("finished import in the copy: %+v err=%v", done, err)
 		}
-		names := stateNames(t, copied.store)
+		// A finished first import writes its first trust state, and then the
+		// one it ends on; the stop leaves the first one unfinished.
+		copiedStore, err := ensureStoreRoot(copied.store)
+		if err != nil {
+			t.Fatal(err)
+		}
+		current, err := loadDigestPointer(copiedStore, "trust/current.json")
+		copiedStore.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		names := map[string]bool{}
+		for name := range stateNames(t, copied.store) {
+			if "sha256:"+name != current {
+				names[name] = true
+			}
+		}
 		if len(names) != 1 {
-			t.Fatalf("states in the copy: %v", names)
+			t.Fatalf("first states in the copy: %v", names)
 		}
 		for name := range names {
 			raw, err := os.ReadFile(filepath.Join(copied.store, "trust", "states", name, "state.json"))
