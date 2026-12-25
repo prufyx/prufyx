@@ -29,7 +29,7 @@ func TestScanKedaScalerStepIsNotPass(t *testing.T) {
 }
 
 // Where an upstream order limit checks the step, its lines do not say that the
-// upgrade path was not checked; everywhere else they still do.
+// upgrade itself is not decided; everywhere else they still do.
 func TestPathWordsWhereAnOrderLimitChecksTheStep(t *testing.T) {
 	t.Parallel()
 	const cilium = "pkg:github/cilium/cilium"
