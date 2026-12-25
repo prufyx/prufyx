@@ -18,7 +18,7 @@ import (
 // nothing names it: not the current pointer, the selection, the pending mark
 // (prior, accepted, published) or an admission binding. No mark is needed.
 //
-// The price, asked of the reader in the brief: an old directory nothing names,
+// The price: an old directory nothing names,
 // in which a file was DELETED, passes without a mark too. The tests below hold
 // the line around it: a changed file, an extra file, a link, a wrong name, or
 // any directory something names stays an integrity failure (exit 3).

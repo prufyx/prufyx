@@ -9,11 +9,12 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/knowledgefixture"
 )
 
-// A first package whose metadata has expired leaves an empty store exactly as
-// it was: no trust state, no selection, no mark. Whatever role expired, the
-// store then takes a good newer package, a good older package, or the expired
-// package offered again (refused as expired again). The store keeps no memory
-// of the expired package; main answers every one of them with "initial root
+// A first package whose metadata has expired, offered to a store that no
+// earlier try touched, leaves it exactly as it was: no trust state, no
+// selection, no mark. Whatever role expired, the store then takes a good newer
+// package, a good older package, or the expired package offered again
+// (refused as expired again). The store keeps no memory of the expired
+// package; the earlier program answered every one of them with "initial root
 // already established" after expired targets, and with recovery-required after
 // an expired timestamp or snapshot.
 func TestExpiredFirstPackageLeavesNoMemoryOfItself(t *testing.T) {
