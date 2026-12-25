@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/prufyx/prufyx/cli/internal/intake"
 	"github.com/prufyx/prufyx/cli/internal/scanreport"
 )
 
@@ -268,8 +269,11 @@ var nodeArgKeys = map[string]string{
 }
 
 // nodeArguments reads one value of a *-arg key: "name=value" or a list of them.
-// whole is false when an entry is not a string.
+// whole is false when an entry is not a string or the value could not be read.
 func nodeArguments(value any) (args []string, whole bool) {
+	if _, unread := value.(intake.UnreadableValue); unread {
+		return nil, false
+	}
 	items, list := value.([]any)
 	if !list {
 		items = []any{value}
@@ -367,6 +371,38 @@ func featureGateArguments(args []string) []string {
 func oneReadableGateList(args []string) bool {
 	values := featureGateArguments(args)
 	return len(values) == 1 && len(gateList(values[0])) > 0
+}
+
+// nodeDisables are the keys of a k3s configuration file that stop it from
+// running a component, whose list is then not used.
+var nodeDisables = map[string][]string{
+	"kube-apiserver":          {"disable-apiserver"},
+	"kube-controller-manager": {"disable-controller-manager"},
+	"kube-scheduler":          {"disable-scheduler"},
+	"kube-proxy":              {"disable-kube-proxy", "disable-agent"},
+	"kubelet":                 {"disable-agent"},
+}
+
+// nodeHeld says why the node files of the input keep this use from blocking,
+// or "": one of them disables the component, or sets the component's list with
+// a value that could not be read, which may replace or change the list read.
+func nodeHeld(documents []map[string]any, use removedUse) string {
+	component := use.seen.Component
+	for _, document := range documents {
+		for _, key := range nodeDisables[component] {
+			if _, found := document[key]; found {
+				return "a node file disables " + component
+			}
+		}
+		for key, listed := range nodeArgKeys {
+			for _, spelled := range []string{key, key + "+"} {
+				if _, unread := document[spelled].(intake.UnreadableValue); unread && listed == component {
+					return "a list of " + component + " in a node file could not be read"
+				}
+			}
+		}
+	}
+	return ""
 }
 
 // nodeReplaced reports whether what a node starts with is not known: some
