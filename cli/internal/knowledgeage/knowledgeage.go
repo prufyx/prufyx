@@ -123,7 +123,7 @@ func PinnedLine(summary Summary) string {
 	if summary.Pinned == 0 {
 		return ""
 	}
-	return fmt.Sprintf("note: %d knowledge %s a pinned lease and %s no end date; they are checked against their release line by the maintainers, the earliest reviewed on %s",
+	return fmt.Sprintf("note: %d knowledge %s a pinned lease and %s no end date; they are checked against their release line in our own process; the oldest check was on %s",
 		summary.Pinned, rules(summary.Pinned, "rule holds", "rules hold"), rules(summary.Pinned, "has", "have"), summary.PinnedFirst.UTC().Format("2006-01-02"))
 }
 

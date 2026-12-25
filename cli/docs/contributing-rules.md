@@ -337,7 +337,7 @@ distribution stays a gap. See
 [kubernetes-distribution-versions.md](kubernetes-distribution-versions.md#distribution-records-and-applicability).
 
 With `-v`, every human finding prints one line before the pinned sources, one of
-`evidence basis: reviewed by maintainer`,
+`evidence basis: reviewed (checked in our own process, mostly by automated programs)`,
 `evidence basis: derived from source by <extractor id> v<version>`,
 `evidence basis: reproduced with upstream artifacts; may block or pass`,
 `evidence basis: two independent model readings, citations verified; may block, never passes`
@@ -529,9 +529,10 @@ for a new one.
 
 ## Review and publication
 
-A maintainer reviews every candidate: reading the cited spans, confirming
-the claim, checking the fact and operator choice, and deciding whether it
-belongs in the CNCF pack or the community-project pack. Only a maintainer
+Every candidate is checked in our own process, mostly by automated programs:
+the cited spans, the claim, and the fact and operator choice. A maintainer
+decides whether it belongs in the CNCF pack or the community-project pack, and
+we cannot show for each rule that a person read its sources. Only a maintainer
 folds an accepted candidate into the published `rules.json` and re-runs the
 maintainer corpus-attestation tooling; this validator never does either.
 
