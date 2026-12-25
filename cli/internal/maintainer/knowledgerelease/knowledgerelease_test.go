@@ -48,7 +48,7 @@ func fixture(t *testing.T) Options {
 		PassphraseFile: pass, FirstRelease: true,
 		// A release below the community floor with a reviewed list of the
 		// community projects it knows; the empty value would be refused.
-		OldestClient: "v0.1.0-beta.1",
+		OldestClient: "v0.1.0-beta.3",
 		OutputDir:    filepath.Join(parent, "out"), Now: pinnedNow,
 	}
 }
