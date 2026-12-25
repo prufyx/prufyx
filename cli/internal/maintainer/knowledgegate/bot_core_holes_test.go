@@ -107,6 +107,57 @@ func TestBotCoreRefusesAChangeOfItsOwnChecks(t *testing.T) {
 	})
 }
 
+// The change rewrites a script its required checks run, or anything else under
+// scripts/: by either file list, whatever the entry is.
+func TestBotCoreRefusesAChangeOfItsOwnScripts(t *testing.T) {
+	t.Parallel()
+	write := func(tr Tree, p string) {
+		writeFile(t, filepath.Join(tr.Root, filepath.FromSlash(p)), []byte("#!/bin/sh\nexit 0\n"))
+	}
+	for _, p := range []string{"scripts/merge-policy-pr.sh", "scripts/ci-test-shard.sh", "scripts/action/run.sh", "Scripts/x.sh", "SCRIPTS/x.sh"} {
+		t.Run(p, func(t *testing.T) {
+			t.Parallel()
+			newCoreRun(t, func(_, head Tree) { write(head, p) }).refused(t, "touches scripts/", nil)
+		})
+	}
+	t.Run("a removed script", func(t *testing.T) {
+		t.Parallel()
+		newCoreRun(t, func(base, _ Tree) { write(base, "scripts/old.sh") }).refused(t, "touches scripts/", nil)
+	})
+	for name, move := range map[string][2]string{
+		"a script renamed away": {"scripts/old.sh", "tools/bot-signer/old.sh"},
+		"a script renamed in":   {"tools/bot-signer/old.sh", "scripts/old.sh"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			newCoreRun(t, func(base, head Tree) {
+				write(base, move[0])
+				write(head, move[1])
+			}).refused(t, "touches scripts/", nil)
+		})
+	}
+	// Entries the exported trees do not show: git's list alone names them.
+	for name, c := range map[string]TreeChange{
+		"a change of mode only":   {Path: "scripts/same.sh", BaseMode: "100644", HeadMode: "100755"},
+		"a symbolic link":         {Path: "scripts/link.sh", BaseMode: "000000", HeadMode: "120000"},
+		"scripts as a link":       {Path: "scripts", BaseMode: "000000", HeadMode: "120000"},
+		"scripts as a submodule":  {Path: "scripts", BaseMode: "000000", HeadMode: "160000"},
+		"a submodule in scripts/": {Path: "scripts/action", BaseMode: "000000", HeadMode: "160000"},
+		"a link in another case":  {Path: "Scripts", BaseMode: "000000", HeadMode: "120000"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			newCoreRun(t).refused(t, "touches scripts/", func(o *Options) { o.TreeChanges = append(o.TreeChanges, c) })
+		})
+	}
+	// Only the top directory of that name is meant.
+	for _, p := range []string{"scriptsx/a.sh", "docs/scripts/a.sh", "scripts.md"} {
+		if err := botCoreOwnChecksControl([]string{p}, []TreeChange{{Path: p}}); err != nil {
+			t.Errorf("%s: %v", p, err)
+		}
+	}
+}
+
 // The two repository variables reach the gate: the workflow hands them over, the
 // switch only as the word "on".
 func TestBotCoreVariablesReachTheGate(t *testing.T) {
