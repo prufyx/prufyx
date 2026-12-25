@@ -4,6 +4,7 @@ The tests of the guard around the real runner need own_flags.py, committed
 under tools/own-flags on the branch that holds it: set PRUFYX_OPTION_RUNNER.
 """
 
+import hashlib
 import io
 import json
 import os
@@ -110,6 +111,104 @@ class Images(unittest.TestCase):
         self.assertEqual(m.platform_digest(runner, "quay.io/thanos/thanos", "v1"), child)
         with self.assertRaises(m.NoObservation):
             m.platform_digest(runner, "quay.io/thanos/thanos", "sha256:" + "d" * 64)
+
+
+ARM = "linux/arm64"
+
+
+def index_of(*entries):
+    """A runner whose registry answers with these (digest, architecture, variant) entries."""
+    found = []
+    for digest, architecture, variant in entries:
+        platform = {"os": "linux", "architecture": architecture}
+        if variant:
+            platform["variant"] = variant
+        found.append({"digest": digest, "platform": platform})
+    body = json.dumps({"manifests": found}).encode()
+    return types.SimpleNamespace(fetch=lambda url, headers=None: (body, {}))
+
+
+class OtherPlatform(unittest.TestCase):
+    """The arm64 image of the same index; amd64 stays what is taken when nothing is said."""
+
+    AMD, ARMD = "sha256:" + "b" * 64, "sha256:" + "c" * 64
+
+    def test_the_entry_of_the_platform_asked_for(self):
+        for variant in (None, "v8"):
+            runner = index_of((self.AMD, "amd64", None), (self.ARMD, "arm64", variant))
+            self.assertEqual(m.platform_digest(runner, "quay.io/thanos/thanos", "v1", ARM), self.ARMD)
+            self.assertEqual(m.platform_digest(runner, "quay.io/thanos/thanos", "v1"), self.AMD)
+
+    def test_no_single_entry_is_no_observation(self):
+        for entries in (((self.AMD, "amd64", None),),
+                        ((self.ARMD, "arm64", "v9"),),
+                        ((self.ARMD, "arm64", None), (self.ARMD, "arm64", "v8"))):
+            with self.assertRaises(m.NoObservation):
+                m.platform_digest(index_of(*entries), "quay.io/thanos/thanos", "v1", ARM)
+
+    def test_a_single_manifest_shows_no_arm64(self):
+        runner = types.SimpleNamespace(fetch=lambda url, headers=None: (b'{"config": {}}', {}))
+        with self.assertRaises(m.NoObservation):
+            m.platform_digest(runner, "quay.io/thanos/thanos", "v1", ARM)
+
+    def test_an_unknown_platform_is_refused(self):
+        with self.assertRaises(m.Refuse):
+            m.platform_digest(index_of(), "quay.io/thanos/thanos", "v1", "linux/s390x")
+
+    def test_the_image_must_be_of_the_platform(self):
+        found = {"Os": "linux", "Architecture": "arm64", "RepoDigests": [REF], "Size": 100, "Config": {}}
+        self.assertEqual(m.checked_image(found, DIGEST, ARM), {"entrypoint": [], "args": []})
+        with self.assertRaises(m.NoObservation):
+            m.checked_image(dict(found, Architecture="amd64"), DIGEST, ARM)
+        with self.assertRaises(m.NoObservation):
+            m.checked_image(found, DIGEST)
+
+    def test_the_observation_names_its_platform(self):
+        observed = {"version": {}, "subcommands": {}}
+        self.assertEqual(m.document("thanos", "v1", DIGEST, None, observed, ARM)["image"]["platform"], ARM)
+        self.assertEqual(m.document("thanos", "v1", DIGEST, None, observed)["image"]["platform"], "linux/amd64")
+
+    def test_only_the_two_platforms_on_the_command_line(self):
+        with self.assertRaises(SystemExit):
+            m.main(["--runner", "r", "--releases", "x", "--out", "o", "--report", "p", "--platform", "linux/arm"])
+
+    def test_a_kept_digest_is_of_one_platform(self):
+        index = index_of((self.AMD, "amd64", None), (self.ARMD, "arm64", "v8"))
+        reference = "sha256:" + hashlib.sha256(index.fetch("")[0]).hexdigest()
+        with tempfile.TemporaryDirectory() as temporary:
+            cache = os.path.join(temporary, "resolved")
+            for _ in range(2):
+                self.assertEqual(m.resolved_digest(index, "quay.io/thanos/thanos", reference, cache), self.AMD)
+                self.assertEqual(m.resolved_digest(index, "quay.io/thanos/thanos", reference, cache, ARM), self.ARMD)
+
+    def measured(self, architecture):
+        """One release measured as arm64, when the pulled image is of `architecture`; no program is started."""
+        pulled, written, report = [], [], []
+        runner = index_of((self.AMD, "amd64", None), (self.ARMD, "arm64", "v8"))
+        runner.pull = lambda ref: pulled.append(ref) or False
+        real = m.inspect, m.read_help, m.observe, m.write
+        m.inspect = lambda ref: {"Os": "linux", "Architecture": architecture, "Size": 1, "Config": {},
+                                 "RepoDigests": [ref]}
+        m.read_help = lambda *args: {"help": [], "names": {}}
+        m.observe = lambda *args: {"version": {}, "subcommands": {}}
+        m.write = lambda out, observed: written.append(observed["image"])
+        try:
+            with tempfile.TemporaryDirectory():
+                m.measure(runner, [("prometheus", "v1.0.0", "v1.0.0")], "unused", report, [], platform=ARM)
+        finally:
+            m.inspect, m.read_help, m.observe, m.write = real
+        return pulled, written, report
+
+    def test_the_platform_goes_through_the_whole_measuring(self):
+        pulled, written, _ = self.measured("arm64")
+        self.assertEqual(pulled, ["quay.io/prometheus/prometheus@" + self.ARMD])
+        self.assertEqual(written, [{"repository": "quay.io/prometheus/prometheus", "digest": self.ARMD,
+                                    "platform": ARM}])
+
+    def test_an_image_of_another_platform_is_not_started(self):
+        _, written, report = self.measured("amd64")
+        self.assertEqual(written, [])
+        self.assertEqual([item["observed"] for item in report], [False])
 
 
 class Budget(unittest.TestCase):
