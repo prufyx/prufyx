@@ -63,7 +63,6 @@ if "label" in a:
     if os.environ.get("FAKE_TWICE") and path.endswith("example.json"):
         found = found * 2
     for o in found:
-        o.setdefault("metadata", {}).setdefault("labels", {})[a[-3].split("=")[0]] = "1"
         print(json.dumps(o))
 elif "create" in a and "-f" in a and "--dry-run=client" not in a:
     for o in read(a[a.index("-f") + 1]):
@@ -294,9 +293,11 @@ class Step(steps_test.Base):
         self.said(run, 7, "pull failed (pull rate limit")
 
     def test_a_late_workload_is_followed_to_its_example_object(self):
-        run = self.prepare({"a.yaml": [custom("Widget", "w1")]}, FAKE_LATE="1")
+        def brief(s):  # the wait for a workload that never is ready ends with the step's time
+            s["timeoutSeconds"] = 60
+        run = self.prepare({"a.yaml": [custom("Widget", "w1")]}, change=brief, FAKE_LATE="1")
         self.said(run, 5, "observed-ok (objects kept 1 of 1; objects=1; controller ready; ")
-        run = self.prepare({"a.yaml": [custom("Widget", "w1")]}, FAKE_LATE="1", FAKE_UNREAD_OWNER="1")
+        run = self.prepare({"a.yaml": [custom("Widget", "w1")]}, change=brief, FAKE_LATE="1", FAKE_UNREAD_OWNER="1")
         self.said(run, 3, "could not run (the owner of a workload cannot be read)")
 
     def test_long_names_do_not_cut_the_upgrade_error_off(self):

@@ -127,7 +127,7 @@ VALUES = ("release", "namespace", "values", "seed", "conditions", "nodePackages"
 # A step script that does for a step without example objects just what an earlier one did: the digest of the new one to
 # that of the earlier one, which stays in such a step's key, so that its result stands and it is not due again. A later
 # change of the script is not in this table and makes every step due, as any change does.
-SAME_WITHOUT_EXAMPLES = {"9b650ee6fe782b6cde873ff5306be45585fece31849e9ac44ab1125518b6549b":
+SAME_WITHOUT_EXAMPLES = {"921082f58ed16f1dcab8ac19871db6b8ee5cc99ea7f991d2dc5948ad3c1de63c":
                          "1ca489c6dd4e7de62713823717f180ca2734d88453407c07fd902cb961d4e750"}
 UNFETCHABLE = "unfetchable"
 FRESH, FRESH_FAILED = 24 * 3600, 3600  # seconds a source digest is believed, and a failed fetch

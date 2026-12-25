@@ -34,7 +34,9 @@
 #             of the old version (kind_examples.py). Fetched and checked before any cluster is made. After the install,
 #             only objects of a kind the installed release defines are created (each in the step's namespace; one the
 #             old release refuses is left out), read back after the upgrade, and OUT/objects holds their number. No value
-#             of an object is ever printed or logged: of a change only its name and place.
+#             of an object is ever printed or logged: of a change only its name and place. Never created: what kubectl
+#             could read as a list (an items key), a kind that runs images of its own, an object with a time to live.
+#             Pods, events and workloads that an example object owns, directly or not, say nothing of the release.
 #
 # SHARED mode (--cluster-kubeconfig FILE --namespace NS): the step runs inside a cluster the caller made and will delete.
 # FILE must be a kind cluster of our own (context kind-kind-upgrade-<id>, server on 127.0.0.1, no exec or auth plugin) of
@@ -460,21 +462,68 @@ PULL = re.compile(r"toomanyrequests|too many requests|pull rate limit|failed to 
 RATE = re.compile(r"toomanyrequests|too many requests|pull rate limit|rate limit exceeded|"
                   r"(?:HTTP(?:/[\d.]+)?|status(?: code)?:?) *429\b", re.I)
 
-# (namespace, name) of the workloads that the example objects made, and those objects: not the release's
+# What the example objects made is not the release's: (namespace, name) of the workloads that appeared once they were
+# created, and the objects themselves as (group, kind, name, namespace or None)
 example_workloads, example_ids = set(), set()
+WORKLOADS = ("Deployment", "StatefulSet", "DaemonSet")
 
-def of_examples(one):
-    about = one.get("involvedObject") or one.get("metadata", {})
-    return any(about.get("namespace") == space and str(about.get("name")).startswith(name + "-")
-               for space, name in example_workloads)
+def from_examples(o, read, seen=()):
+    """True: o is an example object or what one of them owns, directly or through others. None: an owner of it cannot
+    be read. read keeps the owners already asked for."""
+    meta = o.get("metadata", {})
+    space, name, kind = meta.get("namespace"), meta.get("name"), o.get("kind")
+    group = str(o.get("apiVersion", "")).rpartition("/")[0]
+    if (group, kind, name, space) in example_ids or (group, kind, name, None) in example_ids \
+            or kind in WORKLOADS and (space, name) in example_workloads:
+        return True
+    if not example_ids:
+        return False
+    answer = False
+    for ref in meta.get("ownerReferences", []):
+        api, kind, name = ref.get("apiVersion"), ref.get("kind"), ref.get("name")
+        owner = {"apiVersion": api, "kind": kind, "metadata": {"namespace": space, "name": name}}
+        got = from_examples(dict(owner), read)
+        if not got:  # not one by its name: ask the cluster who owns it
+            key = (api, kind, name, space)
+            if key in seen or len(seen) > 8:
+                got = None
+            else:
+                if key not in read:
+                    r = quiet("get", resource(ref), *(["--namespace", space] if space else []), "-o", "json")
+                    try:
+                        if r is None or r.returncode:
+                            read[key] = [] if r is not None and "NotFound" in r.stderr else None
+                        else:
+                            read[key] = json.loads(r.stdout)["metadata"].get("ownerReferences", [])
+                    except (ValueError, KeyError, TypeError, AttributeError):
+                        read[key] = None
+                if read[key] is None:
+                    got = None
+                else:
+                    owner["metadata"]["ownerReferences"] = read[key]
+                    got = from_examples(owner, read, (*seen, key))
+        if got:
+            return True
+        if got is None:
+            answer = None
+    return answer
 
 def listed(kind):
     try:
         r = subprocess.run(["kubectl", "--kubeconfig", kubeconfig, "get", kind, "-A", "-o", "json"],
                            capture_output=True, text=True, timeout=60)
         # in a shared cluster only the step's own namespaces: a neighbour's image says nothing here
-        return [one for one in json.loads(r.stdout)["items"] if not of_examples(one) and (not shared or
-                (one.get("involvedObject") or one.get("metadata", {})).get("namespace") in spaces)]
+        found = [one for one in json.loads(r.stdout)["items"] if not shared or
+                 (one.get("involvedObject") or one.get("metadata", {})).get("namespace") in spaces]
+        if not example_ids:
+            return found
+        if kind == "pods":
+            read = {}
+            return [one for one in found if from_examples(one, read) is False]
+        # of the events only those of a pod that is the release's
+        mine = {(p["metadata"].get("namespace"), p["metadata"].get("name")) for p in listed("pods")}
+        return [one for one in found if one.get("involvedObject", {}).get("kind") == "Pod" and
+                (one["involvedObject"].get("namespace"), one["involvedObject"].get("name")) in mine]
     except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.TimeoutExpired):
         return []
 
@@ -499,12 +548,17 @@ def pull_failure(why):
         pass
     return "pull rate limit; " + word if word and any(map(RATE.search, texts)) else word
 
-def end(word, why=""):
+def end(word, why="", tail=""):
+    """tail: the last part of the reason, of which the 300 characters keep at least the first 150."""
     if word in ("could not run", "observed-failed"):  # a failed pull is never something seen of the upgrade
-        pull = pull_failure(str(why))
+        pull = pull_failure("%s; %s" % (why, tail) if tail else str(why))
         if pull:
             word, why = "pull failed", "%s; %s" % (pull, why)
-    print("verdict: " + word + (" (%s)" % " ".join(str(why).split())[:300] if why else ""))
+    why, tail = " ".join(str(why).split()), " ".join(tail.split())
+    if tail:
+        tail = tail[:max(150, 298 - len(why))]
+        why = "%s; %s" % (why[:298 - len(tail)], tail)
+    print("verdict: " + word + (" (%s)" % why[:300] if why else ""))
     sys.exit(0)
 
 def kubectl(*args, seconds=180):
@@ -637,20 +691,25 @@ KIND_OWN = {("kube-system", "coredns"), ("kube-system", "kindnet"), ("kube-syste
 
 # (all as ready as they want to be, the number of workloads, the number of pods they want): a workload that wants no
 # pod is as ready as it wants to be, so only the last says that anything ran
+blind = []  # the workloads of the last look whose owner could not be read
+
 def ready():
     r = kubectl("get", "deployments,statefulsets,daemonsets", "-A", "-o", "json")
     if r.returncode:
         return False, 0, 0
     count, ok, pods = 0, True, 0
+    read = {}
+    blind.clear()
     for o in json.loads(r.stdout)["items"]:
         where = o["metadata"]["namespace"]
         if (where, o["metadata"].get("name")) in KIND_OWN or shared and where not in spaces:
             continue
-        # a workload an example object asked for says nothing of the release
-        if (where, o["metadata"].get("name")) in example_workloads or any(
-                (ref.get("apiVersion"), ref.get("kind"), ref.get("name")) in example_ids
-                for ref in o["metadata"].get("ownerReferences", [])):
+        # a workload an example object asked for says nothing of the release, however late it came
+        asked = from_examples(o, read)
+        if asked:
             continue
+        if asked is None:
+            blind.append(o["metadata"].get("name"))
         count += 1
         spec, st = o.get("spec", {}), o.get("status", {})
         if o["kind"] == "DaemonSet":
@@ -727,29 +786,72 @@ def custom_kinds():
             for c in json.loads(r.stdout)["items"] if not shared or c["metadata"]["name"] in owned
             for v in c["spec"]["versions"] if v.get("served")}
 
-def candidates(kinds):
-    """At most two objects of a kind and forty in all, one of every kind before a second."""
-    found, names = [], collections.Counter()
-    for n in range(len(step["examples"])):
-        r = quiet("label", "--local", "--overwrite", "-f", tmp + "/example-%d.yaml" % n, "prufyx.io/kind-example=1",
-                  "-o", "json")
+# kubectl reads any object with an items array as a list and creates what is in it, whatever its kind: no document
+# with such a key is taken. The text shows the usual spellings; what kubectl reads is looked at again below.
+ITEMS_LINE = re.compile(r"""(?m)^(?:---[ \t]+)?(?:\?[ \t]+)?(?:[!&]\S*[ \t]+)*["']?items["']?[ \t]*:""")
+
+def says_items(path):
+    with open(path, encoding="utf-8-sig", errors="replace") as f:
+        text = f.read()
+    for part in re.split(r"(?m)^---[ \t]*$", text):
+        part, decoder, at = part.strip(), json.JSONDecoder(), 0
+        if not part.startswith(("{", "[")):
+            if ITEMS_LINE.search(part):
+                return True
+            continue
         try:
-            docs = objects(r.stdout) if r and not r.returncode else []
+            while at < len(part):
+                o, at = decoder.raw_decode(part, at)
+                if not isinstance(o, dict) or "items" in o:
+                    return True
+                while at < len(part) and part[at].isspace():
+                    at += 1
+        except ValueError:  # the flow form of YAML: the word alone is enough
+            if "items" in part:
+                return True
+    return False
+
+# Kinds whose objects start pods with images of someone else's choosing, also without naming one (a template by name)
+RUNS_IMAGES = {"Workflow", "CronWorkflow", "WorkflowTemplate", "ClusterWorkflowTemplate", "WorkflowEventBinding",
+               "Sensor", "PipelineRun", "TaskRun", "Experiment", "AnalysisRun", "Rollout"}
+IMAGE_KEY = re.compile(r"(?i)image(s|spec|name|ref|url|repo|repository)?$")
+TTL_KEY = re.compile(r"^(?i:ttl)|Ttl|TTL|[./_-](?i:ttl)")
+
+def has_key(value, pattern):
+    if isinstance(value, dict):
+        return any(pattern.search(k) or has_key(v, pattern) for k, v in value.items())
+    return isinstance(value, list) and any(has_key(v, pattern) for v in value)
+
+def candidates(kinds):
+    """At most two objects of a kind and forty in all, one of every kind before a second. Left out: a kind of which any
+    object runs images, and an object that expires."""
+    found, names, read = [], collections.Counter(), []
+    for n in range(len(step["examples"])):
+        path = tmp + "/example-%d.yaml" % n
+        if says_items(path):
+            continue
+        r = quiet("label", "--local", "--overwrite", "-f", path, "prufyx.io/kind-example=1", "-o", "json")
+        try:
+            read += objects(r.stdout) if r and not r.returncode else []
         except (ValueError, KeyError, TypeError, AttributeError):
             continue
-        for o in docs:
-            if not isinstance(o, dict):
-                continue
-            meta, what = o.get("metadata"), (str(o.get("apiVersion")), str(o.get("kind")))
-            if what not in kinds or not isinstance(meta, dict) or not NAME.fullmatch(str(meta.get("name"))) \
-                    or len(json.dumps(o)) > 32768 or (what, meta["name"]) in [f[1] for f in found] or names[what] >= 2:
-                continue
-            kept = {k: meta[k] for k in ("name", "labels", "annotations") if k in meta}
-            if kinds[what]:
-                kept["namespace"] = ns
-            found.append((names[what], (what, meta["name"]), dict({k: v for k, v in o.items() if k != "status"},
-                                                                  metadata=kept)))
-            names[what] += 1
+    read = [o for o in read if isinstance(o, dict)]
+    images = {str(o.get("kind")) for o in read
+              if has_key({k: v for k, v in o.items() if k not in ("metadata", "status")}, IMAGE_KEY)}
+    for o in read:
+        meta, what = o.get("metadata"), (str(o.get("apiVersion")), str(o.get("kind")))
+        if what not in kinds or not isinstance(meta, dict) or not NAME.fullmatch(str(meta.get("name"))) \
+                or len(json.dumps(o)) > 32768 or (what, meta["name"]) in [f[1] for f in found] or names[what] >= 2:
+            continue
+        if "items" in o or what[1] in images | RUNS_IMAGES \
+                or has_key({k: v for k, v in o.items() if k != "status"}, TTL_KEY):
+            continue
+        kept = {k: meta[k] for k in ("name", "labels", "annotations") if k in meta}
+        if kinds[what]:
+            kept["namespace"] = ns
+        found.append((names[what], (what, meta["name"]), dict({k: v for k, v in o.items() if k != "status"},
+                                                              metadata=kept)))
+        names[what] += 1
     return [o for _, _, o in sorted(found, key=lambda f: f[0])][:40]
 
 def workloads():
@@ -768,12 +870,24 @@ def read_back(o):
     except ValueError:
         return None, "unread"
 
+def reads_as_itself(o, path):
+    """What kubectl reads from the file is exactly that one object: what `create` will be given."""
+    r = quiet("label", "--local", "--overwrite", "-f", path, "prufyx.io/kind-example-read=1", "-o", "json")
+    try:
+        got = json.loads(r.stdout) if r is not None and not r.returncode else None
+        return "items" not in got and all(got.get(k) == o.get(k) for k in ("apiVersion", "kind")) \
+            and all(got["metadata"].get(k) == o["metadata"].get(k) for k in ("name", "namespace"))
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return False
+
 def create_examples():
     """[(object, as the old release holds it)]. One the old release refuses, or does not keep, is left out."""
     kinds, before, made, retries = custom_kinds(), workloads(), [], 6
     for o in candidates(kinds):
         with open(tmp + "/example.json", "w") as f:
             json.dump(o, f)
+        if not reads_as_itself(o, tmp + "/example.json"):
+            continue
         r = quiet("create", "-f", tmp + "/example.json")
         while retries and r is not None and r.returncode and "failed calling webhook" in r.stderr:
             retries -= 1
@@ -783,7 +897,8 @@ def create_examples():
             made.append(o)
     if made:
         time.sleep(20)  # what a controller does with a new object
-        example_ids.update((o["apiVersion"], o["kind"], o["metadata"]["name"]) for o in made)
+        example_ids.update((o["apiVersion"].rpartition("/")[0], o["kind"], o["metadata"]["name"],
+                            o["metadata"].get("namespace")) for o in made)
         example_workloads.update(workloads() - before)
     held = [(o, now) for o, now in ((o, read_back(o)[0]) for o in made) if now is not None]
     with open(os.path.join(os.path.dirname(log_path), "objects"), "w") as f:
@@ -810,6 +925,9 @@ def places(was, now, at=""):
         return [p for n, (a, b) in enumerate(zip(was, now)) for p in places(a, b, "%s[%d]" % (at, n))]
     return [] if was == now else [at or "object"]
 
+def short(name):
+    return name if len(name) <= 60 else name[:57] + "..."
+
 def few(words, most=3):
     return ", ".join(words[:most]) + (" and %d more" % (len(words) - most) if len(words) > most else "")
 
@@ -823,6 +941,8 @@ def observed(error, shipped, before, made):
         found = settled()
         ok = found is not None
         count, pods = found or (0, 0)
+    if blind:
+        end("could not run", "the owner of a workload cannot be read")
     after = served()
     removed = ["%s %s" % (n, v) for n, versions in sorted(before.items()) for v in versions if v not in after.get(n, [])]
     dropped = sorted(set(before) - shipped)
@@ -844,15 +964,22 @@ def observed(error, shipped, before, made):
             (lost if "NotFound" in r.stderr else unread).append(resource(o))
     changed = []
     for o, was in made:
-        now = read_back(o)[0] if resource(o) not in lost + unread else None
-        where = places(was, now) if now is not None else []
+        if resource(o) in lost + unread:
+            continue
+        now, why = read_back(o)
+        if why:  # what was not read back again was not seen unchanged
+            (lost if why == "lost" else unread).append(resource(o))
+            continue
+        where = places(was, now)
         if where:
-            changed.append("%s at %s" % (resource(o), few(where)))
+            changed.append("%s at %s" % (short(resource(o)), few(where)))
     if not error:
         refused = conditions("after", False)
         if refused:
             wrong.append(refused)
     failed = bool(error or wrong or removed or lost or not ok)
+    if made:  # long names must leave room for the rest of the reason
+        lost, unread = list(map(short, lost)), list(map(short, unread))
     if unread:
         if not failed:
             end("could not run", "sample object not read: " + ", ".join(unread))
@@ -877,7 +1004,8 @@ def observed(error, shipped, before, made):
              state,
              "served versions removed: " + ", ".join(removed) if removed else
              "no served version removed" if before else "no custom-resource definitions seen", *wrong]
-    end("observed-failed" if failed else "observed-ok", "; ".join(facts + ([error] if error else [])))
+    tail = error if made else ""  # the upgrade's error is never cut off by what stands before it
+    end("observed-failed" if failed else "observed-ok", "; ".join(facts + ([error] if error and not tail else [])), tail)
 
 def create(wanted, what, fatal=True):
     for o in wanted:
