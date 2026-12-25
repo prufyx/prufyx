@@ -99,6 +99,9 @@ type Report struct {
 	// NotReadCount their number.
 	NotRead      []string `json:"notRead,omitempty"`
 	NotReadCount int      `json:"notReadCount,omitempty"`
+	// SourcesNotRead are the other sources of the application of the step,
+	// which were not rendered.
+	SourcesNotRead []string `json:"sourcesNotRead,omitempty"`
 	// notServed: the new side uses an API version the target does not serve.
 	notServed bool
 }
@@ -127,7 +130,8 @@ func (o Options) check() error {
 // BLOCKED, 11 otherwise, also when nothing was compared; 2 input not accepted,
 // 3 knowledge integrity failure. It is 0 only when FailOn lowers a verdict, as
 // for scan, and then says so on stderr. Unlike scan, blocked does not lower a
-// check in which something was there to compare and was not: only none does.
+// check in which something was there to compare and was not, a source of the
+// application included: only none does.
 // A change with no upgrade step returns 0 and its report says so.
 func Run(ctx context.Context, o Options, stdout, stderr io.Writer) int {
 	report, err := answer(ctx, o, stderr)
@@ -156,8 +160,11 @@ func Run(ctx context.Context, o Options, stdout, stderr io.Writer) int {
 	}
 	// The policy of --fail-on is the one of scan, but blocked lowers the UNKNOWN
 	// of a comparison only: where nothing was compared, no check ran.
-	lowered := o.FailOn == scanrun.FailOnNone || (o.FailOn == scanrun.FailOnBlocked && verdict == communityapp.ExitUnknown && report.Compared && len(report.NotCompared) == 0)
+	lowered := o.FailOn == scanrun.FailOnNone || (o.FailOn == scanrun.FailOnBlocked && verdict == communityapp.ExitUnknown && report.Compared && len(report.NotCompared) == 0 && len(report.SourcesNotRead) == 0)
 	if report.notServed || !lowered {
+		if len(report.SourcesNotRead) > 0 {
+			fmt.Fprintf(stderr, "prufyx: a source of the application was not read: %s; exit %d, because no check ran on it\n", strings.Join(report.SourcesNotRead, ", "), verdict)
+		}
 		if !report.Compared {
 			fmt.Fprintf(stderr, "prufyx: nothing was compared: %s; next: %s; exit %d, because no check ran\n", report.Reason, report.NextStep, verdict)
 		} else if len(report.NotCompared) > 0 {
@@ -270,6 +277,18 @@ func notReadLine(r Report) string {
 	return strconv.Itoa(r.NotReadCount) + what + ": " + names + "\n"
 }
 
+// sourcesNotRead is what a report names of the sources that were not rendered:
+// all of them or, under redact, only their number.
+func sourcesNotRead(sources []string, redact bool) []string {
+	switch n := len(sources); {
+	case redact && n == 1:
+		return []string{"1 source, names withheld"}
+	case redact && n > 1:
+		return []string{strconv.Itoa(n) + " sources, names withheld"}
+	}
+	return sources
+}
+
 // refused turns a refusal into a check in which nothing was compared.
 func refused(stderr io.Writer) func(error) (Report, error) {
 	return func(err error) (Report, error) {
@@ -331,6 +350,9 @@ func stepOf(ctx context.Context, o Options, sides [2]folder, aside map[string]bo
 	// The step that was not checked is named, and what the plan left out is said
 	// also when nothing is compared.
 	defer func() {
+		if result.Schema != "" {
+			result.SourcesNotRead = sourcesNotRead(plan.Unread, o.Redact)
+		}
 		if !result.Compared && result.Schema != "" {
 			result = skipped(skipped(result, "not checked, "+plan.Note[0]), plan.Skipped)
 		}
@@ -676,6 +698,9 @@ func render(r Report, format string) ([]byte, error) {
 	}
 	out.WriteString(title + "\n")
 	out.WriteString(notReadLine(r))
+	for _, source := range r.SourcesNotRead {
+		out.WriteString("Not read, another source of the application: " + source + ". The application is not fully compared. Next step: check by hand what that source deploys.\n")
+	}
 	if r.NoStep {
 		if len(r.Unchecked) > 0 {
 			out.WriteString(uncheckedText + strings.Join(r.Unchecked, ", ") + "\n")
