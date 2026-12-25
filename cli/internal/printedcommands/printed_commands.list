@@ -1,4 +1,4 @@
-# Every `prufyx` command printed in cli/docs, run or skipped.
+# Every `prufyx` command printed in cli/docs, the README and the README.md of cli/examples, run or skipped.
 # Fields (tab separated): run<TAB>promised exit code<TAB>empty or "no first-line check: reason"<TAB>page<TAB>command
 #                         skip<TAB>reason in words<TAB>empty<TAB>page<TAB>command
 # pinned: 2026-12-25T00:00:00Z

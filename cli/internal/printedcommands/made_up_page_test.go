@@ -189,6 +189,33 @@ func TestReadmeBlockIsRunAndItsAnswerCompared(t *testing.T) {
 	}
 }
 
+// The README of an example folder is a page: its old promise is red, and a
+// bare prufyx-community command is read as the program.
+func TestExampleReadmeIsAPage(t *testing.T) {
+	cli, program, _ := madeUp(t, "no command here\n", 10, "BLOCKED: 1 problem")
+	dir := filepath.Join(cli, "examples", "e", "deep")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	page := "```sh\nprufyx-community check x --from 1.0.0 --to 2.0.0 --now 2026-09-01T00:00:00Z\n```\n\nExit `10`:\n\n```\nBLOCKED: 1 problem\n```\n"
+	if err := os.WriteFile(filepath.Join(dir, "README.md"), []byte(page), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	items := collect(t, filepath.Join(cli, "docs"))
+	want := "../examples/e/deep/README.md"
+	if len(items) != 1 || items[0].page != want || items[0].stated != 10 || items[0].args[0] != "check" {
+		t.Fatalf("items: %+v", items)
+	}
+	list := listOf(t, "run\t10\t\t"+want+"\t"+items[0].command)
+	if got := checkAll(cli, program, items, list); len(got) != 0 {
+		t.Errorf("want green, got %q", got)
+	}
+	_, program, _ = madeUp(t, "no command here\n", 11, "UNKNOWN")
+	if got := checkAll(cli, program, items, list); len(got) != 1 || !strings.Contains(got[0], "exit 11") {
+		t.Errorf("a promise the program no longer gives must be red, got %q", got)
+	}
+}
+
 // A note "prints no output" is wrong when a json, text or console block follows directly.
 func TestTaggedOutputBlockNeedsNoNote(t *testing.T) {
 	page := "```sh\nprufyx check x --from 1.0.0 --to 2.0.0\n```\n\n```json\n{\"a\": 1}\n```\n"
