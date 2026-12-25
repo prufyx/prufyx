@@ -81,6 +81,8 @@ type Plan struct {
 	// Unread are the other sources of an application, each with its file and
 	// place. The plan renders none of them.
 	Unread []string
+	// UnreadReach is what those sources can read of the repository.
+	UnreadReach Reach
 }
 
 // Unknown is a pull request that gets no plan. Reason is one line of fixed text.
@@ -214,6 +216,7 @@ type planner struct {
 	dependency string
 	// unread are the sources of an application that are not rendered.
 	unread []string
+	reach  Reach
 	// What is used of the bounds of the plan, see budget.go.
 	spent int
 	over  bool
@@ -951,6 +954,7 @@ func (p *planner) others(sources, chosen *yaml.Node, file, prefix string) {
 			}
 		}
 		p.unread = append(p.unread, file+" "+prefix+".sources["+strconv.Itoa(i)+"] ("+what+")")
+		p.reach.add(source)
 	}
 }
 
@@ -1403,7 +1407,7 @@ func Make(diff []byte, o Options) (Plan, error) {
 		return Plan{}, err
 	}
 	plan.File, plan.Was, plan.Now, plan.Dependency = p.step.file, p.step.old, p.step.new, p.dependency
-	plan.Unread = p.unread
+	plan.Unread, plan.UnreadReach = p.unread, p.reach
 	return plan, nil
 }
 
