@@ -435,9 +435,9 @@ func (c *comparison) settingImages(found *differences, object Object, path []str
 		container, what, name := parts[1], parts[2], parts[3]
 		switch what {
 		case "argument":
-			what += " --" + clean(name)
+			what += " --" + c.private(name)
 		case "variable":
-			what += " " + c.private(name)
+			what += " " + c.shownKey(name)
 		default:
 			what = "an argument"
 		}
@@ -541,7 +541,7 @@ func (c *comparison) differences() differences {
 					out.moving = append(out.moving, c.shownCustomImage(secret, path, image))
 				case previous != "" && previous != image && !secret && !secretPath(path) && isFieldName(path):
 					out.elsewhere = append(out.elsewhere, otherImage{
-						where:  fmt.Sprintf("field %s of %s", c.fieldPath(strings.TrimPrefix(path, ".")), c.objectOf(next)),
+						where:  fmt.Sprintf("field %s of %s", c.customPath(strings.TrimPrefix(path, ".")), c.objectOf(next)),
 						before: c.shownImage(previous), after: c.shownImage(image),
 					})
 					listed[path] = true
