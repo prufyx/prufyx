@@ -142,7 +142,13 @@ class Start(unittest.TestCase):
 
     def test_words_of_the_command(self):
         self.assertEqual(d.start_path({"Entrypoint": ["demo"], "Cmd": ["core", "start", "-v"]}), ("demo", ["core", "start"]))
-        self.assertEqual(d.start_path({"Cmd": ["/demo"]}), ("/demo", []))
+
+    def test_a_default_command_alone_is_not_the_program(self):
+        # Without an entrypoint the command is only a default that may be replaced.
+        with self.assertRaises(d.CannotDerive):
+            d.start_path({"Cmd": ["/usr/bin/demo-debug"]})
+        with self.assertRaises(d.CannotDerive):
+            d.start_path({"Entrypoint": ["/init"]})
 
     def test_init_in_front(self):
         self.assertEqual(d.start_path({"Entrypoint": ["/usr/bin/tini", "--"], "Cmd": ["demo"]}), ("demo", []))
