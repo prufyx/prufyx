@@ -16,12 +16,14 @@ Cases of suite "rules", keys "limit|...":
   probes  every exact pair, range corner and line attestation of a PASS-capable rule that breaks a limit is run through
           the binary with all conditions of the covering rules declared safe. Exit 0 is a wrong PASS. An inconclusive
           result is an error. The verdict is the binary's: no list of the program is consulted.
-  list    the program's own limit list lets through a listed pair this file does not allow (mismatch). The program's list
-          is the copy in cli/internal/constraintengine/order_limits_data.go, or source_floors.json where the checkout has
-          no such copy. A stricter program list is reported by differences() and is not a failure.
-There is no allow-list. Not checked: a range rule between its lowest and highest corner pairs, chart version hops.
+  list    the program's own limit list lets through a pair this file does not allow, a release this file does not list
+          included (mismatch). The program's list is the copy in cli/internal/constraintengine/order_limits_data.go; a
+          missing copy or an unknown kind in it is an error. A stricter program list is reported by differences() and is
+          not a failure. The case carries the sha256 of its pairs: summarize.py accepts it only through a
+          known-gaps.json entry with the sig of those pairs, never through known-mismatch.json.
+No probe result can be allow-listed. Not checked: a range rule between its lowest and highest corner pairs, chart version hops.
 """
-import functools, json, os, re, sys
+import functools, hashlib, json, os, re, sys
 
 import qalib
 import source_floors as sf
@@ -36,6 +38,7 @@ COMMON = {"id", "kind", "source", "quote"}
 KINDS = {MIN_SOURCE: {"target", "minimum"}, LINE_STEP: {"lines"},
          RELEASE_STEP: {"releases", "directWithinLineFrom"}, RELEASE_DATE: {"releases"}}
 UNLISTED = "unlisted"
+PROGRAM_KINDS = (None, sf.NO_SKIP, sf.RELEASE_ORDER)
 need, dotted = sf.need, sf.dotted
 # The list comparison reads the same few strings millions of times.
 version = functools.lru_cache(maxsize=None)(sf.version)
@@ -134,14 +137,13 @@ def forbidding(project, source, target):
 
 def program_floors(src):
     """The floors the program under test reads; an unreadable list raises."""
-    path = os.path.join(src, PROGRAM_GO)
-    if not os.path.exists(path):
-        return sf.load(sf.FLOORS)
-    with open(path, encoding="utf-8") as fh:
+    with open(os.path.join(src, PROGRAM_GO), encoding="utf-8") as fh:
         found = re.findall(r"^var orderLimitData = \[\]byte\(`([^`]*)`\)$", fh.read(), re.M)
     need(len(found) == 1, "cannot find the program's list in %s" % PROGRAM_GO)
     floors = json.loads(found[0], object_pairs_hook=sf.unique)["floors"]
     need(isinstance(floors, list) and floors, "the program's list is empty")
+    for f in floors:
+        need(f.get("kind") in PROGRAM_KINDS, "the program's list has a kind this file does not read: %r" % f.get("kind"))
     return floors
 
 
@@ -165,7 +167,7 @@ def program_withholds(floors, component, source, target):
             if source not in days or target not in days or days[source] > days[target]:
                 return True
         else:
-            return True  # the program never passes on a kind it does not know
+            raise ValueError("unknown kind in the program's list: %r" % (kind,))
     return False
 
 
@@ -200,7 +202,7 @@ def differences(data, floors):
         versions = universe(p, floors)
         for i, source in enumerate(versions):
             for target in versions[i + 1:]:
-                broken = [n for n, why in forbidding(p, source, target) if why != UNLISTED]
+                broken = [n for n, _ in forbidding(p, source, target)]
                 withheld = program_withholds(floors, p["component"], source, target)
                 pair = "%s->%s" % (dotted(source), dotted(target))
                 if broken and not withheld:
@@ -360,7 +362,9 @@ def list_cases(data, floors):
             pairs = looser.get((p["project"], x["id"]), [])
             detail = {"project": p["project"]}
             if pairs:
+                digest = hashlib.sha256(json.dumps(sorted(pairs)).encode()).hexdigest()
                 detail.update(why="the program's list lets through pairs upstream does not allow", pairs=len(pairs),
+                              missing=["pairs-sha256:" + digest],
                               examples=pairs[:5], quote=x["quote"], citations=[data["sources"][x["source"]]["url"]])
             out.append(qalib.case("rules", "limit|list|" + x["id"], mismatch=bool(pairs), **detail))
     return out
