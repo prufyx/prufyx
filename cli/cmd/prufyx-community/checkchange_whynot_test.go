@@ -75,6 +75,42 @@ func TestCheckChangeSaysWhyHelmCouldNotRender(t *testing.T) {
 	clean(t, report)
 }
 
+// A class is named only when helm itself ended with its error: status 1, one
+// line that starts with "Error: ", and no refusal for size.
+func TestCheckChangeNamesAClassOnlyOfHelmsOwnError(t *testing.T) {
+	const (
+		failed = "helm could not render the chart of the new side"
+		why    = "\nhelm: the chart stopped the render with a check of its own (fail or required)\n"
+		said   = "echo 'Error: execution error at (a:1:1): x' >&2\n"
+	)
+	for name, one := range map[string]struct {
+		body, reason string
+		named        bool
+	}{
+		"its own error":    {said + "exit 1", failed, true},
+		"after much noise": {"for i in $(seq 4000); do echo 'warning: cannot overwrite table' >&2; done\n" + said + "exit 1", failed, true},
+		"killed":           {said + "kill -KILL $$", failed, false},
+		"another status":   {said + "exit 2", failed, false},
+		"render too big":   {said + "head -c 9000000 /dev/zero\nexit 1", "a render is over 8 MiB", false},
+		"two error lines":  {"echo 'Error: values don'\\''t meet the specifications of the schema' >&2\n" + said + "exit 1", failed, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := twoFolders(t, "flux", fluxEdit)
+			writeFile(t, filepath.Join(c.dir, "path", "helm"), `#!/usr/bin/env bash
+if [ "$1" = version ]; then echo v3.99.0; exit 0; fi
+case " $* " in *" --version 6.6.0 "*)
+`+one.body+`
+;; esac
+echo 'kind: ConfigMap'
+`, 0o700)
+			report := c.unknown(t, one.reason, declared()...)
+			if strings.Contains(report, why) != one.named || !one.named && strings.Contains(report, "\nhelm: ") {
+				t.Errorf("class named: want %v\n%s", one.named, report)
+			}
+		})
+	}
+}
+
 // What the configuration file declares is not asked for again.
 func TestCheckChangeNextStepReadsTheConfiguration(t *testing.T) {
 	const head = "apiVersion: prufyx.io/v1alpha1\nkind: ScanConfig\ntarget:\n  kubernetes: 1.34.0\n"
