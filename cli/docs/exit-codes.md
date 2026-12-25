@@ -99,8 +99,16 @@ checked, `--fail-on blocked` keeps exit `11`; only `none` reports it as exit
 served-API list of the target line names its `apiVersion` and `kind`, a
 reviewed removal matches it, or, for a custom resource, the report lists it as
 evaluated. When there is no usable served list for the target line, the report
-says the manifests cannot be checked against it, and they do not count, even
-though the removal table was compared. That is so when the files hold only unrendered templates, only files under
+says the manifests cannot be checked against it, and objects no removal matches
+do not count, even though the removal table was compared.
+
+Chart values and custom resources usually count only when you declare them
+complete: `--helm-values-complete` for the values of a declared chart,
+`--resource-scope-complete` for custom resources (or the same declaration in
+`prufyx.yaml`). Without it, a rule or line review that found nothing to block may
+decide nothing, so an input of only those is nothing checked.
+
+Nothing is checked when the files hold only unrendered templates, only files under
 other names, hidden directories or symlinks, only documents that are not
 Kubernetes objects, only files a client or a component reads from disk (a
 kustomization, a kubeconfig, a component configuration), or only custom
