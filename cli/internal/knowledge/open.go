@@ -310,7 +310,7 @@ func inspectProfile(storeRoot string, profile profileSpec) (Status, error) {
 	if err != nil {
 		if errors.Is(err, ErrNoSelection) {
 			if pending != nil {
-				return Status{APIVersion: "prufyx.io/knowledge-status/v1", State: "RECOVERY_REQUIRED", Reason: "an interrupted knowledge import must be resumed", NextAction: statusRecoveryNextAction(true, pending.AcceptedTrustStateDigest != ""),CheckedAt: now.Format(time.RFC3339), TrustSource: "none", CurrentEligible: false, Freshness: "not_established", TrustFreshness: "not_established", SourceEvidenceFreshness: "not_established", NetworkChecked: false, CurrentNonRevocation: "not_checked_offline"}, nil
+				return Status{APIVersion: "prufyx.io/knowledge-status/v1", State: "RECOVERY_REQUIRED", Reason: "an interrupted knowledge import must be resumed", NextAction: statusRecoveryNextAction(true, pending.AcceptedTrustStateDigest != ""), CheckedAt: now.Format(time.RFC3339), TrustSource: "none", CurrentEligible: false, Freshness: "not_established", TrustFreshness: "not_established", SourceEvidenceFreshness: "not_established", NetworkChecked: false, CurrentNonRevocation: "not_checked_offline"}, nil
 			}
 			empty, checkErr := store.emptyForProfile(profile)
 			if checkErr != nil || !empty {
