@@ -184,7 +184,12 @@ def publish(program, platform, releases_path, environment, remote=REMOTE, call=h
     need(re.fullmatch(r"[A-Za-z0-9._-]{1,4096}", token), "GITHUB_TOKEN is not there")
     releases = s.listed(s.load_measure(), releases_path, program)
     content = artifact(call, token, facts)
-    check_archive(content, program, platform, releases, facts)
+    try:
+        check_archive(content, program, platform, releases, facts)
+    except s.Refused:
+        raise
+    except Exception:  # Whatever a parser says of hostile bytes is a refusal too.
+        raise s.Refused("the artifact cannot be read as a sighting")
     message = "sighting %s %s run %s" % (program, platform, facts["runId"])
     return add(content, "sightings/%s/artifact.zip" % facts["request"], message, remote, token, pause, before_push)
 
