@@ -26,7 +26,7 @@ type futureFixture struct {
 func newFutureFixture(t *testing.T) futureFixture {
 	t.Helper()
 	b := communityBundle(t)
-	index, targets := buildCommunityTargets(t, b)
+	index, targets := communityFullTargets(t)
 	var doc externalIndexDocument
 	if err := json.Unmarshal(index.Bytes, &doc); err != nil {
 		t.Fatal(err)

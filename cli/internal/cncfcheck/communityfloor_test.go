@@ -82,7 +82,7 @@ func indexProjects(t *testing.T, index ExternalTarget) map[string]ExternalIndexE
 func TestPublisherLeavesOutCommunityProjectsTheOldestClientDoesNotKnow(t *testing.T) {
 	t.Parallel()
 	b := communityBundle(t)
-	fullIndex, full := buildCommunityTargets(t, b)
+	fullIndex, full := communityFullTargets(t)
 	if _, ok := indexProjects(t, fullIndex)[communitySlug]; !ok {
 		t.Fatal("the control package does not carry the community project")
 	}
@@ -132,7 +132,7 @@ func TestPublisherLeavesOutCommunityProjectsTheOldestClientDoesNotKnow(t *testin
 func TestPublisherShipsEveryProjectTheOldestClientKnowsWithTheBytesOfToday(t *testing.T) {
 	t.Parallel()
 	b := communityBundle(t)
-	fullIndex, full := buildCommunityTargets(t, b)
+	fullIndex, full := communityFullTargets(t)
 	for _, tc := range []struct {
 		name   string
 		policy *listedPolicy
@@ -226,7 +226,7 @@ func TestPublisherWithOnlyKnownProjectsPublishesTheSameBytes(t *testing.T) {
 func TestBuildersWithoutTheCommunityRuleKeepEveryProject(t *testing.T) {
 	t.Parallel()
 	b := communityBundle(t)
-	fullIndex, _ := buildCommunityTargets(t, b)
+	fullIndex, _ := communityFullTargets(t)
 	p := &listedPolicy{oldestClient: testRowClient}
 	index, _, err := buildWith(t, b, p)
 	if err != nil {
@@ -352,7 +352,7 @@ func TestCommunityKnownRowsAreWellFormed(t *testing.T) {
 func TestCheckCommunityTargetsForClient(t *testing.T) {
 	t.Parallel()
 	b := communityBundle(t)
-	index, _ := buildCommunityTargets(t, b)
+	index, _ := communityFullTargets(t)
 	const beta1, beta2 = "v0.1.0-beta.1", "v0.1.0-beta.2"
 	// The control package lists cluster-api and every community project with
 	// shipped data. A release below the floor accepts it only while it knows
@@ -408,7 +408,7 @@ func TestCheckCommunityTargetsForClient(t *testing.T) {
 		t.Fatalf("a release without a row: %v", err)
 	}
 	// An index without a community project never needs the client.
-	plain, _ := buildCommunityTargets(t, plainShippedBundle(t))
+	plain := plainIndex(t)
 	for _, oldest := range []string{"", "latest", beta1} {
 		if err := CheckCommunityTargetsForClient(plain.Bytes, oldest); err != nil {
 			t.Errorf("no community project, oldest %q: %v", oldest, err)
@@ -443,7 +443,7 @@ func TestPublisherLeavesOutAProjectThatChangedCatalogue(t *testing.T) {
 	t.Parallel()
 	b := communityBundle(t)
 	moved := landscapeSlugOf(t, b)
-	fullIndex, full := buildCommunityTargets(t, b)
+	fullIndex, full := communityFullTargets(t)
 
 	// A client that knows every community project of the control package, and
 	// moved as a community project.
@@ -515,7 +515,7 @@ func TestCatalogueChangeIsRefusedWhereItRemains(t *testing.T) {
 		t.Fatalf("targets, client at the floor: %v", err)
 	}
 	// An index without a community project is read against the row too.
-	plain, _ := buildCommunityTargets(t, plainShippedBundle(t))
+	plain := plainIndex(t)
 	plainMoved := landscapeSlugOf(t, plainShippedBundle(t))
 	row := map[string][]string{testRowClient: {plainMoved}}
 	if err := checkCommunityTargets(row, testCommunityFloor, plain.Bytes, testRowClient); !errors.Is(err, ErrCommunityTargetTooNew) {

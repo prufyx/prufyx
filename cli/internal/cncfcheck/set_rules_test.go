@@ -75,7 +75,7 @@ func syntheticPack(t *testing.T, schema string, extra []constraintengine.FactDef
 	return encoded
 }
 
-func ruleID(t *testing.T, entry Entry) string {
+func ruleID(t testing.TB, entry Entry) string {
 	t.Helper()
 	var shape struct {
 		ID string `json:"id"`

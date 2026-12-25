@@ -6,8 +6,10 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -44,7 +46,7 @@ func communityEntry() Entry {
 }
 
 // communityPack is the embedded pack plus entries under schema.
-func communityPack(t *testing.T, schema string, entries ...Entry) []byte {
+func communityPack(t testing.TB, schema string, entries ...Entry) []byte {
 	t.Helper()
 	raw, err := packagedFiles.ReadFile("data/rules.json")
 	if err != nil {
@@ -70,10 +72,32 @@ func communityPack(t *testing.T, schema string, entries ...Entry) []byte {
 	return encoded
 }
 
+// defaultCommunityBundle assembles the control community bundle once per
+// process. Every caller gets its own clone (every slice and byte section
+// copied), so no test can change what another one reads.
+var defaultCommunityBundle = sync.OnceValues(func() (bundle, error) {
+	return assembleWith(communityPack(panicTB{}, packSchemaCommunity, communityEntry()), compiledDefinitions())
+})
+
+// panicTB stands in for a test inside a shared once-computed value: a failure
+// panics (sync.OnceValues repeats the panic for every caller), so a broken
+// shared value fails every test that reads it and is never served empty.
+type panicTB struct{ testing.TB }
+
+func (panicTB) Helper() {}
+
+func (panicTB) Fatal(args ...any) { panic(fmt.Sprint(args...)) }
+
+func (panicTB) Fatalf(format string, args ...any) { panic(fmt.Sprintf(format, args...)) }
+
 func communityBundle(t *testing.T, entries ...Entry) bundle {
 	t.Helper()
 	if len(entries) == 0 {
-		entries = []Entry{communityEntry()}
+		b, err := defaultCommunityBundle()
+		if err != nil {
+			t.Fatalf("community pack refused: %v", err)
+		}
+		return b.clone()
 	}
 	b, err := assembleWith(communityPack(t, packSchemaCommunity, entries...), compiledDefinitions())
 	if err != nil {
@@ -108,7 +132,22 @@ func shippedCommunityData(t *testing.T) map[string]bool {
 // plainShippedBundle is the embedded pack with every record of a community
 // project removed (its rules and its line, path and served-API records), at
 // the pack's own schema: what the shipped pack was before community data.
-func plainShippedBundle(t *testing.T) bundle {
+func plainShippedBundle(t testing.TB) bundle {
+	t.Helper()
+	b, err := plainShippedOnce()
+	if err != nil {
+		t.Fatalf("plain shipped pack refused: %v", err)
+	}
+	return b.clone()
+}
+
+// plainShippedOnce assembles the plain bundle once per process; callers get
+// clones (see plainShippedBundle).
+var plainShippedOnce = sync.OnceValues(func() (bundle, error) {
+	return assemblePlainShipped(panicTB{})
+})
+
+func assemblePlainShipped(t testing.TB) (bundle, error) {
 	t.Helper()
 	raw, err := packagedFiles.ReadFile("data/rules.json")
 	if err != nil {
@@ -163,11 +202,7 @@ func plainShippedBundle(t *testing.T) bundle {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := assembleWith(encoded, compiledDefinitions())
-	if err != nil {
-		t.Fatalf("plain shipped pack refused: %v", err)
-	}
-	return b
+	return assembleWith(encoded, compiledDefinitions())
 }
 
 func TestCommunityIdentitiesOfTheShippedTable(t *testing.T) {
@@ -573,10 +608,65 @@ func buildCommunityTargets(t *testing.T, b bundle) (ExternalTarget, []ExternalTa
 	return index, targets
 }
 
+type builtTargets struct {
+	index   ExternalTarget
+	targets []ExternalTarget
+}
+
+func copyTarget(x ExternalTarget) ExternalTarget {
+	return ExternalTarget{Path: x.Path, Bytes: append([]byte(nil), x.Bytes...)}
+}
+
+func (r builtTargets) copy() (ExternalTarget, []ExternalTarget) {
+	out := make([]ExternalTarget, len(r.targets))
+	for i, x := range r.targets {
+		out[i] = copyTarget(x)
+	}
+	return copyTarget(r.index), out
+}
+
+// fullCommunityTargets is buildCommunityTargets of the unchanged control
+// community bundle, built once per process; each caller gets its own copy of
+// every byte slice. A failed build panics for every caller.
+var fullCommunityTargets = sync.OnceValue(func() builtTargets {
+	b, err := defaultCommunityBundle()
+	if err != nil {
+		panic(err)
+	}
+	index, targets, err := buildExternalTargets(b.clone(), "7", "synthetic_test_only", func(string, func(string) ([]byte, error)) (string, error) { return "7", nil })
+	if err != nil {
+		panic(err)
+	}
+	return builtTargets{index, targets}
+})
+
+// plainCommunityTargets is the same for plainShippedBundle.
+var plainCommunityTargets = sync.OnceValue(func() builtTargets {
+	b := plainShippedBundle(panicTB{})
+	index, targets, err := buildExternalTargets(b, "7", "synthetic_test_only", func(string, func(string) ([]byte, error)) (string, error) { return "7", nil })
+	if err != nil {
+		panic(err)
+	}
+	return builtTargets{index, targets}
+})
+
+// communityFullTargets stands for buildCommunityTargets(t, communityBundle(t))
+// and plainIndex for buildCommunityTargets(t, plainShippedBundle(t)).
+func communityFullTargets(t *testing.T) (ExternalTarget, []ExternalTarget) {
+	t.Helper()
+	return fullCommunityTargets().copy()
+}
+
+func plainIndex(t *testing.T) ExternalTarget {
+	t.Helper()
+	index, _ := plainCommunityTargets().copy()
+	return index
+}
+
 func TestCommunityTargetsAndIndex(t *testing.T) {
 	t.Parallel()
 	b := communityBundle(t)
-	index, targets := buildCommunityTargets(t, b)
+	index, targets := communityFullTargets(t)
 	var document externalIndexDocument
 	if err := json.Unmarshal(index.Bytes, &document); err != nil {
 		t.Fatal(err)
@@ -651,7 +741,7 @@ func TestCommunityTargetsAndIndex(t *testing.T) {
 func TestCommunityIndexRefusals(t *testing.T) {
 	t.Parallel()
 	b := communityBundle(t)
-	index, targets := buildCommunityTargets(t, b)
+	index, targets := communityFullTargets(t)
 	var document externalIndexDocument
 	if err := json.Unmarshal(index.Bytes, &document); err != nil {
 		t.Fatal(err)
@@ -736,7 +826,7 @@ func TestCommunityIndexRefusals(t *testing.T) {
 	}
 	// The index of a pack without a community entry is the v1 or v2 index
 	// and carries no catalog member.
-	plain, _ := buildCommunityTargets(t, plainShippedBundle(t))
+	plain := plainIndex(t)
 	if bytes.Contains(plain.Bytes, []byte(`"catalog"`)) || bytes.Contains(plain.Bytes, []byte(ExternalIndexSchemaCommunity)) {
 		t.Fatalf("plain index: %s", plain.Bytes)
 	}
@@ -812,7 +902,7 @@ func TestCommunityScanKnowledge(t *testing.T) {
 func TestCommunityStoreScanKnowledge(t *testing.T) {
 	t.Parallel()
 	b := communityBundle(t)
-	_, targets := buildCommunityTargets(t, b)
+	_, targets := communityFullTargets(t)
 	opened := map[string]ExternalBundle{}
 	for _, target := range targets {
 		slug, _ := ProjectFromTargetPath(target.Path)
