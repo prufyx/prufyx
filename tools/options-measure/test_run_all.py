@@ -100,6 +100,25 @@ class Probe(unittest.TestCase):
             self.assertEqual(len(directories), 2)
 
 
+class Containers(unittest.TestCase):
+    def test_each_run_has_its_own_container(self):
+        built = []
+        real = r.subprocess.run
+        r.subprocess.run = lambda command, **_: built.append(command) or types.SimpleNamespace(returncode=0, stderr="")
+        try:
+            with tempfile.TemporaryDirectory() as temporary:
+                for every in (False, True):
+                    run = r.Run(types.SimpleNamespace(out=temporary, every_name=every, slot=None, runner="r"))
+                    run.job("podinfo", [["podinfo", "1", "d"]], ["podinfo"], ["1"], os.path.join(temporary, "a"))
+        finally:
+            r.subprocess.run = real
+        names = [command[command.index("--container") + 1] for command in built]
+        for name in names:
+            self.assertTrue(name.endswith("-%d" % os.getpid()), name)
+            self.assertTrue(r.m.CONTAINER_NAME.fullmatch(name), name)
+        self.assertNotEqual(names[0], names[1])
+
+
 class EveryName(unittest.TestCase):
     def test_no_docker_io_program(self):
         with tempfile.TemporaryDirectory() as temporary:

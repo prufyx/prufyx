@@ -152,6 +152,15 @@ class Steps(unittest.TestCase):
             found = c.hints(self.runner, groups)[("loki", "", "v1.0.0", "v1.1.0")]
             self.assertEqual(found["old-one"][0], "accepted")
 
+    def test_a_start_killed_without_a_word_says_nothing(self):
+        for code in (None, 137):
+            self.assertEqual(self.state(control(both("old-one", code, []))), "unknown", code)
+            self.assertEqual(self.state(control(REFUSED), OLD_STARTS[:-2] + both("old-one", code, [])), "unknown", code)
+        # Stopped after it spoke about the option: it had read it.
+        spoke = both("old-one", None, ["--old-one: set"])
+        self.assertEqual(self.state(control(spoke)), "accepted")
+        self.assertEqual(self.state(control(REFUSED), OLD_STARTS[:-2] + spoke), "refused")
+
     def test_help_that_differs_is_left_out(self):
         bad = observed("v1.1.0", ["kept"], control())
         bad["subcommands"][""]["help"] = [bad["subcommands"][""]["help"][0], {"code": 0, "output": "other"}]
