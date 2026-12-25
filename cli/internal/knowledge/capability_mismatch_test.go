@@ -36,6 +36,32 @@ func TestCapabilityMismatchIsUnsupportedNotIntegrity(t *testing.T) {
 	}
 }
 
+// A package of this build's engine capability but another base capability (the
+// admission text or policy changed, nothing else) is a capability mismatch too:
+// unsupported, with the mismatch sentinel, never an integrity failure. The
+// publish run goes on from exactly this answer. A released client (v0.1.0-beta.1,
+// v0.1.0-beta.2) cannot give it, so it reports the generic "too new" answer, which
+// is also exit 15.
+func TestAnotherBaseCapabilityWithEqualEngineCapabilityIsAMismatch(t *testing.T) {
+	base := projectsTargets(t, "5", nil)
+	// The fixture index carries no mark: add one after the engine capability,
+	// where the index writes it, and leave the engine capability as it is.
+	engine := regexp.MustCompile(`("engineCapabilityDigest":"sha256:[0-9a-f]{64}")`)
+	index := engine.ReplaceAll(base[ConstraintsProjectsIndexTargetPath], []byte(`$1,"baseCapabilityDigest":"sha256:`+strings.Repeat("ef", 32)+`"`))
+	if string(index) == string(base[ConstraintsProjectsIndexTargetPath]) || strings.Count(string(index), "baseCapabilityDigest") != 1 {
+		t.Fatal("engine capability digest not found in the index, or the index already carries a mark")
+	}
+	base[ConstraintsProjectsIndexTargetPath] = index
+	f := newProjectsFixture(t)
+	_, err := f.importPackage(f.write(t, knowledgefixture.ProjectsPackage{Targets: base}))
+	if err == nil || !errors.Is(err, ErrUnsupportedKnowledge) || !errors.Is(err, ErrCapabilityMismatch) || errors.Is(err, ErrIntegrity) {
+		t.Fatalf("err=%v", err)
+	}
+	if got := UnsupportedMinVersion(err); got != "" {
+		t.Fatalf("a capability mismatch names no minimum version: %q", got)
+	}
+}
+
 // Other unsupported reasons are not capability mismatches.
 func TestTooNewIsNotCapabilityMismatch(t *testing.T) {
 	err := unsupportedFailure("v0.2.0", "the package requires prufyx %s or newer", "v0.2.0")

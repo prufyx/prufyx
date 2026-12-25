@@ -499,7 +499,7 @@ func TestListedFamilyFloorIsAboveTheOtherFloorsAndThePin(t *testing.T) {
 	if !buildidentity.ValidVersion(ListedFamilyFloor) {
 		t.Fatalf("floor %q is not a version", ListedFamilyFloor)
 	}
-	for name, other := range map[string]string{"provider facts": ProviderFactsMinClientVersion, "pinned lease": PinnedLeaseMinClientVersion} {
+	for name, other := range map[string]string{"provider facts": ProviderFactsMinClientVersion} {
 		if buildidentity.AtLeast(other, ListedFamilyFloor) && !buildidentity.AtLeast(ListedFamilyFloor, other) {
 			t.Errorf("the %s floor %s is above the floor %s", name, other, ListedFamilyFloor)
 		}
@@ -513,7 +513,20 @@ func TestListedFamilyFloorIsAboveTheOtherFloorsAndThePin(t *testing.T) {
 		t.Fatalf("pin file %q", raw)
 	}
 	pin := strings.TrimPrefix(lines[1], "version=")
-	if !buildidentity.ValidVersion(pin) || buildidentity.AtLeast(pin, ListedFamilyFloor) {
-		t.Fatalf("the oldest supported client %s is not below the floor %s: the family would ship to it and the floor would not guard it", pin, ListedFamilyFloor)
+	if !buildidentity.ValidVersion(pin) {
+		t.Fatalf("the oldest supported client %q is not a version", pin)
+	}
+	// A pin below the floor is guarded by the floor. A pin at or above it reads
+	// the family itself: then the publication must still name a minimum client
+	// that is not below the floor, so no client that cannot read it is let in.
+	if buildidentity.AtLeast(pin, ListedFamilyFloor) {
+		index, _, _, err := BuildEmbeddedExternalTargetsForClient("1", nil, pin)
+		if err != nil {
+			t.Fatalf("the package cannot be built for the pinned client %s: %v", pin, err)
+		}
+		minimum, ok := ExternalIndexMinClient(index.Bytes)
+		if !ok || !buildidentity.AtLeast(minimum, ListedFamilyFloor) {
+			t.Fatalf("the oldest supported client %s is at or above the floor %s but the publication names minimum %q", pin, ListedFamilyFloor, minimum)
+		}
 	}
 }

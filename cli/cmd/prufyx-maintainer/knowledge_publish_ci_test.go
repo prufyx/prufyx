@@ -15,7 +15,7 @@ import (
 func ciReleaseArgs(parent, rootDigest, out string, extra ...string) []string {
 	keys := filepath.Join(parent, "keys")
 	return append([]string{"knowledge-publish", "release", "--profile", "cncf-projects", "--revision", "5", "--version", "1", "--first-release",
-		"--oldest-client", "v0.1.0-beta.1",
+		"--oldest-client", "v0.1.0-beta.3",
 		"--root", filepath.Join(keys, "root.json"), "--root-digest", rootDigest,
 		"--targets-key", filepath.Join(keys, "targets.key.pem"), "--snapshot-key", filepath.Join(keys, "snapshot.key.pem"), "--timestamp-key", filepath.Join(keys, "timestamp.key.pem"),
 		"--passphrase-file", filepath.Join(parent, "pass"), "--output-dir", out}, extra...)
@@ -114,7 +114,7 @@ func TestKnowledgePublishRefreshRefusalText(t *testing.T) {
 func modeArgs(t *testing.T, parent, rootDigest, out, revision, version string, layout, live []string) []string {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	dig := append([]string{"knowledge-publish", "content-digest", "--profile", "cncf-projects", "--revision", revision, "--oldest-client", "v0.1.0-beta.1"}, layout...)
+	dig := append([]string{"knowledge-publish", "content-digest", "--profile", "cncf-projects", "--revision", revision, "--oldest-client", "v0.1.0-beta.3"}, layout...)
 	if err := run(dig, &stdout, &stderr); err != nil {
 		t.Fatal(err)
 	}

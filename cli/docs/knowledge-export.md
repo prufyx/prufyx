@@ -10,12 +10,14 @@ go run ./cmd/prufyx-maintainer export-knowledge \
 
 `--oldest-client` is the `version=` line of
 `cli/knowledge/oldest-supported-client.txt`, the same value the release step
-takes. The export leaves out the targets of community projects that client does
-not know. Such a target would make that client refuse the whole package as an
-integrity failure. Whether the client reads the package at all depends on its
+takes. A publication cannot name a client below `v0.1.0-beta.3`, and the export
+refuses one with that reason, so nothing is left out today. The mechanism
+leaves out the targets of community projects that client does not know, because
+such a target would make that client refuse the whole package as an integrity
+failure. Whether the client reads the package at all depends on its
 capability: the index carries the base capability, and a client with an equal
-base capability reads it. A project left out is missing for newer clients too.
-Without a version the export is refused when it holds community projects.
+base capability reads it. A project left out would be missing for newer clients
+too. Without a version the export is refused.
 
 The profile defaults to `cncf-projects`. The output must be a new directory; it
 contains `knowledge/cncf/index.v1.json` and the project targets named by that

@@ -500,7 +500,7 @@ func TestMaintainerCLI_K8sDeclared_CheckAcceptedFiles(t *testing.T) {
 func TestMaintainerCLIExportKnowledgeWritesNewTarget(t *testing.T) {
 	output := filepath.Join(t.TempDir(), "constraints.v1.json")
 	var stdout, stderr bytes.Buffer
-	if err := run([]string{"export-knowledge", "--revision", "73", "--oldest-client", "v0.1.0-beta.1", "--output", output}, &stdout, &stderr); err != nil {
+	if err := run([]string{"export-knowledge", "--revision", "73", "--oldest-client", "v0.1.0-beta.3", "--output", output}, &stdout, &stderr); err != nil {
 		t.Fatalf("export failed: %v stderr=%q", err, stderr.String())
 	}
 	if stdout.Len() != 0 || stderr.Len() != 0 {
@@ -510,8 +510,58 @@ func TestMaintainerCLIExportKnowledgeWritesNewTarget(t *testing.T) {
 	if err != nil || !info.IsDir() {
 		t.Fatalf("output info=%v err=%v", info, err)
 	}
-	if err := run([]string{"export-knowledge", "--profile", "cncf", "--revision", "73", "--oldest-client", "v0.1.0-beta.1", "--output", output}, &stdout, &stderr); err == nil {
+	if err := run([]string{"export-knowledge", "--profile", "cncf", "--revision", "73", "--oldest-client", "v0.1.0-beta.3", "--output", output}, &stdout, &stderr); err == nil {
 		t.Fatal("existing output accepted")
+	}
+}
+
+// An export that names a client below the floor says which version is the
+// floor and what to do; the exit code stays 2. Any other refusal prints the
+// plain text only, with nothing of the path.
+func TestMaintainerCLIExportKnowledgeNamesClientReason(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	output := filepath.Join(t.TempDir(), "PRIVATE_PATH_CANARY", "targets")
+	err := run([]string{"export-knowledge", "--revision", "73", "--oldest-client", "v0.1.0-beta.1", "--output", output}, &stdout, &stderr)
+	var command *commandError
+	if !errors.As(err, &command) || command.code != 2 {
+		t.Fatalf("want exit code 2, got %v", err)
+	}
+	for _, want := range []string{"export-knowledge: command rejected", cncfcheck.PublicationClientFloor, "move the oldest-supported-client pin"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("message lacks %q: %q", want, err.Error())
+		}
+	}
+	if _, statErr := os.Stat(filepath.Dir(output)); statErr == nil {
+		t.Fatal("a refused export created a directory")
+	}
+	if stdout.Len() != 0 || stderr.Len() != 0 {
+		t.Fatalf("unexpected output stdout=%q stderr=%q", stdout.String(), stderr.String())
+	}
+
+	// A client that is not a version, or none, keeps the plain text: no cause,
+	// nothing of the path.
+	for _, client := range []string{"latest", ""} {
+		err = run([]string{"export-knowledge", "--revision", "73", "--oldest-client", client, "--output", output}, &stdout, &stderr)
+		if !errors.As(err, &command) || command.code != 2 || err.Error() != "export-knowledge: command rejected" {
+			t.Fatalf("client %q: %v", client, err)
+		}
+	}
+
+	// Another failure (an output that exists) keeps the plain text, no cause.
+	existing := t.TempDir()
+	err = run([]string{"export-knowledge", "--revision", "73", "--oldest-client", cncfcheck.PublicationClientFloor, "--output", existing}, &stdout, &stderr)
+	if !errors.As(err, &command) || command.code != 2 || err.Error() != "export-knowledge: command rejected" {
+		t.Fatalf("other failure: %v", err)
+	}
+}
+
+// The help of the three --oldest-client options says the option is required
+// and names the floor.
+func TestOldestClientHelpNamesRequiredAndFloor(t *testing.T) {
+	for name, help := range map[string]string{"export": exportOldestClientHelp, "release": releaseOldestClientHelp} {
+		if !strings.Contains(help, "required") || !strings.Contains(help, cncfcheck.PublicationClientFloor) || !strings.Contains(help, "refused") {
+			t.Errorf("%s help: %q", name, help)
+		}
 	}
 }
 

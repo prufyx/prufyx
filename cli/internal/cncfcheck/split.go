@@ -522,7 +522,9 @@ func BuildEmbeddedCompatibleExternalTargets(revision string, projectRevisions ma
 	if json.Unmarshal(index.Bytes, &document) != nil {
 		return ExternalTarget{}, nil, ErrIntegrity
 	}
-	document.BaseCapabilityDigest = baseCapabilityDigest(base)
+	if err := markBaseCapability(&document, base, baseCapabilityDigest); err != nil {
+		return ExternalTarget{}, nil, err
+	}
 	index.Bytes, err = json.Marshal(document)
 	if err != nil {
 		return ExternalTarget{}, nil, ErrIntegrity
@@ -617,7 +619,7 @@ func BuildEmbeddedExternalTargetsForClient(revision string, previousIndex []byte
 	if err != nil {
 		return ExternalTarget{}, nil, PublishExclusions{}, err
 	}
-	return buildForClient(base, revision, previousIndex, &listedPolicy{oldestClient: oldestClient, forClient: true})
+	return buildForClient(base, revision, previousIndex, &listedPolicy{oldestClient: oldestClient, forClient: true, minClient: PublicationMinClientVersion, minClientReason: PublicationMinClientReason})
 }
 
 func buildForClient(base bundle, revision string, previousIndex []byte, policy *listedPolicy) (ExternalTarget, []ExternalTarget, PublishExclusions, error) {
@@ -687,9 +689,16 @@ type listedPolicy struct {
 
 	// forClient also applies the community rule (communityfloor.go): only a
 	// publication sets it.
-	forClient      bool
-	communityFloor string              // empty means CommunityTargetFloor; tests set another
-	communityTable map[string][]string // nil means communityKnownByClient; tests set another
+	forClient bool
+	// minClient and minClientReason state a minimum client version for the
+	// publication that has nothing to do with the listed family (minclient.go).
+	// Both empty means none.
+	minClient       string
+	minClientReason string
+
+	publicationFloor string              // empty means PublicationClientFloor; tests set another
+	communityFloor   string              // empty means CommunityTargetFloor; tests set another
+	communityTable   map[string][]string // nil means communityKnownByClient; tests set another
 	// Set by the build: the decision taken and the projects left out.
 	community        communityDecision
 	communityLeftOut []string
@@ -707,6 +716,12 @@ func (p *listedPolicy) floorValue() string {
 // target carries them yet, and the pack is refused rather than published
 // without them.
 var ErrDistributionsNotPublishable = errors.New("distribution records have no knowledge target yet")
+
+// ErrPublicationClientInvalid is joined with ErrIntegrity when a publication is
+// built for an oldest supported client that is empty or not a version: the
+// index of a publication always names that client as its minClientVersion, so
+// without a value there is nothing to name.
+var ErrPublicationClientInvalid = errors.New("a publication needs the oldest supported client as a version")
 
 // ErrRecordWithoutOwner is joined with ErrIntegrity when a record names a
 // component that is not the subject of exactly one catalog project.
@@ -823,15 +838,34 @@ func buildExternalTargetsPolicy(base bundle, revision, purpose string, revisionF
 			return ExternalTarget{}, nil, 0, err
 		}
 	}
-	// A package that carries the listed family names the floor: an older
-	// client reports it as too new (exit 15) before it reads any target.
+	// A publication names its oldest supported client: an older client reports
+	// the package as too new (exit 15) before it reads any target. Without a
+	// version to name, nothing is published.
+	if listed != nil && listed.forClient {
+		if err := listed.checkPublicationClient(); err != nil {
+			return ExternalTarget{}, nil, 0, err
+		}
+		index.MinClientVersion = listed.oldestClient
+	}
+	// A package that carries the listed family names the floor, unless the
+	// publication already names a client (never below the floor: the family
+	// is left out below it).
 	for _, sections := range records {
 		if SectionCarriesListedFamily(sections.LineAttestations) {
 			if !buildidentity.ValidVersion(floorOf(listed)) {
 				return ExternalTarget{}, nil, 0, errors.Join(ErrIntegrity, ErrListedFloorInvalid)
 			}
-			index.MinClientVersion = floorOf(listed)
+			if index.MinClientVersion == "" {
+				index.MinClientVersion = floorOf(listed)
+			}
 			break
+		}
+	}
+	// A publication may state a higher minimum for another reason
+	// (minclient.go). It never lowers the floor above.
+	if listed != nil && listed.forClient {
+		if err := raiseMinClient(&index, listed.minClient, listed.minClientReason); err != nil {
+			return ExternalTarget{}, nil, 0, err
 		}
 	}
 	if len(records) > 0 {
