@@ -35,31 +35,17 @@ const (
 	ShipsCRDs = "crds"
 	// ShipsTemplates is a manifest under templates/.
 	ShipsTemplates = "templates"
-	// ShipsManifest is a definition from a manifest file that is not a chart.
-	ShipsManifest = "manifest"
 )
 
-// Source is one pinned input: a chart archive, or a manifest file.
+// Source is one pinned input: a chart archive.
 type Source struct {
 	Data   []byte
 	SHA256 string // "sha256:<hex>" of Data; required
 }
 
-// Requirement is a set of definitions that the chart does not have to carry
-// but that the application needs from a given version on. It cannot be derived
-// from a chart: the caller states it and cites where it comes from.
-type Requirement struct {
-	Name    string
-	Cite    string
-	AppFrom string // first application version that needs After
-	Before  Source // the manifest in use before AppFrom
-	After   Source // the manifest needed from AppFrom on
-}
-
 // Hop is one chart step.
 type Hop struct {
-	From, To     Source // chart archives of the same chart
-	Requirements []Requirement
+	From, To Source // chart archives of the same chart
 }
 
 // Version is one version of a definition.
@@ -122,30 +108,12 @@ type ChartSide struct {
 	Definitions int    `json:"definitions"`
 }
 
-// RequiredDiff is a requirement the hop crosses.
-type RequiredDiff struct {
-	Name         string `json:"name"`
-	Cite         string `json:"cite"`
-	AppFrom      string `json:"appFrom"`
-	BeforeSHA256 string `json:"beforeSha256"`
-	AfterSHA256  string `json:"afterSha256"`
-	// Needed is every definition the required manifest carries. The difference
-	// below is against a baseline that a cluster may not match, so this list,
-	// not the difference, is what has to be in place.
-	Needed []string `json:"needed"`
-	// BaselineFromChart is true when the difference starts from the required
-	// definitions the old chart ships, not from the stated manifest.
-	BaselineFromChart bool `json:"baselineFromChart,omitempty"`
-	SetDiff
-}
-
 // Report is the result for one hop.
 type Report struct {
 	Chart string    `json:"chart"`
 	From  ChartSide `json:"from"`
 	To    ChartSide `json:"to"`
 	SetDiff
-	Required []RequiredDiff `json:"required,omitempty"`
 	// Complete is false when any part of an input could not be read. An empty
 	// list then proves nothing.
 	Complete bool     `json:"complete"`

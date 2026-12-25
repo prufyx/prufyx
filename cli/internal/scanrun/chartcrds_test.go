@@ -45,7 +45,6 @@ func TestScanNamesChartCRDStep(t *testing.T) {
 	}{
 		"traefik": {"traefik", "traefik", "39.0.9", "43.4.0", []string{
 			"does not apply", "helm show crds traefik --repo https://traefik.github.io/charts --version 43.4.0 | kubectl apply --server-side -f -",
-			"gateway-api", "v1.7.0/standard-install.yaml",
 		}},
 		"traefik with its source": {"traefik", "traefik@https://traefik.github.io/charts/", "39.0.9", "43.4.0", []string{"does not apply"}},
 		"kube-prometheus-stack": {"prometheus-operator", "kube-prometheus-stack", "92.22.0", "93.0.0", []string{

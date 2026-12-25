@@ -21,7 +21,7 @@ func TestEmbeddedTable(t *testing.T) {
 		}
 	}
 	report, found, err := table.Diff("traefik", "39.0.9", "43.4.0")
-	if err != nil || !found || len(report.Added)+len(report.Changed) == 0 || len(report.Required) != 1 {
+	if err != nil || !found || len(report.Added)+len(report.Changed) == 0 {
 		t.Fatalf("traefik: %v %v %+v", found, err, report)
 	}
 	for _, miss := range [][3]string{{"other", "1.0.0", "1.0.1"}, {"traefik", "39.0.9", "999.0.0"}, {"traefik", "999.0.0", "43.4.0"}} {

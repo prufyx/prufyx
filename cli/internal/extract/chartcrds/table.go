@@ -39,10 +39,9 @@ type Table struct {
 
 // TableChart is the recorded releases of one chart of one repository.
 type TableChart struct {
-	Chart        string             `json:"chart"`
-	Repo         string             `json:"repo"`
-	Versions     []TableVersion     `json:"versions"`
-	Requirements []TableRequirement `json:"requirements,omitempty"`
+	Chart    string         `json:"chart"`
+	Repo     string         `json:"repo"`
+	Versions []TableVersion `json:"versions"`
 }
 
 // TableInput is one input that was read: where it is, its digest, the
@@ -59,15 +58,6 @@ type TableVersion struct {
 	Version    string `json:"version"`
 	AppVersion string `json:"appVersion"`
 	TableInput
-}
-
-// TableRequirement is a Requirement with its two manifests read.
-type TableRequirement struct {
-	Name    string     `json:"name"`
-	Cite    string     `json:"cite"`
-	AppFrom string     `json:"appFrom"`
-	Before  TableInput `json:"before"`
-	After   TableInput `json:"after"`
 }
 
 // contentKey is the key a definition or a set is stored under.
@@ -143,16 +133,6 @@ func parseTable(raw []byte) (*Table, error) {
 				return nil, err
 			}
 		}
-		for _, q := range c.Requirements {
-			if _, ok := release(q.AppFrom); !ok || q.Name == "" || !strings.HasPrefix(q.Cite, "https://") {
-				return nil, refuse("chart %q: requirement %q needs a name, a source and a version", c.Chart, q.Name)
-			}
-			for _, in := range []TableInput{q.Before, q.After} {
-				if err := input(in); err != nil {
-					return nil, err
-				}
-			}
-		}
 	}
 	for key, members := range t.Sets {
 		if got, err := contentKey(members); err != nil || got != key || !usedSets[key] {
@@ -216,13 +196,5 @@ func (t *Table) Diff(chart, from, to string) (*Report, bool, error) {
 	if !aOK || !bOK {
 		return nil, false, nil
 	}
-	reqs := make([]readRequirement, 0, len(c.Requirements))
-	for _, q := range c.Requirements {
-		at, _ := release(q.AppFrom)
-		reqs = append(reqs, readRequirement{
-			Requirement: Requirement{Name: q.Name, Cite: q.Cite, AppFrom: q.AppFrom}, at: at,
-			beforeSum: q.Before.SHA256, afterSum: q.After.SHA256, before: t.read(q.Before), after: t.read(q.After),
-		})
-	}
-	return report(chart, a, b, aSet, bSet, reqs), true, nil
+	return report(chart, a, b, aSet, bSet), true, nil
 }

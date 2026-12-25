@@ -213,7 +213,6 @@ const (
 	GapChartCRDApply       GapKey = ReasonComponentNotCovered + "/chart-crd-apply"
 	GapChartCRDTemplates   GapKey = ReasonComponentNotCovered + "/chart-crd-templates"
 	GapChartCRDRemoved     GapKey = ReasonComponentNotCovered + "/chart-crd-removed"
-	GapChartCRDRequired    GapKey = ReasonComponentNotCovered + "/chart-crd-required"
 	GapChartCRDNotCompared GapKey = ReasonComponentNotCovered + "/chart-crd-not-compared"
 )
 
@@ -425,8 +424,6 @@ var gapMessages = map[GapKey]gapMessage{
 		"after the upgrade, check that they changed: helm installs them only if the chart is set to", 4},
 	GapChartCRDRemoved: {"%[1]s chart %[2]s -> %[3]s no longer ships CustomResourceDefinitions (%[4]s)",
 		"do not delete them while objects of those kinds exist; an upgrade keeps the ones installed from crds/", 4},
-	GapChartCRDRequired: {"%[1]s chart %[2]s -> %[3]s: %[1]s %[4]s needs newer %[5]s CustomResourceDefinitions, not in the chart (source: %[7]s)",
-		"if you use %[5]s, apply them before the upgrade: kubectl apply --server-side -f %[6]s", 7},
 	GapChartCRDNotCompared: {"CustomResourceDefinitions of %[1]s chart %[2]s -> %[3]s were not compared: %[4]s",
 		"compare them before the upgrade, for example: helm show crds %[1]s --repo %[5]s --version %[3]s | kubectl diff --server-side -f -", 5},
 	GapChartValuesOnly: {"%[1]s chart %[2]s: only its values and Kubernetes-version rules are checked, not the rest of the upgrade",

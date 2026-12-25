@@ -102,16 +102,6 @@ func chartCRDSteps(report *scanreport.Report) error {
 		if len(removed) > 0 {
 			add(scanreport.GapChartCRDRemoved, name, from, to, firstOf(removed))
 		}
-		for _, required := range diff.Required {
-			if len(required.Added)+len(required.Changed)+len(required.Removed) == 0 {
-				continue
-			}
-			i := slices.IndexFunc(chart.Requirements, func(q chartcrds.TableRequirement) bool { return q.Name == required.Name })
-			if i < 0 {
-				return ErrIntegrity
-			}
-			add(scanreport.GapChartCRDRequired, name, from, to, required.AppFrom, required.Name, chart.Requirements[i].After.URL, required.Cite)
-		}
 		if !diff.Complete {
 			notCompared("part of a chart could not be read", chart.Repo)
 		}

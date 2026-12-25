@@ -928,14 +928,14 @@ refuses it.
 declared step of the chart `traefik` (from 30.0.0) or `kube-prometheus-stack`
 (from 70.0.0), `scan` compares the definitions of the two releases and names
 what has to be done: apply them, check the ones the chart's templates install,
-keep the ones no longer shipped, or, for traefik, apply the newer Gateway API
-definitions that the chart does not carry. Where it cannot compare the two (a
+or keep the ones no longer shipped. Definitions an application needs and its
+chart does not carry are not part of this. Where it cannot compare the two (a
 release it has not recorded, another repository, a downgrade, or a part of a
 chart it could not read) it says so. These are gaps only: they never pass or
 block anything, and no line about definitions does not mean the step is safe.
 
 The comparison uses no network. It reads a generated file built into the
-program, which names each chart archive and manifest with its digest; a test
+program, which names each chart archive with its digest; a test
 derives the file again from those inputs.
 
 ## Detected versions

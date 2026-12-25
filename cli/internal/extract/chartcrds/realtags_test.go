@@ -32,23 +32,14 @@ import (
 
 var update = flag.Bool("update", false, "write data/chart-crds.json from the chart indexes")
 
-const gwapiRepo = "https://github.com/kubernetes-sigs/gateway-api/releases/download/"
-
 // recorded is what the table is built from. A release below floor is not
 // recorded, and scan says a step from it was not compared.
 var recorded = []struct {
-	chart, repo  string
-	floor        [3]int
-	requirements []TableRequirement
+	chart, repo string
+	floor       [3]int
 }{
 	{chart: "kube-prometheus-stack", repo: "https://prometheus-community.github.io/helm-charts", floor: [3]int{70, 0, 0}},
-	{chart: "traefik", repo: "https://traefik.github.io/charts", floor: [3]int{30, 0, 0}, requirements: []TableRequirement{{
-		Name:    "gateway-api",
-		Cite:    "https://github.com/traefik/traefik/blob/v3.8.3/docs/content/migrate/v3.md",
-		AppFrom: "3.8.0",
-		Before:  TableInput{URL: gwapiRepo + "v1.5.1/standard-install.yaml", SHA256: "sha256:751002b3b91a87f7ae3bd2517c79a47a8d7ed6702901808a1cf9bd97d284f9b8"},
-		After:   TableInput{URL: gwapiRepo + "v1.7.0/standard-install.yaml", SHA256: "sha256:4e2602c4cbe1afbc394d86f4ac6522e1a5263b01133bba1e40a6d1a549e753a1"},
-	}}},
+	{chart: "traefik", repo: "https://traefik.github.io/charts", floor: [3]int{30, 0, 0}},
 }
 
 func download(t *testing.T, from string) []byte {
@@ -156,14 +147,6 @@ func TestRealTags(t *testing.T) {
 		}
 	}
 	b := builder{t: t, table: &Table{Schema: TableSchema, Definitions: map[string]Definition{}, Sets: map[string][]string{}}}
-	manifest := func(in TableInput) TableInput {
-		data := download(t, in.URL)
-		sum, s, err := readManifest(Source{Data: data, SHA256: in.SHA256})
-		if err != nil {
-			t.Fatalf("%s: %v", in.URL, err)
-		}
-		return TableInput{URL: in.URL, SHA256: sum, Set: b.store(s), Gaps: s.gaps}
-	}
 	for _, r := range recorded {
 		var inputs []TableInput
 		if *update {
@@ -194,10 +177,6 @@ func TestRealTags(t *testing.T) {
 			c, _ := release(y.Version)
 			return slices.Compare(a[:], c[:])
 		})
-		for _, q := range r.requirements {
-			q.Before, q.After = manifest(q.Before), manifest(q.After)
-			chart.Requirements = append(chart.Requirements, q)
-		}
 		t.Logf("%s: %d releases", r.chart, len(chart.Versions))
 		b.table.Charts = append(b.table.Charts, chart)
 	}

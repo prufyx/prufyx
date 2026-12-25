@@ -106,9 +106,9 @@ spec:
     schema: {openAPIV3Schema: {type: object}}
 `
 
-func run(t *testing.T, from, to map[string]string, reqs ...Requirement) *Report {
+func run(t *testing.T, from, to map[string]string) *Report {
 	t.Helper()
-	r, err := Diff(Hop{From: pin(tgz(t, from)), To: pin(tgz(t, to)), Requirements: reqs})
+	r, err := Diff(Hop{From: pin(tgz(t, from)), To: pin(tgz(t, to))})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,32 +207,6 @@ func TestDeterministic(t *testing.T) {
 	}
 }
 
-// A chart that still ships some of the required definitions says better than
-// the stated manifest what an install from it holds.
-func TestRequirementStartsFromWhatTheOldChartShips(t *testing.T) {
-	req := Requirement{
-		Name: "gateway", Cite: "https://example.io/migrate", AppFrom: "3.8.0",
-		Before: pin([]byte(crd("routes", "a", "string") + "---\n" + crd("tls", "a", "string"))),
-		After:  pin([]byte(crd("routes", "a", "integer") + "---\n" + crd("tls", "a", "string"))),
-	}
-	to := map[string]string{"Chart.yaml": meta("2.0.0", "v3.8.0")}
-	older := run(t, map[string]string{"Chart.yaml": meta("1.0.0", "v3.6.0"), "crds/g.yaml": crd("routes", "a", "boolean"), "crds/own.yaml": crd("owns", "a", "string")}, to, req)
-	if len(older.Required) != 1 {
-		t.Fatalf("%+v", older.Required)
-	}
-	q := older.Required[0]
-	if !q.BaselineFromChart || names(q.Added) != "tls.example.io" || changed(q.Changed) != "routes.example.io" || len(q.Removed) != 0 {
-		t.Errorf("from the chart: %+v", q)
-	}
-	if strings.Join(q.Needed, ",") != "routes.example.io,tls.example.io" {
-		t.Errorf("needed %v", q.Needed)
-	}
-	none := run(t, map[string]string{"Chart.yaml": meta("1.0.0", "v3.7.0")}, to, req)
-	if len(none.Required) != 1 || none.Required[0].BaselineFromChart || len(none.Required[0].Added) != 0 || changed(none.Required[0].Changed) != "routes.example.io" {
-		t.Errorf("stated: %+v", none.Required)
-	}
-}
-
 // Each input leaves something unread, so the report must say so.
 func TestUnreadInputIsNotComplete(t *testing.T) {
 	ok := map[string]string{"Chart.yaml": meta("1.0.0", "1"), "crds/a.yaml": crd("as", "a", "string")}
@@ -295,44 +269,9 @@ func TestRefused(t *testing.T) {
 		"big file":        {From: pin(good), To: pin(big)},
 		"symlink":         {From: pin(good), To: pin(link)},
 		"path":            {From: pin(good), To: pin(tgz(t, map[string]string{"../x": "a"}))},
-		"bad requirement": {From: pin(good), To: pin(good), Requirements: []Requirement{{Name: "r", AppFrom: "1.0.0"}}},
 	} {
 		if r, err := Diff(h); !errors.Is(err, ErrRefused) {
 			t.Errorf("%s: %v %v", name, r, err)
 		}
-	}
-}
-
-func TestRequirementAppliesOnlyWhenTheAppCrosses(t *testing.T) {
-	req := Requirement{
-		Name: "gateway", Cite: "https://example.io/migrate", AppFrom: "3.8.0",
-		Before: pin([]byte(crd("routes", "a", "string") + "---\napiVersion: v1\nkind: ConfigMap\nmetadata: {name: x}\n")),
-		After:  pin([]byte(crd("routes", "b", "integer"))),
-	}
-	side := func(v, app string) map[string]string {
-		return map[string]string{"Chart.yaml": meta(v, app)}
-	}
-	for _, c := range []struct {
-		from, to string
-		applies  bool
-	}{
-		{"v3.7.1", "v3.8.0", true},
-		{"v3.7.1", "v3.8.3", true},
-		{"v3.7.1", "v3.8.0-rc.1", true},
-		{"v3.6.0", "v3.7.9", false},
-		{"v3.8.0", "v3.8.3", false},
-	} {
-		r := run(t, side("1.0.0", c.from), side("2.0.0", c.to), req)
-		if !r.Complete || (len(r.Required) == 1) != c.applies {
-			t.Errorf("%s -> %s: %+v %v", c.from, c.to, r.Required, r.Gaps)
-		}
-		if c.applies && len(r.Required) == 1 && changed(r.Required[0].Changed) != "routes.example.io" {
-			t.Errorf("required %+v", r.Required[0])
-		}
-	}
-	// an application version that cannot be read is a gap, not "not needed".
-	r := run(t, side("1.0.0", "latest"), side("2.0.0", "v3.8.0"), req)
-	if r.Complete {
-		t.Error("unknown application version reported complete")
 	}
 }
