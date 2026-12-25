@@ -97,7 +97,7 @@ func TestPrintedCommandsRunAsPrinted(t *testing.T) {
 		t.Fatal(err)
 	}
 	list := readList(t, listPath)
-	failures := checkAll(cli, build(t, cli), items, list)
+	failures, _ := checkRuns(cli, build(t, cli), items, list, false)
 	if m := runsHeader(string(raw), list); m != "" {
 		failures = append(failures, m)
 	}
@@ -111,7 +111,7 @@ func TestPrintedCommandsRunAsPrinted(t *testing.T) {
 }
 
 // checkAll compares the pages with the list and runs the listed commands.
-func checkAll(cli, program string, items []printed, list map[string]entry) []string {
+func checkRuns(cli, program string, items []printed, list map[string]entry, ended bool) ([]string, int) {
 	var failures []string
 	seen := map[string]bool{}
 	for _, it := range items {
@@ -158,8 +158,12 @@ func checkAll(cli, program string, items []printed, list map[string]entry) []str
 	}
 	wg.Wait()
 	sort.Strings(failures)
-	return failures
+	return failures, 0
 }
+
+// endReached tells whether the date has reached the end of the knowledge the
+// program carries, from the text of its db status.
+func endReached(status string, now time.Time) (bool, string, error) { return false, "", nil }
 
 type outcome struct {
 	err   string
