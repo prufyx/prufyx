@@ -227,8 +227,8 @@ expired rule, a missing declaration. Read the reason lines. Full tables:
   use what they used before; upgrade prufyx, then run `db update` again. The
   one exception is a stopped update or a stopped first import
   (`prufyx db status` says `RECOVERY_REQUIRED`): `scan` and `check` that use
-  it are refused (exit `3`) until `db update` can finish it with a package your
-  build reads. Pass `--knowledge=embedded` meanwhile. Upgrade soon: until you do, you get no renewals or withdrawals, and an
+  it are refused (exit `3`) until the import is finished or replaced;
+  `prufyx db status` says how. Pass `--knowledge=embedded` meanwhile. Upgrade soon: until you do, you get no renewals or withdrawals, and an
   older answer, including a `PASS`, may be wrong until its rule expires (up to
   90 days from its review; a pinned lease rule has no such end, see
   [knowledge-updates.md](knowledge-updates.md)). Do not remove the store for
@@ -245,7 +245,8 @@ expired rule, a missing declaration. Read the reason lines. Full tables:
   selection (an older prufyx left it so, or a package with expired signed
   metadata was refused), use the embedded knowledge with a warning instead of
   failing. A database with a stopped update, or a stopped first import, is
-  refused with exit `3` until `prufyx db update` finishes it. The table in
+  refused with exit `3` until the import is finished or replaced;
+  `prufyx db status` says how. The table in
   `knowledge-updates.md` lists every state.
 - `prufyx db update` downloads a complete signed package and verifies it with
   TUF. With no arguments it targets the official `cncf-projects` feed and
