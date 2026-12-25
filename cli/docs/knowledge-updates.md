@@ -166,7 +166,7 @@ change. Giving `--source` or `--release-plan` keeps the rules described above
   `scan` and `check` use what they used before, and a later readable package
   imports normally. The one exception is a database with a stopped update or a
   stopped first import: `scan` and `check` that use it stay refused until
-  `prufyx db update` finishes it with a package this build can read (see the table under
+  the import is finished or replaced; `prufyx db status` says how (see the table under
   [Automatic use of the local database](#automatic-use-of-the-local-database)).
   The message names the minimum version when
   the package states one; upgrade prufyx. A package that fails signature, hash or
@@ -320,9 +320,9 @@ The warning for a trust state that is ahead of or differs from the selection
 names an ordinary cause first: a package with expired signed metadata, which is
 not used, so run `prufyx db update` later, when a newer package is published.
 A newer prufyx, or a selection changed by hand, looks the same. A selection file
-restored to an older, validly signed copy too, so the warning says: "if you saw
-no expired-package message from `prufyx db update` and ran no other prufyx on
-this store, treat this as tampering". The pin is checked before any fallback: a
+restored to an older, validly signed copy too, so the warning says: "if no
+`prufyx db update` on this machine, an automatic one included, reported an
+expired package, and no other prufyx used this store, treat this as tampering". The pin is checked before any fallback: a
 store of another trust root exits `3` even when it has expired. When the build
 pins a root, only a store whose initial root is that root is used; with no pin,
 any store the normal verification accepts is used.
@@ -336,7 +336,8 @@ again. It is safe when you made the store yourself with `prufyx db update` on
 this machine and nobody else could write to the directory. If you do not know
 where the store came from, keep a copy of the directory first. The refusal
 message names `--knowledge=embedded` first, and says that after the removal the
-program forgets which knowledge was the newest it had. For a first
+program forgets which knowledge was the newest it had, so an older signed
+package is accepted again. For a first
 import that `prufyx db status` says cannot be finished (it names the removal),
 nothing earlier is lost: there was no earlier database.
 

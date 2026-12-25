@@ -18,7 +18,7 @@ func TestRefusedMessageSaysWhatRemovingLoses(t *testing.T) {
 		t.Fatalf("--knowledge=embedded must come before removing: %s", msg)
 	}
 	for _, want := range []string{
-		"the program then forgets which knowledge was the newest it had",
+		"the program then forgets which knowledge was the newest it had, so an older signed package is accepted again",
 		"a database you made with `prufyx db update`",
 	} {
 		if !strings.Contains(msg, want) {

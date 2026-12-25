@@ -59,7 +59,7 @@ republished if this prufyx is the newer side.
   `scan` and `check` use what they used before. The exception is a database
   with a stopped update or a stopped first import (`prufyx db status` says
   `RECOVERY_REQUIRED`): `scan` and `check` that use it are refused (exit `3`)
-  until `prufyx db update` finishes it with a package this build can read.
+  until the import is finished or replaced; `prufyx db status` says how.
   `--knowledge=embedded` uses the knowledge built into the program meanwhile.
   `db update` says which of the two it found; `db import` does not read the
   database, so it claims nothing about it and points to `prufyx db status`.

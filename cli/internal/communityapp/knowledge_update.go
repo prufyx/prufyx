@@ -637,7 +637,8 @@ const capabilityMismatchAdvice = "upgrade prufyx if it is older than the feed (r
 // database. Each is true only for the command that prints it: a command that
 // did not read the database claims nothing about it.
 const (
-	// The command read the database and it is not stopped: nothing was
+	// The command read the database before the download and it was not stopped
+	// then (a later change by another process is not seen): nothing was
 	// installed, so scan and check answer as before (from the database, or from
 	// the embedded knowledge when there is none or it cannot be used).
 	unsupportedNothingInstalled = "nothing was installed, so scan and check use what they used before"
@@ -652,7 +653,7 @@ const (
 	// A check with an explicit database: it never falls back.
 	unsupportedNothingEvaluated = "nothing was evaluated and the embedded knowledge was not used"
 	// A database with a stopped import: scan and check that use it refuse it.
-	unsupportedStoppedMeanwhile = "scan and check that use it are refused (exit 3) until `prufyx db update` finishes it with a package this build can read; `--knowledge=embedded` uses the knowledge built into the program meanwhile"
+	unsupportedStoppedMeanwhile = "scan and check that use it are refused (exit 3) until the import is finished or replaced, `prufyx db status` says how; `--knowledge=embedded` uses the knowledge built into the program meanwhile"
 )
 
 // unsupportedAdvice is the reason code and the next step of an unsupported

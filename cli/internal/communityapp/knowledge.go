@@ -374,7 +374,7 @@ func expiredPackageNextAction(advanced bool, wait storeWait, what, nothing, run 
 	case waitFirstImport:
 		return head + "; " + nothing + "; the local database holds an unfinished first import, so scans and checks that use it can stay refused until a newer package is imported (--knowledge=embedded uses the knowledge built into the program); " + run
 	case waitUnread, waitStoppedUpdate:
-		return head + "; " + nothing + " by this run, but the local database may still wait for a newer package if an earlier expired package left it waiting (`prufyx db status` shows it); " + run
+		return head + "; " + nothing + " by this run, but the local database may still wait for a newer package if an earlier expired package left it waiting (`prufyx db status` shows it; add the same --db-root, if you used one); " + run
 	}
 	return head + "; " + nothing + "; " + run
 }

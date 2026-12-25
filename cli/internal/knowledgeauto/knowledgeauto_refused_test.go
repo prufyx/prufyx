@@ -18,7 +18,7 @@ func TestRefusedMessageNamesTheDirectoryAndWhatRemovingCosts(t *testing.T) {
 	msg := (&Refused{Reason: "verification failed"}).Error()
 	for _, want := range []string{
 		"remove the directory " + root,
-		"the program then forgets which knowledge was the newest it had",
+		"the program then forgets which knowledge was the newest it had, so an older signed package is accepted again",
 		"a database made by another prufyx version",
 		"refuses a damaged one",
 	} {
