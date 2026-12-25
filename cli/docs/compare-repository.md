@@ -70,7 +70,9 @@ holds `"compared": true` and, under `comparison`, `"nothingCompared": true`.
 [render-compare.md](render-compare.md) says which renders these are.
 
 **The change holds no upgrade step.** The exit status is 0 under every
-`--fail-on`, and the report starts
+`--fail-on`, unless `--to` is given and a manifest of the change uses an API
+version the target does not serve: then it is 10 or 11 under every `--fail-on`,
+and the report does not start with the line below. Otherwise the report starts
 
 ```text
 no upgrade step in this change; nothing was compared
@@ -222,7 +224,8 @@ command's own default is `unknown`.
 
 The job always fails when the new side uses an API version the target does not
 serve, when both sides are one commit, and on any error. A change with no
-upgrade step passes under every value. When nothing was compared the report says so. A job
+upgrade step passes under every value, unless `--to` is given and a manifest in
+it uses an API version the target does not serve. When nothing was compared the report says so. A job
 that does not fail is not a pass.
 
 Without `--redact` the report prints image references and, under a changed field, the old and the new value where it is not withheld as [render-compare.md](render-compare.md) describes, so values from your configuration can appear in it; ConfigMap entries and Secret data are never printed.
@@ -254,6 +257,14 @@ address, a chart or a plugin, a chart from a
 private repository, a change that moves more than one version or
 changes more than the version in files the render reads, and a renamed or binary
 file.
+
+Two Flux cases are answered UNKNOWN with the files named and nothing compared.
+Only an image tag or digest in the values of a `HelmRelease` with a `chartRef`
+changes, and the chart does not: an image tag in the values of a release is not
+read today. Or one change moves several steps: the tags of several
+`OCIRepository` objects, an `OCIRepository` tag and another version, or a chart
+version together with an image line of the values of the same release. The exit
+status is 11 under `blocked` and `unknown`, and 0 only under `none`.
 
 A Flux source is looked up in all YAML files of the repository. A file that
 cannot be read as plain YAML (a template, anchors, over 1 MiB) and does not give
@@ -385,7 +396,15 @@ include:
     inputs:
       image: registry.example.com/tools/prufyx:v0.1.0-beta.4
       to: kubernetes=1.34.0
+
+prufyx-compare:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
 ```
+
+Do not leave out the `prufyx-compare` lines. GitLab's documentation says that
+rules in an included file do not make merge request pipelines start, so the
+rule must be in `.gitlab-ci.yml` itself.
 
 The component has to be in a project of your GitLab. The page for GitLab CI shows
 the way that needs no second project: copy the file and include it with `local`. The job runs in merge
