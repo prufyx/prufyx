@@ -137,18 +137,6 @@ def images(measure, runner, program, releases):
     return out
 
 
-def without_volumes(measure):
-    """An image that declares a volume gets a writable disk from Docker: not started."""
-    checked = measure.checked_image
-
-    def strict(found, digest, platform=measure.PLATFORM):
-        if (found.get("Config") or {}).get("Volumes"):
-            raise measure.NoObservation("the image declares a volume")
-        return checked(found, digest, platform)
-
-    measure.checked_image = strict
-
-
 def read_bounded(path):
     if os.path.islink(path) or not os.path.isfile(path):
         raise Refused("not a plain file: %s" % os.path.basename(path))
@@ -195,7 +183,6 @@ def sight(measure, program, platform, releases_path, out, environment, machine, 
         raise Refused("the output directory is already there")
     releases = listed(measure, releases_path, program)
     found = images(measure, measure.load_runner(runner_path), program, releases)
-    without_volumes(measure)
     with tempfile.TemporaryDirectory() as work:
         observations, report = os.path.join(work, "observations"), os.path.join(work, "report.json")
         os.mkdir(observations)

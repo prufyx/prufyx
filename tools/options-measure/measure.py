@@ -242,6 +242,14 @@ class Guarded:
     def __getattr__(self, name):
         return getattr(self.real, name)
 
+    def run(self, command, **options):
+        # An image that declares a volume gets an anonymous one from Docker; a
+        # removal by hand leaves it behind unless -v says to take it along.
+        command = list(command)
+        if command[:3] == ["docker", "rm", "-f"]:
+            command.insert(3, "-v")
+        return self.real.run(command, **options)
+
     def Popen(self, command, **options):
         check_command(list(command), self.container)
         if set(options) - {"stdin", "stdout", "stderr"}:
@@ -658,7 +666,7 @@ def main(argv=None):
             except runner.Stop as error:
                 raise Refuse(str(error))
             finally:
-                subprocess.run(["docker", "rm", "-f", args.container], capture_output=True)
+                Guarded(subprocess, args.container).run(["docker", "rm", "-f", args.container], capture_output=True)
                 for handle in held:
                     handle.close()
                 for ref in [] if args.keep else pulled:
