@@ -193,6 +193,14 @@ func (r *customResourceRun) evaluate(from, to string) error {
 	return nil
 }
 
+// withheldGap is the gap of a pass withheld with the sentence action.
+func withheldGap(action string) scanreport.GapKey {
+	if constraintengine.PassLimitText(action) {
+		return scanreport.GapUpgradeNotConfirmed
+	}
+	return scanreport.GapUpgradeOrderLimit
+}
+
 // markUncheckedPath marks the family and jump results of a path: they rest on
 // custom-resource versions alone, so where neither a reviewed path policy nor
 // an upstream order limit checks the step they say that the upgrade path was
@@ -350,6 +358,8 @@ func (r *customResourceRun) hop(hop upgradepath.Hop, only func(cncfcheck.ScanRul
 	// those that the hop's claim decided (PASS or BLOCKED) while covering
 	// the whole hop under the trust policy; blocks those that blocked.
 	applicableIDs, decided, blocks := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	// named holds the sentences of withheld passes already given as a gap.
+	named := map[string]bool{}
 	for _, rule := range r.rules {
 		if rule.Scope.Component != r.component || !hop.Overlaps(rule.Scope.Transition) {
 			continue
@@ -401,7 +411,20 @@ func (r *customResourceRun) hop(hop upgradepath.Hop, only func(cncfcheck.ScanRul
 				r.report.Passes = append(r.report.Passes, scanreport.Pass{RuleID: rule.Scope.ID, Component: r.slug, Hop: ref})
 			}
 		case "UNKNOWN":
-			result.Reasons = append(result.Reasons, r.unknown(rule, claim, prepared, ref)...)
+			if !constraintengine.OrderLimitWithheld(claim) {
+				result.Reasons = append(result.Reasons, r.unknown(rule, claim, prepared, ref)...)
+				break
+			}
+			// The rule would pass: the limit or open matter is what is said.
+			if !named[claim.NextAction] {
+				named[claim.NextAction] = true
+				action := claim.NextAction
+				// A limit of this hop is worded as the asked step, as below.
+				if why, broken := constraintengine.UpgradeOrderLimit(r.component, fromVersion, toVersion); broken && why == action {
+					action = r.askedStepLimit(why, fromVersion, toVersion)
+				}
+				result.Reasons = append(result.Reasons, r.gap(&ref, withheldGap(claim.NextAction), action))
+			}
 		case constraintengine.StatusNoKnownIssue:
 			result.Reasons = append(result.Reasons, r.gap(&ref, scanreport.GapRuleNoKnownIssue, rule.Scope.ID, rule.Basis))
 		default:
@@ -445,7 +468,7 @@ func (r *customResourceRun) hop(hop upgradepath.Hop, only func(cncfcheck.ScanRul
 	// upstream limit does not allow is not decided by it.
 	// The step is named with its limit, also when no rule matches it.
 	why, outOfOrder := constraintengine.UpgradeOrderLimit(r.component, fromVersion, toVersion)
-	if only == nil && outOfOrder {
+	if only == nil && outOfOrder && !named[why] {
 		result.Reasons = append(result.Reasons, r.gap(&ref, scanreport.GapUpgradeOrderLimit, r.askedStepLimit(why, fromVersion, toVersion)))
 	}
 	// So is a step of a project that list does not hold.
@@ -454,7 +477,7 @@ func (r *customResourceRun) hop(hop upgradepath.Hop, only func(cncfcheck.ScanRul
 	}
 	// Nor does it read what an open matter is about.
 	open, unconfirmed := constraintengine.UpgradePassLimit(r.component, fromVersion, toVersion)
-	if only == nil && unconfirmed {
+	if only == nil && unconfirmed && !named[open] {
 		result.Reasons = append(result.Reasons, r.gap(&ref, scanreport.GapUpgradeNotConfirmed, open))
 	}
 	// refused covers every step the order limit list refuses.
