@@ -1,0 +1,67 @@
+{
+  "description": "dynatrace-operator 1.10.0 no longer serves version v1beta4 of DynaKube (CustomResourceDefinition dynakubes.dynatrace.com), which 1.9.0 served. Derived from the complete CustomResourceDefinition manifests at every release of 1.9 and 1.10, with a scan of the whole repository at each; it holds for upgrades from any 1.9 release to any 1.10 release. Storage versions, stored objects, conversion and schema changes are not checked.",
+  "project": "dynatrace-operator",
+  "requiredFacts": [
+    {
+      "component": "pkg:github/dynatrace/dynatrace-operator",
+      "description": "Custom-resource versions (group/version/Kind) of the dynatrace-operator custom resources in the complete target apply set.",
+      "enumTokens": null,
+      "id": "component.dynatrace_operator.custom_resource_versions_set",
+      "side": "proposed",
+      "type": "set"
+    }
+  ],
+  "rule": {
+    "evidence": {
+      "basis": "mechanical",
+      "derivedAt": "2026-12-25T10:15:48Z",
+      "extractor": {
+        "codeDigest": "sha256:686bfbd7886a5ce66ae3288bca0dbd1259be3f8f54bbfa8c0813283aad76bb48",
+        "id": "crd.version-removal.dynatrace-operator",
+        "version": "2.21.0"
+      },
+      "reviewedAt": "2026-12-25T10:15:48Z",
+      "sources": [
+        {
+          "contentDigest": "sha256:6566390a03cc0cdc1cb6394718a7de20ad0d832816076d435f431935197ea422",
+          "endLine": 2006,
+          "id": "crd-versions-1-9-0",
+          "revision": "6e82adde010b0b8a3064de041b5faaacdf2fddfe",
+          "startLine": 22,
+          "url": "https://github.com/dynatrace/dynatrace-operator/blob/6e82adde010b0b8a3064de041b5faaacdf2fddfe/config/crd/bases/dynatrace.com_dynakubes.yaml"
+        },
+        {
+          "contentDigest": "sha256:dfb9263ee810fa175720317a9d00fabcc749d4a2a9276ffb8b1fa950a9f60602",
+          "endLine": 2015,
+          "id": "served-false-v1beta4-1-10-0",
+          "revision": "4d7b7616cab1b56a2b1bc5ecf3df961d5f284c1c",
+          "startLine": 2015,
+          "url": "https://github.com/dynatrace/dynatrace-operator/blob/4d7b7616cab1b56a2b1bc5ecf3df961d5f284c1c/config/crd/bases/dynatrace.com_dynakubes.yaml"
+        }
+      ],
+      "state": "active",
+      "validUntil": "2027-03-25T10:15:48Z"
+    },
+    "id": "dynatrace-operator.crd-version-removal.dynakubes-dynatrace-com.1-9-0-to-1-10-0",
+    "nextAction": "migrate DynaKube manifests/clients to dynatrace.com/v1beta6; for managed objects, follow supported controller migration or investigate before upgrade to 1.10.0",
+    "operator": "forbid_set_member",
+    "range": {
+      "bounds": [
+        {"basis": "PREVIOUS_MINOR_LINE", "bound": "from.gte", "sourceId": "crd-versions-1-9-0"},
+        {"basis": "REMOVED_IN_RELEASE", "bound": "from.lt", "sourceId": "crd-versions-1-9-0"},
+        {"basis": "REMOVED_IN_RELEASE", "bound": "to.gte", "sourceId": "served-false-v1beta4-1-10-0"},
+        {"basis": "TARGET_SERIES", "bound": "to.lt", "sourceId": "served-false-v1beta4-1-10-0"}
+      ],
+      "from": {"gte": "1.9.0", "lt": "1.10.0"},
+      "to": {"gte": "1.10.0", "lt": "1.11.0"}
+    },
+    "reasonCode": "CRD_VERSION_NOT_SERVED",
+    "setCondition": {
+      "component": "pkg:github/dynatrace/dynatrace-operator",
+      "factId": "component.dynatrace_operator.custom_resource_versions_set",
+      "members": ["dynatrace.com/v1beta4/DynaKube"],
+      "side": "proposed"
+    },
+    "subject": {"component": "pkg:github/dynatrace/dynatrace-operator", "from": "1.9.0", "to": "1.10.0"}
+  }
+}

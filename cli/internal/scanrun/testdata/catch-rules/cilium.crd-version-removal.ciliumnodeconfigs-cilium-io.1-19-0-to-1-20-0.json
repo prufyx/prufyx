@@ -1,0 +1,67 @@
+{
+  "description": "Cilium 1.20.0 no longer serves version v2alpha1 of CiliumNodeConfig (CustomResourceDefinition ciliumnodeconfigs.cilium.io), which 1.19.0 served. Derived from the complete CustomResourceDefinition manifests at every release of 1.19 and 1.20, with a scan of the whole repository at each; it holds for upgrades from any 1.19 release to any 1.20 release. Storage versions, stored objects, conversion and schema changes are not checked.",
+  "project": "cilium",
+  "requiredFacts": [
+    {
+      "component": "pkg:github/cilium/cilium",
+      "description": "Custom-resource versions (group/version/Kind) of the Cilium custom resources in the complete target apply set.",
+      "enumTokens": null,
+      "id": "component.cilium.custom_resource_versions_set",
+      "side": "proposed",
+      "type": "set"
+    }
+  ],
+  "rule": {
+    "evidence": {
+      "basis": "mechanical",
+      "derivedAt": "2026-12-25T10:04:55Z",
+      "extractor": {
+        "codeDigest": "sha256:5c8cd0e98ba19e1f4bc8dd50ee6a67bb025e19a3b1b9ee8a78d699fc177379dc",
+        "id": "crd.version-removal.cilium",
+        "version": "2.21.0"
+      },
+      "reviewedAt": "2026-12-25T10:04:55Z",
+      "sources": [
+        {
+          "contentDigest": "sha256:c7e3558ed06e8d87ce75a007bd3b0f0fb2c28080a6c52ee9184f6d3b887f1aff",
+          "endLine": 116,
+          "id": "crd-1-20-0",
+          "revision": "450c53145dc0a872ae20dfb05598c94ef55a71e2",
+          "startLine": 1,
+          "url": "https://github.com/cilium/cilium/blob/450c53145dc0a872ae20dfb05598c94ef55a71e2/pkg/k8s/apis/cilium.io/client/crds/v2/ciliumnodeconfigs.yaml"
+        },
+        {
+          "contentDigest": "sha256:92a77d6f101e251708501a2b1322dfb1a4cd45f9a78f8bf733baa7dc91963263",
+          "endLine": 217,
+          "id": "crd-versions-1-19-0",
+          "revision": "7c6667e1e707d7f39a4af3409c2a9ebea2917d32",
+          "startLine": 117,
+          "url": "https://github.com/cilium/cilium/blob/7c6667e1e707d7f39a4af3409c2a9ebea2917d32/pkg/k8s/apis/cilium.io/client/crds/v2/ciliumnodeconfigs.yaml"
+        }
+      ],
+      "state": "active",
+      "validUntil": "2027-03-25T10:04:55Z"
+    },
+    "id": "cilium.crd-version-removal.ciliumnodeconfigs-cilium-io.1-19-0-to-1-20-0",
+    "nextAction": "migrate CiliumNodeConfig manifests/clients to cilium.io/v2; for managed objects, follow supported controller migration or investigate before upgrade to 1.20.0",
+    "operator": "forbid_set_member",
+    "range": {
+      "bounds": [
+        {"basis": "PREVIOUS_MINOR_LINE", "bound": "from.gte", "sourceId": "crd-versions-1-19-0"},
+        {"basis": "REMOVED_IN_RELEASE", "bound": "from.lt", "sourceId": "crd-versions-1-19-0"},
+        {"basis": "REMOVED_IN_RELEASE", "bound": "to.gte", "sourceId": "crd-1-20-0"},
+        {"basis": "TARGET_SERIES", "bound": "to.lt", "sourceId": "crd-1-20-0"}
+      ],
+      "from": {"gte": "1.19.0", "lt": "1.20.0"},
+      "to": {"gte": "1.20.0", "lt": "1.21.0"}
+    },
+    "reasonCode": "CRD_VERSION_NOT_SERVED",
+    "setCondition": {
+      "component": "pkg:github/cilium/cilium",
+      "factId": "component.cilium.custom_resource_versions_set",
+      "members": ["cilium.io/v2alpha1/CiliumNodeConfig"],
+      "side": "proposed"
+    },
+    "subject": {"component": "pkg:github/cilium/cilium", "from": "1.19.0", "to": "1.20.0"}
+  }
+}
