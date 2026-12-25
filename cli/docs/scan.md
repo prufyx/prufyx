@@ -665,9 +665,10 @@ It never gives a pass, and a transition it does not match gets no claim from it.
 ## Removed things other than API versions
 
 A Kubernetes scan also names uses of things that a release removed. No rule
-decides them: each is a gap, so the answer is never a pass, except an option
-that its component was [seen to refuse](#options-a-component-was-seen-to-refuse),
-which blocks. What was removed, from which release and where it can stand is in
+decides them: each is a gap, so the answer is never a pass, except an option or
+a feature gate that its component was
+[seen to refuse](#options-a-component-was-seen-to-refuse), which blocks. What
+was removed, from which release and where it can stand is in
 one data file, with the upstream source of every row:
 [kubernetes-removed.json](../internal/scanrun/data/kubernetes-removed.json).
 A thing is read only from its carrier:
