@@ -38,6 +38,7 @@ const compareHelp = compareUsage + "\n" +
 	"  into 0 as well. An API version the target does not serve is never lowered.\n" +
 	"  What was there to compare and was not: only none gives exit 0.\n" +
 	"  A change with no upgrade step in it exits 0; its report says so.\n" +
+	"  With --to, such a change that uses an API version not served exits 10 or 11.\n" +
 	"  A lowered exit is noted on standard error; the verdict stays.\n\n" +
 	"The flags of the two forms cannot be mixed.\n" +
 	"The answer is BLOCKED or UNKNOWN. A finding covers only what its check read.\n" +
