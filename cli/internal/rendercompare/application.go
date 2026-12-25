@@ -464,7 +464,7 @@ func application(c *comparison) (Check, error) {
 			step += ", same tag"
 		}
 		if first, found := again[id]; c.again != nil && (!found || !reflect.DeepEqual(first.value["image"], was.value["image"]) || !sameOptions(first.value, was.value)) {
-			check.notDone("compare your two renders of the old version (diff OLDFILE OLDAGAINFILE), fix the value that is made anew and render again",
+			check.notDone(c.compareOld()+", fix the value that is made anew and render again",
 				"%s: two renders of the old version write it differently", who)
 			continue
 		}

@@ -92,7 +92,7 @@ func definitions(c *comparison) (Check, error) {
 			shownObject = c.objectOf(old)
 		}
 		if inOld && c.again != nil && !c.sameAs(old, spec) {
-			check.notDone("compare your two renders of the old version (diff OLDFILE OLDAGAINFILE), fix the value that is made anew and render again",
+			check.notDone(c.compareOld()+", fix the value that is made anew and render again",
 				"two renders of the old version write %s differently", shownObject)
 		}
 		if inOld && inNew && reflect.DeepEqual(spec(old.Value), spec(next.Value)) {
