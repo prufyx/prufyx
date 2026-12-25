@@ -584,7 +584,8 @@ class HintTests(unittest.TestCase):
                 "https://github.com/acme/capi.git/info/refs?service=git-upload-pack": (200, {}, refs([("v1.0.0", "1" * 40)])),
                 url: (200, {}, b"kind: x\n")})
             s = f.find_side("capi", "repo=acme/capi", "1.0.0")
-            self.assertEqual((s.state, s.kind), ("found", kind), url)
+            state = "proposal" if kind == "git_dir_at_tag" else "found"
+            self.assertEqual((s.state, s.kind), (state, kind), url)
 
 
 class ArtifactHubTests(unittest.TestCase):
