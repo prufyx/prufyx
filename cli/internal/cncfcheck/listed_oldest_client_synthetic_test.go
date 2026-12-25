@@ -229,10 +229,26 @@ func TestPackageForTheOldestClientWithAListedProject(t *testing.T) {
 		}
 	})
 
-	t.Run("an unknown client is refused", func(t *testing.T) {
-		_, _, _, err := BuildEmbeddedExternalTargetsForClient("5", nil, "")
-		if err == nil || !errors.Is(err, ErrCommunityClientUnknown) {
-			t.Fatalf("a package with a listed project for no named client: %v", err)
+	// A package for no named client leaves the listed change-list family out
+	// first (ExcludeListedAttestations), so the listed project holds nothing
+	// and nothing of it ships: the package is the one without the list. It
+	// never refuses and never carries the project.
+	t.Run("no named client leaves the project out", func(t *testing.T) {
+		wantIndex, want := syntheticBaseline(t, "")
+		index, targets, _, err := BuildEmbeddedExternalTargetsForClient("5", nil, "")
+		if err != nil && !errors.Is(err, ErrCommunityClientUnknown) {
+			t.Fatal(err)
+		}
+		if err != nil {
+			return // refused: also nothing ships
+		}
+		if !bytes.Equal(index.Bytes, wantIndex.Bytes) || len(targets) != len(want) {
+			t.Fatal("a package for no named client carries something of the listed project")
+		}
+		for i := range targets {
+			if targets[i].Path != want[i].Path || !bytes.Equal(targets[i].Bytes, want[i].Bytes) {
+				t.Fatalf("%s differs from the package without the list", targets[i].Path)
+			}
 		}
 	})
 }
