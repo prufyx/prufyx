@@ -189,7 +189,7 @@
         "unrenderedDocuments": {
           "type": "integer",
           "minimum": 1,
-          "description": "Documents and files dropped for template syntax that no check read."
+          "description": "Documents and files dropped for template syntax that were not read in full."
         },
         "notices": {
           "type": "integer",

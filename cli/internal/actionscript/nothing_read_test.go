@@ -87,6 +87,8 @@ func TestNothingReadIsNeverGreen(t *testing.T) {
 		// blocked is the exit under --fail-on blocked: 0 something was
 		// checked, 11 nothing was, 2 the input is refused.
 		blocked int
+		// checked: exit 11 although something of the input was checked.
+		checked bool
 	}{
 		{name: "empty directory", versions: kube, blocked: 2},
 		{name: "comments only", files: files{"a.yaml": "# nothing\n"}, versions: kube, blocked: 2},
@@ -130,7 +132,8 @@ func TestNothingReadIsNeverGreen(t *testing.T) {
 		// Controls: something of the input was read and checked.
 		{name: "one ConfigMap", files: files{"a.yaml": cm}, versions: kube, blocked: 0},
 		{name: "Certificate on a reviewed line", files: files{"a.yaml": cert}, versions: reviewedLine, scope: true, blocked: 0},
-		{name: "ConfigMap beside templated", files: files{"a.yaml": cm, "b.yaml": templated}, versions: kube, blocked: 0},
+		// Something was checked, but the unread template keeps exit 11.
+		{name: "ConfigMap beside templated", files: files{"a.yaml": cm, "b.yaml": templated}, versions: kube, blocked: 11, checked: true},
 		{name: "same version, ConfigMap", files: files{"a.yaml": cm}, versions: sameKube, blocked: 0},
 		{name: "ConfigMap beside a component without rules", files: files{"a.yaml": cm}, versions: kube, extra: []string{"--from", "falco=0.40.0", "--to", "falco=0.41.0"}, blocked: 0},
 	}
@@ -180,6 +183,14 @@ func TestNothingReadIsNeverGreen(t *testing.T) {
 		if unknown != wantUnknown || blocked != tc.blocked || none != wantNone {
 			t.Errorf("%s: exit unknown=%d blocked=%d none=%d, want %d %d %d\n%s", tc.name, unknown, blocked, none, wantUnknown, tc.blocked, wantNone, stderr)
 		}
+		nothing := tc.blocked == 11 && !tc.checked
+		// The step names an unread template before nothing-checked.
+		why := "nothing of the input was checked"
+		for _, text := range tc.files {
+			if text == templated {
+				why = "some template documents were not read in full"
+			}
+		}
 		if tc.blocked != 2 {
 			var report struct {
 				Summary struct{ NothingChecked bool }
@@ -187,10 +198,10 @@ func TestNothingReadIsNeverGreen(t *testing.T) {
 			if err := json.Unmarshal(out, &report); err != nil {
 				t.Fatalf("%s: %v", tc.name, err)
 			}
-			if got := report.Summary.NothingChecked; got != (tc.blocked == 11) {
+			if got := report.Summary.NothingChecked; got != nothing {
 				t.Errorf("%s: summary.nothingChecked %v", tc.name, got)
 			}
-			if got := strings.Contains(note, "nothing of the input was checked"); got != (tc.blocked == 11) {
+			if got := strings.Contains(note, "nothing of the input was checked"); got != nothing {
 				t.Errorf("%s: note under --fail-on blocked %v: %s", tc.name, got, note)
 			}
 		}
@@ -219,7 +230,7 @@ func TestNothingReadIsNeverGreen(t *testing.T) {
 				if (code == 0) != green {
 					t.Errorf("%s (%s, fail-on %s): step exit %d, want green %v\n%s", tc.name, tools, failOn, code, green, log)
 				}
-				if failOn == "blocked" && tc.blocked == 11 && !bytes.Contains(log, []byte("nothing of the input was checked")) {
+				if failOn == "blocked" && tc.blocked == 11 && !bytes.Contains(log, []byte(why)) {
 					t.Errorf("%s (%s): the log does not say why\n%s", tc.name, tools, log)
 				}
 			}
