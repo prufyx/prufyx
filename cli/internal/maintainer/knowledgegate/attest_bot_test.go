@@ -3,6 +3,7 @@
 package knowledgegate
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -36,6 +37,31 @@ func attestRun(t *testing.T, withCore bool, slugs ...string) *coreRun {
 }
 
 func switchedOn(o *Options) { o.BotAttest = true }
+
+// No bot approval admits an attesting target, and nothing can switch that: not
+// the workflow, not a flag of the command.
+func TestBotApprovalNeverAdmitsAnAttestingTarget(t *testing.T) {
+	t.Parallel()
+	for name, withCore := range map[string]bool{"the target alone": false, "beside a core file": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			attestRun(t, withCore).refused(t, "never admits an attesting target", nil)
+		})
+	}
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", ".github", "workflows", "knowledge-gate.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{"BOT_ATTEST", "--bot-attest"} {
+		if strings.Contains(string(raw), s) {
+			t.Errorf("the workflow still carries %s", s)
+		}
+	}
+	var out strings.Builder
+	if _, err := cmdVerify([]string{"--bot-attest", "on"}, DefaultLayout(), os.Getenv, &out); err == nil || !strings.Contains(err.Error(), "not defined") {
+		t.Errorf("the command still knows --bot-attest: %v", err)
+	}
+}
 
 // Without the switch no bot approval admits an attesting target, alone or
 // beside a core file.
