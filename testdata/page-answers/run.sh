@@ -8,7 +8,12 @@ export LC_ALL=C
 USAGE="usage: HELM=PATH KUSTOMIZE=PATH CHARTS=DIR bash run.sh PROGRAM OUTDIR   (OUTDIR new or empty)"
 [ $# -eq 2 ] || { echo "$USAGE" >&2; exit 2; }
 [ -n "${HELM:-}" ] && [ -n "${KUSTOMIZE:-}" ] && [ -n "${CHARTS:-}" ] || { echo "$USAGE" >&2; exit 2; }
-HERE="$(cd "$(dirname "$0")" && pwd)"
+HERE="$(cd "$(dirname "$0")" && pwd)" || exit 2
+# EXPECT_DIR, CASE_TIMEOUT and HELM_TIMEOUT (seconds) exist for selftest.sh; the defaults are the real ones.
+EXPECT="${EXPECT_DIR:-$HERE/expect}"
+CASE_TIMEOUT="${CASE_TIMEOUT:-900}"
+HELM_TIMEOUT="${HELM_TIMEOUT:-600}"
+case "$CASE_TIMEOUT$HELM_TIMEOUT" in *[!0-9]*) echo "CASE_TIMEOUT and HELM_TIMEOUT must be whole seconds" >&2; exit 2 ;; esac
 PROG="$(readlink -f "$1")"
 for tool in "$PROG" "$HELM" "$KUSTOMIZE"; do
   [ -f "$tool" ] && [ -x "$tool" ] || { echo "not an executable file: $tool" >&2; exit 2; }
@@ -29,11 +34,13 @@ export PATH="$(dirname "$HELM"):$(dirname "$KUSTOMIZE"):$PATH"
 RENDERED="--from kubernetes=1.34.0 --to kubernetes=1.34.0 --distribution official_upstream --rendered-for 1.34 --renders-include-crds --cluster-matches-old"
 RED=0
 N=0
+JUDGED=0
+WANT_CASES=12
 
 { echo "program: $PROG"; sha256sum "$PROG" 2>&1; "$PROG" version 2>&1 | head -n 3; echo "helm: $HELM"; "$HELM" version --short 2>&1; echo "kustomize: $KUSTOMIZE"; "$KUSTOMIZE" version 2>&1 | head -n 1; } > "$OUT/tools.txt" 2>&1
 
 red() { # id, reason: a case that could not be run is RED
-  echo "$1 RED $2"; RED=$((RED + 1))
+  echo "$1 RED $2"; RED=$((RED + 1)); JUDGED=$((JUDGED + 1))
 }
 
 prep() { # id: fresh case folder
@@ -42,8 +49,14 @@ prep() { # id: fresh case folder
 }
 
 judge() { # id
-  local line
-  line="$(bash "$HERE/judge.sh" "$1" "$OUT/$1" "$HERE/expect")" || RED=$((RED + 1))
+  local line rc
+  line="$(bash "$HERE/judge.sh" "$1" "$OUT/$1" "$EXPECT" 2>&1)"; rc=$?
+  JUDGED=$((JUDGED + 1))
+  # only the exact line "<id> GREEN" with exit 0 is green; anything else is red
+  if [ "$rc" -ne 0 ] || [ "$line" != "$1 GREEN" ]; then
+    RED=$((RED + 1))
+    [ "$rc" -eq 0 ] && line="$1 RED the judge gave an answer that is not '$1 GREEN' (exit 0): $line"
+  fi
   echo "$line"
 }
 
@@ -51,17 +64,19 @@ run() { # id, command...: run in the case folder, keep everything, judge
   local id="$1"; shift
   local d="$OUT/$id"
   { printf '%q ' "$@"; echo; } > "$d/cmd.txt"
-  ( cd "$d" && timeout 900 "$@" > out.txt 2> err.txt; echo $? > exit.txt )
+  ( cd "$d" && timeout "$CASE_TIMEOUT" "$@" > out.txt 2> err.txt; echo $? > exit.txt )
   judge "$id"
 }
 
 helm_to() { # id, outfile, helm args...
   local id="$1" f="$2"; shift 2
-  ( cd "$OUT/$id" && timeout 600 "$HELM" "$@" > "$f" 2>> helm.err ) || { red "$id" "could not run: helm $* failed, see $id/helm.err"; return 1; }
+  ( cd "$OUT/$id" && timeout "$HELM_TIMEOUT" "$HELM" "$@" > "$f" 2>> helm.err ) || { red "$id" "could not run: helm $* failed, see $id/helm.err"; return 1; }
+  [ -s "$OUT/$id/$f" ] || { red "$id" "could not run: helm $* gave an empty $f"; return 1; }
 }
-pull_to() { # id, helm pull args...
-  local id="$1"; shift
-  ( cd "$OUT/$id" && timeout 600 "$HELM" pull "$@" >> helm.out 2>> helm.err ) || { red "$id" "could not run: helm pull $* failed, see $id/helm.err"; return 1; }
+pull_to() { # id, chart, version, repo-url: helm pull, then the archive must be there and not empty
+  local id="$1" chart="$2" ver="$3" repo="$4"
+  ( cd "$OUT/$id" && timeout "$HELM_TIMEOUT" "$HELM" pull "$chart" --repo "$repo" --version "$ver" >> helm.out 2>> helm.err ) || { red "$id" "could not run: helm pull $chart $ver failed, see $id/helm.err"; return 1; }
+  [ -s "$OUT/$id/$chart-$ver.tgz" ] || { red "$id" "could not run: helm pull $chart $ver left no $chart-$ver.tgz"; return 1; }
 }
 
 # ---- c1: example 1, your own manifests (two files)
@@ -77,8 +92,8 @@ run c1b "$PROG" compare --old old.yaml --new new.yaml --plain-files --from kuber
 # ---- c2: example 2, kube-prometheus-stack from the community, default values
 prep c2
 cp "$HERE/inputs/example2/values.yaml" "$OUT/c2/values.yaml"
-if pull_to c2 kube-prometheus-stack --repo https://prometheus-community.github.io/helm-charts --version "$KPS_OLD" &&
-   pull_to c2 kube-prometheus-stack --repo https://prometheus-community.github.io/helm-charts --version "$KPS_NEW" &&
+if pull_to c2 kube-prometheus-stack "$KPS_OLD" https://prometheus-community.github.io/helm-charts &&
+   pull_to c2 kube-prometheus-stack "$KPS_NEW" https://prometheus-community.github.io/helm-charts &&
    helm_to c2 old.yaml template monitoring "kube-prometheus-stack-$KPS_OLD.tgz" -n monitoring -f values.yaml --is-upgrade --include-crds --kube-version 1.34.0 &&
    helm_to c2 old-again.yaml template monitoring "kube-prometheus-stack-$KPS_OLD.tgz" -n monitoring -f values.yaml --is-upgrade --include-crds --kube-version 1.34.0 &&
    helm_to c2 new.yaml template monitoring "kube-prometheus-stack-$KPS_NEW.tgz" -n monitoring -f values.yaml --is-upgrade --include-crds --kube-version 1.34.0; then
@@ -105,8 +120,8 @@ own c3c2 argocd tag=v3.4.19 tag=v3.5.13
 # ---- c4a: example 4, podinfo 6.7.0 to 6.7.1, --skip-tests on all three renders
 prep c4a
 cp "$HERE/inputs/example2/values.yaml" "$OUT/c4a/values.yaml"
-if pull_to c4a podinfo --repo https://stefanprodan.github.io/podinfo --version "$PODINFO_OLD" &&
-   pull_to c4a podinfo --repo https://stefanprodan.github.io/podinfo --version "$PODINFO_NEW" &&
+if pull_to c4a podinfo "$PODINFO_OLD" https://stefanprodan.github.io/podinfo &&
+   pull_to c4a podinfo "$PODINFO_NEW" https://stefanprodan.github.io/podinfo &&
    helm_to c4a old.yaml template podinfo "podinfo-$PODINFO_OLD.tgz" -n default -f values.yaml --is-upgrade --include-crds --skip-tests --kube-version 1.34.0 &&
    helm_to c4a old-again.yaml template podinfo "podinfo-$PODINFO_OLD.tgz" -n default -f values.yaml --is-upgrade --include-crds --skip-tests --kube-version 1.34.0 &&
    helm_to c4a new.yaml template podinfo "podinfo-$PODINFO_NEW.tgz" -n default -f values.yaml --is-upgrade --include-crds --skip-tests --kube-version 1.34.0; then
@@ -119,7 +134,7 @@ prep c4b
 cp -r "$HERE/inputs/example4/old" "$HERE/inputs/example4/new" "$OUT/c4b/"
 if [ ! -x "$KUSTOMIZE" ]; then
   red c4b "could not run: kustomize is not executable: $KUSTOMIZE"
-elif ( cd "$OUT/c4b" && "$KUSTOMIZE" build old/prod > old.yaml 2> kustomize.err && "$KUSTOMIZE" build old/prod > old-again.yaml 2>> kustomize.err && "$KUSTOMIZE" build new/prod > new.yaml 2>> kustomize.err ); then
+elif ( cd "$OUT/c4b" && "$KUSTOMIZE" build old/prod > old.yaml 2> kustomize.err && "$KUSTOMIZE" build old/prod > old-again.yaml 2>> kustomize.err && "$KUSTOMIZE" build new/prod > new.yaml 2>> kustomize.err && [ -s old.yaml ] && [ -s old-again.yaml ] && [ -s new.yaml ] ); then
   chmod go-w "$OUT"/c4b/*.yaml
   run c4b "$PROG" compare --old old.yaml --old-again old-again.yaml --new new.yaml --from kubernetes=1.34.0 --to kubernetes=1.34.0 --distribution official_upstream --rendered-for 1.34 --cluster-matches-old
 else
@@ -143,4 +158,8 @@ cp "$HERE/inputs/example1/old.yaml" "$OUT/h2b/old.yaml" && cp "$HERE/inputs/exam
 run h2b "$PROG" compare --old old.yaml --new new.yaml --plain-files --from kubernetes=1.34.0 --to kubernetes=1.34.0 --distribution official_upstream --cluster-matches-old
 
 echo "red cases: $RED of $N"
+if [ "$N" -ne "$WANT_CASES" ] || [ "$JUDGED" -ne "$WANT_CASES" ]; then
+  echo "cases started: $N, cases judged: $JUDGED, wanted: $WANT_CASES; a case did not run, so this is RED" >&2
+  exit 1
+fi
 [ "$RED" -eq 0 ]

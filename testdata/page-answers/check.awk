@@ -9,7 +9,7 @@
 # Prints "MISSING: <line>" for EVERY expected line not found (the search goes on after a miss), else OK; exit 1 when any is missing.
 function rtrim(s) { sub(/[ \t\r]+$/, "", s); return s }
 function ltrim(s) { sub(/^[ \t]+/, "", s); return s }
-NR == FNR {
+FILENAME == ARGV[1] {
   line = rtrim($0)
   if (substr(line, 1, 2) == "~~" && ne > 0) { E[ne] = E[ne] " " ltrim(substr(line, 3)); next }
   E[++ne] = line
@@ -17,11 +17,12 @@ NR == FNR {
 }
 { A[++na] = rtrim($0) }
 END {
-  pos = 1; missing = 0
+  pos = 1; missing = 0; checked = 0
   for (i = 1; i <= ne; i++) {
     e = E[i]
     if (e == "") continue
     if (e ~ /^[ \t]*\.\.\.$/) continue
+    checked++
     k = index(e, "...")
     pre = ""; post = ""
     if (k > 0) {
@@ -43,6 +44,7 @@ END {
     }
     if (!found) { print "MISSING: " e; missing++ }
   }
+  if (checked == 0) { print "MISSING: (the expected file holds no line to check)"; exit 1 }
   if (missing == 0) { print "OK"; exit 0 }
   exit 1
 }

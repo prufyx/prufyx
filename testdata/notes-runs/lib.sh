@@ -1,74 +1,74 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
 # Shared by run.sh, run2.sh, run3.sh and run4.sh; source it, do not run it.
-# Needs PROGDIR (set by the caller from its first argument) and reads MODE
-# from the second argument of the caller.
-#   MODE main: only the program "old" is used, built from main. Cases that
-#              compare against the build of another branch run with "old"
-#              alone; the comparison itself is not part of this mode.
-#   MODE all : every program the script names must be in PROGDIR. A program
-#              that is missing is a case that did not run, and the script
-#              ends red.
-# Either way the script ends red when PROGDIR/old is missing, when a program
-# could not be started (exit 126 or 127), or when no case ran at all.
-MODE=${2:-all}
-case $MODE in
-main | all) ;;
-*)
-	echo "mode must be main or all, not: $MODE" >&2
-	exit 2
-	;;
-esac
-if [ ! -d "$PROGDIR" ]; then
-	echo "PROGDIR is not a directory: $PROGDIR" >&2
+# Needs PROGDIR (set by the caller from its first argument).
+# PROGDIR holds the programs to run, one executable file each. The file name is
+# the label of the program in every output line. "old" must exist: it is the
+# reference. Every other file in PROGDIR is one more program; each case runs
+# with "old" and then with each of the others, in name order. A file that is
+# not an executable regular file, or whose name has anything but letters,
+# digits, dot, underscore and dash, stops the script with exit 2.
+# The script ends red (exit 1) when a run did not happen: the program could not
+# be started (exit 126, 127), was stopped (124 timeout, above 128 a signal), or
+# printed nothing at all (no stdout and no stderr).
+if [ ! -d "${PROGDIR:-}" ]; then
+	echo "PROGDIR is not a directory: ${PROGDIR:-}" >&2
 	exit 2
 fi
 if [ ! -f "$PROGDIR/old" ] || [ ! -x "$PROGDIR/old" ]; then
 	echo "PROGDIR/old is missing or not executable: $PROGDIR/old" >&2
 	exit 2
 fi
+OTHERS=""
+for f in "$PROGDIR"/*; do
+	[ -e "$f" ] || continue
+	n=${f##*/}
+	case $n in
+	*[!A-Za-z0-9._-]* | -*)
+		echo "program name not allowed: $n" >&2
+		exit 2
+		;;
+	esac
+	if [ ! -f "$f" ] || [ ! -x "$f" ]; then
+		echo "not an executable file: $f" >&2
+		exit 2
+	fi
+	[ "$n" = old ] && continue
+	OTHERS="$OTHERS $n"
+done
 RAN=0
 NOTRUN=0
 
-# progs NAME...: the programs a case runs with, "old" first.
+# progs: the programs of every case, "old" first.
 progs() {
 	echo old
-	if [ "$MODE" = all ]; then
-		[ $# -eq 0 ] || printf '%s\n' "$@"
-	fi
-	return 0
+	local n
+	for n in $OTHERS; do
+		echo "$n"
+	done
 }
 
-# runnable PROGRAM LABEL: true when PROGDIR/PROGRAM can be started; else prints
-# a NOT RUN line, counts it and returns 1.
-runnable() {
-	if [ -f "$PROGDIR/$1" ] && [ -x "$PROGDIR/$1" ]; then
-		return 0
-	fi
-	printf 'NOT RUN | %s | program %s is missing in %s (build it from the branch of that name, see the header of the script)\n' "$2" "$1" "$PROGDIR"
-	NOTRUN=$((NOTRUN + 1))
-	return 1
-}
-
-# counted EXITCODE LABEL: counts one finished run; 126 and 127 mean the program
-# could not be started, which is a case that did not run.
+# counted EXITCODE LABEL FILE...: counts one finished run. The FILEs are the
+# captured outputs; when all are empty nothing was printed at all.
 counted() {
-	case $1 in
-	126 | 127)
-		printf 'NOT RUN | %s | the program could not be started (exit %s)\n' "$2" "$1"
+	local code=$1 label=$2 f any=0
+	shift 2
+	for f in "$@"; do
+		[ -s "$f" ] && any=1
+	done
+	if [ "$code" -eq 126 ] || [ "$code" -eq 127 ] || [ "$code" -eq 124 ] || [ "$code" -gt 128 ]; then
+		printf 'NOT RUN | %s | the program did not finish normally (exit %s)\n' "$label" "$code"
 		NOTRUN=$((NOTRUN + 1))
-		;;
-	*)
+	elif [ "$any" -eq 0 ]; then
+		printf 'NOT RUN | %s | the program printed nothing at all (exit %s)\n' "$label" "$code"
+		NOTRUN=$((NOTRUN + 1))
+	else
 		RAN=$((RAN + 1))
-		;;
-	esac
+	fi
 }
 
 # finish: last line of every script and its exit status.
 finish() {
-	echo "summary: mode $MODE, runs $RAN, not run $NOTRUN"
-	if [ "$MODE" = main ]; then
-		echo "mode main: the comparison with the builds of other branches was not run"
-	fi
+	echo "summary: programs old${OTHERS:+ and}${OTHERS}, runs $RAN, not run $NOTRUN"
 	[ "$RAN" -gt 0 ] && [ "$NOTRUN" -eq 0 ]
 }

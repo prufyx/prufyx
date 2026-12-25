@@ -1,12 +1,9 @@
-# notes-runs: scan and check cases behind release-note statements
-Each case runs `prufyx scan` or `prufyx check` on a small hand-written input in `in/` and prints one line per run: case, program, policy, exit code, first answer line, number of PASS lines and of "upgrade order limit" lines. The lines are a record to read; no script holds them against an expected answer.
-Needs: a built prufyx per name in one folder PROGDIR (`old` must exist), bash, git and Go for `build4.sh`. No network, no helm, no kustomize, no charts: the knowledge is the embedded one.
-Build `old` from main (the commit you test):
-`bash build4.sh CLONE PROGDIR WORKDIR old=origin/main`
-Self-contained run, only the program `old`, for example the build of main:
-`bash run.sh PROGDIR main` (likewise run2.sh, run3.sh, run4.sh)
-Comparison run: `bash run.sh PROGDIR all` also needs one build per branch named in the header of the script (removed-things-blocked, scan-nothing-read, asked-flags, upstream-limits-etcd, scan-limit-named, family-pass-limits, family-base, projchecks, family, join). Then `old` is the build of the release the notes compare against. Build with `bash build4.sh CLONE PROGDIR WORKDIR name=ref ...`.
-Mode `main` runs the cases with `old` alone and says so on the last line; it does not run the comparison with a branch.
-Exit code: 0 only when every run started and at least one ran. A missing program (`NOT RUN` line), a program that cannot start (exit 126 or 127) or an empty PROGDIR/old ends red (1 or 2). A missing tool is never green.
-The `run*.sh` scripts copy their inputs into a temporary folder, because the programs accept only inputs that no other user can write. The XDG folders point there as well; nothing is written outside it.
-Files: `lib.sh` (shared checks), `run.sh` (exit-code table and the cases of the notes, scan and check), `run2.sh` (etcd, Ceph, Strimzi on two clocks), `run3.sh` (etcd below 3.6.11, Strimzi pass vector), `run4.sh` (project checks, KEDA, Volcano, Strimzi, joined limits), `build4.sh`, `in/`.
+# notes-runs: what programs print for small scan and check inputs
+Each case runs `prufyx scan` or `prufyx check` on a small hand-written input in `in/` and prints one line per run: case, program, policy, exit code, first answer line, number of PASS lines and of "upgrade order limit" lines. This is a record of what the programs print. There is no expected answer, so a run proves nothing by itself; read the lines and compare programs.
+Needs: bash, and one built prufyx per file in a folder PROGDIR. No network, helm, kustomize or charts: the knowledge is the embedded one. Build with git and Go:
+`git -C CLONE fetch origin` then `bash build4.sh CLONE PROGDIR WORKDIR old=origin/main other=REF`
+Command: `bash run.sh PROGDIR` (likewise `run2.sh`, `run3.sh`, `run4.sh`).
+Programs: `old` must be in PROGDIR; it is the reference. Every other file in PROGDIR is one more program, and each case runs with each program in PROGDIR, `old` first. The file name is the label in the output. `run4.sh` also shows the lines where each other program differs from `old`.
+Inputs are copied into a temporary folder first (the programs accept only inputs that no other user can write); nothing is written outside it.
+Red ends (exit 1): a run is counted as NOT RUN when the program exits 126 or 127 (not started), 124 (timeout) or above 128 (a signal), or prints nothing at all on stdout and stderr. Any NOT RUN, or no run at all, ends the script red. A missing PROGDIR, a missing `old`, a file in PROGDIR that is not executable, or a name with other characters than letters, digits, dot, underscore and dash ends with 2. A missing tool is never green; exit 0 only means every run started and printed something.
+Files: `lib.sh` (shared checks), `run.sh` (exit-code table and the single cases), `run2.sh` (etcd, Ceph, Strimzi on several clocks), `run3.sh` (etcd below 3.6.11, Strimzi pass vector), `run4.sh` (project checks, KEDA, Volcano, Strimzi, Harbor, etcd), `build4.sh`, `in/`.

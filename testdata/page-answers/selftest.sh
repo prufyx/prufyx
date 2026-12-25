@@ -1,14 +1,22 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
-# bash selftest.sh: proves the checker (judge.sh and check.awk) on canned outputs. No program, helm or network needed.
-# Each case must come out as written below; exit 0 only when all do.
+# bash selftest.sh: proves the checker (judge.sh and check.awk) on canned outputs, and proves that run.sh ends RED whenever
+# a case cannot run or does not match (fake program, fake helm and fake kustomize written here). No real program, helm,
+# kustomize, chart or network is needed. Each case must come out as written below; exit 0 only when all do.
 set -u
-HERE="$(cd "$(dirname "$0")" && pwd)"
+HERE="$(cd "$(dirname "$0")" && pwd)" || exit 2
+T="$(mktemp -d)" || exit 2
+trap 'rm -rf "$T"' EXIT
 bad=0
+ok() { echo "ok   $1"; }
+fail() { echo "FAIL $1"; bad=$((bad + 1)); }
+contains() { case "$1" in *"$2"*) return 0 ;; *) return 1 ;; esac; }
+
+# ---- the judge on canned outputs (cases/ and expect/ in this folder)
 try() { # case-id expect-id want-status want-text
   local out rc
   out="$(bash "$HERE/judge.sh" "$1" "$HERE/selftest/cases/$1" "$HERE/selftest/expect" "$2")"; rc=$?
-  if [ "$rc" = "$3" ] && case "$out" in *"$4"*) true ;; *) false ;; esac; then
+  if [ "$rc" = "$3" ] && contains "$out" "$4"; then
     echo "ok   $1: $out"
   else
     echo "FAIL $1: wanted status $3 with \"$4\", got status $rc: $out"; bad=$((bad + 1))
@@ -24,6 +32,144 @@ try wrap wrap 0 "wrap GREEN"
 try wrapbad wrap 1 "RED MISSING: - do: first part of a long line, second part of it third part ..."
 try allmissing base 1 "MISSING:   do: put it back now"
 try allmissing base 1 "RED MISSING: - BLOCKED: thing, field x ... y"
-try noresult base 1 "RED could not run"
+try nofolder base 1 "RED could not run"
+
+# ---- the judge with generated cases: a checker or a result that gives no clear yes must be RED
+mkdir -p "$T/cases/emptyout" "$T/cases/noexit" "$T/cases/emptyexit" "$T/cases/badexit" "$T/expect"
+: > "$T/cases/emptyout/out.txt"; echo 0 > "$T/cases/emptyout/exit.txt"
+echo "something" > "$T/cases/noexit/out.txt"
+echo "something" > "$T/cases/emptyexit/out.txt"; : > "$T/cases/emptyexit/exit.txt"
+echo "something" > "$T/cases/badexit/out.txt"; echo "zero" > "$T/cases/badexit/exit.txt"
+echo 0 > "$T/expect/gen.exit"; echo "FORBIDDEN" > "$T/expect/gen.absent"
+echo 0 > "$T/expect/blank.exit"; : > "$T/expect/blank.txt"
+echo 0 > "$T/expect/blankhas.exit"; : > "$T/expect/blankhas.has"
+gen() { # case expect want-text
+  local out rc
+  out="$(bash "$HERE/judge.sh" "$1" "$T/cases/$1" "$T/expect" "$2")"; rc=$?
+  if [ "$rc" = 1 ] && contains "$out" "$3"; then ok "$1/$2: $out"; else fail "$1/$2: wanted RED with \"$3\", got status $rc: $out"; fi
+}
+gen emptyout gen "RED empty output"
+gen noexit gen "RED could not run"
+gen emptyexit gen "RED no numeric exit code"
+gen badexit gen "RED no numeric exit code"
+mkdir -p "$T/cases/one"; echo "something" > "$T/cases/one/out.txt"; echo 0 > "$T/cases/one/exit.txt"
+gen one blank "RED MISSING: (the expected file holds no line to check)"
+gen one blankhas "RED the expected file holds no line"
+
+mkdir -p "$T/awk-silent" "$T/awk-okexit1" "$T/awk-dead"
+printf '%s\n' '#!/bin/sh' 'exit 0' > "$T/awk-silent/awk"
+printf '%s\n' '#!/bin/sh' 'echo OK' 'exit 1' > "$T/awk-okexit1/awk"
+printf '%s\n' '#!/bin/sh' 'exit 127' > "$T/awk-dead/awk"
+chmod +x "$T/awk-silent/awk" "$T/awk-okexit1/awk" "$T/awk-dead/awk"
+tryp() { # fake-awk-dir want-text
+  local out rc
+  out="$(PATH="$T/$1:$PATH" bash "$HERE/judge.sh" right "$HERE/selftest/cases/right" "$HERE/selftest/expect" base)"; rc=$?
+  if [ "$rc" = 1 ] && contains "$out" "$2"; then ok "right with $1: $out"; else fail "right with $1: wanted RED with \"$2\", got status $rc: $out"; fi
+}
+tryp awk-silent "RED the checker gave no answer"
+tryp awk-okexit1 "RED the checker said OK but exited 1"
+tryp awk-dead "RED the checker gave no answer (exit 127)"
+
+# ---- run.sh with a fake program, fake helm and fake kustomize
+F="$T/fake"
+mkdir -p "$F/expect" "$F/charts/prometheus" "$F/charts/thanos" "$F/charts/argocd" "$F/charts/vault"
+for id in c1 c1b c2 c3a c3b c3c1 c3c2 c4a c4b h1 h2 h2b; do
+  echo 0 > "$F/expect/$id.exit"
+  echo "fake-ok $id" > "$F/expect/$id.txt"
+done
+cat > "$F/prog" <<'EOF'
+#!/usr/bin/env bash
+case "${1:-}" in
+  version) echo "fake 0"; exit 0 ;;
+  compare) if [ "${2:-}" = "--help" ]; then [ "${FAKE_PROG:-ok}" = nocompare ] && exit 2; exit 0; fi ;;
+esac
+id="$(basename "$PWD")"
+case "${FAKE_PROG:-ok}" in
+  ok) echo "fake-ok $id"; exit 0 ;;
+  badexit) echo "fake-ok $id"; exit 3 ;;
+  empty) exit 0 ;;
+  wrongline) echo "other $id"; exit 0 ;;
+  kill) kill -KILL $$ ;;
+  hang) exec sleep 30 ;;
+esac
+exit 9
+EOF
+cat > "$F/helm" <<'EOF'
+#!/usr/bin/env bash
+case "${1:-}" in
+  version) echo "v0"; exit 0 ;;
+  pull)
+    [ "${FAKE_HELM:-ok}" = pullfail ] && exit 1
+    chart="$2"; ver=""
+    while [ $# -gt 0 ]; do [ "$1" = "--version" ] && ver="$2"; shift; done
+    [ "${FAKE_HELM:-ok}" = pullnofile ] && exit 0
+    echo data > "$chart-$ver.tgz"; exit 0 ;;
+  template)
+    [ "${FAKE_HELM:-ok}" = fail ] && exit 1
+    [ "${FAKE_HELM:-ok}" = empty ] && exit 0
+    echo "kind: Fake"; exit 0 ;;
+esac
+exit 9
+EOF
+cat > "$F/kust" <<'EOF'
+#!/usr/bin/env bash
+case "${1:-}" in
+  version) echo "v0"; exit 0 ;;
+  build)
+    [ "${FAKE_KUST:-ok}" = fail ] && exit 1
+    [ "${FAKE_KUST:-ok}" = empty ] && exit 0
+    echo "kind: Fake"; exit 0 ;;
+esac
+exit 9
+EOF
+chmod +x "$F/prog" "$F/helm" "$F/kust"
+
+LAST=""
+drive() { # label want-status env-assignment...
+  local label="$1" want="$2" rc; shift 2
+  LAST="$(env EXPECT_DIR="$F/expect" CASE_TIMEOUT=1 HELM_TIMEOUT=5 HELM="$F/helm" KUSTOMIZE="$F/kust" CHARTS="$F/charts" "$@" \
+    bash "$HERE/run.sh" "$F/prog" "$T/out-$label" 2>&1)"; rc=$?
+  if [ "$rc" = "$want" ]; then ok "run.sh $label: exit $rc"; else fail "run.sh $label: wanted exit $want, got $rc"; fi
+}
+has() { # label text: the last run printed the text
+  if contains "$LAST" "$2"; then ok "run.sh $1 prints: $2"; else fail "run.sh $1 does not print: $2"; fi
+}
+drive control 0 FAKE_PROG=ok
+has control "red cases: 0 of 12"
+has control "c4b GREEN"
+drive helm-fails 1 FAKE_HELM=fail
+has helm-fails "c2 RED could not run: helm"
+has helm-fails "c3a RED could not run: helm"
+has helm-fails "c4a RED could not run: helm"
+has helm-fails "c1 GREEN"
+drive helm-empty 1 FAKE_HELM=empty
+has helm-empty "c2 RED could not run: helm"
+has helm-empty "gave an empty"
+drive pull-fails 1 FAKE_HELM=pullfail
+has pull-fails "c2 RED could not run: helm pull"
+has pull-fails "c4a RED could not run: helm pull"
+drive pull-no-file 1 FAKE_HELM=pullnofile
+has pull-no-file "c2 RED could not run: helm pull"
+has pull-no-file "left no"
+drive kustomize-fails 1 FAKE_KUST=fail
+has kustomize-fails "c4b RED could not run"
+drive kustomize-empty 1 FAKE_KUST=empty
+has kustomize-empty "c4b RED could not run"
+drive program-killed 1 FAKE_PROG=kill
+has program-killed "c1 RED exit 137, shown 0"
+drive program-timeout 1 FAKE_PROG=hang
+has program-timeout "c1 RED exit 124, shown 0"
+drive program-wrong-exit 1 FAKE_PROG=badexit
+has program-wrong-exit "c1 RED exit 3, shown 0"
+drive program-silent 1 FAKE_PROG=empty
+has program-silent "c1 RED empty output"
+drive program-wrong-text 1 FAKE_PROG=wrongline
+has program-wrong-text "c1 RED MISSING: fake-ok c1"
+drive no-compare 2 FAKE_PROG=nocompare
+has no-compare "no 'compare' command"
+drive no-helm 2 HELM=/nonexistent/helm
+drive no-kustomize 2 KUSTOMIZE=/nonexistent/kustomize
+drive no-charts 2 CHARTS=/nonexistent/charts
+
 echo "selftest: $bad failed"
 [ "$bad" -eq 0 ]
