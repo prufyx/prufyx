@@ -219,7 +219,7 @@ custom-resource set: complete
 scope: only custom-resource versions named by published rules for this exact pair; check does not read line reviews, so this mode never passes (exit 11 at best); prufyx scan reports what a line review decides
 not checked: other custom-resource versions, other changes, stored objects and conversion
 Whole upgrade: not proven. This report evaluated only 10 reviewed rules.
-2 cited upstream sources (show with -v). Knowledge: embedded cncf-2026-09-13.8. No network used.
+20 cited upstream sources (show with -v). Knowledge: embedded cncf-2026-09-13.8. No network used.
 ```
 
 Flags:
