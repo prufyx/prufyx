@@ -45,10 +45,10 @@ func TestCatalogChecksListedCommunityProjectsAreNotUnknown(t *testing.T) {
 		}
 		code, out, errout = runCommunity(t, "catalog", "checks", "--project", slug, "--format", "json")
 		var decoded struct {
-			RuleCoverageState string   `json:"ruleCoverageState"`
-			Checks            []json.RawMessage `json:"checks"`
+			RuleCoverageState string          `json:"ruleCoverageState"`
+			Checks            json.RawMessage `json:"checks"`
 		}
-		if code != ExitOK || errout != "" || json.Unmarshal([]byte(out), &decoded) != nil || len(decoded.Checks) != 0 {
+		if code != ExitOK || errout != "" || json.Unmarshal([]byte(out), &decoded) != nil || decoded.RuleCoverageState != "PROJECT_NOT_IN_EMBEDDED_RULE_PACK" || string(decoded.Checks) != "[]" {
 			t.Fatalf("%s json: code=%d stdout=%q stderr=%q", slug, code, out, errout)
 		}
 	}
