@@ -22,8 +22,8 @@ To put it into a repository, start with the page for
 [GitHub Actions](put-in-your-repository-github.md) or
 [GitLab CI](put-in-your-repository-gitlab.md).
 
-This form is new and is not in a release: build prufyx from source to use it.
-`prufyx help compare` shows both forms.
+This form is in release `v0.1.0-beta.4` and later. `prufyx help compare` shows both
+forms.
 
 ## On your machine
 
@@ -347,15 +347,16 @@ time.
 - uses: actions/checkout@v4
   with:
     fetch-depth: 0
-- uses: prufyx/prufyx@REF
+- uses: prufyx/prufyx@<full commit SHA of v0.1.0-beta.4> # v0.1.0-beta.4
   with:
-    version: source
+    version: v0.1.0-beta.4
     to: kubernetes=1.34.0
     compare: "true"
 ```
 
 With no `paths` and none of the scan's own inputs, no scan runs. Without `to`
-the change is still compared. Replace `REF` by a commit that holds the input. The two folders are the merge
+the change is still compared. Take the commit from the
+[page for GitHub Actions](put-in-your-repository-github.md#3-change-two-things). The two folders are the merge
 base and the head of the pull request. The report is in the job summary and at
 the path of the `compare-report` output. The other inputs of the step are
 `from`, `config`, `distribution`, `redact`,
@@ -365,18 +366,20 @@ the path of the `compare-report` output. The other inputs of the step are
 ## GitLab
 
 The component is `templates/compare.yml`. It needs an image holding bash,
-git, helm, kustomize and a prufyx that has this form. **No such image is published yet:**
-build one, and give it as the input `image`.
+git, helm, kustomize and a prufyx of release `v0.1.0-beta.4` or later. **The release
+publishes no image:** build one, as the
+[page for GitLab CI](put-in-your-repository-gitlab.md#2-build-an-image) shows, and give it as the input `image`.
 
 ```yaml
 include:
   - component: $CI_SERVER_FQDN/GROUP/PROJECT/compare@REF
     inputs:
-      image: registry.example.com/tools/prufyx:local
+      image: registry.example.com/tools/prufyx:v0.1.0-beta.4
       to: kubernetes=1.34.0
 ```
 
-The component has to be in a project of your GitLab. The job runs in merge
+The component has to be in a project of your GitLab. The page for GitLab CI shows
+the way that needs no second project: copy the file and include it with `local`. The job runs in merge
 request pipelines. The two folders are the merge base and the source of the
 merge request. The report is an artifact of the job, linked from the merge
 request. The inputs are `to`, `from`, `config`, `distribution`,
