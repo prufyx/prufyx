@@ -335,7 +335,9 @@ func countCommands(body []string) int {
 	return n
 }
 
-var exitWord = regexp.MustCompile("(?i)\\bexits?(?: code)?(?: is(?: again)?)? `?([0-9]{1,3})`?")
+// exitWord reads only an exit code written in backticks after the word exit
+// ("The exit code is `10`", "exits `11`"), not a number in running prose.
+var exitWord = regexp.MustCompile("(?i)\\bexits?(?: code)?(?: is(?: again)?)? `([0-9]{1,3})`")
 
 // statedExit is the one exit code the prose after a block names (up to the next
 // block and past the plain block that prints the answer, up to the next heading
@@ -669,16 +671,20 @@ func unparsedProblems(docs string, items []printed, list map[string]entry) []str
 			return nil
 		}
 		inside, seen := false, 0
+		var odd []string // the mentions the parser does not read as a command
 		for _, l := range strings.Split(string(raw), "\n") {
 			t := strings.TrimLeft(l, " \t")
 			if strings.HasPrefix(t, "```") || strings.HasPrefix(t, "~~~") {
 				inside = !inside
 			} else if inside && mention.MatchString(l) {
 				seen++
+				if !programWord.MatchString(strings.TrimSpace(l)) {
+					odd = append(odd, clip(strings.TrimSpace(l)))
+				}
 			}
 		}
 		if declared := list["unparsed\t"+rel].exit; seen != parsed[rel]+declared {
-			out = append(out, fmt.Sprintf("%s: %d lines inside fenced blocks hold prufyx as a command, %d are parsed and %d are declared as unparsed in the list: a form the parser does not read (~~~ fence, tab, sudo, VAR=x, a path before the name, cd x && ...) needs a line in the list", rel, seen, parsed[rel], declared))
+			out = append(out, fmt.Sprintf("%s: %d lines inside fenced blocks hold prufyx as a command, %d are parsed and %d are declared as unparsed in the list: a form the parser does not read (~~~ fence, tab, sudo, VAR=x, a path before the name, cd x && ...) needs a line in the list\n  not parsed: %q", rel, seen, parsed[rel], declared, odd))
 		}
 		return nil
 	})
