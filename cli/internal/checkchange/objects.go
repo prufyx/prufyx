@@ -12,9 +12,9 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
-	"unicode"
 
 	"github.com/prufyx/prufyx/cli/internal/communityapp"
 	"github.com/prufyx/prufyx/cli/internal/rendercompare"
@@ -22,60 +22,143 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/updaterender"
 )
 
-// versionWords in a field name, or in one above it, make any value a version. A
-// name is cut into its words: stage and percentage hold no tag.
-var versionWords = []string{"version", "versions", "tag", "tags", "image", "images", "revision", "revisions", "chart", "charts",
-	"release", "releases", "channel", "channels"}
+// versionMarks anywhere in a field name, or in one above it, make any value a
+// version.
+var versionMarks = []string{"version", "tag", "image", "revision", "chart", "release", "channel", "sha", "ref", "hash", "semver", "digest"}
 
-// compounds are endings of a word written without a cut, such as dockertag.
-var compounds = []string{"version", "versions", "tag", "tags", "image", "images", "revision", "chart", "charts"}
-
-// noVersionFields are fields of Kubernetes that hold one of the words.
-var noVersionFields = []string{"imagepullpolicy", "imagepullsecrets", "revisionhistorylimit"}
-
-// words cuts a name at everything that is no letter or digit and where camel
-// case does, and writes the parts in lower case.
-func words(name string) []string {
-	var out []string
-	var part []rune
-	cut := func() {
-		if len(part) > 0 {
-			out = append(out, strings.ToLower(string(part)))
-			part = part[:0]
-		}
-	}
-	runes := []rune(name)
-	for i, r := range runes {
-		switch {
-		case !unicode.IsLetter(r) && !unicode.IsDigit(r):
-			cut()
-			continue
-		case unicode.IsUpper(r) && i > 0 && (!unicode.IsUpper(runes[i-1]) || i+1 < len(runes) && unicode.IsLower(runes[i+1])):
-			cut()
-		}
-		part = append(part, r)
-	}
-	cut()
-	return out
-}
+// noVersionWords hold one of the marks and say nothing of a version. They are
+// taken out of a name before it is read, the longer ones first.
+var noVersionWords = []string{"imagepullpolicy", "imagepullsecrets", "revisionhistorylimit", "percentage", "percent", "staging", "stage"}
 
 func versionName(key string) bool {
-	if slices.Contains(noVersionFields, strings.ToLower(key)) {
-		return false
+	name := strings.ToLower(key)
+	for _, word := range noVersionWords {
+		name = strings.ReplaceAll(name, word, " ")
 	}
-	return slices.ContainsFunc(words(key), func(word string) bool {
-		word = strings.TrimRight(word, "0123456789")
-		if slices.Contains(versionWords, word) {
-			return true
+	return slices.ContainsFunc(versionMarks, func(mark string) bool { return strings.Contains(name, mark) })
+}
+
+// The uses of .Chart that a change of the chart's own version may meet.
+var (
+	chartUse     = regexp.MustCompile(`\.Chart\b|"Chart"`)
+	chartName    = regexp.MustCompile(`\.Chart\.Name\b`)
+	chartLabel   = regexp.MustCompile(`^\s*helm\.sh/chart:\s*"?(\{\{[^{}]*\}\}|[-_.])+"?\s*$`)
+	versionLabel = regexp.MustCompile(`^\s*app\.kubernetes\.io/version:\s*\{\{-?\s*\.Chart\.(AppVersion|Version)(\s*\|\s*quote)?\s*-?\}\}\s*$`)
+	versionIf    = regexp.MustCompile(`^\s*\{\{-?\s*if\s+\.Chart\.AppVersion\s*-?\}\}\s*$`)
+	chartDefine  = regexp.MustCompile(`^\s*\{\{-?\s*define\s+"([^"]*\.chart)"\s*-?\}\}\s*$`)
+	chartPrint   = regexp.MustCompile(`^\s*\{\{-?\s*printf\s+"%s-%s"\s+\.Chart\.Name\s+\.Chart\.Version(\s*\|\s*replace\s+"\+"\s+"_")?` +
+		`(\s*\|\s*trunc\s+63)?(\s*\|\s*trimSuffix\s+"-")?\s*-?\}\}\s*$`)
+	defined  = regexp.MustCompile(`\bdefine\s+"([^"]*)"`)
+	included = regexp.MustCompile(`\b(?:include|template)\s+"([^"]*)"`)
+	computed = regexp.MustCompile(`\b(?:include|template)\s+[^"\s]`)
+)
+
+// versionUnused says that nothing the chart in dir deploys takes up the chart's
+// own version, apart from the two standard labels. What cannot be read, or calls
+// a template that is not in the chart, can.
+func versionUnused(dir string, sides [2]folder) (bool, error) {
+	prefix := dir + "/"
+	if dir == "." {
+		prefix = ""
+	}
+	defines, includes, helpers := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	var others []string
+	dynamic := false
+	for _, side := range sides {
+		for _, file := range slices.Sorted(maps.Keys(side.entries)) {
+			rel, below := strings.CutPrefix(file, prefix)
+			base := path.Base(rel)
+			// The helm-docs template and the snapshots of helm unittest are not
+			// rendered.
+			if !below || rel == "Chart.yaml" || rel == "Chart.lock" || base == "NOTES.txt" || isDocumentationName(rel) && !isTemplate(rel) ||
+				rel == "README.md.gotmpl" || strings.HasPrefix(rel, "tests/__snapshot__/") && strings.HasSuffix(rel, ".snap") {
+				continue
+			}
+			if side.entries[file].kind != regular || strings.HasSuffix(rel, ".tgz") {
+				return false, nil
+			}
+			raw, err := side.read(file)
+			if err != nil {
+				return false, err
+			}
+			var written []string
+			for _, line := range strings.Split(string(raw), "\n") {
+				// A comment of a values file is not evaluated; in a template it is.
+				if yamlName(rel) && !isTemplate(rel) && strings.HasPrefix(strings.TrimSpace(line), "#") {
+					continue
+				}
+				if strings.TrimSpace(line) != "" {
+					written = append(written, strings.TrimRight(line, "\r"))
+				}
+			}
+			for i, line := range written {
+				for _, found := range defined.FindAllStringSubmatch(line, -1) {
+					defines[found[1]] = true
+				}
+				for _, found := range included.FindAllStringSubmatch(line, -1) {
+					includes[found[1]] = true
+				}
+				dynamic = dynamic || computed.MatchString(line) && !strings.Contains(line, ".Template.BasePath")
+				others = append(others, line)
+				if !chartUse.MatchString(chartName.ReplaceAllString(line, "")) || chartLabel.MatchString(line) ||
+					versionLabel.MatchString(line) || versionIf.MatchString(line) {
+					continue
+				}
+				// The usual helper of the helm.sh/chart label.
+				if chartPrint.MatchString(line) && i > 0 {
+					if helper := chartDefine.FindStringSubmatch(written[i-1]); helper != nil {
+						helpers[helper[1]] = true
+						continue
+					}
+				}
+				return false, nil
+			}
 		}
-		return word != "conversion" && word != "inversion" && word != "stag" &&
-			slices.ContainsFunc(compounds, func(end string) bool { return strings.HasSuffix(word, end) })
-	})
+	}
+	for name := range includes {
+		if !defines[name] {
+			return false, nil
+		}
+	}
+	for helper := range helpers {
+		label := regexp.MustCompile(`^\s*helm\.sh/chart:\s*\{\{-?\s*(include|template)\s+"` + regexp.QuoteMeta(helper) + `"\s+[.$]\s*-?\}\}\s*$`)
+		quoted := `"` + helper + `"`
+		if dynamic || slices.ContainsFunc(others, func(line string) bool {
+			return strings.Contains(line, quoted) && !label.MatchString(line) && !chartDefine.MatchString(line)
+		}) {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+// ownVersionUnused says that a Chart.yaml whose own version moved moves nothing
+// that is deployed with it. Every other file says yes.
+func ownVersionUnused(name string, sides [2]folder) (bool, error) {
+	if path.Base(name) != "Chart.yaml" {
+		return true, nil
+	}
+	var version [2]string
+	for i, side := range sides {
+		raw, err := side.read(name)
+		if err != nil {
+			return false, err
+		}
+		read, ok := values(raw)
+		if !ok {
+			return false, nil
+		}
+		version[i] = read[`0/"version"`].value
+	}
+	if version[0] == version[1] {
+		return true, nil
+	}
+	return versionUnused(path.Dir(name), sides)
 }
 
 // chartVersionOnly says that a Chart.yaml differs in nothing but the chart's own
-// version, beside a change of the values of that chart, and that no template
-// makes an image of that version.
+// version, beside a change of the values of that chart, and that nothing the
+// chart deploys takes up that version.
 func chartVersionOnly(name string, sides [2]folder) (bool, error) {
 	dir := path.Dir(name)
 	beside := path.Join(dir, "values.yaml")
@@ -84,29 +167,28 @@ func chartVersionOnly(name string, sides [2]folder) (bool, error) {
 	if path.Base(name) != "Chart.yaml" || !inBefore || !inAfter || old == next || !stepOnly(name, sides, updaterender.Plan{}) {
 		return false, nil
 	}
-	prefix := path.Join(dir, "templates") + "/"
-	for _, side := range sides {
-		for _, file := range slices.Sorted(maps.Keys(side.entries)) {
-			if !strings.HasPrefix(file, prefix) {
-				continue
-			}
-			if side.entries[file].kind != regular {
-				return false, nil
-			}
-			raw, err := side.read(file)
-			if err != nil {
-				return false, err
-			}
-			for _, line := range strings.Split(string(raw), "\n") {
-				lower := strings.ToLower(line)
-				if strings.Contains(line, ".Chart.Version") && (strings.Contains(lower, "image") || strings.Contains(lower, "tag:")) {
-					return false, nil
-				}
-			}
-		}
-	}
-	return true, nil
+	return versionUnused(dir, sides)
 }
+
+// sameMeaning are the only moves of an apiVersion alone that pass: the two
+// versions have the same fields with the same meaning. A disruption budget with
+// an empty selector and an autoscaler of autoscaling/v1 do not.
+var sameMeaning = func() map[[3]string]bool {
+	out := map[[3]string]bool{
+		{"CronJob", "batch/v1beta1", "batch/v1"}:                             true,
+		{"HorizontalPodAutoscaler", "autoscaling/v2beta2", "autoscaling/v2"}: true,
+		{"PriorityClass", "scheduling.k8s.io/v1beta1", "scheduling.k8s.io/v1"}: true,
+		{"RuntimeClass", "node.k8s.io/v1beta1", "node.k8s.io/v1"}:            true,
+		{"StorageClass", "storage.k8s.io/v1beta1", "storage.k8s.io/v1"}:      true,
+	}
+	for _, kind := range []string{"Role", "RoleBinding", "ClusterRole", "ClusterRoleBinding"} {
+		out[[3]string{kind, "rbac.authorization.k8s.io/v1beta1", "rbac.authorization.k8s.io/v1"}] = true
+	}
+	return out
+}()
+
+// inertKinds are the objects that do nothing by themselves when added.
+var inertKinds = []string{"ConfigMap", "ServiceAccount", "Secret", "Namespace"}
 
 // objects are the fields of each document of a file by the kind, namespace and
 // name of its object. It is false when a document is no object named once.
@@ -140,8 +222,9 @@ func objects(raw []byte) (map[string]map[string]field, bool) {
 }
 
 // newObjects says that all that is new in a file that can name a version is the
-// apiVersion of an object, with nothing else of it changed, or an added object
-// without a version-like field. Whether the API is served is not said here.
+// apiVersion of an object, between two versions of the same meaning and with
+// nothing else of it changed, or an added object of an inert kind without a
+// version-like field. Whether the API is served is not said here.
 func newObjects(before, after []byte) bool {
 	old, okOld := objects(before)
 	next, okNext := objects(after)
@@ -156,7 +239,7 @@ func newObjects(before, after []byte) bool {
 		}
 		otherAPI := was[`"apiVersion"`].value != is[`"apiVersion"`].value
 		moved = moved || otherAPI
-		if len(was) != len(is) && otherAPI {
+		if otherAPI && (len(was) != len(is) || !sameMeaning[[3]string{is[`"kind"`].value, was[`"apiVersion"`].value, is[`"apiVersion"`].value}]) {
 			return false
 		}
 		for _, sides := range [2][2]map[string]field{{was, is}, {is, was}} {
@@ -176,6 +259,9 @@ func newObjects(before, after []byte) bool {
 			continue
 		}
 		moved = true
+		if is[`"apiVersion"`].value != "v1" || !slices.Contains(inertKinds, is[`"kind"`].value) {
+			return false
+		}
 		for at, value := range is {
 			if at != `"apiVersion"` && at != `"kind"` && !harmless(value) {
 				return false

@@ -157,20 +157,21 @@ func unserved(compared rendercompare.Report) []rendercompare.Finding {
 
 // served holds each changed manifest of files against the target, as a plain
 // file. It only raises: lines name the manifests on an API version the target
-// does not serve, and blocked says that a rule decides one of them.
-func served(ctx context.Context, o Options, sides [2]folder, files, declared []string) (lines []string, blocked bool, _ error) {
+// does not serve, blocked says that a rule decides one of them, and missed are
+// the manifests that could not be held against it.
+func served(ctx context.Context, o Options, sides [2]folder, files, declared []string) (lines []string, blocked bool, missed []string, _ error) {
 	if !slices.Contains(declared, "--to") {
-		return nil, false, nil
+		return nil, false, nil, nil
 	}
 	work, err := os.MkdirTemp("", "prufyx-served-")
 	if err != nil {
-		return nil, false, errWork
+		return nil, false, nil, errWork
 	}
 	defer os.RemoveAll(work)
 	old, next := filepath.Join(work, "old.yaml"), filepath.Join(work, "new.yaml")
 	// The other side only has to be there: the answer read is about the new one.
 	if os.WriteFile(old, []byte("apiVersion: v1\nkind: ConfigMap\nmetadata: {name: prufyx-none}\n"), 0o600) != nil {
-		return nil, false, errWork
+		return nil, false, nil, errWork
 	}
 	ran := 0
 	for _, name := range files {
@@ -180,26 +181,33 @@ func served(ctx context.Context, o Options, sides [2]folder, files, declared []s
 		}
 		raw, err := sides[1].read(name)
 		if err != nil {
-			return nil, false, err
+			return nil, false, nil, err
 		}
 		if !bytes.Contains(raw, []byte("apiVersion")) {
 			continue
 		}
+		manifest := manifestAPI.Match(raw) && manifestKind.Match(raw)
 		if ran++; ran > maxServed {
-			break
+			if manifest {
+				missed = append(missed, name)
+			}
+			continue
 		}
 		if os.WriteFile(next, raw, 0o600) != nil {
-			return nil, false, errWork
+			return nil, false, nil, errWork
 		}
 		args := append([]string{"compare", "--old", old, "--new", next, "--plain-files", "--format", "json", "--fail-on", scanrun.FailOnNone}, declared...)
 		var out bytes.Buffer
 		// A file compare does not accept stays a file that was not compared.
 		code := communityapp.RunCLI(ctx, args, &out, io.Discard, o.Version)
 		if code == communityapp.ExitIntegrity {
-			return nil, false, fmt.Errorf("the comparison failed the knowledge integrity check")
+			return nil, false, nil, fmt.Errorf("the comparison failed the knowledge integrity check")
 		}
 		var compared rendercompare.Report
 		if json.Unmarshal(out.Bytes(), &compared) != nil || compared.Schema != rendercompare.Schema {
+			if manifest {
+				missed = append(missed, name)
+			}
 			continue
 		}
 		file := name
@@ -219,7 +227,36 @@ func served(ctx context.Context, o Options, sides [2]folder, files, declared []s
 	if len(lines) > maxUnchecked {
 		lines = lines[:maxUnchecked]
 	}
-	return lines, blocked, nil
+	return lines, blocked, missed, nil
+}
+
+// unstepped is a change with no upgrade step. With a target, the changed
+// manifests still have to use API versions it serves.
+func unstepped(ctx context.Context, o Options, sides [2]folder, unchecked []string, stderr io.Writer) (Report, error) {
+	lines, blocked, missed, err := served(ctx, o, sides, unchecked, declaredOf(o, updaterender.Plan{}))
+	if err != nil {
+		return Report{}, err
+	}
+	if len(lines) == 0 && len(missed) == 0 {
+		return noStep(unchecked, o.Redact), nil
+	}
+	reason, next := "a changed manifest cannot be held against the target", "check the change of that file by hand"
+	if len(lines) > 0 {
+		reason, next = "the new side uses an API version the target does not serve", "move those objects to a served API version and run again"
+	}
+	report, err := none(stderr, reason, next)
+	if len(missed) > 0 {
+		report.Step = append(report.Step, "not compared: "+strings.Join(listed(missed, o.Redact), ", "))
+	}
+	if len(lines) > 0 {
+		fmt.Fprintln(stderr, NotServed)
+		report.notServed = true
+		report.Step = append(report.Step, lines...)
+		if blocked {
+			report.Verdict = rendercompare.VerdictBlocked
+		}
+	}
+	return report, err
 }
 
 // beside adds to a report what the step did not cover.
@@ -227,11 +264,19 @@ func beside(ctx context.Context, o Options, sides [2]folder, plan updaterender.P
 	var rest []string
 	for _, name := range doubts {
 		covered := name == plan.File && stepOnly(name, sides, plan) || name != plan.File && lockOfStep(name, sides, plan)
+		// The step was planned with the chart's own version as it was before.
+		if report.Compared && covered && name == plan.File {
+			var err error
+			if covered, err = ownVersionUnused(name, sides); err != nil {
+				return Report{}, err
+			}
+		}
 		if !report.Compared || !covered {
 			rest = append(rest, name)
 		}
 	}
-	lines, blocked, err := served(ctx, o, sides, rest, declaredOf(o, plan))
+	// A file of rest already fails, also one the target could not be asked about.
+	lines, blocked, _, err := served(ctx, o, sides, rest, declaredOf(o, plan))
 	if err != nil {
 		return Report{}, err
 	}

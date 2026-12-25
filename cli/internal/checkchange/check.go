@@ -236,7 +236,8 @@ func answer(ctx context.Context, o Options, stderr io.Writer) (Report, error) {
 		return report
 	}
 	if len(changed.doubts) == 0 {
-		return read(noStep(changed.unchecked, o.Redact)), nil
+		report, err := unstepped(ctx, o, sides, changed.unchecked, stderr)
+		return read(report), err
 	}
 	// A source file no tool reads is no version line for the planner either.
 	aside := map[string]bool{}
