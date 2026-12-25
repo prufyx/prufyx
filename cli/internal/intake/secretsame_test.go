@@ -60,11 +60,11 @@ func TestSameSecretPayloadMadeAnew(t *testing.T) {
 		"anchored copy, renders alike": {applied("&a x"), applied("&a x"), applied("&a y"), false, false},
 		"copy that goes":               {applied("a"), applied("b"), []byte(head), false, false},
 		"copy made anew":               {applied("a"), applied("b"), applied("c"), true, true},
-		"another entry differs":   {of("p: a, q: k"), of("p: b, q: k"), of("p: c, q: l"), false, true},
-		"a new entry":             {of("p: a"), of("p: b"), of("p: c, q: k"), false, true},
-		"an entry that goes":      {of("p: a, q: k"), of("p: b, q: k"), of("p: c"), false, true},
-		"renders alike":           {of("p: a"), of("p: a"), of("p: c"), false, false},
-		"second render without s": {of("p: a"), []byte("kind: ConfigMap\n"), of("p: c"), false, false},
+		"another entry differs":        {of("p: a, q: k"), of("p: b, q: k"), of("p: c, q: l"), false, true},
+		"a new entry":                  {of("p: a"), of("p: b"), of("p: c, q: k"), false, true},
+		"an entry that goes":           {of("p: a, q: k"), of("p: b, q: k"), of("p: c"), false, true},
+		"renders alike":                {of("p: a"), of("p: a"), of("p: c"), false, false},
+		"second render without s":      {of("p: a"), []byte("kind: ConfigMap\n"), of("p: c"), false, false},
 	} {
 		if same, anew := SameSecretPayload(tc.old, tc.again, tc.next, "shop", "s"); same != tc.same || anew != tc.anew {
 			t.Errorf("%s: %v %v", name, same, anew)
