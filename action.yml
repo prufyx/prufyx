@@ -2,8 +2,9 @@
 name: Prufyx scan
 description: >-
   Check rendered Kubernetes manifests against a target version with prufyx
-  scan, offline. Installs a pinned, checksum-verified release binary, or
-  builds from the action's own ref.
+  scan, which works offline once installed. With compare, also compare the two
+  sides of a pull request, which downloads charts. Installs a pinned,
+  checksum-verified release binary, or builds from the action's own ref.
 author: Prufyx
 branding:
   icon: shield
