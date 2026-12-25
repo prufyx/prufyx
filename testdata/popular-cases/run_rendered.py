@@ -27,6 +27,9 @@ ALL_FLAGS = CURRENT_FLAGS + ["--rendered-for", TARGET_MINOR,
                              "--renders-include-crds",
                              "--cluster-matches-old"]
 PROJECT = {"kube-prometheus-stack": "prometheus-operator"}
+# The first of the value sets tried that renders the loki chart.
+LOKI_VALUES = {"loki": {"useTestSchema": True, "storage": {"bucketNames": {
+    "chunks": "chunks", "ruler": "ruler", "admin": "admin"}}}}
 
 
 def put(path, text):
@@ -92,6 +95,10 @@ class Runner:
         if form == "flux":
             command = [self.helm, "template", chart, chart, "--repo", repo,
                        "--version", version, "--namespace", "apps"]
+            if values is not None:
+                path = os.path.join(self.work, "values", tag + ".json")
+                put(path, json.dumps(values) + "\n")
+                command += ["--values", path]
         else:
             folder = os.path.join(self.work, "parents", tag)
             shutil.rmtree(folder, ignore_errors=True)
@@ -112,6 +119,10 @@ class Runner:
             side_folder = os.path.join(inputs, side)
             if form == "flux":
                 make_cases.flux(side_folder, chart, repo, version)
+                if values is not None:
+                    with open(os.path.join(side_folder, "release.yaml"),
+                              "a") as handle:
+                        handle.write(f"  values: {json.dumps(values)}\n")
             else:
                 self.parent(side_folder, chart, repo, version, values)
             if form == "readme":
@@ -204,6 +215,53 @@ class Runner:
         put(os.path.join(self.out, "extra", "loki-values-tried.txt"),
             "".join(tried))
 
+    def loki_again(self):
+        """Run the loki cases of an earlier run again, with LOKI_VALUES.
+
+        The folders of the first attempt are moved to OUT/extra and their
+        INDEX.md lines are kept below the new ones.
+        """
+        _, repo, patch, major = [
+            c for c in make_cases.CHARTS if c[0] == "loki"][0]
+        plans = [("patch", "dep", patch), ("major", "dep", major),
+                 ("patch", "flux", patch), ("major", "flux", major),
+                 ("patch", "readme", patch)]
+        names = [f"loki-{step}-{form}" for step, form, _ in plans]
+        kept = os.path.join(self.out, "extra", "loki-first-attempt")
+        with open(os.path.join(self.out, "INDEX.md")) as handle:
+            lines = handle.read().splitlines()
+        first = {}
+        for name in names:
+            folder = os.path.join(self.out, "cases", name)
+            found = [i for i, line in enumerate(lines)
+                     if line.startswith(f"- {name} : ")]
+            if (len(found) != 1 or not os.path.isdir(folder)
+                    or os.path.exists(os.path.join(folder, "report.json"))):
+                raise SystemExit("not a failed first attempt: " + name)
+            first[name] = found[0]
+        os.makedirs(kept)
+        for name, (step, form, (old, new)) in zip(names, plans):
+            folder = os.path.join(self.out, "cases", name)
+            os.rename(folder, os.path.join(kept, name))
+            self.case(folder, name, "loki", repo, old, new, form, LOKI_VALUES)
+        note = [
+            "",
+            "## loki: values added",
+            "",
+            "The first attempt used default values and did not render. The "
+            "five loki lines above are a second run with these values added: "
+            + json.dumps(LOKI_VALUES),
+            "The folders of the first attempt are in "
+            "extra/loki-first-attempt. Its lines were:",
+            "",
+        ]
+        note += [lines[first[name]] for name in names]
+        for name, code, default, scan, reasons in self.rows:
+            lines[first[name]] = (
+                f"- {name} : {code}, {default}, {scan} : {reasons}")
+        put(os.path.join(self.out, "INDEX.md"),
+            "\n".join(lines + note) + "\n")
+
     def index(self, head):
         lines = [
             "# compare on popular charts, rendered files",
@@ -253,15 +311,25 @@ def main():
     parser.add_argument("--work", required=True, help="scratch directory")
     parser.add_argument("--out", required=True, help="report directory")
     parser.add_argument("--max-load", type=float, default=24)
+    parser.add_argument("--loki-again", action="store_true",
+                        help="only the loki cases, with values, into OUT")
     args = parser.parse_args()
     os.umask(0o022)
 
     runner = Runner(args)
-    if os.path.exists(os.path.join(runner.out, "cases")):
-        raise SystemExit("OUT/cases exists already")
     head = subprocess.run(
         ["git", "-C", runner.code, "rev-parse", "HEAD"],
         capture_output=True, text=True, check=True).stdout.strip()
+    if args.loki_again:
+        with open(os.path.join(runner.out, "HEAD")) as handle:
+            if handle.read().strip() != head:
+                raise SystemExit("OUT holds reports of another head")
+        runner.build()
+        runner.loki_again()
+        print("done", len(runner.rows), flush=True)
+        return
+    if os.path.exists(os.path.join(runner.out, "cases")):
+        raise SystemExit("OUT/cases exists already")
     runner.build()
     put(os.path.join(runner.out, "HEAD"), head + "\n")
     put(os.path.join(runner.out, "cases", "HEAD"), head + "\n")
