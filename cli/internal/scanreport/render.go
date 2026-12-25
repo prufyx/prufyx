@@ -122,6 +122,17 @@ func Human(report Report, options HumanOptions) []byte {
 			line("  %s   %s - %s", gapScope(gap), gap.Detail, gap.Action)
 		}
 	}
+	if dropped := droppedDocuments(report); len(dropped) > 0 {
+		line("")
+		line(labelDroppedDocuments, len(dropped))
+		for _, d := range dropped {
+			object := d.object
+			if object != "" {
+				object = "  " + object
+			}
+			line("  %s%s   %s", d.place, object, d.status)
+		}
+	}
 	if len(report.CustomResources) > 0 {
 		line("")
 		line("CUSTOM RESOURCES (%d)", len(report.CustomResources))
