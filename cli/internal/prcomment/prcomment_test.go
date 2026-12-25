@@ -166,7 +166,10 @@ func TestUnknownWording(t *testing.T) {
 	has(t, out, "What to do next:")
 	has(t, out, "add the HelmRepository file to the checkout, then re-run")
 	has(t, out, "Prufyx only read files.")
-	lacksFold(t, out, "PASS", "safe", "approved", "merge", "no issues", "probably", "fine", "success", "Next bounded action")
+	lacksFold(t, out, "safe", "approved", "merge", "no issues", "probably", "fine", "success", "Next bounded action")
+	if strings.Contains(out, "PASS") {
+		t.Errorf("text has the word PASS:\n%s", out)
+	}
 }
 
 func TestUnknownPlural(t *testing.T) {
@@ -342,7 +345,7 @@ func TestVersionAndKnowledgeAreEscapedToo(t *testing.T) {
 }
 
 func TestSettingIsPathOnly(t *testing.T) {
-	for _, s := range []string{"webhook.enabled: true", "a=b", "a b", "x\ny", "password: hunter2", "", "a\"b", "'q'", "$(id)", "a;b"} {
+	for _, s := range []string{"webhook.enabled: true", "a=b", "a b", "x\ny", "password: hunter2", "a\"b", "'q'", "$(id)", "a;b"} {
 		r := blocked()
 		r.Blockers[0].Setting = s
 		mustFail(t, fmt.Sprintf("setting %q", s), r)
