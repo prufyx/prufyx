@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/prufyx/prufyx/cli/internal/imageidentity"
 	"github.com/prufyx/prufyx/cli/internal/intake"
 )
 
@@ -90,6 +91,27 @@ func ReadsContainer(document intake.Document, list, name, slug, from, to string,
 		return false, err
 	}
 	return found.read && len(found.notRead) == 0, nil
+}
+
+// OtherProgram names the project that compare knows to publish the repository,
+// spelled as Repository spells it, when that is not component: a mirror or a
+// build of component is never another project's own repository.
+func OtherProgram(repository, component string) (string, bool) {
+	if owner, ok := knownRepositories[repository]; ok {
+		return owner, owner != component
+	}
+	table, err := imageidentity.Load()
+	if err != nil {
+		return "", false
+	}
+	for _, record := range table.Records {
+		for _, image := range record.Images {
+			if image.Repo == repository && record.Project != component {
+				return record.Project, true
+			}
+		}
+	}
+	return "", false
 }
 
 // containerNamed is the container called name in the containers of a pod.

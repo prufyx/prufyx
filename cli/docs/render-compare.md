@@ -93,11 +93,18 @@ in the image they read (cortex and thanos: the new one; prometheus: the old
 one, whose configuration is judged), and the report says where an application
 was not checked.
 
-A finding or a rule that holds on the strength of the declaration says "rests
-on your --project-image declaration, not on a recognised image". A rule that
-holds that way counts the application as checked, so that part of the answer is
-only as good as your declaration. The verdict of the whole comparison is never
-a pass: it is BLOCKED or UNKNOWN.
+A declaration can be wrong, so it only adds to the answer. The containers are
+read without your declarations too: every finding of that reading stays, and
+only that reading makes an application count as checked. An image that rests on
+your declaration alone is asked about, and is listed as not counted. A finding
+or a rule that holds on the strength of the declaration says "rests on your
+--project-image declaration, not on a recognised image". The verdict of the
+whole comparison is never a pass: it is BLOCKED or UNKNOWN.
+
+A repository that compare knows to be published by another project is refused
+with exit 2, and a declared repository that no container of a built-in workload
+has an image of is named in the notes. A declared image pinned by a digest with
+no tag is not read.
 
 A finding in one workload does not make another one count as checked: a
 workload whose arguments or configuration file were not read is named, with the
