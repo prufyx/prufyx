@@ -406,12 +406,15 @@ NOT CHECKED (2)
 Read 2 documents over 1 hop; 1 of 1 component has rules (partially evaluated). 6 checks passed (--show-passes).
 Scope limits: node and kubelet version skew not evaluated; Kubernetes: only API versions in the supplied manifests are evaluated; live cluster objects, CRDs, stored versions, admission and component configuration are not.
 Evidence: every finding cites pinned upstream source (--verbose). No network used.
-evaluated at 2026-12-25T00:00:00Z; input sha256:cac5facf042643aa2ca473b53dbc8e3de6e3001562dc1a16c4a0d15115aa07b0; knowledge embedded cncf-2026-09-13.8 sha256:cccb9d895f315f25396d081e0ce718ac5ebbf063e6fe5ad887070924b3f8928e
+evaluated at 2026-12-25T00:00:00Z; input sha256:cac5facf042643aa2ca473b53dbc8e3de6e3001562dc1a16c4a0d15115aa07b0; knowledge embedded cncf-2026-09-13.8 sha256:...
 ```
 
 The exit code is `10`, and the finding names the file, the line of the
 object's `apiVersion`, its kind and its name. Every area that was not checked
-is listed with what to do about it. A jump across several minor lines, such as
+is listed with what to do about it. The three dots at the end of the output stand for
+the digest of the knowledge built into your program; it changes with that
+knowledge.
+A jump across several minor lines, such as
 `--to kubernetes=1.30.4`, is planned one minor line at a time under the
 reviewed Kubernetes upgrade-path policy: each line is a hop of its own, and the
 report says `path policy sequential_minor`. See [`scan.md`](scan.md) for every flag, the

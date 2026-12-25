@@ -310,7 +310,7 @@ func inspectProfile(storeRoot string, profile profileSpec) (Status, error) {
 	if err != nil {
 		if errors.Is(err, ErrNoSelection) {
 			if pending != nil {
-				return Status{APIVersion: "prufyx.io/knowledge-status/v1", State: "RECOVERY_REQUIRED", Reason: "an interrupted knowledge import must be resumed", NextAction: "retry the exact same signed package and bootstrap root", CheckedAt: now.Format(time.RFC3339), TrustSource: "none", CurrentEligible: false, Freshness: "not_established", TrustFreshness: "not_established", SourceEvidenceFreshness: "not_established", NetworkChecked: false, CurrentNonRevocation: "not_checked_offline"}, nil
+				return Status{APIVersion: "prufyx.io/knowledge-status/v1", State: "RECOVERY_REQUIRED", Reason: "an interrupted knowledge import must be resumed", NextAction: statusRecoveryNextAction(true, pending.AcceptedTrustStateDigest != ""), CheckedAt: now.Format(time.RFC3339), TrustSource: "none", CurrentEligible: false, Freshness: "not_established", TrustFreshness: "not_established", SourceEvidenceFreshness: "not_established", NetworkChecked: false, CurrentNonRevocation: "not_checked_offline"}, nil
 			}
 			empty, checkErr := store.emptyForProfile(profile)
 			if checkErr != nil || !empty {
@@ -424,11 +424,31 @@ func inspectProfile(storeRoot string, profile profileSpec) (Status, error) {
 	if pending != nil {
 		s.State = "RECOVERY_REQUIRED"
 		s.Reason = "an interrupted knowledge import must be resumed"
-		s.NextAction = "retry the exact same signed package"
+		s.NextAction = statusRecoveryNextAction(false, false)
 		s.CurrentEligible = false
 	}
 	s.TrustFreshness = s.Freshness
 	return s, nil
+}
+
+// statusRecoveryNextAction is the advice of `db status` for a store with an
+// interrupted import. It does not know the package, so it names both ways:
+// the same package, while it can still pass, and a newer one. withRoot is true
+// where no trust state exists yet and the initial root is needed again.
+func statusRecoveryNextAction(withRoot, acceptedState bool) string {
+	same := "retry the exact same signed package"
+	if withRoot {
+		same += " and bootstrap root"
+	}
+	// Until the import is finished, scan and check that use this database are refused (exit 3).
+	refused := "; until it is finished, scan and check that use this database are refused (exit 3), and --knowledge=embedded uses the knowledge built into the program"
+	if acceptedState {
+		// A first import stopped after its first trust state was accepted: the
+		// mark holds that state and no trust pointer exists. A different package
+		// is refused, so the way out is to remove the directory.
+		return same + " while it is still current and this build can read it; if it cannot finish the import, a different package is refused here, and the way out is to remove the database directory (removing it also resets its rollback protection: only do it if you trust where the database came from)" + refused
+	}
+	return same + " while it is still current and this build can read it; if it has expired or this build cannot read it, it cannot finish the import: import a newer signed package" + refused
 }
 
 // projectSourceEvidenceFreshness projects the trusted receipt's aggregate

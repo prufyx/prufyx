@@ -40,9 +40,10 @@ func leaveUnfinishedDirectory(t *testing.T, f *projectsFixture, pkg string, at t
 }
 
 // addUnfinishedDirectory puts the unfinished directory of a stop into f.store
-// without running the stopped import there (and so without a mark). Today's
-// code cannot stage a second stop by running it: the store of the first stop
-// is refused first. The directory is what such a stop leaves.
+// without running the stopped import there (and so without a mark). It is what
+// a stop leaves once its mark was cleared or replaced. Since rule U a stop could
+// be staged by running it here as well; the tests that use this function want
+// only the directory, with no second mark.
 func addUnfinishedDirectory(t *testing.T, f *projectsFixture, pkg string, at time.Time, keep ...string) string {
 	t.Helper()
 	return unfinishedDirectory(t, f, pkg, at, false, keep...)

@@ -97,7 +97,7 @@ func (r runtime) databaseVerify(args []string) int {
 		receipt, err = knowledge.Verify(req, knowledgecheck.AdmitBundle)
 	}
 	if err != nil {
-		return r.knowledgeError("knowledge package verification failed", err)
+		return r.knowledgeErrorAbout("knowledge package verification failed", err, unsupportedNoDatabase)
 	}
 	if *format == "json" {
 		return r.writeJSON(receipt, ExitOK)
@@ -221,7 +221,7 @@ func (r runtime) databaseStatus(args []string) int {
 		// Locate writes nothing: status must not create the default store.
 		root, present, err := knowledgeauto.Locate()
 		if err != nil {
-			return r.knowledgeError("knowledge database status failed", err)
+			return r.knowledgeErrorAbout("knowledge database status failed", err, unsupportedStatusChangedNothing)
 		}
 		if !present {
 			if *format == "human" {
@@ -250,7 +250,7 @@ func (r runtime) databaseStatus(args []string) int {
 		if errors.Is(err, knowledge.ErrNoSelection) {
 			return r.fail("no verified knowledge database is selected", ExitUnknown)
 		}
-		return r.knowledgeError("knowledge database status failed", err)
+		return r.knowledgeErrorAbout("knowledge database status failed", err, unsupportedStatusChangedNothing)
 	}
 	if *format == "json" {
 		return r.writeJSON(status, databaseStatusExit(status))
@@ -360,12 +360,44 @@ func (r runtime) databaseImportRejectedForProfile(receipt knowledge.ImportReceip
 // expired, on a store that holds a state) the package is not used, but its
 // newer timestamp and snapshot signatures were recorded, and the local
 // database answers no check until a newer package is imported. Otherwise
-// nothing was recorded.
-func expiredPackageNextAction(advanced bool, what, nothing, run string) string {
+// nothing was recorded by this run, and what the store is in depends on what
+// the command knows of it (wait): a second refusal of the same package records
+// nothing, and the database still waits.
+func expiredPackageNextAction(advanced bool, wait storeWait, what, nothing, run string) string {
+	head := "the signed metadata of the " + what + " has expired"
 	if advanced {
-		return "the signed metadata of the " + what + " has expired and the package is not used; its newer signatures were recorded, so checks against the local database wait until a newer package is imported; " + run
+		return head + " and the package is not used; its newer signatures were recorded, so checks against the local database wait until a newer package is imported; " + run
 	}
-	return "the signed metadata of the " + what + " has expired; " + nothing + "; " + run
+	switch wait {
+	case waitNewer:
+		return head + " and the package is not used; the local database already waits for a newer package, so checks against it wait until a newer package is imported; " + run
+	case waitFirstImport:
+		return head + "; " + nothing + "; the local database holds an unfinished first import, so scans and checks that use it can stay refused until a newer package is imported (--knowledge=embedded uses the knowledge built into the program); " + run
+	case waitUnread, waitStoppedUpdate:
+		return head + "; " + nothing + " by this run, but the local database may still wait for a newer package if an earlier expired package left it waiting (`prufyx db status` shows it; add the same --db-root, if you used one); " + run
+	}
+	return head + "; " + nothing + "; " + run
+}
+
+// recoveryNextAction is the advice after an import that was interrupted and
+// must be resumed. The same package finishes it, unless that package has
+// expired: an expired package can never pass, so a newer one is the way on. A
+// first import stopped after its first accepted state refuses a different
+// package; this text cannot see that case and points to `db status`.
+func recoveryNextAction(expired bool) string {
+	if expired {
+		return "an earlier import was interrupted and this package has expired, so the same package cannot finish it; import a newer signed package (`prufyx db update` later, when the feed has one), with the original bootstrap arguments, if any; if that package is refused the same way, `prufyx db status` says what is left"
+	}
+	return "retry the exact original signed package with the same expected revision, bundle digest, and original bootstrap arguments, if any"
+}
+
+// retainedPackageAdvice follows the recovery advice of `db update`, which keeps
+// the package it downloaded. An expired package is no use for the retry.
+func retainedPackageAdvice(expired bool) string {
+	if expired {
+		return "; the retained package has expired and is kept only to look at: a newer package is the way on"
+	}
+	return "; use db import with the retained local package, not another download"
 }
 
 func rejectedKnowledgeImport(receipt knowledge.ImportReceipt, err error, profile string) rejectedImportOutput {
@@ -373,12 +405,12 @@ func rejectedKnowledgeImport(receipt knowledge.ImportReceipt, err error, profile
 	nextAction := "inspect prufyx db status, correct the package, and retry without bootstrap flags when trust state was established"
 	if errors.Is(err, knowledge.ErrRecoveryRequired) {
 		reason = "KNOWLEDGE_IMPORT_RECOVERY_REQUIRED"
-		nextAction = "retry the exact original signed package with the same expected revision, bundle digest, and original bootstrap arguments, if any"
+		nextAction = recoveryNextAction(errors.Is(err, knowledge.ErrExpired))
 	} else if errors.Is(err, knowledge.ErrExpired) {
 		reason = "KNOWLEDGE_TRUST_METADATA_EXPIRED"
-		nextAction = expiredPackageNextAction(receipt.TrustStateAdvanced, "package", "nothing was accepted", "import a current signed package")
+		nextAction = expiredPackageNextAction(receipt.TrustStateAdvanced, waitUnread, "package", "nothing was accepted", "import a current signed package")
 	} else if errors.Is(err, knowledge.ErrUnsupportedKnowledge) {
-		reason, nextAction = unsupportedAdvice(err)
+		reason, nextAction = unsupportedAdviceFor(err, waitUnread)
 	}
 	if profile == "cncf" || profile == "cncf-projects" || profile == "spiffe-x509-svid" || profile == "cloudevents-structured-json" || profile == "tikv-gcp-v2-wif-backup" {
 		nextAction = strings.ReplaceAll(nextAction, "prufyx db status", "prufyx db status --profile "+profile)
@@ -414,7 +446,7 @@ func (r runtime) externalCertManager(args externalCertRequest) int {
 		}
 		replay, err := knowledgecheck.ReplayHistorical(req, receipt)
 		if err != nil {
-			return r.knowledgeError("historical external knowledge replay failed", err)
+			return r.knowledgeErrorAbout("historical external knowledge replay failed", err, unsupportedNothingEvaluated)
 		}
 		raw, err := knowledgecheck.MarshalHistoricalReplay(replay)
 		if err != nil {
@@ -430,7 +462,7 @@ func (r runtime) externalCertManager(args externalCertRequest) int {
 
 	report, err := knowledgecheck.EvaluateCurrent(req)
 	if err != nil {
-		return r.knowledgeError("external cert-manager values check failed", err)
+		return r.knowledgeErrorAbout("external cert-manager values check failed", err, unsupportedNothingEvaluated)
 	}
 	raw, err := knowledgecheck.MarshalReport(report)
 	if err != nil {
@@ -472,6 +504,13 @@ func certClaimExit(status string) int {
 }
 
 func (r runtime) knowledgeError(message string, err error) int {
+	return r.knowledgeErrorAbout(message, err, unsupportedChangedNothing)
+}
+
+// knowledgeErrorAbout is knowledgeError with what is true of the local database
+// for the command that failed, used when the package or database cannot be read
+// by this build (exit 15).
+func (r runtime) knowledgeErrorAbout(message string, err error, aboutDatabase string) int {
 	if errors.Is(err, knowledge.ErrLayout) {
 		return r.fail(message+"; "+knowledgeLayoutNextAction, ExitUsage)
 	}
@@ -479,10 +518,10 @@ func (r runtime) knowledgeError(message string, err error) int {
 		return r.fail(message+"; recovery required: retry the exact original signed package with its original assertions and bootstrap arguments", ExitIntegrity)
 	}
 	if capabilityMismatch(err) {
-		return r.fail(message+"; KNOWLEDGE CAPABILITY MISMATCH: "+capabilityMismatchAdvice, ExitKnowledgeTooNew)
+		return r.fail(message+"; KNOWLEDGE CAPABILITY MISMATCH: "+capabilityMismatchAdvice+"; "+aboutDatabase, ExitKnowledgeTooNew)
 	}
 	if errors.Is(err, knowledge.ErrUnsupportedKnowledge) {
-		return r.fail(message+"; the knowledge is too new for this prufyx: upgrade prufyx"+tooNewVersionHint(err)+" (releases: "+upgradeReleaseURL+"); the embedded knowledge and the current local database stay in use", ExitKnowledgeTooNew)
+		return r.fail(message+"; the knowledge is too new for this prufyx: upgrade prufyx"+tooNewVersionHint(err)+" (releases: "+upgradeReleaseURL+"); "+aboutDatabase, ExitKnowledgeTooNew)
 	}
 	if errors.Is(err, knowledge.ErrInvalid) || errors.Is(err, certmanagervalues.ErrInvalid) {
 		return r.fail(message, ExitUsage)

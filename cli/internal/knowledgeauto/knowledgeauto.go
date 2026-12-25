@@ -60,7 +60,7 @@ func (e *Refused) Error() string {
 		remove = "remove the directory " + root + " and run `prufyx db update`"
 	}
 	return fmt.Sprintf("KNOWLEDGE INTEGRITY FAILURE: the local knowledge database in the default store is present but cannot be used (%s); nothing was evaluated and the embedded knowledge was not used. "+
-		"Run `prufyx db update` (it replaces a database made by another prufyx version, and refuses a damaged one), %s (removing it also resets the protection against older knowledge), or force the embedded knowledge with --knowledge=embedded", e.Reason, remove)
+		"Use the knowledge built into the program with --knowledge=embedded, run `prufyx db update` (it replaces a database made by another prufyx version, and refuses a damaged one), or %s (the program then forgets which knowledge was the newest it had, so an older signed package is accepted again: do this only for a database you made with `prufyx db update`)", e.Reason, remove)
 }
 
 // Unwrap makes a Refused match ErrRefused.
@@ -382,7 +382,7 @@ func FallbackWarning(reason, minVersion, storeDir string) string {
 		if storeDir != "" {
 			dir = storeDir
 		}
-		return "the local database's trust state is ahead of or differs from its selection (written by a newer prufyx, or the selection was modified); if you did not run another prufyx on this store, treat this as tampering. To continue: upgrade prufyx, or remove " + dir + " and run `prufyx db update` (removing the store also resets its rollback protection: only do it if you trust where the store came from)"
+		return "the local database's trust state is ahead of or differs from its selection. An ordinary cause is a package with expired signed metadata: it is not used, so run `prufyx db update` later, when a newer package is published. The same state also appears when it was written by a newer prufyx, or when the selection was modified: if no `prufyx db update` for this store, an automatic one included, reported an expired package, and no other prufyx used this store, treat this as tampering. To continue otherwise: upgrade prufyx, or remove " + dir + " and run `prufyx db update` (removing the store also resets its rollback protection: only do it if you trust where the store came from)"
 	}
 	return "the local database cannot be used; run `prufyx db update`"
 }

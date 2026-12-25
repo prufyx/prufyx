@@ -161,9 +161,14 @@ change. Giving `--source` or `--release-plan` keeps the rules described above
 - **Too new for this prufyx (exit `15`).** A package that the pinned root signed
   but this build cannot read (an unknown index format, or a `minClientVersion`
   above this build) is reported as `KNOWLEDGE_TOO_NEW_FOR_THIS_CLIENT` and exits
-  `15`. `db update`, `db import` and `db verify` change nothing and persist no trust state: the
-  current local database and the embedded knowledge stay in use, and a later
-  readable package imports normally. The message names the minimum version when
+  `15`. `db update` and `db import` install nothing and persist no trust state (only
+  the clock floor of the database may move forward); `db verify` uses no database:
+  `scan` and `check` use what they used before, and a later readable package
+  imports normally. The one exception is a database with a stopped update or a
+  stopped first import: `scan` and `check` that use it stay refused until
+  the import is finished or replaced; `prufyx db status` says how (see the table under
+  [Automatic use of the local database](#automatic-use-of-the-local-database)).
+  The message names the minimum version when
   the package states one; upgrade prufyx. A package that fails signature, hash or
   digest checks is still an integrity failure (exit `3`).
 - **What you miss while refused.** A prufyx below a package's minimum version
@@ -181,7 +186,9 @@ change. Giving `--source` or `--release-plan` keeps the rules described above
   message does not say which side is newer: upgrade prufyx if it is older than
   the feed (the message names the release page,
   https://github.com/prufyx/prufyx/releases/latest), otherwise the feed has not
-  been republished for this release yet. The embedded knowledge and the current local database stay in use.
+  been republished for this release yet. `scan` and `check` use what they used
+  before, with the same exception for a stopped update or first import as for
+  exit `15` above.
   The capability and every other manifest field are read only after the package
   size and format bounds, the expected archive digest, the signed metadata under
   the pinned root and the signed length and digest of every project target have
@@ -229,7 +236,12 @@ change. Giving `--source` or `--release-plan` keeps the rules described above
   `3` means an integrity failure (replace the store with `db update`).
 - **Store from another root.** A store whose initial root is not the pinned root is
   refused with the message to remove the store directory
-  (the path is printed) and run `db update` again. There is no reset command.
+  (the path is printed) and run `db update` again. Removing the directory
+  deletes the database and the protection that keeps older knowledge out (the
+  trust state and clock floor inside it), so an older signed package is accepted
+  again. It is safe when you made the database yourself with `db update` on this
+  machine. If you do not know where it came from, keep a copy of the directory
+  first. There is no reset command.
 
 The official root is pinned in `cli/internal/knowledgepin`, so a no-argument
 `db update` on an empty store downloads from the official feed and admits only
@@ -282,43 +294,52 @@ are created private to you (mode 0700), whatever your umask is.
 | `--knowledge-db DIR`, database signed by the pinned root but too new for this build | none: exit 15, `KNOWLEDGE TOO NEW FOR THIS PRUFYX` (`check cncf` words it "the knowledge is too new for this prufyx"), nothing evaluated, no embedded fallback; upgrade prufyx or drop `--knowledge-db` | standard error |
 | `--now TIME` (replay form) | embedded | as before |
 | `--knowledge=embedded` | embedded, evaluated at the current time | standard error |
-| nothing given, default store verifies | the newer of the local database and the embedded knowledge | standard error, human output |
-| nothing given, no default store (absent or empty directory) | embedded, evaluated at the current time | standard error |
-| nothing given, default store's signed metadata has expired | embedded, with a warning | standard error, `store-expired` in the scan report |
-| nothing given, default store signed by the pinned root but too new for this build, or left with a trust state this build cannot advance | embedded, with a warning | standard error, `store-too-new` or `store-trust-advanced` in the scan report |
-| nothing given, default store present but invalid, clock rolled back, not private, or rooted in a different trust root than the pin of this build | none: exit 3 | standard error |
+| nothing given | by the state of the default store: see the next table | standard error, human output |
 
-An invalid store is never silently replaced by the embedded knowledge, because that
-could hide tampering. The error says so and names the way
-out: run `prufyx db update` (it replaces a database made by another prufyx
-version; it refuses a damaged one), remove the store directory (the message
-prints its path; removing it also resets the protection against older
-knowledge) and run `prufyx db update`, or use `--knowledge=embedded`. A store whose signed metadata has expired is not used; the
-embedded knowledge is used instead with a warning on standard error and
-`store-expired` in the report, and every other failure still exits 3.
+`--knowledge=embedded` never reads the store, so it gives the same answer in
+every state below. A store that cannot be used is refused (exit `3`) or replaced
+by the embedded knowledge with a warning, never without a word, because that
+could hide tampering. Prufyx never removes a store itself. `prufyx db status`
+shows the state in the first column.
 
-A store that the pinned root signed but this build cannot read is also not used:
-the embedded knowledge is used with the warning `the local database cannot be
-used: a newer prufyx is needed for this knowledge (min version X)` (the version
-is named when the knowledge states one) and `store-too-new` in the report.
-With an explicit `--knowledge-db` there is no fallback: `scan` and `check cncf`
-exit `15` (not `3`) and say that a newer prufyx is needed (with the minimum version when the knowledge
-states one). Tampering with the same database still exits `3`.
-A store whose trust state is ahead of or differs from its selection is not used
-either, and the report says `store-trust-advanced`. This is what a newer prufyx
-leaves behind, but a selection file restored to an older, validly signed copy
-looks the same, so the warning says so: "if you did not run another prufyx on
-this store, treat this as tampering". It names the way out (upgrade prufyx, or
-remove the store directory and run `prufyx db update`) and states that removing
-the store also resets its rollback protection, so do it only if you trust where
-the store came from. Prufyx never removes the store itself. A real clock rollback
-with a consistent selection is not this case and still exits 3. The
-exit code of the evaluation is unchanged. Integrity, rollback, wrong-root,
-layout, permission, no-selection and recovery failures still exit 3, and the
-pin is checked before any fallback, so a store of another trust root still
-exits 3. When the
-build pins a root, only a store whose initial root is that root is used; with no pin,
+| State of the default store (`db status`) | `scan`, `check cncf`, nothing given | `--knowledge-db DIR` on that store | Your next step |
+| --- | --- | --- | --- |
+| No store: no directory, an empty one, or the leftovers of a first import that recorded nothing (`db status`: exit `11`, "no verified knowledge database is selected; checks use the embedded knowledge") | embedded: `knowledge source: embedded, no local knowledge database installed` | exit `3` (`scan`: "no knowledge database directory at that path") | `prufyx db update` |
+| Good (`READY`) | the newer of the store and the embedded knowledge, named on standard error | the store | none |
+| Expired, after it was good (`EXPIRED`): the signed metadata ended | embedded, with the warning "the local database's signed metadata has expired; run `prufyx db update`"; `store-expired` in the scan report | exit `3` (`trust metadata expired`) | `prufyx db update`. Nothing is lost |
+| Waiting for a newer package (`TRUST_ADVANCED`): an expired package was refused after its newer signatures were recorded, or a newer prufyx moved the trust state | embedded, with a warning that names the cause (see below); `store-trust-advanced` | exit `3` (`trust state advanced beyond the selection; run prufyx db update again`) | `prufyx db update` when a newer package is published. Nothing is lost |
+| An update stopped half way over a good store (`RECOVERY_REQUIRED`, `trust source` not `none`) | none: exit `3`, `an interrupted import needs recovery`; the embedded knowledge is not used | exit `3`, same reason | `prufyx db update` again; it finishes the update with the same package while that is current, or with a newer one. Or `--knowledge=embedded` meanwhile |
+| A first import stopped half way (`RECOVERY_REQUIRED`, `trust source: none`) | none: exit `3`, same reason | exit `3`, same reason | `prufyx db update` again. The embedded root is used, so no root file is needed. Or `--knowledge=embedded` meanwhile |
+| Signed by the pinned root but written by a newer prufyx than this build can read | embedded, with the warning "the local database cannot be used: a newer prufyx is needed for this knowledge (min version X)" (the version when the knowledge names one); `store-too-new` | exit `15`, nothing evaluated | upgrade prufyx, then `prufyx db update` |
+| Damaged, rolled back, clock rolled back, not private (mode `0700`), not a store, wrong profile layout, or rooted in another trust root than the pin of this build | none: exit `3`, "KNOWLEDGE INTEGRITY FAILURE: the local knowledge database in the default store is present but cannot be used (reason); nothing was evaluated and the embedded knowledge was not used" | exit `3`, except a store of another trust root: the pin applies to the default store only | `prufyx db update` first: it replaces a store made by another prufyx version and refuses a damaged one. Else see "Removing the store" |
+
+A package that `db update` or `db import` refuses as too new (exit `15`) leaves
+the store as it was, so its row applies as before.
+
+The warning for a trust state that is ahead of or differs from the selection
+names an ordinary cause first: a package with expired signed metadata, which is
+not used, so run `prufyx db update` later, when a newer package is published.
+A newer prufyx, or a selection changed by hand, looks the same. A selection file
+restored to an older, validly signed copy too, so the warning says: "if no
+`prufyx db update` for this store, an automatic one included, reported an
+expired package, and no other prufyx used this store, treat this as tampering". The pin is checked before any fallback: a
+store of another trust root exits `3` even when it has expired. When the build
+pins a root, only a store whose initial root is that root is used; with no pin,
 any store the normal verification accepts is used.
+
+### Removing the store
+
+Remove the store directory only when `prufyx db update` cannot repair it. It
+deletes the database and the protection that keeps older knowledge out (its
+trust state and clock floor): afterwards an older signed package is accepted
+again. It is safe when you made the store yourself with `prufyx db update` on
+this machine and nobody else could write to the directory. If you do not know
+where the store came from, keep a copy of the directory first. The refusal
+message names `--knowledge=embedded` first, and says that after the removal the
+program forgets which knowledge was the newest it had, so an older signed
+package is accepted again. For a first
+import that `prufyx db status` says cannot be finished (it names the removal),
+nothing earlier is lost: there was no earlier database.
 
 The newer knowledge wins: the latest evidence review date in each pack is compared;
 on a tie the embedded knowledge is used (identical content) unless the store differs,
@@ -335,7 +356,7 @@ need `--now`. The source line is not part of the `check cncf` JSON report; the r
 revision and digest fields already state the source. Human output adds a
 `knowledge source:` line. The `scan` JSON report carries `knowledgeSelection` with
 `chosen`, `reason` (`store-newer`, `store-corrected`, `store-older`, `identical`, `no-store`, `forced`,
-`store-expired`) and, when compared, `embeddedEvidenceAt` and `storeEvidenceAt`.
+`store-expired`, `store-too-new`, `store-trust-advanced`) and, when compared, `embeddedEvidenceAt` and `storeEvidenceAt`.
 
 A withdrawal built into the binary also binds a database that is used, whether
 it was chosen automatically or named with `--knowledge-db`, in `check cncf`,

@@ -42,8 +42,7 @@ const ExitFeedBehind = 12
 // ExitKnowledgeTooNew is the exit code of a db update or db import whose
 // package is signed by the pinned root but not readable by this build.
 // 13 is already used by check batch --exit-mode detailed, so this takes the
-// next free code. Nothing was installed; the embedded knowledge and the local
-// database stay in use.
+// next free code. Nothing was installed.
 const ExitKnowledgeTooNew = 15
 
 const updateUsage = "Usage: prufyx db update [(--source HTTPS_URL [--profile cert-manager|cncf|cncf-projects|spiffe-x509-svid|cloudevents-structured-json|tikv-gcp-v2-wif-backup] [--expected-revision REVISION] [--expected-bundle-digest SHA256] | --release-plan LOCAL_FILE)] [--package-out FILE] [--db-root DIR] [--bootstrap-root FILE --bootstrap-root-digest SHA256] [--format human|json]"
@@ -171,6 +170,13 @@ func (r runtime) databaseUpdateWithFetches(ctx context.Context, args []string, f
 		} else {
 			current.State = "NO_SELECTION"
 		}
+	}
+	// What the store was in before this run tells the user where the store
+	// stands after a refusal that changes nothing: it is not read for a package
+	// kept by the user, and then the texts say so.
+	wait := waitUnread
+	if autoPackage {
+		wait = waitFromStatus(current)
 	}
 	storeNeedsRoot := current.State == "NO_SELECTION" || current.State == "RECOVERY_REQUIRED"
 	if autoPackage && storeNeedsRoot && *bootstrapRoot == "" && req.PinnedRootDigest != "" {
@@ -329,7 +335,7 @@ func (r runtime) databaseUpdateWithFetches(ctx context.Context, args []string, f
 		if receipt.APIVersion != "" {
 			rejection := rejectedKnowledgeImport(receipt, err, *profile)
 			output.Rejection = &rejection
-			output.NextAction = rejection.NextAction + "; use db import with the retained local package, not another download"
+			output.NextAction = rejection.NextAction + retainedPackageAdvice(errors.Is(err, knowledge.ErrExpired) && errors.Is(err, knowledge.ErrRecoveryRequired))
 		}
 		code := ExitIntegrity
 		if errors.Is(err, knowledge.ErrInvalid) {
@@ -350,7 +356,7 @@ func (r runtime) databaseUpdateWithFetches(ctx context.Context, args []string, f
 			// expired on a store that holds a state, its newer timestamp and
 			// snapshot were recorded, and the receipt says so.
 			output.ReasonCode = "KNOWLEDGE_PACKAGE_METADATA_EXPIRED"
-			output.NextAction = expiredPackageNextAction(receipt.TrustStateAdvanced, "downloaded package", "nothing was changed", "run db update again later, when the feed has been republished")
+			output.NextAction = expiredPackageNextAction(receipt.TrustStateAdvanced, wait, "downloaded package", "nothing was changed", "run db update again later, when the feed has been republished")
 			if autoPackage {
 				retained, output.PackageRetained = false, false
 			}
@@ -360,7 +366,7 @@ func (r runtime) databaseUpdateWithFetches(ctx context.Context, args []string, f
 			// The package is authentic but newer than this build understands.
 			// Trust did not advance and the store is untouched; it is never
 			// deleted here, because deleting a store resets its rollback floors.
-			output.ReasonCode, output.NextAction = unsupportedAdvice(err)
+			output.ReasonCode, output.NextAction = unsupportedAdviceFor(err, wait)
 			if autoPackage {
 				// Nothing advanced, so there is nothing to recover from the
 				// file; do not leave a package the next update would only reread.
@@ -625,15 +631,56 @@ func capabilityMismatch(err error) bool {
 // current release.
 const upgradeReleaseURL = "https://github.com/prufyx/prufyx/releases/latest"
 
-const capabilityMismatchAdvice = "the knowledge feed was built for a different engine capability than this prufyx; upgrade prufyx if it is older than the feed (releases: " + upgradeReleaseURL + "), otherwise the feed has not been republished for this release yet; the embedded knowledge and the current local database stay in use"
+const capabilityMismatchAdvice = "upgrade prufyx if it is older than the feed (releases: " + upgradeReleaseURL + "), otherwise the feed has not been republished for this release yet; the feed was built for a different engine capability than this prufyx"
 
-// unsupportedAdvice is the reason code and next action of an unsupported
-// knowledge error: a capability mismatch or a package that is too new.
+// What a refused package that this build cannot read says about the local
+// database. Each is true only for the command that prints it: a command that
+// did not read the database claims nothing about it.
+const (
+	// The command read the database before the download and it was not stopped
+	// then (a later change by another process is not seen): nothing was
+	// installed, so scan and check answer as before (from the database, or from
+	// the embedded knowledge when there is none or it cannot be used).
+	unsupportedNothingInstalled = "nothing was installed, so scan and check use what they used before"
+	// The command did not read the database (db import, a package kept by the
+	// user, another store). It installed nothing; it may have moved the clock
+	// floor of the store forward, so it does not say that it changed nothing.
+	unsupportedChangedNothing = "this command installed nothing in the local database; `prufyx db status` shows what state it is in (add the same --db-root, if you used one)"
+	// db status: it only reads.
+	unsupportedStatusChangedNothing = "this command installed nothing"
+	// db verify: it uses no database.
+	unsupportedNoDatabase = "this command used no local database"
+	// A check with an explicit database: it never falls back.
+	unsupportedNothingEvaluated = "nothing was evaluated and the embedded knowledge was not used"
+	// A database with a stopped import: scan and check that use it refuse it.
+	unsupportedStoppedMeanwhile = "scan and check that use it are refused (exit 3) until the import is finished or replaced, `prufyx db status` says how; `--knowledge=embedded` uses the knowledge built into the program meanwhile"
+)
+
+// unsupportedAdvice is the reason code and the next step of an unsupported
+// knowledge error: a capability mismatch or a package that is too new. It says
+// nothing about the local database; the caller adds what is true for it.
 func unsupportedAdvice(err error) (reason, nextAction string) {
 	if capabilityMismatch(err) {
 		return "KNOWLEDGE_CAPABILITY_MISMATCH", capabilityMismatchAdvice
 	}
-	return "KNOWLEDGE_TOO_NEW_FOR_THIS_CLIENT", "upgrade prufyx" + tooNewVersionHint(err) + " (releases: " + upgradeReleaseURL + "); the embedded knowledge and the current local database stay in use"
+	return "KNOWLEDGE_TOO_NEW_FOR_THIS_CLIENT", "upgrade prufyx" + tooNewVersionHint(err) + " (releases: " + upgradeReleaseURL + ")"
+}
+
+// unsupportedAdviceFor is unsupportedAdvice for a command that knows (wait) what
+// the local database is in, and says what is true of it: unchanged for a
+// database that is not stopped, refused by scan and check for a stopped one, and
+// nothing about it where the command did not read it.
+func unsupportedAdviceFor(err error, wait storeWait) (reason, nextAction string) {
+	reason, nextAction = unsupportedAdvice(err)
+	switch wait {
+	case waitNone, waitNewer:
+		return reason, nextAction + "; " + unsupportedNothingInstalled
+	case waitFirstImport:
+		return reason, nextAction + "; this database holds an unfinished first import, so " + unsupportedStoppedMeanwhile
+	case waitStoppedUpdate:
+		return reason, nextAction + "; this database holds a stopped update, so " + unsupportedStoppedMeanwhile
+	}
+	return reason, nextAction + "; " + unsupportedChangedNothing
 }
 
 func tooNewVersionHint(err error) string {

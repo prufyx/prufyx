@@ -319,7 +319,7 @@ func TestKnowledgeUpdateTooNewForThisClient(t *testing.T) {
 	if code != ExitKnowledgeTooNew || out.ReasonCode != "KNOWLEDGE_TOO_NEW_FOR_THIS_CLIENT" || out.Rejection == nil || out.Rejection.TrustStateAdvanced || out.ImportReceipt != nil {
 		t.Fatalf("code=%d out=%+v", code, out)
 	}
-	if !strings.Contains(out.NextAction, "upgrade prufyx to >= v0.3.0") || !strings.Contains(out.NextAction, "stay in use") {
+	if !strings.Contains(out.NextAction, "upgrade prufyx to >= v0.3.0") || !strings.Contains(out.NextAction, wordsSame) || strings.Contains(out.NextAction, "stay in use") {
 		t.Fatalf("next action = %q", out.NextAction)
 	}
 	if st, err := knowledge.InspectConstraintsProjects(env.store); err != nil || st.State != "READY" || st.SelectedRevision != "4" {
@@ -359,7 +359,7 @@ func TestKnowledgeUpdateCapabilityMismatch(t *testing.T) {
 	if code != ExitKnowledgeTooNew || out.ReasonCode != "KNOWLEDGE_CAPABILITY_MISMATCH" || out.Rejection == nil || out.Rejection.TrustStateAdvanced || out.ImportReceipt != nil {
 		t.Fatalf("code=%d out=%+v", code, out)
 	}
-	if !strings.Contains(out.NextAction, "different engine capability") || strings.Contains(out.NextAction, "upgrade prufyx to >=") || !strings.Contains(out.NextAction, "stay in use") {
+	if !strings.Contains(out.NextAction, "different engine capability") || strings.Contains(out.NextAction, "upgrade prufyx to >=") || !strings.Contains(out.NextAction, wordsSame) || strings.Contains(out.NextAction, "stay in use") {
 		t.Fatalf("next action = %q", out.NextAction)
 	}
 	if st, err := knowledge.InspectConstraintsProjects(env.store); err != nil || st.State != "READY" || st.SelectedRevision != "4" {
