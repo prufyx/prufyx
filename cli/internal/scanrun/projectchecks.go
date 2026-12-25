@@ -348,31 +348,9 @@ type runningContainer struct {
 	pod       map[string]any
 }
 
-// lokiChartApplication is the application version Loki chart 5.48.0 runs. It
-// reads the settings of the reviewed rules as 2.9.8 does: the
-// compactor shared store is accepted, structured metadata is off unless set and
-// no schema version is required for it.
-//
-//	https://github.com/grafana/loki/blob/v2.9.6/pkg/storage/stores/indexshipper/compactor/compactor.go#L75
-//	https://github.com/grafana/loki/blob/v2.9.6/pkg/validation/limits.go#L294
-//	https://github.com/grafana/loki/blob/v2.9.6/pkg/loki/loki.go#L208
-const lokiChartApplication = "2.9.6"
-
-// runsDeclaredStep reports that an image tag is one of the two declared
-// versions. For the declared Loki step of the reviewed rules, the chart's
-// application version is also a workload of that step. It changes which
-// workload is read, never which declared pair a rule applies to.
-func runsDeclaredStep(u UnknownComponent, tag string) bool {
-	if tag == u.current || tag == u.target {
-		return true
-	}
-	return u.Component == projectprepare.LokiProject && tag == lokiChartApplication &&
-		u.current == projectprepare.LokiFrom && u.target == projectprepare.LokiTo
-}
-
 // runningContainers finds the containers of apps/v1 Deployments, StatefulSets
-// and DaemonSets whose image is one of the repositories, with a tag of the
-// declared step.
+// and DaemonSets whose image is one of the repositories, tagged exactly with
+// the current or the target version.
 func runningContainers(manifests intake.Workspace, u UnknownComponent, repositories ...string) []runningContainer {
 	var out []runningContainer
 	for _, document := range manifests.Documents {
@@ -395,7 +373,7 @@ func runningContainers(manifests intake.Workspace, u UnknownComponent, repositor
 			if colon <= strings.LastIndexByte(name, '/') {
 				continue
 			}
-			if !runsDeclaredStep(u, name[colon+1:]) {
+			if tag := name[colon+1:]; tag != u.current && tag != u.target {
 				continue
 			}
 			out = append(out, runningContainer{workload: document, container: container, pod: pod})
