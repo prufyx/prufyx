@@ -244,6 +244,41 @@ func TestFallbackWarning(t *testing.T) {
 	}
 }
 
+// A store whose trust state is ahead of its selection is most often one that
+// took a package with expired signed metadata. The warning names that cause and
+// its remedy first, keeps tampering and the other causes named, and puts the
+// removal of the directory last, with its price.
+func TestFallbackWarningTrustAdvancedNamesTheOrdinaryCauseFirst(t *testing.T) {
+	got := FallbackWarning(ReasonStoreTrustAdvanced, "", "/s")
+	order := []string{
+		"expired",
+		"`prufyx db update` later, when a newer package is published",
+		"tampering",
+		"upgrade prufyx",
+		"remove /s",
+		"resets its rollback protection",
+	}
+	last := -1
+	for _, part := range order {
+		at := strings.Index(got, part)
+		if at < 0 {
+			t.Fatalf("missing %q in %q", part, got)
+		}
+		if at <= last {
+			t.Fatalf("%q is out of order in %q", part, got)
+		}
+		last = at
+	}
+	for _, still := range []string{"written by a newer prufyx", "the selection was modified", "ran no other prufyx on this store"} {
+		if !strings.Contains(got, still) {
+			t.Fatalf("the warning lost %q: %q", still, got)
+		}
+	}
+	if strings.Count(got, "treat this as tampering") != 1 {
+		t.Fatalf("tampering must be named once, as an order: %q", got)
+	}
+}
+
 // The reason enum of the scan report schema lists every fallback reason.
 func TestFallbackReasonsAreInTheScanSchema(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("..", "..", "docs", "generated", "schemas", "scan-report-v1alpha1.json"))
