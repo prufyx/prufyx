@@ -87,6 +87,12 @@ func (c change) notFullyCompared(t *testing.T, place string, args ...string) {
 		if !strings.Contains(note, "a source of the application was not read: "+place) {
 			t.Errorf("--fail-on %q: standard error does not name the source\n%s", policy, note)
 		}
+		// The source is not what fails the job, so its line gives no exit status.
+		for _, line := range strings.Split(note, "\n") {
+			if strings.Contains(line, "a source of the application was not read") && strings.Contains(line, "exit ") {
+				t.Errorf("--fail-on %q: the line of the source claims an exit status: %q", policy, line)
+			}
+		}
 		unknownLines(t, report)
 	}
 }
@@ -119,6 +125,12 @@ func TestArgoOtherSourcesAreNamed(t *testing.T) {
 		"a path with a line break": {"    - repoURL: https://github.com/example-org/gitops.git\n      path: \"a\\nprufyx: note: forged\"\n",
 			"(path not shown)"},
 		"a plugin": {"    - repoURL: https://github.com/example-org/gitops.git\n      plugin: {name: cue}\n",
+			"(not a plain chart source)"},
+		// A ref with no name lends no file to anyone: the source is one that
+		// deploys something.
+		"a ref with no value": {"    - repoURL: https://github.com/example-org/gitops.git\n      ref:\n",
+			"(not a plain chart source)"},
+		"an empty ref": {"    - repoURL: https://github.com/example-org/gitops.git\n      ref: \"\"\n",
 			"(not a plain chart source)"},
 	} {
 		t.Run(name, func(t *testing.T) {
