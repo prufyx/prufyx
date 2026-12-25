@@ -322,6 +322,14 @@ class Observations(unittest.TestCase):
         self.assertEqual(len([line for line in kept if "unknown" in line]), 30)
         self.assertEqual(len(kept), 30 + m.NAMING_LINES)
 
+    def test_traefiks_refusals_are_kept_though_they_name_one_part_or_nothing(self):
+        said = ["command traefik error: failed to decode configuration from flags: field not found, node: gone",
+                "command traefik error: failed to decode configuration from flags: invalid node gone: string",
+                "command traefik error: failed to decode configuration from flags: gone cannot be a standalone element",
+                "command traefik error: incompatible deprecated install configuration option found"]
+        text = "\n".join(said + ["field notes: nothing was asked here"])
+        self.assertEqual(m.kept_lines(RUNNER, ["--ping.gone=" + m.BAD + ".x"], text), said)
+
     def test_too_much_is_no_observation(self):
         text = "\n".join("unknown flag: --a%d" % n for n in range(m.MAX_LINES + 1))
         with self.assertRaises(m.NoObservation):
