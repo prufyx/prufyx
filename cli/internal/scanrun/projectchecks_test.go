@@ -157,7 +157,9 @@ func TestScanRunsTheGrafanaCheckOnTheMountedConfig(t *testing.T) {
 func TestScanProjectCheckDoesNotBlockBesideTemplateSyntax(t *testing.T) {
 	t.Parallel()
 	bundle := grafanaBundle(grafanaLegacyINI)
-	templated := "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: grafana, namespace: monitoring}\ndata:\n  grafana.ini: \"{{ .Values.ini }}\"\n"
+	// The identity cases hold only actions that write no YAML of their own, so
+	// that it is the declared object that decides them.
+	templated := "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: grafana, namespace: monitoring}\ndata:\n  grafana.ini: \"{{ ini }}\"\n"
 	action := "# {{- if .Values.enabled }}\n"
 	for name, manifests := range map[string]map[string]string{
 		"action in comments":             {"a.yaml": action + bundle + "# {{- end }}\n"},
@@ -176,17 +178,17 @@ func TestScanProjectCheckDoesNotBlockBesideTemplateSyntax(t *testing.T) {
 		"templated name":              strings.Replace(templated, "name: grafana,", "name: \"{{ .Release.Name }}\",", 1),
 		"templated namespace":         strings.Replace(templated, "namespace: monitoring", "namespace: \"${NS}\"", 1),
 		"generated name":              "apiVersion: v1\nkind: ConfigMap\nmetadata: {generateName: g-}\ndata: {a: \"{{x}}\"}\n",
-		"templated kind":              "apiVersion: v1\nkind: \"{{ .kind }}\"\nmetadata: {name: other}\n",
-		"templated kind alone":        "kind: \"{{ .kind }}\"\n",
-		"templated key":               "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: other}\n\"{{ .k }}\": x\n",
-		"template text document":      "\"{{ include \\\"extra\\\" . }}\"\n",
+		"templated kind":              "apiVersion: v1\nkind: \"{{ kind }}\"\nmetadata: {name: other}\n",
+		"templated kind alone":        "kind: \"{{ kind }}\"\n",
+		"templated key":               "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: other}\n\"{{ k }}\": x\n",
+		"template text document":      "\"{{ extra }}\"\n",
 		"second grafana Deployment":   workloadYAML("Deployment", "grafana-canary", "monitoring", "image: grafana/grafana:11.0.0\nenv:\n- {name: A, value: \"${A}\"}\n", ""),
-		"grafana StatefulSet":         workloadYAML("StatefulSet", "other", "other", "image: docker.io/grafana/grafana-oss:9.0.0\nargs: [\"{{ .a }}\"]\n", ""),
-		"templated image":             workloadYAML("Deployment", "other", "monitoring", "image: \"{{ .Values.image }}\"\n", ""),
-		"templated containers":        "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: other}\nspec: {template: {spec: {containers: \"{{ .c }}\"}}}\n",
+		"grafana StatefulSet":         workloadYAML("StatefulSet", "other", "other", "image: docker.io/grafana/grafana-oss:9.0.0\nargs: [\"{{ a }}\"]\n", ""),
+		"templated image":             workloadYAML("Deployment", "other", "monitoring", "image: \"{{ image }}\"\n", ""),
+		"templated containers":        "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: other}\nspec: {template: {spec: {containers: \"{{ c }}\"}}}\n",
 		"open control action":         "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: other}\ndata: {a: \"{{ if .x }}\"}\n",
 		"List with the ConfigMap":     "apiVersion: v1\nkind: List\nitems:\n- {apiVersion: v1, kind: ConfigMap, metadata: {name: other}, data: {a: \"{{x}}\"}}\n- {apiVersion: v1, kind: ConfigMap, metadata: {name: grafana, namespace: monitoring}}\n",
-		"List with an unnamed item":   "apiVersion: v1\nkind: List\nitems:\n- {apiVersion: v1, kind: ConfigMap, metadata: {name: other}, data: {a: \"{{x}}\"}}\n- \"{{ .item }}\"\n",
+		"List with an unnamed item":   "apiVersion: v1\nkind: List\nitems:\n- {apiVersion: v1, kind: ConfigMap, metadata: {name: other}, data: {a: \"{{x}}\"}}\n- \"{{ item }}\"\n",
 		"object with items of a kind": "apiVersion: v1\nkind: Bundle\nmetadata: {name: other}\nitems: [{a: \"{{x}}\"}]\n",
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -200,15 +202,15 @@ func TestScanProjectCheckDoesNotBlockBesideTemplateSyntax(t *testing.T) {
 		return "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: extra, namespace: monitoring}\ndata:\n  a: |\n    " + value + "\n"
 	}
 	for name, beside := range map[string]string{
-		"a literal document":   extra(`{{- "\n---\napiVersion: v1\nkind: ConfigMap\nmetadata: {name: grafana, namespace: monitoring}\ndata: {grafana.ini: \"[alerting]\\nenabled = false\\n\"}" | nindent 0 }}`),
-		"an include":           extra(`{{ include "x" . | nindent 0 }}`),
-		"a file":               extra(`{{ .Files.Get "extra.yaml" }}`),
-		"a value":              extra(`{{ .Values.extra }}`),
-		"a printed text":       extra(`{{ printf "a\n---\n" }}`),
-		"a templated key":      "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: extra}\ndata: {\"{{ toYaml .x }}\": a}\n",
-		"a Secret value":       "apiVersion: v1\nkind: Secret\nmetadata: {name: extra}\nstringData: {a: '{{ include \"x\" . }}'}\n",
-		"a List item":          "apiVersion: v1\nkind: List\nitems:\n- {apiVersion: v1, kind: ConfigMap, metadata: {name: other}, data: {a: '{{ tpl .x . }}'}}\n",
-		"a real comment":       "kind: ConfigMap # {{ include \"x\" . }}\napiVersion: v1\nmetadata: {name: other}\n",
+		"a literal document": extra(`{{- "\n---\napiVersion: v1\nkind: ConfigMap\nmetadata: {name: grafana, namespace: monitoring}\ndata: {grafana.ini: \"[alerting]\\nenabled = false\\n\"}" | nindent 0 }}`),
+		"an include":         extra(`{{ include "x" . | nindent 0 }}`),
+		"a file":             extra(`{{ .Files.Get "extra.yaml" }}`),
+		"a value":            extra(`{{ .Values.extra }}`),
+		"a printed text":     extra(`{{ printf "a\n---\n" }}`),
+		"a templated key":    "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: extra}\ndata: {\"{{ toYaml .x }}\": a}\n",
+		"a Secret value":     "apiVersion: v1\nkind: Secret\nmetadata: {name: extra}\nstringData: {a: '{{ include \"x\" . }}'}\n",
+		"a List item":        "apiVersion: v1\nkind: List\nitems:\n- {apiVersion: v1, kind: ConfigMap, metadata: {name: other}, data: {a: '{{ tpl .x . }}'}}\n",
+		"a real comment":     "kind: ConfigMap # {{ include \"x\" . }}\napiVersion: v1\nmetadata: {name: other}\n",
 	} {
 		t.Run("emits "+name, func(t *testing.T) {
 			result := projectScan(t, map[string]string{"a.yaml": bundle, "b.yaml": beside}, grafanaUpgrade...)
@@ -217,15 +219,15 @@ func TestScanProjectCheckDoesNotBlockBesideTemplateSyntax(t *testing.T) {
 	}
 	dashboard := "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: grafana-dashboards, namespace: monitoring}\ndata:\n  d.json: '{\"color\": \"#C4162A\", \"legendFormat\": \"{{pod}} {{ container }}\", \"datasource\": \"${datasource}\"}'\n"
 	for name, beside := range map[string]string{
-		"dashboard ConfigMap":    dashboard,
-		"script ConfigMap":       "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: scripts, namespace: monitoring}\ndata:\n  run.sh: |\n    # home\n    echo ${HOME}\n",
-		"same name elsewhere":    strings.Replace(templated, "namespace: monitoring", "namespace: other", 1),
-		"Secret of another name": "apiVersion: v1\nkind: Secret\nmetadata: {name: other, namespace: monitoring}\nstringData: {a: \"${A}\"}\n",
-		"another program":        workloadYAML("Deployment", "proxy", "monitoring", "image: nginx:1.27\nargs: [\"${PORT}\"]\n", ""),
-		"List of others":         "apiVersion: v1\nkind: List\nitems:\n- {apiVersion: v1, kind: ConfigMap, metadata: {name: other}, data: {a: \"{{x}}\"}}\n",
-		"values file":            "legend: \"{{pod}}\"\n",
-		"rule with a mark":       "apiVersion: monitoring.coreos.com/v1\nkind: PrometheusRule\nmetadata: {name: queues, namespace: monitoring}\nspec:\n  groups:\n  - name: q\n    rules:\n    - alert: Full\n      expr: up\n      annotations:\n        summary: \"queue #{{ $labels.queue }} full\"\n",
-		"alert channel":          "apiVersion: monitoring.coreos.com/v1alpha1\nkind: AlertmanagerConfig\nmetadata: {name: slack, namespace: monitoring}\nspec:\n  receivers:\n  - name: s\n    slackConfigs:\n    - channel: '#{{ .CommonLabels.channel }}'\n",
+		"dashboard ConfigMap":     dashboard,
+		"script ConfigMap":        "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: scripts, namespace: monitoring}\ndata:\n  run.sh: |\n    # home\n    echo ${HOME}\n",
+		"same name elsewhere":     strings.Replace(templated, "namespace: monitoring", "namespace: other", 1),
+		"Secret of another name":  "apiVersion: v1\nkind: Secret\nmetadata: {name: other, namespace: monitoring}\nstringData: {a: \"${A}\"}\n",
+		"another program":         workloadYAML("Deployment", "proxy", "monitoring", "image: nginx:1.27\nargs: [\"${PORT}\"]\n", ""),
+		"List of others":          "apiVersion: v1\nkind: List\nitems:\n- {apiVersion: v1, kind: ConfigMap, metadata: {name: other}, data: {a: \"{{x}}\"}}\n",
+		"values file":             "legend: \"{{pod}}\"\n",
+		"rule with a mark":        "apiVersion: monitoring.coreos.com/v1\nkind: PrometheusRule\nmetadata: {name: queues, namespace: monitoring}\nspec:\n  groups:\n  - name: q\n    rules:\n    - alert: Full\n      expr: up\n      annotations:\n        summary: \"queue #{{ $labels.queue }} full\"\n",
+		"alert channel":           "apiVersion: monitoring.coreos.com/v1alpha1\nkind: AlertmanagerConfig\nmetadata: {name: slack, namespace: monitoring}\nspec:\n  receivers:\n  - name: s\n    slackConfigs:\n    - channel: '#{{ .CommonLabels.channel }}'\n",
 		"alert channel in a file": "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: alertmanager, namespace: monitoring}\ndata:\n  am.yaml: |\n    # channel\n    channel: '#{{ .CommonLabels.channel }}'\n    title: '{{ $labels.alertname }} {{ $value | humanize }} {{ .Status }}'\n",
 	} {
 		t.Run(name, func(t *testing.T) {

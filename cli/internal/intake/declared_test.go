@@ -28,19 +28,19 @@ func TestCommentActionsAreJudgedOnlyInRealComments(t *testing.T) {
 		}
 	}
 	for name, raw := range map[string]string{
-		"whole line":                   "# {{ include \"y\" . }}\n",
-		"after a plain value":          "a: b # {{ include \"y\" . }}\n",
-		"after a quoted value":         "a: \"b\" # {{ .Values.x }}\n",
-		"after an apostrophe":          "a: don't # {{ .Values.x }}\n",
-		"after a comma outside flow":   "a: x, 'y # {{ .Values.x }}\n",
-		"after a block scalar":         "a: |\n  text\n# {{ .Values.x }}\n",
-		"beside a sequence block":      "a:\n- b: |\n    text\n  # {{ .Values.x }}\n",
-		"block scalar header":          "a: | # {{ .Values.x }}\n  text\n",
-		"after a document mark":        "a: |\n  text\n--- # {{ .Values.x }}\nb: c\n",
-		"carriage return line end":     "a: b\r# {{ .Values.x }}\r",
-		"control action":               "a: b # {{- end }}\n",
+		"whole line":                    "# {{ include \"y\" . }}\n",
+		"after a plain value":           "a: b # {{ include \"y\" . }}\n",
+		"after a quoted value":          "a: \"b\" # {{ .Values.x }}\n",
+		"after an apostrophe":           "a: don't # {{ .Values.x }}\n",
+		"after a comma outside flow":    "a: x, 'y # {{ .Values.x }}\n",
+		"after a block scalar":          "a: |\n  text\n# {{ .Values.x }}\n",
+		"beside a sequence block":       "a:\n- b: |\n    text\n  # {{ .Values.x }}\n",
+		"block scalar header":           "a: | # {{ .Values.x }}\n  text\n",
+		"after a document mark":         "a: |\n  text\n--- # {{ .Values.x }}\nb: c\n",
+		"carriage return line end":      "a: b\r# {{ .Values.x }}\r",
+		"control action":                "a: b # {{- end }}\n",
 		"control action, one bare word": "# {{ else }}\n",
-		"unclosed":                     "# {{ toYaml\n",
+		"unclosed":                      "# {{ toYaml\n",
 	} {
 		if !commentMayEmit([]byte(raw)) {
 			t.Errorf("%s: not held", name)
