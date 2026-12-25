@@ -14,8 +14,6 @@ package chartcrds
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"flag"
 	"io"
 	"net/http"
@@ -63,11 +61,6 @@ func download(t *testing.T, from string) []byte {
 	}
 	t.Fatalf("%s: %s", from, last)
 	return nil
-}
-
-func digest(data []byte) string {
-	sum := sha256.Sum256(data)
-	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
 type builder struct {
