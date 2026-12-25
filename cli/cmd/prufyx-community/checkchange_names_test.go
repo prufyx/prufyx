@@ -10,22 +10,22 @@ import (
 // Names, commands, script variables, mentions and added objects: each change
 // that passes stands beside one that looks like it and fails.
 
-// settings is a change of one YAML file of values.
-func settings(name string, code int, before, after string) ordinary {
+// valuesEdit is a change of one YAML file of values.
+func valuesEdit(name string, code int, before, after string) ordinary {
 	return ordinary{name: name, args: []string{"--to", to134}, code: code,
 		files: map[string][2]string{"settings.yaml": {before, after}}}
 }
 
 func TestRevisionAndImageSelectorNames(t *testing.T) {
-	key := func(k string, code int) ordinary { return settings(k, code, k+": a-1\n", k+": a-2\n") }
+	key := func(k string, code int) ordinary { return valuesEdit(k, code, k+": a-1\n", k+": a-2\n") }
 	runOrdinary(t, []ordinary{
 		key("istio.io/rev", 11),
 		key("rev", 11),
 		key("reverse", 0),
 		key("preview", 0),
-		settings("below rev", 11, "rev: {name: a}\n", "rev: {name: b}\n"),
-		settings("ami terms", 11, "amiSelectorTerms: [{id: ami-a}]\n", "amiSelectorTerms: [{id: ami-b}]\n"),
-		settings("subnet terms", 0, "subnetSelectorTerms: [{id: a}]\n", "subnetSelectorTerms: [{id: b}]\n"),
+		valuesEdit("below rev", 11, "rev: {name: a}\n", "rev: {name: b}\n"),
+		valuesEdit("ami terms", 11, "amiSelectorTerms: [{id: ami-a}]\n", "amiSelectorTerms: [{id: ami-b}]\n"),
+		valuesEdit("subnet terms", 0, "subnetSelectorTerms: [{id: a}]\n", "subnetSelectorTerms: [{id: b}]\n"),
 	})
 }
 
@@ -33,15 +33,15 @@ func TestNamesThatHoldNoVersion(t *testing.T) {
 	var out []ordinary
 	for _, key := range []string{"refreshInterval", "secretKeyRef", "secretRef", "configMapKeyRef", "secretStoreRef", "remoteRef",
 		"issuerRef", "parentRefs", "backendRefs", "preferredDuringSchedulingIgnoredDuringExecution", "prefix", "keyPrefix", "shared", "sharding"} {
-		out = append(out, settings(key, 0, key+": {name: a}\n", key+": {name: b}\n"))
+		out = append(out, valuesEdit(key, 0, key+": {name: a}\n", key+": {name: b}\n"))
 	}
 	for _, key := range []string{"ref", "targetRevision", "version", "imagePrefix", "sharedImage", "shardingSha", "gitRemoteRef", "secretRefs"} {
-		out = append(out, settings(key, 11, key+": a\n", key+": b\n"))
+		out = append(out, valuesEdit(key, 11, key+": a\n", key+": b\n"))
 	}
 	out = append(out,
-		settings("version below remoteRef", 11, "remoteRef: {version: a}\n", "remoteRef: {version: b}\n"),
-		settings("image below backendRefs", 11, "backendRefs: [{image: a}]\n", "backendRefs: [{image: b}]\n"),
-		settings("dotted value below secretRef", 11, "secretRef: {name: a-1.0}\n", "secretRef: {name: a-2.0}\n"),
+		valuesEdit("version below remoteRef", 11, "remoteRef: {version: a}\n", "remoteRef: {version: b}\n"),
+		valuesEdit("image below backendRefs", 11, "backendRefs: [{image: a}]\n", "backendRefs: [{image: b}]\n"),
+		valuesEdit("dotted value below secretRef", 11, "secretRef: {name: a-1.0}\n", "secretRef: {name: a-2.0}\n"),
 	)
 	runOrdinary(t, out)
 }
@@ -84,11 +84,11 @@ func TestMentionsOfReadmeChangelogAndLicense(t *testing.T) {
 	var out []ordinary
 	for _, file := range []string{"README.md", "CHANGELOG.md", "LICENSE"} {
 		for by, text := range map[string]string{
-			"pyproject.toml":           "readme = \"" + file + "\"\n",
-			".github/workflows/a.yml":  "on: {push: {paths-ignore: [" + file + "]}}\n",
-			".pre-commit-config.yaml":  "repos: [{hooks: [{id: a, files: " + file + "}]}]\n",
-			".releaserc.json":          "{\"assets\": [\"" + file + "\"]}\n",
-			"release-please.yaml":      "extra-files: [" + file + "]\n",
+			"pyproject.toml":          "readme = \"" + file + "\"\n",
+			".github/workflows/a.yml": "on: {push: {paths-ignore: [" + file + "]}}\n",
+			".pre-commit-config.yaml": "repos: [{hooks: [{id: a, files: " + file + "}]}]\n",
+			".releaserc.json":         "{\"assets\": [\"" + file + "\"]}\n",
+			"release-please.yaml":     "extra-files: [" + file + "]\n",
 		} {
 			out = append(out, passes(file+" named by "+by, file, changed(), by, text))
 		}
