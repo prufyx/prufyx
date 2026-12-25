@@ -7,12 +7,14 @@ package communityapp
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/prufyx/prufyx/cli/internal/cncfcheck"
+	"github.com/prufyx/prufyx/cli/internal/constraintengine"
 	"github.com/prufyx/prufyx/cli/internal/extract"
 	"github.com/prufyx/prufyx/cli/internal/extract/crdversions"
 )
@@ -24,6 +26,63 @@ import (
 // the custom-resource mode of check cncf is run end to end against them.
 
 func useStrimziCRDKnowledge(t *testing.T) {
+	t.Helper()
+	useStrimziEntries(t, strimziCRDEntries(t))
+}
+
+// useMovedStrimziCRDKnowledge loads the derived rules and the reviewed Kafka
+// rule moved from 0.51.0 -> 1.0.0 to 1.0.0 -> 1.1.0. The step into 1.0.0 has
+// an open matter that withholds every pass; the moved step has none, so what a
+// passing rule does can still be stated.
+func useMovedStrimziCRDKnowledge(t *testing.T) {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "cncfcheck", "data", "rules.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pack struct {
+		Entries []cncfcheck.Entry `json:"entries"`
+	}
+	if err := json.Unmarshal(raw, &pack); err != nil {
+		t.Fatal(err)
+	}
+	entries := strimziCRDEntries(t)
+	for _, entry := range pack.Entries {
+		if strings.Contains(string(entry.Rule), `"strimzi.kafka-v1beta2-api-removed.1-0"`) {
+			entries = append(entries, entry)
+		}
+	}
+	if len(entries) != 11 {
+		t.Fatalf("%d rules to move", len(entries))
+	}
+	for i := range entries {
+		var rule map[string]any
+		if err := json.Unmarshal(entries[i].Rule, &rule); err != nil {
+			t.Fatal(err)
+		}
+		subject := rule["subject"].(map[string]any)
+		subject["from"], subject["to"] = "1.0.0", "1.1.0"
+		if entries[i].Rule, err = json.Marshal(rule); err != nil {
+			t.Fatal(err)
+		}
+	}
+	useStrimziEntries(t, entries)
+}
+
+// movedStep moves a hand-written input from 0.51.0 -> 1.0.0 to 1.0.0 -> 1.1.0.
+func movedStep(raw []byte) []byte {
+	return []byte(strings.NewReplacer(`"version":"0.51.0"`, `"version":"1.0.0"`, `"version":"1.0.0"`, `"version":"1.1.0"`).Replace(string(raw)))
+}
+
+// assertWithheld fails unless the claim is a pass withheld for an open matter.
+func assertWithheld(t *testing.T, ruleID, status, reason, nextAction string) {
+	t.Helper()
+	if status != "UNKNOWN" || reason != "RULE_TRANSITION_NOT_REVIEWED" || !constraintengine.PassLimitText(nextAction) {
+		t.Fatalf("claim %s %s %s %q", ruleID, status, reason, nextAction)
+	}
+}
+
+func strimziCRDEntries(t *testing.T) []cncfcheck.Entry {
 	t.Helper()
 	tg, ok := crdversions.TargetFor("strimzi")
 	if !ok {
@@ -49,6 +108,11 @@ func useStrimziCRDKnowledge(t *testing.T) {
 	if err := json.Unmarshal(raw, &entries); err != nil {
 		t.Fatal(err)
 	}
+	return entries
+}
+
+func useStrimziEntries(t *testing.T, entries []cncfcheck.Entry) {
+	t.Helper()
 	// No fact definition is added: the build registers the set. Once the
 	// shipped pack holds these rules (the custom-resource batch), the
 	// derivation here replaces them, so that the rules evaluated are the
@@ -65,8 +129,18 @@ func strimziObject(api, kind string) string {
 }
 
 func TestSyntheticCustomResourceCheckWithDerivedStrimziRules(t *testing.T) {
-	useStrimziCRDKnowledge(t)
-	kafkaRemoved, kafkaServed := strimziObject("kafka.strimzi.io/v1beta2", "Kafka"), strimziObject("kafka.strimzi.io/v1", "Kafka")
+	t.Run("pass withheld at 1.0.0", func(t *testing.T) {
+		useStrimziCRDKnowledge(t)
+		testSyntheticCustomResourceCheck(t, "0.51.0", "1.0.0", true)
+	})
+	t.Run("step with no open matter", func(t *testing.T) {
+		useMovedStrimziCRDKnowledge(t)
+		testSyntheticCustomResourceCheck(t, "1.0.0", "1.1.0", false)
+	})
+}
+
+func testSyntheticCustomResourceCheck(t *testing.T, from, to string, open bool) {
+	kafkaRemoved,kafkaServed := strimziObject("kafka.strimzi.io/v1beta2", "Kafka"), strimziObject("kafka.strimzi.io/v1", "Kafka")
 	topicServed, topicRemoved := strimziObject("kafka.strimzi.io/v1", "KafkaTopic"), strimziObject("kafka.strimzi.io/v1beta2", "KafkaTopic")
 	deployment, certificate := strimziObject("apps/v1", "Deployment"), strimziObject("unknown.example.invalid/v1beta1", "PostgresCluster")
 	for _, tc := range []struct {
@@ -88,7 +162,7 @@ func TestSyntheticCustomResourceCheckWithDerivedStrimziRules(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := writeCNCFFile(t, "manifests.yaml", []byte(strings.Join(tc.docs, "---\n")), 0o600)
-			args := customResourceArgs(path, "--format", "json")
+			args := customResourceArgsFor("strimzi", from, to, path, "--format", "json")
 			args[len(args)-3] = "2026-10-05T00:00:00Z" // --now inside the derived rules' validity
 			if tc.complete {
 				args = append(args, "--custom-resources-complete")
@@ -120,8 +194,20 @@ func TestSyntheticCustomResourceCheckWithDerivedStrimziRules(t *testing.T) {
 					}
 				}
 			}
-			if tc.name == "served versions pass every rule but the mode never exits 0" && passed != 10 {
-				t.Fatalf("%d PASS claims, want 10", passed)
+			if tc.name == "served versions pass every rule but the mode never exits 0" {
+				want := 10
+				if open {
+					want = 0
+					for _, claim := range report.Check.Claims {
+						assertWithheld(t, claim.RuleID, claim.Status, claim.ReasonCode, claim.NextAction)
+					}
+				}
+				if passed != want {
+					t.Fatalf("%d PASS claims, want %d", passed, want)
+				}
+			}
+			if open && passed != 0 {
+				t.Fatalf("%d claims passed on the step with an open matter", passed)
 			}
 			if strings.Join(blocked, ",") != strings.Join(tc.blocked, ",") {
 				t.Fatalf("blocked members %v, want %v", blocked, tc.blocked)
@@ -129,6 +215,9 @@ func TestSyntheticCustomResourceCheckWithDerivedStrimziRules(t *testing.T) {
 		})
 	}
 	// Human output names the blocking rule and the fix.
+	if !open {
+		return
+	}
 	path := writeCNCFFile(t, "manifests.yaml", []byte(kafkaRemoved), 0o600)
 	args := customResourceArgs(path, "--custom-resources-complete")
 	args[len(args)-2] = "2026-10-05T00:00:00Z"
