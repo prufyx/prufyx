@@ -127,14 +127,14 @@ func TestPartlyReadUnreadByOtherChecks(t *testing.T) {
 // is not a literal string, is not read: exit 11 under blocked.
 func TestPartlyReadKindNotAString(t *testing.T) {
 	for name, content := range map[string]string{
-		"kind is a map":        "apiVersion: v1\nkind: {name: \"${KIND}\"}\nmetadata: {name: n}\n",
-		"kind is a list":       "apiVersion: v1\nkind: [\"${KIND}\"]\nmetadata: {name: n}\n",
-		"kind is empty":        "apiVersion: batch/v1beta1\nkind:\nmetadata: {name: \"${N}\"}\n",
-		"no kind":              "apiVersion: batch/v1beta1\nmetadata: {name: \"{{ .N }}\"}\n",
-		"templated keys":       "\"${A}\": batch/v1beta1\n\"${K}\": CronJob\n",
-		"template text only":   "\"{{ include \\\"app.cronjob\\\" . }}\"\n",
-		"list of templates":    "- \"${DOC}\"\n",
-		"apiVersion is a map":  "apiVersion: {v: \"${V}\"}\nkind: CronJob\n",
+		"kind is a map":         "apiVersion: v1\nkind: {name: \"${KIND}\"}\nmetadata: {name: n}\n",
+		"kind is a list":        "apiVersion: v1\nkind: [\"${KIND}\"]\nmetadata: {name: n}\n",
+		"kind is empty":         "apiVersion: batch/v1beta1\nkind:\nmetadata: {name: \"${N}\"}\n",
+		"no kind":               "apiVersion: batch/v1beta1\nmetadata: {name: \"{{ .N }}\"}\n",
+		"templated keys":        "\"${A}\": batch/v1beta1\n\"${K}\": CronJob\n",
+		"template text only":    "\"{{ include \\\"app.cronjob\\\" . }}\"\n",
+		"list of templates":     "- \"${DOC}\"\n",
+		"apiVersion is a map":   "apiVersion: {v: \"${V}\"}\nkind: CronJob\n",
 		"kind is a flow marker": "apiVersion: v1\nkind: {{ .Values.kind }}\n",
 	} {
 		wantUnread(t, name, map[string]string{"cm.yaml": partlyConfigMap, "other.yaml": content})
