@@ -370,6 +370,10 @@ func (r *reader) gather() error {
 			}
 			if ciFile(name) {
 				r.ci.add(name, text)
+				// A CI file that deploys reads what it names, as a script does.
+				if run := code(name, raw); commands.Match(run) || kubectlChanges.Match(run) {
+					r.scripts.add(name, code(name, text))
+				}
 			}
 		}
 	}
