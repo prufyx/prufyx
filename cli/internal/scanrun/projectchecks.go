@@ -37,7 +37,8 @@ import (
 // or a value of the input.
 const (
 	unreadNotFed          = "scan does not read the facts of this check from manifests"
-	unreadNotRendered     = "the input is not rendered or holds template syntax that was not read (kustomization, Chart.yaml, raw templates or a templated document), so what is applied is not known"
+	unreadNotRendered     = "the input is not rendered (kustomization, Chart.yaml or raw templates), so what is applied is not known"
+	unreadMayOverride     = "a document that was not read for its template syntax may change what the check read, so it does not block"
 	unreadRepeated        = "an object is in the input more than once, so which one is applied is not known"
 	unreadNoWorkload      = "no workload in the input runs the reviewed image at the current or the target version"
 	unreadCommand         = "the container sets its own command or arguments, so what it reads is not known"
@@ -143,6 +144,7 @@ func runProjectChecks(report *scanreport.Report, manifests intake.Workspace, u U
 				report.Notes = append(report.Notes, scanreport.Text(scanreport.NoteProjectCheckPack, u.Component, checked.KnowledgePackDigest))
 			}
 			decided := false
+			held := mayOverride(manifests, u.Component, reading.locations)
 			for _, claim := range checked.Check.Claims {
 				if claim.RuleID != rule.RuleID || claim.IsVerdictNeutral() {
 					continue
@@ -151,6 +153,8 @@ func runProjectChecks(report *scanreport.Report, manifests intake.Workspace, u U
 				switch {
 				case claim.Status == "BLOCKED" && !policy.Admits(claim.EvidenceBasis):
 					report.Gaps = append(report.Gaps, scanreport.NewGap(u.Component, nil, scanreport.GapRuleTrustPolicy, rule.RuleID, constraintengine.EffectiveBasis(claim.EvidenceBasis)))
+				case claim.Status == "BLOCKED" && held:
+					leave(rule.RuleID, unreadMayOverride)
 				case claim.Status == "BLOCKED":
 					if finding == nil {
 						report.Findings = append(report.Findings, projectFinding(u, claim, descriptions[rule.RuleID]))
@@ -301,15 +305,14 @@ func readProjectFacts(manifests intake.Workspace, u UnknownComponent, rule strin
 }
 
 // rendered reports that nothing in the input says the manifests are not what
-// is applied: no kustomization, no chart, no document left unread for its
-// template syntax and no template action in a comment. A document that was not
-// read may override what was read.
+// is applied: no kustomization, no chart, no raw template and no template
+// action in a comment that can change which documents there are.
 func rendered(manifests intake.Workspace) bool {
 	if len(manifests.Auxiliary) > 0 || manifests.CommentAction {
 		return false
 	}
 	for _, omission := range manifests.Omissions {
-		if omission.OpenAction || omission.Reason == intake.ReasonUnparseable || omission.Reason == intake.ReasonTemplated {
+		if omission.OpenAction || omission.Reason == intake.ReasonUnparseable {
 			return false
 		}
 	}
@@ -319,6 +322,50 @@ func rendered(manifests intake.Workspace) bool {
 		}
 	}
 	return true
+}
+
+// programRepositories are the images of the program whose workloads a
+// component's checks read.
+var programRepositories = map[string][]string{
+	projectprepare.GrafanaProject:       grafanaRepositories,
+	projectprepare.LokiProject:          {lokiRepository},
+	projectprepare.ArgoWorkflowsProject: {"quay.io/argoproj/argocli"},
+}
+
+// mayOverride reports that a document left unread for its template syntax may
+// change what a check read at these places: it declares an object of the same
+// kind and name (namespace equal or left out) or a workload of the same
+// program, or what it declares is not known.
+func mayOverride(manifests intake.Workspace, component string, read []scanreport.Location) bool {
+	for _, omission := range manifests.Omissions {
+		if !omission.Templated && omission.Reason != intake.ReasonTemplated {
+			continue
+		}
+		if !omission.DeclaresAll {
+			return true
+		}
+		for _, declared := range omission.Declares {
+			for _, location := range read {
+				if declared.Kind == location.Kind && declared.Name == location.Name &&
+					(declared.Namespace == location.Namespace || declared.Namespace == "" || location.Namespace == "") {
+					return true
+				}
+			}
+			if len(programRepositories[component]) == 0 {
+				continue
+			}
+			if declared.ImagesUnknown {
+				return true
+			}
+			for _, image := range declared.Images {
+				repository, ok := repositoryOf(image)
+				if !ok || slices.Contains(programRepositories[component], repository) {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // repeated reports that another document may be the same object: same group,
@@ -539,6 +586,10 @@ func collect(manifests intake.Workspace, containers []runningContainer, one func
 
 const grafanaConfigPath = "/etc/grafana/grafana.ini"
 
+var grafanaRepositories = []string{"docker.io/grafana/grafana", "docker.io/grafana/grafana-oss", "docker.io/grafana/grafana-enterprise"}
+
+const lokiRepository = "docker.io/grafana/loki"
+
 // grafanaAlertingVariable reads the container environment: the value of
 // GF_ALERTING_ENABLED, which overrides a key the file holds, when it is set
 // literally.
@@ -579,7 +630,7 @@ func grafanaAlertingVariable(container map[string]any) (value, reason string) {
 }
 
 func readGrafana(manifests intake.Workspace, u UnknownComponent) ([]projectReading, []string) {
-	containers := runningContainers(manifests, u, "docker.io/grafana/grafana", "docker.io/grafana/grafana-oss", "docker.io/grafana/grafana-enterprise")
+	containers := runningContainers(manifests, u, grafanaRepositories...)
 	return collect(manifests, containers, func(running runningContainer) (projectReading, string) {
 		_, command := running.container["command"]
 		arguments, ok := running.container["args"].([]any)
@@ -699,7 +750,7 @@ func lokiUnreadFields(content string, fields map[string]bool) {
 }
 
 func readLoki(manifests intake.Workspace, u UnknownComponent, rule string, fields map[string]bool) ([]projectReading, []string) {
-	containers := runningContainers(manifests, u, "docker.io/grafana/loki")
+	containers := runningContainers(manifests, u, lokiRepository)
 	return collect(manifests, containers, func(running runningContainer) (projectReading, string) {
 		file, ok := lokiConfigPath(running.container)
 		if !ok {
