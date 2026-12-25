@@ -523,6 +523,9 @@ func Run(request Request, options Options) (Result, error) {
 			if _, err := runProjectChecks(&report, manifests, declaredOfComponent(slug, *component), true, now, request.TrustPolicy); err != nil {
 				return Result{}, err
 			}
+			if _, err := runConfigChecks(&report, knowledge, manifests, slug, component.Component, component.Current, component.Target, request.TrustPolicy, now); err != nil {
+				return Result{}, err
+			}
 			if gap, unavailable := storeGap(store, slug); unavailable {
 				report.Gaps = append(report.Gaps, gap)
 				if store.Absent[slug] {
@@ -541,7 +544,15 @@ func Run(request Request, options Options) (Result, error) {
 			if changeListed {
 				report.Paths = append(report.Paths, changeListPath)
 			}
-			report.Gaps = append(report.Gaps, scanreport.NewGap(slug, nil, scanreport.GapComponentNotCovered, slug))
+			configured, err := runConfigChecks(&report, knowledge, manifests, slug, component.Component, component.Current, component.Target, request.TrustPolicy, now)
+			if err != nil {
+				return Result{}, err
+			}
+			if configured {
+				report.Gaps = append(report.Gaps, scanreport.NewGap(slug, nil, scanreport.GapProjectChecksOnly, slug, spanOf(declaredOfComponent(slug, *component))))
+			} else {
+				report.Gaps = append(report.Gaps, scanreport.NewGap(slug, nil, scanreport.GapComponentNotCovered, slug))
+			}
 			report.Inventory = append(report.Inventory, *component)
 			if path, ok := notCoveredPath(slug, component.Component, component.Current, component.Target); ok && !changeListed {
 				report.Paths = append(report.Paths, path)

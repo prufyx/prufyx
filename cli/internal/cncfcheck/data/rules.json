@@ -7,6 +7,64 @@
   "registryDigest": "sha256:5da6d54ade99359c768afadc7a19650fe4f223628fdf943e75579e1c898c07c7",
   "entries": [
     {
+      "description": "Argo CD 3.0 no longer reads the repositories key of the argocd-cm ConfigMap. Only the presence of configured entries is checked; repository Secrets, credential templates, helm.repositories and every other setting are not checked.",
+      "project": "argo-cd",
+      "requiredFacts": [
+        {
+          "component": "pkg:github/argoproj/argo-cd",
+          "description": "Whether the current argocd-cm ConfigMap that Argo CD reads configures at least one repository under the repositories key.",
+          "enumTokens": null,
+          "id": "component.argo_cd.config_map_repositories_configured",
+          "side": "current",
+          "type": "bool"
+        }
+      ],
+      "rule": {
+        "condition": {
+          "boolValue": true,
+          "component": "pkg:github/argoproj/argo-cd",
+          "factId": "component.argo_cd.config_map_repositories_configured",
+          "side": "current"
+        },
+        "crossing": {
+          "change": {
+            "basis": "REMOVED_IN_RELEASE",
+            "sourceId": "upgrade-guide-3-0",
+            "version": "3.0.0"
+          },
+          "horizon": {
+            "basis": "REVIEWED_THROUGH_MINOR_LINE",
+            "lt": "3.1.0",
+            "sourceId": "upgrade-guide-3-0"
+          }
+        },
+        "evidence": {
+          "reviewedAt": "2026-12-25T13:45:00Z",
+          "sources": [
+            {
+              "contentDigest": "sha256:dd7d03fd482596a3b110535bed1d0d1c975e1f013cd7cac90ad99d9fe8684b2f",
+              "endLine": 147,
+              "id": "upgrade-guide-3-0",
+              "revision": "e98f483bfd5781df2592fef1aeed1148f150d9c9",
+              "startLine": 128,
+              "url": "https://github.com/argoproj/argo-cd/blob/e98f483bfd5781df2592fef1aeed1148f150d9c9/docs/operator-manual/upgrading/2.14-3.0.md"
+            }
+          ],
+          "state": "active",
+          "validUntil": "2027-03-23T12:00:00Z"
+        },
+        "id": "argo-cd.config-map-repositories-removed.3-0",
+        "nextAction": "Move each repository under repositories in argocd-cm to a repository Secret, then remove the key, before upgrading to 3.0",
+        "operator": "forbid_predicate_value",
+        "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+        "subject": {
+          "component": "pkg:github/argoproj/argo-cd",
+          "from": "2.14.0",
+          "to": "3.0.0"
+        }
+      }
+    },
+    {
       "description": "Argo CD v3.5.2 uses Helm 4; this checks one effective official Helm repository with OCI enabled and caller-declared plain-HTTP transport for the documented force-HTTP flag requirement and direct-repository conflicting TLS flags. Scope: only a repository written as a DNS host name that starts with a letter, with an optional decimal port and optional path; Argo CD v3.5.2 and v3.5.8 recognise that form identically as a Helm OCI repository. IP address literals with a port and other forms that the two releases classify differently remain UNKNOWN.",
       "project": "argo-cd",
       "requiredFacts": [
@@ -23247,6 +23305,122 @@
         },
         "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
         "nextAction": "Add an explicit bootstrap keyword suitable for the application and recheck. Use trusted root metadata bytes, or bootstrap=None only for an intended cached-root path; separately validate cache, trust, metadata, update, and runtime behavior."
+      }
+    },
+    {
+      "description": "Traefik 3.0 removed the experimental.http3 static option and does not start while it is set. Only that option is checked; HTTP/3 on entry points and every other setting are not checked.",
+      "project": "traefik",
+      "requiredFacts": [
+        {
+          "component": "pkg:github/traefik/traefik",
+          "description": "Whether the current static configuration Traefik reads (arguments, environment or file) sets experimental.http3.",
+          "enumTokens": null,
+          "id": "component.traefik.experimental_http3_configured",
+          "side": "current",
+          "type": "bool"
+        }
+      ],
+      "rule": {
+        "condition": {
+          "boolValue": true,
+          "component": "pkg:github/traefik/traefik",
+          "factId": "component.traefik.experimental_http3_configured",
+          "side": "current"
+        },
+        "crossing": {
+          "change": {
+            "basis": "REMOVED_IN_RELEASE",
+            "sourceId": "migration-v2-to-v3",
+            "version": "3.0.0"
+          },
+          "horizon": {
+            "basis": "REVIEWED_THROUGH_MINOR_LINE",
+            "lt": "3.1.0",
+            "sourceId": "migration-v2-to-v3"
+          }
+        },
+        "evidence": {
+          "reviewedAt": "2026-12-25T13:45:00Z",
+          "sources": [
+            {
+              "contentDigest": "sha256:74e08bc87289852ae4e98325bf5042c63001b3b5f3af2b04e3b27e90dfe63f7a",
+              "endLine": 149,
+              "id": "migration-v2-to-v3",
+              "revision": "d99d2f95e66a28ee8180634dc80fdf13ba68c62a",
+              "startLine": 123,
+              "url": "https://github.com/traefik/traefik/blob/d99d2f95e66a28ee8180634dc80fdf13ba68c62a/docs/content/migration/v2-to-v3.md"
+            }
+          ],
+          "state": "active",
+          "validUntil": "2027-03-23T12:00:00Z"
+        },
+        "id": "traefik.experimental-http3-removed.3-0",
+        "nextAction": "Remove experimental.http3 from the static configuration before upgrading to 3.0; enable HTTP/3 on the entry points instead",
+        "operator": "forbid_predicate_value",
+        "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+        "subject": {
+          "component": "pkg:github/traefik/traefik",
+          "from": "2.11.0",
+          "to": "3.0.0"
+        }
+      }
+    },
+    {
+      "description": "Traefik 3.0 removed the Marathon provider. Only its static configuration is checked; every other provider and setting is not checked.",
+      "project": "traefik",
+      "requiredFacts": [
+        {
+          "component": "pkg:github/traefik/traefik",
+          "description": "Whether the current static configuration Traefik reads (arguments, environment or file) configures the Marathon provider.",
+          "enumTokens": null,
+          "id": "component.traefik.marathon_provider_configured",
+          "side": "current",
+          "type": "bool"
+        }
+      ],
+      "rule": {
+        "condition": {
+          "boolValue": true,
+          "component": "pkg:github/traefik/traefik",
+          "factId": "component.traefik.marathon_provider_configured",
+          "side": "current"
+        },
+        "crossing": {
+          "change": {
+            "basis": "REMOVED_IN_RELEASE",
+            "sourceId": "migration-v2-to-v3",
+            "version": "3.0.0"
+          },
+          "horizon": {
+            "basis": "REVIEWED_THROUGH_MINOR_LINE",
+            "lt": "3.1.0",
+            "sourceId": "migration-v2-to-v3"
+          }
+        },
+        "evidence": {
+          "reviewedAt": "2026-12-25T13:45:00Z",
+          "sources": [
+            {
+              "contentDigest": "sha256:74e08bc87289852ae4e98325bf5042c63001b3b5f3af2b04e3b27e90dfe63f7a",
+              "endLine": 416,
+              "id": "migration-v2-to-v3",
+              "revision": "d99d2f95e66a28ee8180634dc80fdf13ba68c62a",
+              "startLine": 392,
+              "url": "https://github.com/traefik/traefik/blob/d99d2f95e66a28ee8180634dc80fdf13ba68c62a/docs/content/migration/v2-to-v3.md"
+            }
+          ],
+          "state": "active",
+          "validUntil": "2027-03-23T12:00:00Z"
+        },
+        "id": "traefik.marathon-provider-removed.3-0",
+        "nextAction": "Remove the Marathon provider from the static configuration and move its routes to a supported provider before upgrading to 3.0",
+        "operator": "forbid_predicate_value",
+        "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+        "subject": {
+          "component": "pkg:github/traefik/traefik",
+          "from": "2.11.0",
+          "to": "3.0.0"
+        }
       }
     },
     {
