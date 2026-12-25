@@ -99,7 +99,7 @@ supply (not whole manifests).
 prufyx catalog cncf                              # list projects
 prufyx catalog checks --project SLUG --from X --to Y   # rules, command and input each reads
 prufyx check cncf --project SLUG --help          # that project's input flags
-prufyx check cncf --project SLUG --input input.json --now 2026-10-18T00:00:00Z
+prufyx check cncf --project SLUG --input input.json --now 2026-12-25T00:00:00Z
 ```
 
 The last line is the generic route. For projects such as etcd the input file
@@ -180,7 +180,7 @@ versions, name the versions you will really install, in order:
 
 ```sh
 prufyx check cncf --project falco --input input.json \
-  --via 0.36.2,0.37.0 --now 2026-11-20T00:00:00Z
+  --via 0.36.2,0.37.0 --now 2026-12-25T00:00:00Z
 ```
 
 Each hop (`current -> 0.36.2`, `0.36.2 -> 0.37.0`, `0.37.0 -> proposed`) is
