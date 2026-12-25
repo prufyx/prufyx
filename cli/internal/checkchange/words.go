@@ -18,7 +18,7 @@ const (
 	foreignFlag = `--(?:old|new|old-again|new-again|renders-include-crds|plain-files|rendered-for|project-image|require-basis|option-records|kubernetes-not-stated)\b`
 	// theirRenders is the advice to look at two renders the reader gave. Here
 	// the user gave none.
-	theirRenders = `your two renders`
+	theirRenders = `your two renders|render the installed version twice`
 	ownStep      = "check this by hand, or render both versions yourself and give them to prufyx compare"
 )
 
