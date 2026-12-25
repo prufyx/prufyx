@@ -16,6 +16,7 @@ data.
 """
 
 import argparse
+import contextlib
 import fcntl
 import hashlib
 import importlib.util
@@ -60,20 +61,25 @@ THANOS = "quay.io/thanos/thanos"
 ARGOCD = "quay.io/argoproj/argocd"
 
 
-def program(repository, path, subs=("",), help="--help", version="--version", typed=""):
-    return {"repository": repository, "path": path, "subs": subs, "help": help, "version": version, "typed": typed}
+def program(repository, path, subs=("",), help="--help", version="--version", typed="", volumes=()):
+    return {"repository": repository, "path": path, "subs": subs, "help": help, "version": version, "typed": typed,
+            "volumes": volumes}
 
 
 # The only programs that are started. `typed` is an option with a value of a
 # kind, so that a value of another kind shows that the option was read.
+# `volumes` are the only paths its image may declare as volumes: each gets a
+# writable disk on which things can also be executed.
 PROGRAMS = {
     "thanos": program(THANOS, "/bin/thanos",
                       subs=("query", "sidecar", "store", "rule", "compact", "receive", "query-frontend"),
                       typed="http-grace-period"),
-    "prometheus": program("quay.io/prometheus/prometheus", "/bin/prometheus", typed="web.max-connections"),
+    "prometheus": program("quay.io/prometheus/prometheus", "/bin/prometheus", typed="web.max-connections",
+                          volumes=("/prometheus",)),
     "cortex": program("quay.io/cortexproject/cortex", "/bin/cortex", help="-help", version="-version",
                       typed="server.http-listen-port"),
-    "alertmanager": program("quay.io/prometheus/alertmanager", "/bin/alertmanager", typed="data.retention"),
+    "alertmanager": program("quay.io/prometheus/alertmanager", "/bin/alertmanager", typed="data.retention",
+                            volumes=("/alertmanager",)),
     "argocd-server": program(ARGOCD, "/usr/local/bin/argocd-server", typed="port"),
     "argocd-repo-server": program(ARGOCD, "/usr/local/bin/argocd-repo-server", typed="port"),
     "argocd-application-controller": program(ARGOCD, "/usr/local/bin/argocd-application-controller",
@@ -84,7 +90,7 @@ PROGRAMS = {
                                     typed="processors-count"),
     "vault": program("docker.io/hashicorp/vault", "/bin/vault", subs=("server", "agent", "proxy"),
                      help="-help", version="-version", typed="log-rotate-max-files"),
-    "traefik": program("ghcr.io/traefik/traefik", "/traefik", typed="ping.terminatingstatuscode"),
+    "traefik": program("ghcr.io/traefik/traefik", "/traefik", typed="ping.terminatingstatuscode", volumes=("/tmp",)),
     "prometheus-operator": program("quay.io/prometheus-operator/prometheus-operator", "/bin/operator",
                                    typed="kubelet-endpoints"),
     "prometheus-config-reloader": program("quay.io/prometheus-operator/prometheus-config-reloader",
@@ -366,8 +372,11 @@ def inspect(ref):
     return json.loads(done.stdout)[0]
 
 
-def checked_image(found, digest, platform=PLATFORM):
+def checked_image(found, digest, platform=PLATFORM, volumes=()):
     """The start settings of a pulled image that may be started."""
+    declared = (found.get("Config") or {}).get("Volumes") or {}
+    if not isinstance(declared, dict) or set(declared) - set(volumes):
+        raise NoObservation("the image declares a volume that is not listed for this program")
     if found.get("Os") != "linux" or found.get("Architecture") != architecture_of(platform):
         raise NoObservation("not a %s image" % platform)
     if not any(item.endswith("@" + digest) for item in found.get("RepoDigests") or ()):
@@ -567,13 +576,40 @@ def resolved_digest(runner, repository, reference, cache, platform=PLATFORM):
     return digest
 
 
+@contextlib.contextmanager
+def image_here(runner, ref, keep, pulled, record, held):
+    """The image for as long as it is used.
+
+    One that this call had to pull is removed again, unless `keep`: a program
+    with many releases would otherwise fill the disk. One that was here stays.
+    """
+    handle = None
+    if held is not None:
+        handle = hold(ref)
+        held.append(handle)
+    new = runner.pull(ref)
+    try:
+        if new:
+            pulled.append(ref)
+            if record:
+                with open(record, "a", encoding="ascii") as noted:
+                    noted.write(ref + "\n")
+        yield
+    finally:
+        if new and not keep:
+            if handle:
+                handle.close()
+            remove_unused(ref)
+
+
 def measure(runner, rows, out, report, pulled, observed_only=None, record=None, cache=None, part=None,
-            held=None, using=None, platform=PLATFORM):
+            held=None, using=None, platform=PLATFORM, keep=False):
     """Observations of the listed releases; what gets none is in the report.
 
     Every listed release has its help read, since names come from all of them;
     `observed_only` limits which releases are then started further. Each pulled
-    image is also noted in the file `record`.
+    image is also noted in the file `record`. Without `keep` an image is removed
+    after its help is read and pulled again to be started further.
     """
     spent, ready = {}, {}
     for name, release, reference in rows:
@@ -581,19 +617,13 @@ def measure(runner, rows, out, report, pulled, observed_only=None, record=None, 
         try:
             digest = resolved_digest(runner, spec["repository"], reference, cache, platform)
             ref = "%s@%s" % (spec["repository"], digest)
-            if held is not None:
-                held.append(hold(ref))
             if using:
                 with open(using, "a", encoding="ascii") as handle:
                     handle.write(ref + "\n")
-            if runner.pull(ref):
-                pulled.append(ref)
-                if record:
-                    with open(record, "a", encoding="ascii") as handle:
-                        handle.write(ref + "\n")
-            start = checked_image(inspect(ref), digest, platform)
-            run = Docker(runner, ref, spec, spent)
-            helps = {sub: read_help(runner, run, sub.split(), spec["help"]) for sub in spec["subs"]}
+            with image_here(runner, ref, keep, pulled, record, held):
+                start = checked_image(inspect(ref), digest, platform, spec["volumes"])
+                run = Docker(runner, ref, spec, spent)
+                helps = {sub: read_help(runner, run, sub.split(), spec["help"]) for sub in spec["subs"]}
         except (NoObservation, RuntimeError, subprocess.TimeoutExpired) as error:
             report.append({"program": name, "release": release, "observed": False, "why": str(error)[:200]})
             continue
@@ -612,9 +642,11 @@ def measure(runner, rows, out, report, pulled, observed_only=None, record=None, 
             for other in sorted((r for r in listed if version_key(r) < version_key(release)), key=version_key):
                 dashes[sub].update({n: info["dash"] for n, info in ready[(name, other)][3][sub]["names"].items()})
         try:
-            observed = observe(runner, run, spec, helps, candidates, leaving, dashes)
+            with image_here(runner, run.ref, keep, pulled, record, held):
+                checked_image(inspect(run.ref), digest, platform, spec["volumes"])
+                observed = observe(runner, run, spec, helps, candidates, leaving, dashes)
             write(out, document(name, release, digest, start, observed, platform))
-        except (NoObservation, subprocess.TimeoutExpired) as error:
+        except (NoObservation, RuntimeError, subprocess.TimeoutExpired) as error:
             report.append({"program": name, "release": release, "observed": False, "why": str(error)[:200]})
             continue
         report.append({"program": name, "release": release, "observed": True, "seconds": round(spent.get(run.ref, 0))})
@@ -662,7 +694,7 @@ def main(argv=None):
             try:
                 measure(runner, rows, args.out, report, pulled,
                         set(args.observe.split(",")) if args.observe else None, args.pulled, args.resolved,
-                        args.every_name, held, args.used, args.platform)
+                        args.every_name, held, args.used, args.platform, args.keep)
             except runner.Stop as error:
                 raise Refuse(str(error))
             finally:
