@@ -546,7 +546,9 @@ Velero goes one minor at a time; a way is named into 1.17, 1.18 and 1.19, from
 1.15 or later. For any other Velero target or source that skips a minor, and
 for a change of major that no pinned page describes, the answer says only that
 the step could not be confirmed and to read the upgrade notes. Into Crossplane
-2 only 1.20 goes.
+2 only 1.20 goes. External Secrets Operator older than 0.16.0 cannot go to 3.x in
+one step: upstream says it must upgrade to 2.x first. Upstream only recommends
+one minor at a time, so `scan` refuses no other step of that project.
 
 `scan` also names the upgrade order limit of a project it has no
 custom-resource table for, such as etcd and Harbor.

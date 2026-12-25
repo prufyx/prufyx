@@ -17,9 +17,12 @@ import (
 // projects that list does not hold. Both only tighten an answer.
 
 const (
-	longhornComponent   = "pkg:github/longhorn/longhorn"
-	veleroComponent     = "pkg:github/velero-io/velero"
-	crossplaneComponent = "pkg:github/crossplane/crossplane"
+	longhornComponent        = "pkg:github/longhorn/longhorn"
+	veleroComponent          = "pkg:github/velero-io/velero"
+	crossplaneComponent      = "pkg:github/crossplane/crossplane"
+	externalSecretsComponent = "pkg:github/external-secrets/external-secrets"
+
+	externalSecretsTo3 = "https://github.com/external-secrets/external-secrets/blob/bc543332d900/docs/guides/migration-3.0.md#L72"
 
 	longhornOneMinor     = "https://github.com/longhorn/website/blob/8883028578bd/content/docs/1.13.1/deploy/upgrade/_index.md#L14"
 	veleroUpgradePages   = "https://github.com/vmware-tanzu/velero/blob/2257ad89c910/site/content/docs/"
@@ -82,6 +85,8 @@ func refusedStep(component, from, to string) (stepRefusal, bool) {
 		name = "Velero"
 	case crossplaneComponent:
 		name, source = "Crossplane", crossplaneOneMinor
+	case externalSecretsComponent:
+		name, source = "External Secrets Operator", externalSecretsTo3
 	default:
 		return stepRefusal{}, false
 	}
@@ -90,6 +95,9 @@ func refusedStep(component, from, to string) (stepRefusal, bool) {
 	if !okFrom || !okTo {
 		// A version that cannot be compared is never taken as allowed.
 		return stepRefusal{sentence: "This step could not be compared with the upgrade limit of " + name + "; read its upgrade notes.", source: source}, true
+	}
+	if component == externalSecretsComponent {
+		return externalSecretsStep(name, from, to, f, t)
 	}
 	// Across majors only Crossplane 1 to 2 has a pinned way.
 	if f[0] != t[0] && !(component == crossplaneComponent && t[0] == 2 && f[0] <= 1) {
@@ -140,6 +148,21 @@ func refusedStep(component, from, to string) (stepRefusal, bool) {
 		way = "every minor from " + through[0] + " to " + through[len(through)-1]
 	}
 	return stepRefusal{sentence: "The direct step from " + from + " to " + to + " is not allowed by " + name + "; go through " + way + " first.", source: source}, true
+}
+
+// externalSecretsStep holds the one limit upstream states for External Secrets
+// Operator: a release older than 0.16.0 must upgrade to 2.x before 3.0. Upgrading
+// one minor at a time is only recommended there, so it refuses nothing.
+func externalSecretsStep(name, from, to string, f, t [3]int) (stepRefusal, bool) {
+	below016 := f[0] == 0 && f[1] < 16
+	switch {
+	case !below016 || t[0] < 3:
+		return stepRefusal{}, false
+	case t[0] > 3:
+		// The pinned page speaks of 3.0 only.
+		return unconfirmedStep(name, from, to, ""), true
+	}
+	return stepRefusal{sentence: "The direct step from " + from + " to " + to + " is not allowed by " + name + "; a release older than 0.16.0 must upgrade to 2.x first.", source: externalSecretsTo3}, true
 }
 
 // minorLines are the lines major.first up to, not including, major.end. A very
