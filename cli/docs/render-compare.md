@@ -213,19 +213,21 @@ standard error say "nothing was compared". That is the case when something
 differs, or was not read, and no check held an object that changes against the
 other side, by its fields, its definition or a program rule: for a change of
 custom resources only, also beside objects that stay the same, or with no object
-that both sides write. An object that does not change, the list of images and
-what one side alone holds do not count. Two sides that were read in full and in
-which nothing differs were compared. When nothing was compared, the JSON report
-holds `"nothingCompared": true`, under `comparison` in the folder form; otherwise
-the field is absent.
+that both sides write. An object that does not change, a Secret whose data
+differs (no check reads it), the list of images and what one side alone holds do
+not count. Two sides that were read in full and in which nothing differs were
+compared. When nothing was compared, the JSON report holds
+`"nothingCompared": true`, under `comparison` in the folder form; otherwise the
+field is absent.
 
 The report names objects, field paths, line numbers, image references and the names of environment variables and ConfigMap entries.
 Of your values the report prints only those of the list above.
 `--redact` leaves changed values out, replaces names,
 namespaces, images, file names and entry names with digests;
-field paths stay, with the names you chose in them (map entries such as data,
-label and annotation keys) replaced too. Flag and variable names are digests as
-well, and in a custom resource only `spec` or `status` and the image field stay.
+field paths stay, with the names you chose in them (schema properties, map keys
+such as data, label and annotation keys) left out, not as digests: a digest of a
+short name can be guessed. Flag and variable names are digests, and in a custom
+resource only `spec` or `status` and the image field stay.
 The kinds and API groups of custom resources are written as they are.
 
 ## A program compare has no rule for

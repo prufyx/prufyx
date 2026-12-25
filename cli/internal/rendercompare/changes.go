@@ -504,14 +504,14 @@ func (c *comparison) differences() differences {
 		}
 		// The documents hold no payload of a Secret; only one written the same
 		// in both is left out of what was not seen.
-		if key.group == "" && key.kind == "Secret" && !intake.SameSecretPayload(c.old.raw, c.next.raw, key.namespace, key.name) {
+		dataDiffers := key.group == "" && key.kind == "Secret" && !intake.SameSecretPayload(c.old.raw, c.next.raw, key.namespace, key.name)
+		if dataDiffers {
 			out.secrets++
-			// The object changes, though no copy of it shows that.
-			out.changed[key] = true
 		}
 		was, is := c.stable(key, old, next)
-		// Before images are taken out of the two copies below.
-		if !reflect.DeepEqual(was, is) {
+		// Before images are taken out of the two copies below. A Secret whose
+		// data differs does not count as compared: no check reads the data.
+		if !dataDiffers && !reflect.DeepEqual(was, is) {
 			out.changed[key] = true
 		}
 		if isWorkload(old) && isWorkload(next) {
