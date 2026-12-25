@@ -117,6 +117,8 @@ jobs:
           "${RUNNER_TEMP}/prufyx-maintainer" evidence repin \
             --rules cli/internal/cncfcheck/data/rules.json \
             --rules cli/internal/projectcheck/data/rules.json \
+            --chart-sources cli/internal/chartidentity/data/chart-sources.json \
+            --chart-sources-out "${RUNNER_TEMP}/chart-sources.next.json" \
             --baseline release-line \
             "${baselines[@]}" \
             --output "${RUNNER_TEMP}/worklist.json"
@@ -222,6 +224,13 @@ jobs:
           mkdir -p "${bundle}/files"
           cp "${out}/statement.json" "${out}/rules.next.json" "${out}/summary.txt" "${bundle}/files/"
           cp "${RUNNER_TEMP}/worklist.json" "${bundle}/files/worklist.json"
+          # Only a table that differs from the one checked out is carried; the
+          # tool writes the input bytes back when no row was renewed.
+          if cmp -s "${root}/cli/internal/chartidentity/data/chart-sources.json" "${RUNNER_TEMP}/chart-sources.next.json"; then
+            echo "chart-sources: no row renewed; the table is not carried."
+          else
+            cp "${RUNNER_TEMP}/chart-sources.next.json" "${bundle}/files/chart-sources.next.json"
+          fi
           count="$(jq -r '.rules | length' "${bundle}/files/statement.json")"
           case "${count}" in ''|*[!0-9]*|0) echo "The statement renews no rules."; exit 1 ;; esac
           if [ "${count}" -gt "${N}" ]; then echo "The statement renews ${count} rules, over the limit ${N}."; exit 1; fi
@@ -535,6 +544,12 @@ jobs:
           add "${dir}/chain/${stem}.statement.json" "${prepared}/statement.json"
           add "${dir}/chain/${stem}.statement.sig.json" "${signed}"
           add "${dir}/worklists/${stem}.worklist.json" "${prepared}/worklist.json"
+          # The renewed chart-source table rides with the statement but is
+          # not covered by its signature: it is added only when prepare found
+          # a changed one, at its fixed path.
+          if [ -f "${prepared}/chart-sources.next.json" ]; then
+            add "cli/internal/chartidentity/data/chart-sources.json" "${prepared}/chart-sources.next.json"
+          fi
 
           base_tree="$(gh api "repos/${GITHUB_REPOSITORY}/git/commits/${base}" --jq '.tree.sha')"
           tree="$(jq -s --arg b "${base_tree}" '{base_tree: $b, tree: .}' "${entries}" \
@@ -552,7 +567,7 @@ jobs:
             echo
             echo "Automated renewal of ${count} reviewed rules of the ${pack} pack, statement ${stem}. Each rule's evidence re-derives cleanly on its own release line; no drifted, ranged or latest-only rule is included."
             echo
-            echo "The statement is signed by the automation role. The knowledge gate re-derives every citation independently and decides; this pull request changes only the pack, its statement chain and the retained worklist."
+            echo "The statement is signed by the automation role. The knowledge gate re-derives every rule citation independently and decides. This pull request changes the pack, its statement chain and the retained worklist; when the prepared files hold a renewed chart-source table, it also carries that table at its fixed path. The statement does not cover the chart-source table: its renewed rows are recorded in the retained worklist (\`chartSources\`), each repinned only where its cited span is byte-identical at a newer commit of the same release line, with no row added, removed or moved and no cited line span changed."
           } > "${body}"
           if ! url="$(gh api -X POST "repos/${GITHUB_REPOSITORY}/pulls" \
             -f "title=evidence: automated renewal of ${count} rules (${pack})" \

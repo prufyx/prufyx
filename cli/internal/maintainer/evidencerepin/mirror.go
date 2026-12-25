@@ -429,13 +429,17 @@ type mirrorWantsCollector struct {
 func newMirrorWantsCollector(citations []Citation) *mirrorWantsCollector {
 	c := &mirrorWantsCollector{pinned: map[string]map[string]bool{}, wants: map[string]map[string]bool{}}
 	for _, citation := range citations {
-		key := mirrorRepoName(citation.Owner, citation.Repo) + "\x00" + citation.Path
-		if c.pinned[key] == nil {
-			c.pinned[key] = map[string]bool{}
-		}
-		c.pinned[key][citation.OldCommit] = true
+		c.addPinned(citation.Owner, citation.Repo, citation.OldCommit, citation.Path)
 	}
 	return c
+}
+
+func (c *mirrorWantsCollector) addPinned(owner, repo, commit, path string) {
+	key := mirrorRepoName(owner, repo) + "\x00" + path
+	if c.pinned[key] == nil {
+		c.pinned[key] = map[string]bool{}
+	}
+	c.pinned[key][commit] = true
 }
 
 func (c *mirrorWantsCollector) add(repo, commit, path string) {
@@ -536,14 +540,22 @@ func BuildMirrorWorklistWithOptions(ctx context.Context, citations []Citation, p
 	notes := mirrorNotes{}
 	filtered := filterCitations(citations, projects, limit)
 	wants := newMirrorWantsCollector(filtered)
+	worklist, err := buildMirrorWorklistWithCollector(ctx, citations, projects, limit, src, now, maxAge, progress, baselineMode, buildOpts, notes, wants)
+	if err != nil {
+		return Worklist{}, MirrorWants{}, err
+	}
+	return worklist, wants.render(), nil
+}
+
+func buildMirrorWorklistWithCollector(ctx context.Context, citations []Citation, projects []string, limit int, src MirrorSource, now func() time.Time, maxAge time.Duration, progress io.Writer, baselineMode string, buildOpts BuildOptions, notes mirrorNotes, wants *mirrorWantsCollector) (Worklist, error) {
 	api := newMirrorAPIFetcher(src, notes)
 	blobs := &mirrorBlobFetcher{src: src, notes: notes, wants: wants}
 	worklist, err := BuildWorklistWithOptions(ctx, citations, projects, limit, newState(), api, blobs, now, maxAge, progress, baselineMode, buildOpts)
 	if err != nil {
-		return Worklist{}, MirrorWants{}, err
+		return Worklist{}, err
 	}
 	annotateMirrorWorklist(&worklist, src, notes, now(), maxAge)
-	return worklist, wants.render(), nil
+	return worklist, nil
 }
 
 var mirrorLimitations = []string{
