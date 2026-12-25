@@ -2,6 +2,8 @@
 
 package updaterender
 
+import "strings"
+
 const (
 	stepByHand   = "check this change by hand, or render both versions yourself and give them to prufyx compare"
 	stepOneStep  = "make the change one request per version step, with nothing else in the files the render reads"
@@ -59,6 +61,9 @@ var nextSteps = map[string]string{
 func NextStep(reason string) string {
 	if step, ok := nextSteps[reason]; ok {
 		return step
+	}
+	if strings.HasPrefix(reason, reasonConfigMap) {
+		return stepBothSide
 	}
 	return stepByHand
 }
