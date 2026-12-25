@@ -35,8 +35,9 @@ func TestCheckChangeWithoutTargetVersion(t *testing.T) {
 				if got := strings.Count(report, notStated); got != 1 {
 					t.Errorf("%s: the line is there %d times\n%s", format, got, report)
 				}
-				if strings.Contains(stderr, "nothing was compared") {
-					t.Errorf("%s: nothing was compared\n%s", format, report)
+				// No check holds what changes without the version, and that is said.
+				if !strings.Contains(stderr, "nothing was compared") {
+					t.Errorf("%s: it does not say that nothing was compared\n%s\n%s", format, report, stderr)
 				}
 				c.noTraces(t, report, stderr)
 			}
