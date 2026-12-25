@@ -5,13 +5,14 @@ package communityapp
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
 
 // The example output in custom-resources.md is what the program prints for the
-// manifests and the command above it. The line that names the knowledge
-// revision is left out: it changes with every knowledge release.
+// manifests and the command above it. The knowledge revision is left out of
+// the comparison: it changes with every knowledge release.
 func TestCustomResourcesDocExampleOutput(t *testing.T) {
 	t.Parallel()
 	raw, err := os.ReadFile(filepath.Join("..", "..", "docs", "custom-resources.md"))
@@ -33,16 +34,16 @@ func TestCustomResourcesDocExampleOutput(t *testing.T) {
 	if code != ExitBlocked || stderr != "" {
 		t.Fatalf("code=%d stderr=%q", code, stderr)
 	}
+	revision := regexp.MustCompile(`(Knowledge: embedded )\S+(\. No network used\.)`)
 	stable := func(text string) string {
-		var lines []string
-		for _, line := range strings.Split(strings.TrimRight(text, "\n"), "\n") {
-			if !strings.Contains(line, "Knowledge: embedded") {
-				lines = append(lines, line)
-			}
-		}
-		return strings.Join(lines, "\n")
+		return revision.ReplaceAllString(strings.TrimRight(text, "\n"), "${1}REVISION${2}")
 	}
 	if stable(stdout) != stable(shown) {
 		t.Fatalf("the page shows:\n%s\nthe program prints:\n%s", stable(shown), stable(stdout))
+	}
+	// Only the revision is left out: another source count is still a mismatch.
+	other := regexp.MustCompile(`\d+ cited upstream`).ReplaceAllString(shown, "999 cited upstream")
+	if other == shown || stable(stdout) == stable(other) {
+		t.Fatal("the source count of the footer is not compared")
 	}
 }
