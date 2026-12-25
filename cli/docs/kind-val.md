@@ -865,7 +865,9 @@ For each claim, in this order:
    rolled back. A refusal of the chart or of its values is `helm-rejected`; a
    refusal of the server is `apply-rejected` with the reason and object it
    named, `deterministic` only for the four reasons of the contract with an
-   object. A release that is not ready in the budget is `failed`.
+   object. A permission refusal (`is forbidden`) or an admission denial is
+   `error`: it says nothing of the release. A release that is not ready in the
+   budget is `failed`.
 7. **To side.** Stable readiness again; the after-seeds are created and each
    is a `create-after` probe; the probes at `to`; a last reading of the
    workloads. A probe that is refused or finds nothing is asked up to three

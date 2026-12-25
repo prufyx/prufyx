@@ -165,10 +165,17 @@ func kubectlReason(msg string) string {
 // serverReasonRef is the reason in "Error from server (Invalid)".
 var serverReasonRef = regexp.MustCompile(`Error from server \(([A-Za-z]+)\)`)
 
+// notAllowed are the words of a refusal for who asked (is forbidden) or by an
+// admission check. A field the server does not let change reads "Forbidden:"
+// inside an "is invalid" message and is none of these.
+var notAllowed = regexp.MustCompile(`is forbidden|denied the request|denied request`)
+
 // classifyHelm reads the exit and the message of an install or an upgrade.
-// The first match of this order wins: nothing was sent because helm refused
-// the chart or its values; the server refused an object; the release did not
-// come ready in the budget; anything else is no answer.
+// The first match of this order wins: the server was not reached; a webhook
+// could not be called; the release did not come ready in the budget; who asked
+// or an admission check was refused, which is no answer about the release; the
+// server refused an object; nothing was sent because helm refused the chart or
+// its values; anything else is no answer.
 func classifyHelm(exit int, stderr string) helmOutcome {
 	msg := strings.TrimSpace(stderr)
 	if exit == 0 {
@@ -183,10 +190,10 @@ func classifyHelm(exit int, stderr string) helmOutcome {
 		o.Kind, o.Reason = helmServerRefused, "InternalError"
 	case strings.Contains(msg, "timed out waiting for the condition") || strings.Contains(msg, "context deadline exceeded"):
 		o.Kind = helmTimedOut
+	case notAllowed.MatchString(msg):
+		o.Kind = helmError
 	case strings.Contains(msg, "is invalid"):
 		o.Kind, o.Reason = helmServerRefused, "Invalid"
-	case strings.Contains(msg, "is forbidden") || strings.Contains(msg, "denied the request"):
-		o.Kind, o.Reason = helmServerRefused, "Forbidden"
 	case strings.Contains(msg, "Error from server"):
 		o.Kind, o.Reason = helmServerRefused, "Rejected"
 		if m := serverReasonRef.FindStringSubmatch(msg); m != nil {

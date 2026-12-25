@@ -42,7 +42,12 @@
 # OBSERVE (answer "observe"): the step is installed, seeded and upgraded like any other, judged by this script without
 # the harness controls, and only says what happened: objects kept or lost, controller ready or not, served versions
 # removed, the error. It compares with nothing, so it is never "agree" or "disagree". What stops before the upgrade is
-# "could not run" as for any step.
+# "could not run" as for any step, and so is an upgrade refused for a cause that says nothing of it (NOT_A_BREAK).
+#
+# A REFUSED UPGRADE judged by this script is "disagree" only for a removed stored version, or when the API server says of
+# an object the release ships "field is immutable", "is invalid: spec" or "updates to statefulset spec for fields other
+# than", and nothing in the message is in NOT_A_BREAK (a wait, a webhook or admission, a permission, a missing kind or
+# object, another operation, a connection, a pull). Any other refusal is "could not run".
 #
 # A chart step runs `kindval hop` (install, sample objects, `helm upgrade`, probes, controls) and `kindval evaluate`;
 # kind_step_compare.sh reads that outcome. A manifest step is server-side applied, old then new, and judged here.
@@ -439,6 +444,20 @@ PULL = re.compile(r"toomanyrequests|too many requests|pull rate limit|failed to 
 RATE = re.compile(r"toomanyrequests|too many requests|pull rate limit|rate limit exceeded|"
                   r"(?:HTTP(?:/[\d.]+)?|status(?: code)?:?) *429\b", re.I)
 
+# causes of a refused upgrade that say nothing of the release: one of them anywhere in the message and nothing counts
+NOT_A_BREAK = re.compile(
+    r"deadline ?exceeded|timed out|i/o timeout|TLS handshake|"
+    r"failed calling webhook|failed to call webhook|admission webhook|denied the request|denied request|is forbidden|"
+    r"no matches for kind|ensure CRDs are installed|resource mapping not found|could not find the requested resource|"
+    r"another operation|connection refused|connection reset|unable to connect|no such host|\bEOF\b|"
+    r"currently unable to handle|not ?found|" + PULL.pattern + "|" + RATE.pattern, re.I)
+# the wait of helm or kubectl itself: an observed step keeps it, kind_queue.timed_out reads it
+OWN_WAIT = re.compile(r"FAILED: (?:client rate limiter Wait returned an error: )?context deadline exceeded|"
+                      r"timed out waiting for the condition")
+# the object a refusal names, and the words after it that make it a break
+REFUSED = re.compile(r'\b([A-Z][A-Za-z0-9]*)(?:\.[a-z0-9.-]+)? "([^"]+)" is invalid:')
+BREAK = re.compile(r"field is immutable|updates to statefulset spec for fields other than|\A\s*(?:\[|\*\s*)?spec\b")
+
 def listed(kind):
     try:
         r = subprocess.run(["kubectl", "--kubeconfig", kubeconfig, "get", kind, "-A", "-o", "json"],
@@ -568,6 +587,39 @@ def documented_before(before):
         if r.returncode:
             end("could not run", "the documented step before the upgrade did not complete: " + r.stderr)
     print("run before the upgrade, as %s has it" % before["source"])
+
+# (kind, name) of what the two releases ship; what cannot be read is not in it
+def release_objects():
+    if method == "manifest":
+        paths = [tmp + "/from.yaml", tmp + "/to.yaml"]
+    else:  # revision 1 is the old release, the latest the one that was refused
+        paths = []
+        for number, revision in enumerate((["--revision", "1"], [])):
+            r = helm("get", "manifest", step["release"], "--namespace", ns, *revision)
+            if not r.returncode:
+                paths.append(tmp + "/refused-%d.yaml" % number)
+                with open(paths[-1], "w") as f:
+                    f.write(r.stdout)
+    found = set()
+    for path in paths:
+        r = kubectl("create", "--dry-run=client", "-f", path, "-o", "json")
+        if not r.returncode:
+            found |= {(o.get("kind"), o.get("metadata", {}).get("name")) for o in objects(r.stdout)}
+    return found
+
+# what a refused upgrade says against the release, or ""
+def broken(stderr):
+    if NOT_A_BREAK.search(stderr):
+        return ""
+    named, ships = list(REFUSED.finditer(stderr)), None
+    for i, m in enumerate(named):
+        said = stderr[m.end():named[i + 1].start() if i + 1 < len(named) else len(stderr)]
+        if not BREAK.search(said):
+            continue
+        ships = release_objects() if ships is None else ships
+        if (m.group(1), m.group(2)) in ships:
+            return "%s %s is invalid: %s" % (m.group(1), m.group(2), said)
+    return ""
 
 def install(side):
     if method == "manifest":
@@ -781,11 +833,16 @@ try:
     r = install("to")
     error = ""
     if r.returncode and observe:
-        error = "upgrade refused: " + (" ".join(r.stderr.split()) or "no message")
+        if NOT_A_BREAK.search(OWN_WAIT.sub("", r.stderr)):
+            end("could not run", "upgrade apply refused: " + r.stderr)
+        error ="upgrade refused: " + (" ".join(r.stderr.split()) or "no message")
     elif r.returncode:
         if "storedVersions" in r.stderr:
             end("disagree", "a definition with a removed stored version was refused: " + r.stderr)
-        end("could not run", "upgrade apply refused: " + r.stderr)
+        why = broken(r.stderr)
+        if why:
+            end("disagree", "the upgrade was refused for an object of the release: " + why)
+        end("could not run","upgrade apply refused: " + r.stderr)
     if method == "chart" and not error:
         shipped = shipped_by("to")
     if shipped and not error:
