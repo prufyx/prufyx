@@ -65,6 +65,10 @@ def read(runner, found, typed):
     def controlled(spelled):
         return knows and invented(spelled)[2][0]
 
+    def silent(got):
+        """Ended by the time limit or a kill (137) with nothing said: it shows nothing."""
+        return got[0] in (None, 137) and not got[1].strip()
+
     def refused(spelled, at):
         got = answer(spelled + forms[at])
         controls, shapes, says = invented(spelled)
@@ -75,7 +79,7 @@ def read(runner, found, typed):
 
     def verdict(spelled):
         got = answer(spelled)
-        if not controlled(spelled) or got is None or got[0] in (125, 126, 127):
+        if not controlled(spelled) or got is None or got[0] in (125, 126, 127) or silent(got):
             return "unknown", ""
         line = refused(spelled, 0)
         if line is not None:
@@ -90,7 +94,7 @@ def read(runner, found, typed):
             return False
         for form in forms:
             got = answer(spelled + form)
-            if got is None or got[0] in (125, 126, 127) or SAYS_UNKNOWN.search(got[1]) \
+            if got is None or got[0] in (125, 126, 127) or silent(got) or SAYS_UNKNOWN.search(got[1]) \
                     or runner.classify_start(spelled, got[0], got[1])[0] == "REFUSED":
                 return False
         return True
