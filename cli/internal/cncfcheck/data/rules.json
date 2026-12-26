@@ -22832,6 +22832,84 @@
       }
     },
     {
+      "description": "Target-only Thanos v0.42.5 argv constraint for one exact origin; it can only block, and does not claim a newly introduced break or prove whole-upgrade safety.",
+      "project": "thanos",
+      "requiredFacts": [
+        {
+          "component": "pkg:github/thanos-io/thanos",
+          "description": "Whether proposed literal Receive or Store argv retains the reviewed removed flag. Unresolved input remains unavailable.",
+          "enumTokens": null,
+          "id": "component.thanos.removed_subcommand_flags_present",
+          "side": "proposed",
+          "type": "bool"
+        }
+      ],
+      "rule": {
+        "appliesWhen": [
+          {
+            "boolValue": true,
+            "component": "pkg:github/thanos-io/thanos",
+            "factId": "component.thanos.removed_subcommand_flags_present",
+            "side": "proposed"
+          }
+        ],
+        "condition": {
+          "boolValue": true,
+          "component": "pkg:github/thanos-io/thanos",
+          "factId": "component.thanos.removed_subcommand_flags_present",
+          "side": "proposed"
+        },
+        "evidence": {
+          "reviewedAt": "2026-12-24T18:20:00Z",
+          "sources": [
+            {
+              "id": "thanos-v0-42-5-target-01-removed-flags",
+              "url": "https://github.com/thanos-io/thanos/blob/4f05efeeadbacdc6552d68ef0850b40317109b4f/CHANGELOG.md",
+              "revision": "4f05efeeadbacdc6552d68ef0850b40317109b4f",
+              "contentDigest": "sha256:cc4af66c83232a7fed6d2278bad37b5217ef830c84afc83b1d1e9650ec831bdc",
+              "startLine": 66,
+              "endLine": 68
+            },
+            {
+              "id": "thanos-v0-42-5-target-02-image-entrypoint",
+              "url": "https://github.com/thanos-io/thanos/blob/4f05efeeadbacdc6552d68ef0850b40317109b4f/Dockerfile",
+              "revision": "4f05efeeadbacdc6552d68ef0850b40317109b4f",
+              "contentDigest": "sha256:2c1a3e931891376e2a175c7b18ebc27aafd82f38b375a59e797baacd43eb2749",
+              "startLine": 1,
+              "endLine": 15
+            },
+            {
+              "id": "thanos-v0-42-5-target-03-receive-surface",
+              "url": "https://github.com/thanos-io/thanos/blob/4f05efeeadbacdc6552d68ef0850b40317109b4f/cmd/thanos/receive.go",
+              "revision": "4f05efeeadbacdc6552d68ef0850b40317109b4f",
+              "contentDigest": "sha256:b502bfb98d141326673754206623dbda98b6c23e72daee4d18cfed706aaa45c1",
+              "startLine": 1,
+              "endLine": 1175
+            },
+            {
+              "id": "thanos-v0-42-5-target-04-store-surface",
+              "url": "https://github.com/thanos-io/thanos/blob/4f05efeeadbacdc6552d68ef0850b40317109b4f/cmd/thanos/store.go",
+              "revision": "4f05efeeadbacdc6552d68ef0850b40317109b4f",
+              "contentDigest": "sha256:6722fdf515632f8d4a70ba2b10e3ccc43ea3915135697adae035b754c418875c",
+              "startLine": 1,
+              "endLine": 597
+            }
+          ],
+          "state": "active",
+          "validUntil": "2027-01-27T09:50:12Z"
+        },
+        "id": "thanos.receive-store-flags-target-argv.0-37-2-to-0-42-5",
+        "nextAction": "Remove the named Receive or Store argv flag, then separately review compaction, storage, and Thanos Query compatibility.",
+        "operator": "forbid_predicate_value",
+        "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+        "subject": {
+          "component": "pkg:github/thanos-io/thanos",
+          "from": "0.37.2",
+          "to": "0.42.5"
+        }
+      }
+    },
+    {
       "description": "Target-only Thanos v0.42.4 argv constraint for one exact origin; it does not claim a newly introduced break or prove whole-upgrade safety.",
       "project": "thanos",
       "requiredFacts": [
@@ -22898,6 +22976,84 @@
           "component": "pkg:github/thanos-io/thanos",
           "from": "0.38.0",
           "to": "0.42.4"
+        }
+      }
+    },
+    {
+      "description": "Target-only Thanos v0.42.5 argv constraint for one exact origin; it can only block, and does not claim a newly introduced break or prove whole-upgrade safety.",
+      "project": "thanos",
+      "requiredFacts": [
+        {
+          "component": "pkg:github/thanos-io/thanos",
+          "description": "Whether proposed literal Receive or Store argv retains the reviewed removed flag. Unresolved input remains unavailable.",
+          "enumTokens": null,
+          "id": "component.thanos.removed_subcommand_flags_present",
+          "side": "proposed",
+          "type": "bool"
+        }
+      ],
+      "rule": {
+        "appliesWhen": [
+          {
+            "boolValue": true,
+            "component": "pkg:github/thanos-io/thanos",
+            "factId": "component.thanos.removed_subcommand_flags_present",
+            "side": "proposed"
+          }
+        ],
+        "condition": {
+          "boolValue": true,
+          "component": "pkg:github/thanos-io/thanos",
+          "factId": "component.thanos.removed_subcommand_flags_present",
+          "side": "proposed"
+        },
+        "evidence": {
+          "reviewedAt": "2026-12-24T18:20:00Z",
+          "sources": [
+            {
+              "id": "thanos-v0-42-5-target-01-removed-flags",
+              "url": "https://github.com/thanos-io/thanos/blob/4f05efeeadbacdc6552d68ef0850b40317109b4f/CHANGELOG.md",
+              "revision": "4f05efeeadbacdc6552d68ef0850b40317109b4f",
+              "contentDigest": "sha256:cc4af66c83232a7fed6d2278bad37b5217ef830c84afc83b1d1e9650ec831bdc",
+              "startLine": 66,
+              "endLine": 68
+            },
+            {
+              "id": "thanos-v0-42-5-target-02-image-entrypoint",
+              "url": "https://github.com/thanos-io/thanos/blob/4f05efeeadbacdc6552d68ef0850b40317109b4f/Dockerfile",
+              "revision": "4f05efeeadbacdc6552d68ef0850b40317109b4f",
+              "contentDigest": "sha256:2c1a3e931891376e2a175c7b18ebc27aafd82f38b375a59e797baacd43eb2749",
+              "startLine": 1,
+              "endLine": 15
+            },
+            {
+              "id": "thanos-v0-42-5-target-03-receive-surface",
+              "url": "https://github.com/thanos-io/thanos/blob/4f05efeeadbacdc6552d68ef0850b40317109b4f/cmd/thanos/receive.go",
+              "revision": "4f05efeeadbacdc6552d68ef0850b40317109b4f",
+              "contentDigest": "sha256:b502bfb98d141326673754206623dbda98b6c23e72daee4d18cfed706aaa45c1",
+              "startLine": 1,
+              "endLine": 1175
+            },
+            {
+              "id": "thanos-v0-42-5-target-04-store-surface",
+              "url": "https://github.com/thanos-io/thanos/blob/4f05efeeadbacdc6552d68ef0850b40317109b4f/cmd/thanos/store.go",
+              "revision": "4f05efeeadbacdc6552d68ef0850b40317109b4f",
+              "contentDigest": "sha256:6722fdf515632f8d4a70ba2b10e3ccc43ea3915135697adae035b754c418875c",
+              "startLine": 1,
+              "endLine": 597
+            }
+          ],
+          "state": "active",
+          "validUntil": "2027-01-27T09:50:12Z"
+        },
+        "id": "thanos.receive-store-flags-target-argv.0-38-0-to-0-42-5",
+        "nextAction": "Remove the named Receive or Store argv flag, then separately review compaction, storage, and Thanos Query compatibility.",
+        "operator": "forbid_predicate_value",
+        "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+        "subject": {
+          "component": "pkg:github/thanos-io/thanos",
+          "from": "0.38.0",
+          "to": "0.42.5"
         }
       }
     },
@@ -22972,6 +23128,84 @@
       }
     },
     {
+      "description": "Target-only Thanos v0.42.5 argv constraint for one exact origin; it can only block, and does not claim a newly introduced break or prove whole-upgrade safety.",
+      "project": "thanos",
+      "requiredFacts": [
+        {
+          "component": "pkg:github/thanos-io/thanos",
+          "description": "Whether proposed literal Receive or Store argv retains the reviewed removed flag. Unresolved input remains unavailable.",
+          "enumTokens": null,
+          "id": "component.thanos.removed_subcommand_flags_present",
+          "side": "proposed",
+          "type": "bool"
+        }
+      ],
+      "rule": {
+        "appliesWhen": [
+          {
+            "boolValue": true,
+            "component": "pkg:github/thanos-io/thanos",
+            "factId": "component.thanos.removed_subcommand_flags_present",
+            "side": "proposed"
+          }
+        ],
+        "condition": {
+          "boolValue": true,
+          "component": "pkg:github/thanos-io/thanos",
+          "factId": "component.thanos.removed_subcommand_flags_present",
+          "side": "proposed"
+        },
+        "evidence": {
+          "reviewedAt": "2026-12-24T18:20:00Z",
+          "sources": [
+            {
+              "id": "thanos-v0-42-5-target-01-removed-flags",
+              "url": "https://github.com/thanos-io/thanos/blob/4f05efeeadbacdc6552d68ef0850b40317109b4f/CHANGELOG.md",
+              "revision": "4f05efeeadbacdc6552d68ef0850b40317109b4f",
+              "contentDigest": "sha256:cc4af66c83232a7fed6d2278bad37b5217ef830c84afc83b1d1e9650ec831bdc",
+              "startLine": 66,
+              "endLine": 68
+            },
+            {
+              "id": "thanos-v0-42-5-target-02-image-entrypoint",
+              "url": "https://github.com/thanos-io/thanos/blob/4f05efeeadbacdc6552d68ef0850b40317109b4f/Dockerfile",
+              "revision": "4f05efeeadbacdc6552d68ef0850b40317109b4f",
+              "contentDigest": "sha256:2c1a3e931891376e2a175c7b18ebc27aafd82f38b375a59e797baacd43eb2749",
+              "startLine": 1,
+              "endLine": 15
+            },
+            {
+              "id": "thanos-v0-42-5-target-03-receive-surface",
+              "url": "https://github.com/thanos-io/thanos/blob/4f05efeeadbacdc6552d68ef0850b40317109b4f/cmd/thanos/receive.go",
+              "revision": "4f05efeeadbacdc6552d68ef0850b40317109b4f",
+              "contentDigest": "sha256:b502bfb98d141326673754206623dbda98b6c23e72daee4d18cfed706aaa45c1",
+              "startLine": 1,
+              "endLine": 1175
+            },
+            {
+              "id": "thanos-v0-42-5-target-04-store-surface",
+              "url": "https://github.com/thanos-io/thanos/blob/4f05efeeadbacdc6552d68ef0850b40317109b4f/cmd/thanos/store.go",
+              "revision": "4f05efeeadbacdc6552d68ef0850b40317109b4f",
+              "contentDigest": "sha256:6722fdf515632f8d4a70ba2b10e3ccc43ea3915135697adae035b754c418875c",
+              "startLine": 1,
+              "endLine": 597
+            }
+          ],
+          "state": "active",
+          "validUntil": "2027-01-27T09:50:12Z"
+        },
+        "id": "thanos.receive-store-flags-target-argv.0-39-2-to-0-42-5",
+        "nextAction": "Remove the named Receive or Store argv flag, then separately review compaction, storage, and Thanos Query compatibility.",
+        "operator": "forbid_predicate_value",
+        "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+        "subject": {
+          "component": "pkg:github/thanos-io/thanos",
+          "from": "0.39.2",
+          "to": "0.42.5"
+        }
+      }
+    },
+    {
       "description": "Target-only Thanos v0.42.4 argv constraint for one exact origin; it does not claim a newly introduced break or prove whole-upgrade safety.",
       "project": "thanos",
       "requiredFacts": [
@@ -23042,6 +23276,318 @@
       }
     },
     {
+      "description": "Target-only Thanos v0.42.5 argv constraint for one exact origin; it can only block, and does not claim a newly introduced break or prove whole-upgrade safety.",
+      "project": "thanos",
+      "requiredFacts": [
+        {
+          "component": "pkg:github/thanos-io/thanos",
+          "description": "Whether proposed literal Receive or Store argv retains the reviewed removed flag. Unresolved input remains unavailable.",
+          "enumTokens": null,
+          "id": "component.thanos.removed_subcommand_flags_present",
+          "side": "proposed",
+          "type": "bool"
+        }
+      ],
+      "rule": {
+        "appliesWhen": [
+          {
+            "boolValue": true,
+            "component": "pkg:github/thanos-io/thanos",
+            "factId": "component.thanos.removed_subcommand_flags_present",
+            "side": "proposed"
+          }
+        ],
+        "condition": {
+          "boolValue": true,
+          "component": "pkg:github/thanos-io/thanos",
+          "factId": "component.thanos.removed_subcommand_flags_present",
+          "side": "proposed"
+        },
+        "evidence": {
+          "reviewedAt": "2026-12-24T18:20:00Z",
+          "sources": [
+            {
+              "id": "thanos-v0-42-5-target-01-removed-flags",
+              "url": "https://github.com/thanos-io/thanos/blob/4f05efeeadbacdc6552d68ef0850b40317109b4f/CHANGELOG.md",
+              "revision": "4f05efeeadbacdc6552d68ef0850b40317109b4f",
+              "contentDigest": "sha256:cc4af66c83232a7fed6d2278bad37b5217ef830c84afc83b1d1e9650ec831bdc",
+              "startLine": 66,
+              "endLine": 68
+            },
+            {
+              "id": "thanos-v0-42-5-target-02-image-entrypoint",
+              "url": "https://github.com/thanos-io/thanos/blob/4f05efeeadbacdc6552d68ef0850b40317109b4f/Dockerfile",
+              "revision": "4f05efeeadbacdc6552d68ef0850b40317109b4f",
+              "contentDigest": "sha256:2c1a3e931891376e2a175c7b18ebc27aafd82f38b375a59e797baacd43eb2749",
+              "startLine": 1,
+              "endLine": 15
+            },
+            {
+              "id": "thanos-v0-42-5-target-03-receive-surface",
+              "url": "https://github.com/thanos-io/thanos/blob/4f05efeeadbacdc6552d68ef0850b40317109b4f/cmd/thanos/receive.go",
+              "revision": "4f05efeeadbacdc6552d68ef0850b40317109b4f",
+              "contentDigest": "sha256:b502bfb98d141326673754206623dbda98b6c23e72daee4d18cfed706aaa45c1",
+              "startLine": 1,
+              "endLine": 1175
+            },
+            {
+              "id": "thanos-v0-42-5-target-04-store-surface",
+              "url": "https://github.com/thanos-io/thanos/blob/4f05efeeadbacdc6552d68ef0850b40317109b4f/cmd/thanos/store.go",
+              "revision": "4f05efeeadbacdc6552d68ef0850b40317109b4f",
+              "contentDigest": "sha256:6722fdf515632f8d4a70ba2b10e3ccc43ea3915135697adae035b754c418875c",
+              "startLine": 1,
+              "endLine": 597
+            }
+          ],
+          "state": "active",
+          "validUntil": "2027-01-27T09:50:12Z"
+        },
+        "id": "thanos.receive-store-flags-target-argv.0-40-1-to-0-42-5",
+        "nextAction": "Remove the named Receive or Store argv flag, then separately review compaction, storage, and Thanos Query compatibility.",
+        "operator": "forbid_predicate_value",
+        "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+        "subject": {
+          "component": "pkg:github/thanos-io/thanos",
+          "from": "0.40.1",
+          "to": "0.42.5"
+        }
+      }
+    },
+    {
+      "description": "Target-only Thanos v0.42.1 argv constraint for one exact origin; it can only block, and does not claim a newly introduced break or prove whole-upgrade safety.",
+      "project": "thanos",
+      "requiredFacts": [
+        {
+          "component": "pkg:github/thanos-io/thanos",
+          "description": "Whether proposed literal Receive or Store argv retains the reviewed removed flag. Unresolved input remains unavailable.",
+          "enumTokens": null,
+          "id": "component.thanos.removed_subcommand_flags_present",
+          "side": "proposed",
+          "type": "bool"
+        }
+      ],
+      "rule": {
+        "appliesWhen": [
+          {
+            "boolValue": true,
+            "component": "pkg:github/thanos-io/thanos",
+            "factId": "component.thanos.removed_subcommand_flags_present",
+            "side": "proposed"
+          }
+        ],
+        "condition": {
+          "boolValue": true,
+          "component": "pkg:github/thanos-io/thanos",
+          "factId": "component.thanos.removed_subcommand_flags_present",
+          "side": "proposed"
+        },
+        "evidence": {
+          "reviewedAt": "2026-12-24T18:20:00Z",
+          "sources": [
+            {
+              "id": "thanos-v0-42-1-target-01-removed-flags",
+              "url": "https://github.com/thanos-io/thanos/blob/0d38f5bccafd349fdb7cedf1490bb4ed180dedb0/CHANGELOG.md",
+              "revision": "0d38f5bccafd349fdb7cedf1490bb4ed180dedb0",
+              "contentDigest": "sha256:be886a0545699fb8182ff780b9f852021e9bc0feefd0acd57fd77be86fa5c97c",
+              "startLine": 50,
+              "endLine": 52
+            },
+            {
+              "id": "thanos-v0-42-1-target-02-image-entrypoint",
+              "url": "https://github.com/thanos-io/thanos/blob/0d38f5bccafd349fdb7cedf1490bb4ed180dedb0/Dockerfile",
+              "revision": "0d38f5bccafd349fdb7cedf1490bb4ed180dedb0",
+              "contentDigest": "sha256:2c1a3e931891376e2a175c7b18ebc27aafd82f38b375a59e797baacd43eb2749",
+              "startLine": 1,
+              "endLine": 15
+            },
+            {
+              "id": "thanos-v0-42-1-target-03-receive-surface",
+              "url": "https://github.com/thanos-io/thanos/blob/0d38f5bccafd349fdb7cedf1490bb4ed180dedb0/cmd/thanos/receive.go",
+              "revision": "0d38f5bccafd349fdb7cedf1490bb4ed180dedb0",
+              "contentDigest": "sha256:5d08e71f48d2d0e23d3811a0f8547a36ed99dbff18228aaf92dbd4d943a90aad",
+              "startLine": 1,
+              "endLine": 1172
+            },
+            {
+              "id": "thanos-v0-42-1-target-04-store-surface",
+              "url": "https://github.com/thanos-io/thanos/blob/0d38f5bccafd349fdb7cedf1490bb4ed180dedb0/cmd/thanos/store.go",
+              "revision": "0d38f5bccafd349fdb7cedf1490bb4ed180dedb0",
+              "contentDigest": "sha256:6722fdf515632f8d4a70ba2b10e3ccc43ea3915135697adae035b754c418875c",
+              "startLine": 1,
+              "endLine": 597
+            }
+          ],
+          "state": "active",
+          "validUntil": "2027-01-27T09:50:12Z"
+        },
+        "id": "thanos.receive-store-flags-target-argv.0-41-0-to-0-42-1",
+        "nextAction": "Remove the named Receive or Store argv flag, then separately review compaction, storage, and Thanos Query compatibility.",
+        "operator": "forbid_predicate_value",
+        "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+        "subject": {
+          "component": "pkg:github/thanos-io/thanos",
+          "from": "0.41.0",
+          "to": "0.42.1"
+        }
+      }
+    },
+    {
+      "description": "Target-only Thanos v0.42.2 argv constraint for one exact origin; it can only block, and does not claim a newly introduced break or prove whole-upgrade safety.",
+      "project": "thanos",
+      "requiredFacts": [
+        {
+          "component": "pkg:github/thanos-io/thanos",
+          "description": "Whether proposed literal Receive or Store argv retains the reviewed removed flag. Unresolved input remains unavailable.",
+          "enumTokens": null,
+          "id": "component.thanos.removed_subcommand_flags_present",
+          "side": "proposed",
+          "type": "bool"
+        }
+      ],
+      "rule": {
+        "appliesWhen": [
+          {
+            "boolValue": true,
+            "component": "pkg:github/thanos-io/thanos",
+            "factId": "component.thanos.removed_subcommand_flags_present",
+            "side": "proposed"
+          }
+        ],
+        "condition": {
+          "boolValue": true,
+          "component": "pkg:github/thanos-io/thanos",
+          "factId": "component.thanos.removed_subcommand_flags_present",
+          "side": "proposed"
+        },
+        "evidence": {
+          "reviewedAt": "2026-12-24T18:20:00Z",
+          "sources": [
+            {
+              "id": "thanos-v0-42-2-target-01-removed-flags",
+              "url": "https://github.com/thanos-io/thanos/blob/a698b526968a5edc2252aeadf6cce1a505be7ae6/CHANGELOG.md",
+              "revision": "a698b526968a5edc2252aeadf6cce1a505be7ae6",
+              "contentDigest": "sha256:b395da3414b94f01d2fa8a20a6a71b6f76bd62956a0e6879c653d3c4e84a91c1",
+              "startLine": 54,
+              "endLine": 56
+            },
+            {
+              "id": "thanos-v0-42-2-target-02-image-entrypoint",
+              "url": "https://github.com/thanos-io/thanos/blob/a698b526968a5edc2252aeadf6cce1a505be7ae6/Dockerfile",
+              "revision": "a698b526968a5edc2252aeadf6cce1a505be7ae6",
+              "contentDigest": "sha256:2c1a3e931891376e2a175c7b18ebc27aafd82f38b375a59e797baacd43eb2749",
+              "startLine": 1,
+              "endLine": 15
+            },
+            {
+              "id": "thanos-v0-42-2-target-03-receive-surface",
+              "url": "https://github.com/thanos-io/thanos/blob/a698b526968a5edc2252aeadf6cce1a505be7ae6/cmd/thanos/receive.go",
+              "revision": "a698b526968a5edc2252aeadf6cce1a505be7ae6",
+              "contentDigest": "sha256:5d08e71f48d2d0e23d3811a0f8547a36ed99dbff18228aaf92dbd4d943a90aad",
+              "startLine": 1,
+              "endLine": 1172
+            },
+            {
+              "id": "thanos-v0-42-2-target-04-store-surface",
+              "url": "https://github.com/thanos-io/thanos/blob/a698b526968a5edc2252aeadf6cce1a505be7ae6/cmd/thanos/store.go",
+              "revision": "a698b526968a5edc2252aeadf6cce1a505be7ae6",
+              "contentDigest": "sha256:6722fdf515632f8d4a70ba2b10e3ccc43ea3915135697adae035b754c418875c",
+              "startLine": 1,
+              "endLine": 597
+            }
+          ],
+          "state": "active",
+          "validUntil": "2027-01-27T09:50:12Z"
+        },
+        "id": "thanos.receive-store-flags-target-argv.0-41-0-to-0-42-2",
+        "nextAction": "Remove the named Receive or Store argv flag, then separately review compaction, storage, and Thanos Query compatibility.",
+        "operator": "forbid_predicate_value",
+        "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+        "subject": {
+          "component": "pkg:github/thanos-io/thanos",
+          "from": "0.41.0",
+          "to": "0.42.2"
+        }
+      }
+    },
+    {
+      "description": "Target-only Thanos v0.42.3 argv constraint for one exact origin; it can only block, and does not claim a newly introduced break or prove whole-upgrade safety.",
+      "project": "thanos",
+      "requiredFacts": [
+        {
+          "component": "pkg:github/thanos-io/thanos",
+          "description": "Whether proposed literal Receive or Store argv retains the reviewed removed flag. Unresolved input remains unavailable.",
+          "enumTokens": null,
+          "id": "component.thanos.removed_subcommand_flags_present",
+          "side": "proposed",
+          "type": "bool"
+        }
+      ],
+      "rule": {
+        "appliesWhen": [
+          {
+            "boolValue": true,
+            "component": "pkg:github/thanos-io/thanos",
+            "factId": "component.thanos.removed_subcommand_flags_present",
+            "side": "proposed"
+          }
+        ],
+        "condition": {
+          "boolValue": true,
+          "component": "pkg:github/thanos-io/thanos",
+          "factId": "component.thanos.removed_subcommand_flags_present",
+          "side": "proposed"
+        },
+        "evidence": {
+          "reviewedAt": "2026-12-24T18:20:00Z",
+          "sources": [
+            {
+              "id": "thanos-v0-42-3-target-01-removed-flags",
+              "url": "https://github.com/thanos-io/thanos/blob/b2b2b53574b0e418be888e09f18ecb8076fe78ad/CHANGELOG.md",
+              "revision": "b2b2b53574b0e418be888e09f18ecb8076fe78ad",
+              "contentDigest": "sha256:b022fffa43e65e15d494257659dd07d32a45fa1e3b0ea8b6367c21d979872752",
+              "startLine": 62,
+              "endLine": 64
+            },
+            {
+              "id": "thanos-v0-42-3-target-02-image-entrypoint",
+              "url": "https://github.com/thanos-io/thanos/blob/b2b2b53574b0e418be888e09f18ecb8076fe78ad/Dockerfile",
+              "revision": "b2b2b53574b0e418be888e09f18ecb8076fe78ad",
+              "contentDigest": "sha256:2c1a3e931891376e2a175c7b18ebc27aafd82f38b375a59e797baacd43eb2749",
+              "startLine": 1,
+              "endLine": 15
+            },
+            {
+              "id": "thanos-v0-42-3-target-03-receive-surface",
+              "url": "https://github.com/thanos-io/thanos/blob/b2b2b53574b0e418be888e09f18ecb8076fe78ad/cmd/thanos/receive.go",
+              "revision": "b2b2b53574b0e418be888e09f18ecb8076fe78ad",
+              "contentDigest": "sha256:b502bfb98d141326673754206623dbda98b6c23e72daee4d18cfed706aaa45c1",
+              "startLine": 1,
+              "endLine": 1175
+            },
+            {
+              "id": "thanos-v0-42-3-target-04-store-surface",
+              "url": "https://github.com/thanos-io/thanos/blob/b2b2b53574b0e418be888e09f18ecb8076fe78ad/cmd/thanos/store.go",
+              "revision": "b2b2b53574b0e418be888e09f18ecb8076fe78ad",
+              "contentDigest": "sha256:6722fdf515632f8d4a70ba2b10e3ccc43ea3915135697adae035b754c418875c",
+              "startLine": 1,
+              "endLine": 597
+            }
+          ],
+          "state": "active",
+          "validUntil": "2027-01-27T09:50:12Z"
+        },
+        "id": "thanos.receive-store-flags-target-argv.0-41-0-to-0-42-3",
+        "nextAction": "Remove the named Receive or Store argv flag, then separately review compaction, storage, and Thanos Query compatibility.",
+        "operator": "forbid_predicate_value",
+        "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+        "subject": {
+          "component": "pkg:github/thanos-io/thanos",
+          "from": "0.41.0",
+          "to": "0.42.3"
+        }
+      }
+    },
+    {
       "description": "Target-only Thanos v0.42.4 argv constraint for one exact origin; it does not claim a newly introduced break or prove whole-upgrade safety.",
       "project": "thanos",
       "requiredFacts": [
@@ -23108,6 +23654,84 @@
           "component": "pkg:github/thanos-io/thanos",
           "from": "0.41.0",
           "to": "0.42.4"
+        }
+      }
+    },
+    {
+      "description": "Target-only Thanos v0.42.5 argv constraint for one exact origin; it can only block, and does not claim a newly introduced break or prove whole-upgrade safety.",
+      "project": "thanos",
+      "requiredFacts": [
+        {
+          "component": "pkg:github/thanos-io/thanos",
+          "description": "Whether proposed literal Receive or Store argv retains the reviewed removed flag. Unresolved input remains unavailable.",
+          "enumTokens": null,
+          "id": "component.thanos.removed_subcommand_flags_present",
+          "side": "proposed",
+          "type": "bool"
+        }
+      ],
+      "rule": {
+        "appliesWhen": [
+          {
+            "boolValue": true,
+            "component": "pkg:github/thanos-io/thanos",
+            "factId": "component.thanos.removed_subcommand_flags_present",
+            "side": "proposed"
+          }
+        ],
+        "condition": {
+          "boolValue": true,
+          "component": "pkg:github/thanos-io/thanos",
+          "factId": "component.thanos.removed_subcommand_flags_present",
+          "side": "proposed"
+        },
+        "evidence": {
+          "reviewedAt": "2026-12-24T18:20:00Z",
+          "sources": [
+            {
+              "id": "thanos-v0-42-5-target-01-removed-flags",
+              "url": "https://github.com/thanos-io/thanos/blob/4f05efeeadbacdc6552d68ef0850b40317109b4f/CHANGELOG.md",
+              "revision": "4f05efeeadbacdc6552d68ef0850b40317109b4f",
+              "contentDigest": "sha256:cc4af66c83232a7fed6d2278bad37b5217ef830c84afc83b1d1e9650ec831bdc",
+              "startLine": 66,
+              "endLine": 68
+            },
+            {
+              "id": "thanos-v0-42-5-target-02-image-entrypoint",
+              "url": "https://github.com/thanos-io/thanos/blob/4f05efeeadbacdc6552d68ef0850b40317109b4f/Dockerfile",
+              "revision": "4f05efeeadbacdc6552d68ef0850b40317109b4f",
+              "contentDigest": "sha256:2c1a3e931891376e2a175c7b18ebc27aafd82f38b375a59e797baacd43eb2749",
+              "startLine": 1,
+              "endLine": 15
+            },
+            {
+              "id": "thanos-v0-42-5-target-03-receive-surface",
+              "url": "https://github.com/thanos-io/thanos/blob/4f05efeeadbacdc6552d68ef0850b40317109b4f/cmd/thanos/receive.go",
+              "revision": "4f05efeeadbacdc6552d68ef0850b40317109b4f",
+              "contentDigest": "sha256:b502bfb98d141326673754206623dbda98b6c23e72daee4d18cfed706aaa45c1",
+              "startLine": 1,
+              "endLine": 1175
+            },
+            {
+              "id": "thanos-v0-42-5-target-04-store-surface",
+              "url": "https://github.com/thanos-io/thanos/blob/4f05efeeadbacdc6552d68ef0850b40317109b4f/cmd/thanos/store.go",
+              "revision": "4f05efeeadbacdc6552d68ef0850b40317109b4f",
+              "contentDigest": "sha256:6722fdf515632f8d4a70ba2b10e3ccc43ea3915135697adae035b754c418875c",
+              "startLine": 1,
+              "endLine": 597
+            }
+          ],
+          "state": "active",
+          "validUntil": "2027-01-27T09:50:12Z"
+        },
+        "id": "thanos.receive-store-flags-target-argv.0-41-0-to-0-42-5",
+        "nextAction": "Remove the named Receive or Store argv flag, then separately review compaction, storage, and Thanos Query compatibility.",
+        "operator": "forbid_predicate_value",
+        "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
+        "subject": {
+          "component": "pkg:github/thanos-io/thanos",
+          "from": "0.41.0",
+          "to": "0.42.5"
         }
       }
     },

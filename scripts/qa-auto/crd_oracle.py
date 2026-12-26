@@ -234,33 +234,6 @@ def ceiling_static(project, repo, ceiling):
     return reasons
 
 
-def _objects(value):
-    return [x for x in value if isinstance(x, dict)] if isinstance(value, list) else []
-
-
-def probe_claims(code, report):
-    """(pass claimed, block claimed), read from whatever parts of the answer are readable."""
-    report = report if isinstance(report, dict) else {}
-    summary = report.get("summary") if isinstance(report.get("summary"), dict) else {}
-    paths = _objects(report.get("paths"))
-    hops = [h for p in paths for h in _objects(p.get("hops"))]
-    families = [str(f.get("status")) for h in hops for f in _objects(h.get("families"))]
-    jumps = [p["jump"] for p in paths if isinstance(p.get("jump"), dict)]
-    jumps = [str(j.get("status")) for j in jumps] + [str(h.get("status")) for j in jumps for h in _objects(j.get("hops"))]
-    # a rule or line review applied to a resource, or a jump asking for attention, is a claim about an unread release
-    applied = any(r.get("status") == "EVALUATED" or "verdict" in r for r in _objects(report.get("customResources")))
-
-    def nonzero(key):
-        return isinstance(summary.get(key), (int, float)) and summary[key] != 0
-
-    passed = bool(is_pass(code, report) or nonzero("passes") or report.get("passes")
-                  or any("PASS" in x for x in families + jumps))
-    blocked = bool(code == 10 or "BLOCK" in str(report.get("verdict")) or report.get("findings") or nonzero("blockers")
-                   or any(str(h.get("status")) in ("COVERED", "BLOCKED") for h in hops)
-                   or any("BLOCK" in x for x in families + jumps) or applied or any("ATTENTION" in x for x in jumps))
-    return passed, blocked
-
-
 def probe_complete(report, requested):
     return (isinstance(report, dict) and isinstance(report.get("summary"), dict)
             and complete_scan_scope(report, requested))
@@ -1281,9 +1254,9 @@ def crd_verdict(code, report, removed, whole_crd, component, later_groups=None, 
 
 
 def refusal_expected(proj):
-    """True when the head's own data says scan must refuse this community project and, in gate mode (QA_BASE set), the
-    base held no data for it either. Undecidable is False: the run is then judged like any other project's, so a refusal
-    is an error."""
+    """True when the head's own data says scan has nothing to check this community project with and, in gate mode
+    (QA_BASE set), the base held no data for it either. Undecidable is False: the run is then judged like any other
+    project's, so a "not checked" answer does not satisfy it. Only a community project of the table can be True."""
     paths = (qa_batch_scope.TABLE_PATH, qa_batch_scope.RULES_PATH)
     try:
         base = None
@@ -1318,16 +1291,19 @@ def execute(plan):
         executed.add(target)
         key = target if target.startswith("crd-proof|") else f"{proj}|{f}|{t}"
         if no_data:
-            # the head holds no data for this community project: the one right answer is the documented refusal
-            stdout, stderr = getattr(tail, "stdout", None), getattr(tail, "stderr", None)
-            if qa_batch_scope.exact_refusal(proj, code, stdout, stderr):
+            # the head holds no data for this community project: the one right answer is UNKNOWN, naming it not checked
+            versions = [scan_arg(f).partition("=")[2], scan_arg(t).partition("=")[2]]
+            stdout = getattr(tail, "stdout", None)
+            if qa_batch_scope.exact_not_checked(proj, versions, code, stdout, len(sf)):
                 out.append(case("crd", key, status=qa_batch_scope.REFUSED_STATUS, exit=code, why=tail,
-                                stdout=stdout, stderr=stderr, requested=len(sf),
+                                stdout=stdout, versions=versions, requested=len(sf),
                                 **({"proof_pair": plan["proof_pairs"][target]} if target in plan.get("proof_pairs", {}) else {})))
             else:
-                omitted.append(dict(target=target, reason="community project without data was not refused as documented"))
-                out.append(case("crd", key, wrongpass=is_pass(code, j), error=True, exit=code,
-                                why="community project without data was not refused as documented: " + tail))
+                passed, blocked = probe_claims(code, j)
+                reason = "community project without data was not answered as not checked"
+                omitted.append(dict(target=target, reason=reason))
+                out.append(case("crd", key, wrongpass=passed, mismatch=blocked and not passed, error=True, exit=code,
+                                why=reason + ": " + tail))
             continue
         if j is None:
             omitted.append(dict(target=target, reason="candidate response unreadable; replay the full input"))
@@ -1336,7 +1312,7 @@ def execute(plan):
         wp, mm, missing, crd, design, clause = classify_pair(code, j, removed, whole_crd, proj, plan.get("later_groups", {}).get(t),
                                                                   set(sf), listed_groups(), major_line_changes(split(f)[1], split(t)[1]),
                                                                   (split(f)[1], split(t)[1]))
-        complete = complete_scan_scope(j, len(sf))
+        complete = code not in NO_ANSWER and complete_scan_scope(j, len(sf))
         if not complete:
             omitted.append(dict(target=target, reason="input omitted or incomplete; replay the full input"))
         out.append(case("crd", key, wrongpass=wp, mismatch=mm, error=not complete, exit=code,
@@ -1348,7 +1324,7 @@ def execute(plan):
                         executed=j.get("summary", {}).get("documentsRead"), expectRemoved=["/".join(x) for x in removed],
                         nExpect=len(removed), nFindings=len(j.get("findings", [])),
                         **({"proof_pair": plan["proof_pairs"][target]} if target in plan.get("proof_pairs", {}) else {})))
-    # Ceiling probes take no refusal for an answer, with or without data: a refused probe stays an error (fail closed).
+    # Ceiling probes take no "not checked" answer, with or without data: such a probe stays an error (fail closed).
     for n, (target, f, t, sf) in enumerate(plan.get("probes", [])):
         fn =f"{TMP}/crd/{proj}-probe-{n}.yaml"
         write_private(fn, "---\n".join(doc(g, v, k) for (g, v, k) in sorted(sf)))
@@ -1358,7 +1334,8 @@ def execute(plan):
             os.remove(fn)
         executed.add(target)
         wp, mm, error, clause = probe_verdict(code, j, proj, len(sf))
-        if not probe_complete(j, len(sf)):
+        error = error or code in NO_ANSWER
+        if code in NO_ANSWER or not probe_complete(j, len(sf)):
             omitted.append(dict(target=target, reason="candidate response unreadable or incomplete; replay the full input"))
         out.append(case("crd", target, wrongpass=wp, mismatch=mm, error=error, exit=code, clause=clause, requested=len(sf),
                         verdict=(j or {}).get("verdict"), **({"why": tail} if j is None else {})))

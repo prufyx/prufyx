@@ -10,7 +10,8 @@ exit 0 green, 2 alarm (WRONGPASS>0 or a mismatch not in the baseline), 3 inconcl
 Baseline: STATE/known-mismatch.json (list of "suite|key"); seeded from a full run when missing.
 Explained gaps: STATE/known-gaps.json, a hand-edited list of {key, reason, owner, since, ref, sig} ("suite|key"); a plain mismatch
 with a valid entry (non-empty reason, owner and string sig equal to its case_sig) is KNOWN_GAP, never auto-seeded, never covers a
-WRONGPASS or a whole-CRD candidate. An entry without a sig covers nothing (get it with `qalib.py sig RESULTS_DIR suite|key`).
+WRONGPASS or a whole-CRD candidate. A "rules|limit|list|" case is never excused by the baseline, only by such an entry.
+An entry without a sig covers nothing (get it with `qalib.py sig RESULTS_DIR suite|key`).
 At most QA_GAPS_MAX_NEW (default 10, never above 25) entries may be new per full run, taken in sorted key order; the entries beyond
 that cover nothing and their cases alarm, whatever the baseline says.
 """
@@ -107,10 +108,15 @@ def candidate(c):
     return bool(c.get("detail", {}).get("wholeCrdCandidate"))
 
 
+def gap_only(c):
+    """The baseline matches the key alone, so it would keep excusing a limit list that lets more pairs through."""
+    return f"{c['suite']}|{c['key']}".startswith("rules|limit|list|")
+
+
 bp = a.state + "/known-mismatch.json"
 seeded = False
 if not os.path.exists(bp) and a.mode == "full" and not a.adhoc and not seed_failed:
-    json.dump(sorted({f"{c['suite']}|{c['key']}" for c in cases if c["mismatch"] and not c["wrongpass"] and not candidate(c)}), open(bp, "w"))
+    json.dump(sorted({f"{c['suite']}|{c['key']}" for c in cases if c["mismatch"] and not c["wrongpass"] and not candidate(c) and not gap_only(c)}), open(bp, "w"))
     seeded = True
 base = set(json.load(open(bp))) if os.path.exists(bp) else set()
 GAPS_MAX_NEW, GAPS_MAX_NEW_LIMIT = 10, 25
@@ -160,7 +166,7 @@ def covered(c):
         return False
     return gap_sigs.get(k) is not None and gap_sigs[k] == qalib.case_sig(c)
 known_gap = [c for c in mm if covered(c)]
-new = [c for c in mm if (ckey(c) not in base or candidate(c) or ckey(c) in over_cap) and not covered(c)]
+new = [c for c in mm if (ckey(c) not in base or candidate(c) or gap_only(c) or ckey(c) in over_cap) and not covered(c)]
 nosig = sorted(k for k in registry if gap_sigs.get(k) is None)
 
 # only a plain mismatch can be explained: a registered key whose case is wrongpass is reported, not resolved or honoured.

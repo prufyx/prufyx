@@ -1528,6 +1528,89 @@ introduced here. Package layout and oldest-client compatibility still require
 their own release verification. Onboarding remains ineligible for automatic
 merge regardless of a passing gate report.
 
+## Bot approval of core gate files
+
+A core gate file is every gate file except the two data files an approval bot
+could already approve. The gate admits a bot's `gatePaths` approval of a change
+to one only when all of this holds; anything missing or unreadable refuses:
+
+- the run carries `--bot-core on`, which the workflow passes only when the
+  repository variable `KNOWLEDGE_BOT_CORE` is exactly `on` (off by default);
+- the run is a `pull_request_target` run, on the tip of the base branch, and the
+  bot signer is not paused;
+- the change touches nothing under `.github/` or `scripts/`: such a change is
+  approved by the owner only, since its required checks come from workflows and
+  scripts it could rewrite;
+- the approval binds the v2 statement: for every gate file the base and head
+  digest, and the unsigned head commit;
+- the head commit has exactly that commit as its one parent and adds only the
+  approval and its ledger entry;
+- at most two core changes per four days: the window is a day plus the three-day
+  age bound of a bot approval, and every `gatePaths` ledger entry counts in it,
+  data ones included;
+- the change holds no trust material;
+- on the unsigned head, `Build, vet, test`, `Secret scan (gitleaks)` and
+  `Merge policy` succeeded in their own Actions jobs and workflows, and the gate
+  report's only failure is `gate-paths`;
+- two readings are claimed: two pull request comments of the login in the
+  repository variable `KNOWLEDGE_BOT_READER_LOGIN` (not an owner, a bot or the
+  Actions app; unset refuses), naming two different readers, neither the writer,
+  say `pass` for the statement and content digests, and no comment of that login
+  or of an owner says otherwise about this content, whatever commit it read:
+
+  ```
+  bot-gate-reading v1
+  statement: sha256:<statement digest>
+  content: sha256:<content digest>
+  reader: <name>
+  writer: <name>
+  verdict: pass
+  ```
+
+- the workflow's announcement of the content digest is unedited, is exactly the
+  text the gate builds, and is at least 12 hours old by GitHub's creation time.
+
+The content digest covers every file the change touches, with its modes, except
+the approval and its ledger entry. The announcement mentions the owner, names
+those files and links the announced commit.
+
+The reader and writer names are what the comments say; the gate cannot prove who
+wrote them. A comment that was deleted is not seen.
+
+A bot approval of a rule, line attestation or member also needs the head commit
+to have one parent, to carry only approval and ledger files, and the candidate id
+to be `pr-<number>-<parent>`.
+
+To make one: push the change, wait for its checks, run `gate paths-statement`,
+post the two readings, wait out the announcement, have the signer sign with
+`candidateDigest` set to the statement digest, and commit the approval together
+with the file `gate bot-ledger` prints as the one next commit.
+
+## Attesting targets
+
+A custom-resource version target (`target-<slug>.json`) that sets `attest`
+decides which release lines may be attested. Those attestations arrive later by
+re-derivation, with no approval of their own, and re-derivation reads the
+sources the same way the first derivation did. So a change that adds or changes
+a target that attests is a gate change: it needs the `gatePaths` approval. A
+target that does not load counts as attesting. Turning `attest` off and removing
+a target stay data changes. An admitted onboarding batch of the same change
+decides its own targets.
+
+A bot approval of such a change is always refused: the owner approves it. No
+flag and no repository variable changes that.
+
+The targets that attested before this rule existed are listed in
+`cli/internal/maintainer/knowledgegate/attesting-targets-2026-12-28.json`, each
+with the SHA-256 of its target file. The approval of the change that adds the
+list covers it. `TestAttestingTargetsList` holds every listed target that still
+attests to its listed bytes: a change to such a target renews its row or takes
+it out in the same change. A listed target that is removed or no longer attests
+never fails the test. To renew the rows, run the test with
+`-update-attesting-targets`; add `pullRequest` and `passLines` of a new project
+by hand first. With `-attesting-targets-complete` the test also asks for a row
+for every target that attests.
+
 ## Commands
 
 `classify`, `limits` and `verify` take `--base DIR` and `--head DIR`

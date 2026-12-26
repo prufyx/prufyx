@@ -12,7 +12,7 @@ a change is accepted and again every night. One person, the maintainer, answers
 for the project. See [How rules are checked](#how-rules-are-checked).
 
 <!-- basis-counts:begin -->
-Of the 308 active rules shipped today, 262 with basis `reviewed`, 46 with basis `mechanical`. A `reviewed` rule was established by a person who read the cited upstream evidence. A `mechanical` rule was derived from upstream source by an extractor program that is re-run and checked before the rule is accepted; no person reviewed it rule by rule. The 409 release-line attestations and served-API lists are separate records: 409 with basis `mechanical`.
+Of the 316 active rules shipped today, 270 with basis `reviewed`, 46 with basis `mechanical`. A `reviewed` rule cites its source; the cited source was checked in our own process, mostly by automated programs. A `mechanical` rule was derived from upstream source by an extractor program that is re-run and checked before the rule is accepted. The 409 release-line attestations and served-API lists are separate records: 409 with basis `mechanical`.
 <!-- basis-counts:end -->
 
 For rules marked `reviewed`, the cited source was checked in our own process, mostly by automated programs. We cannot show for each rule that a person read it. Where the paragraph above says otherwise, this sentence is right.
@@ -387,8 +387,7 @@ without a signature.
 
 Correction of 2026-12-23: until then this README and our first page said that a
 person read the evidence of every rule marked reviewed. Our records do not show
-that, so the words were changed. One sentence above is written by our own
-generator and still says the old thing; it will be corrected in a later release.
+that, so the words were changed.
 
 ## How we verify
 
@@ -418,19 +417,19 @@ test cluster and will not certify an upgrade of yours.
 ## Coverage
 
 <!-- coverage:begin -->
-Generated on 2026-12-24 by `scripts/readme-coverage.sh` (do not edit this block by hand). 9 projects were appended to the snapshot with their own capture dates; the date clock of the block is 2026-12-23 (the later of the snapshot's evaluation date and every capture date). The block is evaluated at 2026-12-24T03:44:00Z, the time of the newest line attestation or rule review, which is later than the date clock above.
+Generated on 2026-12-24 by `scripts/readme-coverage.sh` (do not edit this block by hand). 9 projects were appended to the snapshot with their own capture dates; the date clock of the block is 2026-12-23 (the later of the snapshot's evaluation date and every capture date). The block is evaluated at 2026-12-24T18:20:00Z, the time of the newest line attestation or rule review, which is later than the date clock above.
 
 | Executable rules | Count |
 | --- | --- |
-| CNCF source rules, active | 257 across 53 projects (15 withdrawn, not used) |
+| CNCF source rules, active | 265 across 53 projects (15 withdrawn, not used) |
 | Rules for further, non-CNCF projects | 51 across 10 projects |
 | Projects with at least one executable check (a rule, a named check or a profile; says nothing about which upgrades it decides) | 67 |
-| Projects with a rule or attestation that decides at least one of their last five minor upgrades (A, B or S below) | 54 of 258 |
+| Projects with a rule or attestation that decides at least one of their last five minor upgrades (A, B or S below), among the projects of the release-line snapshot that the table does not mark as community | 54 of 258 |
 | Projects catalogued with retained public sources | 58 (12 of them source-only, no check) |
 | Projects with reviewed CRD targets (a reviewed `crd.custom_resource_versions` target) | 118 |
 | Projects with a published CRD rule or line attestation | 48 |
 
-Version-coverage by form, over the last five minor upgrades of each of the 258 CNCF-catalog projects of the snapshot (1216 upgrades between consecutive release lines). Each upgrade is counted once, under its strongest form, in this order: A/B decided, then k8s served-API, then S, then L, then G. Only A/B is called decided: a valid rule or attestation covers every version of both release lines. k8s served-API is an answer from the Kubernetes served-API family alone. S is a rule for one exact version pair only. L is listed, not judged: the change is listed, the answer is ATTENTION, never PASS. G is a gap, with its reason. There is no total over the forms.
+Version-coverage by form, over the last five minor upgrades of each of the 258 projects of the release-line snapshot that the table does not mark as community (1216 upgrades between consecutive release lines). Each upgrade is counted once, under its strongest form, in this order: A/B decided, then k8s served-API, then S, then L, then G. Only A/B is called decided: a valid rule or attestation covers every version of both release lines. k8s served-API is an answer from the Kubernetes served-API family alone. S is a rule for one exact version pair only. L is listed, not judged: the change is listed, the answer is ATTENTION, never PASS. G is a gap, with its reason. There is no total over the forms.
 
 Decided (A or B): 114 of 1216 upgrades. Of all upgrades, 1061 belong to 221 projects whose release list is known but that have no A/B decided upgrade. 5 of the 1216 upgrades are Kubernetes served-API checks, counted separately.
 
@@ -766,7 +765,7 @@ Velero and others.
 Every rule in the CNCF and community-project packs is time-limited.
 
 <!-- validity-window:begin -->
-The 308 active rules shipped today stop being valid, rule by rule, between 2027-01-26 and 2027-03-16 unless their review is renewed; after its date a build without newer knowledge answers `UNKNOWN` for that rule. 34 of the 308 stop being valid on or before 2027-01-31, in the 6 days starting on the earliest.
+The 316 active rules shipped today stop being valid, rule by rule, between 2027-01-26 and 2027-03-16 unless they are renewed; after its date a build without newer knowledge answers `UNKNOWN` for that rule. 42 of the 316 stop being valid on or before 2027-01-31, in the 6 days starting on the earliest.
 <!-- validity-window:end -->
 
 The named cert-manager and Prometheus checks are pinned to

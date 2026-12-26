@@ -471,13 +471,14 @@ def main():
         code, j, tail = prufyx("scan", inp(sa, "range"), fr, to)
         key = f"1.{m}->1.{m+1}"
         executed.add("k8s-range|" + key)
-        record_input(scope, "k8s-range|" + key, j, len(sa))
+        record_input(scope, "k8s-range|" + key, None if code in NO_ANSWER else j, len(sa))
         if j is None:
             cases.append(case("k8s-range", key, error=True, why=tail))
         else:
             wp, mm, missing, statuses = scoped_result(code, j, [x for x in removed if "alpha" not in x[1]], "kubernetes", "kubernetes.removed_served_gvk")
             wp = wp or (bool(removed) and is_pass(code, j))
-            cases.append(case("k8s-range", key, wrongpass=wp, mismatch=mm, error=not complete_scan_scope(j, len(sa)), exit=code,
+            cases.append(case("k8s-range", key, wrongpass=wp, mismatch=mm,
+                              error=code in NO_ANSWER or not complete_scan_scope(j, len(sa)), exit=code,
                               verdict=j.get("verdict"), removed=len(removed), notMentioned=missing,
                               requested=len(sa), executed=j.get("summary", {}).get("documentsRead"), families=statuses))
         for x in removed:
@@ -486,12 +487,13 @@ def main():
             code, j, tail = prufyx("scan", inp({x}, "single"), fr, to)
             key = f"1.{m}->1.{m+1} {'/'.join(x)}"
             executed.add("k8s-single|" + key)
-            record_input(scope, "k8s-single|" + key, j, 1)
+            record_input(scope, "k8s-single|" + key, None if code in NO_ANSWER else j, 1)
             if j is None:
                 cases.append(case("k8s-single", key, error=True, why=tail))
             else:
                 wp, mm, missing, statuses = scoped_result(code, j, [x], "kubernetes", "kubernetes.removed_served_gvk")
-                cases.append(case("k8s-single", key, wrongpass=wp, mismatch=mm, error=not complete_scan_scope(j, 1),
+                cases.append(case("k8s-single", key, wrongpass=wp, mismatch=mm,
+                                  error=code in NO_ANSWER or not complete_scan_scope(j, 1),
                                   exit=code, verdict=j.get("verdict"), missing=missing, families=statuses))
     for lo, h in windows:
         if source_errors or any(minor in unavailable for minor in range(lo, h + 1)):

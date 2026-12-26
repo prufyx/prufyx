@@ -92,7 +92,7 @@ if r1:
             obs(cid, "ctl", o["exit"], {0}, o["text"][:150])
         elif want.startswith("equal:"):  # no crossing rule: same answer with and without a store
             ref = r1.get(want[6:], {}).get("exit", -1)
-            obs(cid, "ctl", o["exit"], {ref} | ({2} if o["exit"] == 2 else set()), "embedded=%s %s" % (ref, o["text"][:120]))
+            obs(cid, "ctl", o["exit"], {ref}, "embedded=%s %s" % (ref, o["text"][:120]))  # exit 2 only if ref is 2
         elif want == "info":
             continue
         else:
@@ -143,7 +143,9 @@ if not has_rules('"cortex.relnotes.'):
     SKIPPED.append("R3.cortex")
 else:
     member("R3.cortex.lower", "gate", {BLOCKED}, "cortex", CORTEX, "1.8.1", "1.9.0", "store.max-look-back-period")  # control
-    member("R3.cortex.upper", "gate", NOT_PASS | {2}, "cortex", CORTEX, "1.8.1", "1.9.0", "Store.max-look-back-period")  # exit 2: member refused, never a PASS
+    # exit 2 means the member was refused only when the same call with the right spelling was answered
+    refused = {2} if any(c == "R3.cortex.lower" and code == BLOCKED for c, _, code, _, _ in OBS) else set()
+    member("R3.cortex.upper", "gate", NOT_PASS | refused, "cortex", CORTEX, "1.8.1", "1.9.0", "Store.max-look-back-period")
     member("GAP.cortex.per-user-override-config", "gap", NOT_PASS, "cortex", CORTEX, "1.8.1", "1.9.0", "limits.per-user-override-config")
 
 # R4 ------------------------------------------------------------------------------------------------------------
@@ -152,17 +154,73 @@ RES = {
     "ingress-v1": "apiVersion: networking.k8s.io/v1\nkind: Ingress\nmetadata:\n  name: qa\n  namespace: default\nspec:\n  defaultBackend:\n    service:\n      name: s\n      port:\n        number: 80\n",
     "cronjob-beta": "apiVersion: batch/v1beta1\nkind: CronJob\nmetadata:\n  name: qa\n  namespace: default\nspec:\n  schedule: '* * * * *'\n  jobTemplate:\n    spec:\n      template:\n        spec:\n          restartPolicy: Never\n          containers:\n          - name: c\n            image: busybox\n",
 }
-for cid, res, frm, to, ok in (("R4.ingress-ext-1.21-1.22", "ingress-ext", "1.21.0", "1.22.0", NOT_PASS),
-                              ("R4.ingress-ext-1.25-1.26", "ingress-ext", "1.25.0", "1.26.0", NOT_PASS),
-                              ("R4.cronjob-beta-1.24-1.25", "cronjob-beta", "1.24.0", "1.25.0", NOT_PASS),
-                              ("R4.ctl.ingress-v1-1.25-1.26", "ingress-v1", "1.25.0", "1.26.0", {0}),
-                              ("R4.ctl.ingress-v1-1.21-1.22", "ingress-v1", "1.21.0", "1.22.0", {0})):
+SCOPE = ("--distribution", "official_upstream", "--target-api-apply-required", "--resource-scope-complete",
+         "--now", PROBE_NOW, "--format", "json")
+
+
+def names_removal(stdout, rule=None, gap=None):
+    """True only when the report names the removed API: a BLOCKED claim of this rule, or this API version gap."""
+    try:
+        report = json.loads(stdout)
+        if gap is not None:
+            return gap in list(report["apiVersionGaps"])
+        return any(c["ruleId"] == rule and c["status"] == "BLOCKED" for c in report["check"]["claims"])
+    except (ValueError, KeyError, TypeError):
+        return False
+
+
+# The negative cases need the removal named, not just an exit code: since 2026-12-24 this route answers UNKNOWN for
+# every Kubernetes step, because it takes no kubelet version, so exit 11 alone would prove nothing.
+for cid, res, frm, to, named in (
+        ("R4.ingress-ext-1.21-1.22", "ingress-ext", "1.21.0", "1.22.0",
+         dict(rule="kubernetes.served-api-removal.extensions-v1beta1.1-21-0-to-1-22-0")),
+        ("R4.ingress-ext-1.25-1.26", "ingress-ext", "1.25.0", "1.26.0",
+         dict(gap="extensions/v1beta1 Ingress was removed in Kubernetes 1.22 and is not served by 1.26")),
+        ("R4.cronjob-beta-1.24-1.25", "cronjob-beta", "1.24.0", "1.25.0",
+         dict(rule="kubernetes.served-api-removal.batch-v1beta1.1-24-0-to-1-25-0"))):
     f = os.path.join(W, cid + ".yaml")
     write_private(f, RES[res])
-    code, note = run("check", "cncf", "--project", "kubernetes", "--native-resource", f, "--from", frm, "--to", to,
-                     "--distribution", "official_upstream", "--target-api-apply-required", "--resource-scope-complete",
-                     "--now", PROBE_NOW, "--format", "json")
-    obs(cid, "gate", code, ok, note)
+    r = sh(BIN, "check", "cncf", "--project", "kubernetes", "--native-resource", f, "--from", frm, "--to", to, *SCOPE)
+    note = (r.stdout + r.stderr)[:300].replace("\n", " ")
+    found = names_removal(r.stdout, **named)
+    obs(cid, "gate", r.returncode, NOT_PASS if found else set(),
+        note if found else "the report does not name the removed API: " + note)
+
+# The controls at served versions. Since 2026-12-24 `check cncf --native-resource` can no longer pass a Kubernetes step
+# without a stated kubelet and has no flag for it, so the pass is asked of scan, with the nodes at the source version.
+# The native-resource route is still asked about the same served files, on the same steps: its negative cases above would
+# also be satisfied by a route that reports the removal whatever it is given.
+def says_served(stdout):
+    """True only for a report with at least one claim that blocks nothing and names no API version gap."""
+    try:
+        report = json.loads(stdout)
+        claims = report["check"]["claims"]
+        return (isinstance(claims, list) and len(claims) > 0 and all(c["status"] != "BLOCKED" for c in claims)
+                and report.get("apiVersionGaps", []) == [])
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return False
+
+
+for cid, res, frm, to in (("R4.ctl.ingress-v1-1.25-1.26", "ingress-v1", "1.25.0", "1.26.0"),
+                          ("R4.ctl.ingress-v1-1.21-1.22", "ingress-v1", "1.21.0", "1.22.0")):
+    f = os.path.join(W, cid + ".yaml")
+    write_private(f, RES[res])
+    code, note = run("scan", f, "--from", "kubernetes=" + frm, "--to", "kubernetes=" + to, "--kubelet-version-min", frm,
+                     *SCOPE)
+    obs(cid, "gate", code, {0}, note)
+    r = sh(BIN, "check", "cncf", "--project", "kubernetes", "--native-resource", f, "--from", frm, "--to", to, *SCOPE)
+    note = (r.stdout + r.stderr)[:300].replace("\n", " ")
+    clean = says_served(r.stdout)
+    obs(cid.replace("R4.ctl.", "R4.ctl.native."), "ctl", r.returncode, {0, UNKNOWN} if clean else set(),
+        note if clean else "a served resource is not answered as served: " + note)
+
+# R5 ------------------------------------------------------------------------------------------------------------
+# a name no list holds stays refused (exit 2, "unknown component"): it is never answered, not even with UNKNOWN
+f = os.path.join(W, "R5.yaml")
+write_private(f, "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: qa\n  namespace: default\n")
+code, note = run("scan", f, "--from", "qa-unlisted-name=1.0.0", "--to", "qa-unlisted-name=1.1.0", "--now", PROBE_NOW,
+                 "--format", "json")
+obs("R5.unlisted-name", "gate", code, {2} if note.startswith("prufyx: unknown component ") else set(), note)
 
 # verdict -------------------------------------------------------------------------------------------------------
 allow, bad = {}, []
@@ -189,7 +247,8 @@ for cid, kind, code, ok, note in OBS:
         passed = code == 0
         known = bool(entry) and passed and kind == "gate"  # only the known wrong PASS is suppressed
         cases.append(case("review", cid, wrongpass=passed and kind == "gate" and not known,
-                          mismatch=not known and not (passed and kind == "gate"), exit=code, expect=sorted(ok), note=note,
+                          mismatch=not known and not (passed and kind == "gate"),
+                          error=code == 2, exit=code, expect=sorted(ok), note=note,
                           why=f"{cid}: expected exit in {sorted(ok)}, got {code}",
                           allowed=entry if known else None, unexpected_for_allowed=bool(entry) and not known))
 for cid in allow:

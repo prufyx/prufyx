@@ -8,9 +8,10 @@ name: Knowledge gate
 # change's files: nothing from the change is executed. That is why this
 # workflow runs on pull_request_target (the workflow definition and the gate
 # code come from the base branch, so a change cannot weaken its own gate).
-# It holds no secrets beyond read-only tokens and never merges anything; it
-# reports whether the change would be eligible for automatic merging, and
-# for which head commit.
+# The gate job holds no secret beyond read-only tokens and never merges
+# anything; it reports whether the change would be eligible for automatic
+# merging, and for which head commit. The one key that can write (the check
+# App's, below) reaches only jobs that run no code of the change.
 #
 # Both trees are exported from git objects (never checked out), so the
 # change's own .gitattributes cannot make the files the gate checks differ
@@ -32,10 +33,22 @@ name: Knowledge gate
 # CI files) together with a ruleset that requires the pull request Knowledge
 # gate context. The queue merge method must be "merge".
 
+# The check of the gate job is written with the workflow token, and so can any
+# workflow of any branch write a check of that name. Once the repository has its
+# own GitHub App (variable KNOWLEDGE_CHECK_APP_ID), the jobs "pending" and
+# "verdict" also write the check "Knowledge gate verdict" as that App, and the
+# ruleset can require it from that App. Its key is a secret of the environment
+# gate-check, which admits the branch main only: a pull_request_target run is on
+# main, a run that a branch defines is not. Without the variable both jobs are
+# skipped. A merge_group run is defined by the queued commit, so it posts no
+# verdict: a merge queue cannot be used while that check is required.
+
 on:
   pull_request_target:
     branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+    # "edited" is a change of the base branch among other things: without it a
+    # pull request moved onto main is not judged.
+    types: [opened, synchronize, reopened, edited, ready_for_review, labeled, unlabeled]
   merge_group:
     types: [checks_requested]
   schedule:
@@ -52,13 +65,25 @@ permissions:
 
 concurrency:
   group: knowledge-gate-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # An edited title or text must not cancel a running gate: the new run waits.
+  # The job is never skipped instead, a skipped required check counts as passed.
+  cancel-in-progress: ${{ github.event.action != 'edited' }}
 
 jobs:
   gate:
     name: Knowledge gate
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # A scheduled or manual run re-derives a whole slice and gets more time; a
+    # run that judges a change (pull request, queue) keeps the short timeout.
+    timeout-minutes: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 180 || 60 }}
+    # Read rights only. The last three are for the evidence of a bot approval
+    # of a core gate file: the check runs, their workflow runs and report, and
+    # the pull request's comments.
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+      actions: read
     env:
       PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
@@ -80,11 +105,19 @@ jobs:
       # Comma-separated bot kinds to pause; a value the gate cannot read pauses
       # every bot kind. Unset pauses none.
       BOT_SIGNER_PAUSED_KINDS: ${{ vars.KNOWLEDGE_BOT_SIGNER_PAUSED_KINDS }}
+      # Only the word "on" admits a bot approval of a core gate file.
+      BOT_CORE: ${{ vars.KNOWLEDGE_BOT_CORE }}
+      # The account the two readings of such an approval come from: not the
+      # owner's and not a bot's. Unset admits none.
+      BOT_READER_LOGIN: ${{ vars.KNOWLEDGE_BOT_READER_LOGIN }}
       # The raw value is passed to the gate on every run, pull request and queue
       # alike: empty and "false" pause nothing, any other value (a typo
       # included) pauses every content-bound approval.
       CONTENT_APPROVALS_PAUSED: ${{ vars.KNOWLEDGE_CONTENT_APPROVALS_PAUSED }}
       MAX_LOOSENING: ${{ vars.KNOWLEDGE_MAX_LOOSENING || '200' }}
+      # The id of the own App (not a secret). Empty until the owner makes it;
+      # then the gate accepts an announcement from that App only.
+      CHECK_APP_ID: ${{ vars.KNOWLEDGE_CHECK_APP_ID }}
       # A scheduled run re-derives one slice of the extractors (the slice is
       # the UTC day number mod 7), so every project is fully re-derived at
       # least weekly within the hourly request limit of the workflow token.
@@ -103,6 +136,13 @@ jobs:
       # when this job succeeded.
       head-sha: ${{ steps.verify.outputs.head_sha }}
       alarm-count: ${{ steps.verify.outputs.alarm_count }}
+      # The comment about a change of core gate files, for the announce job.
+      core-announcement: ${{ steps.verify.outputs.core_announcement }}
+      # The run attempt that judged: a later attempt that does not judge again
+      # must not repeat the verdict.
+      attempt: ${{ steps.verify.outputs.attempt }}
+      # The own App the gate took the announcement from, as the gate reports it.
+      app-id: ${{ steps.verify.outputs.app_id }}
     steps:
       - name: Resolve the base
         id: base
@@ -347,6 +387,99 @@ jobs:
             "${baselines[@]}" \
             --output "${RUNNER_TEMP}/pinned-worklist.json"
 
+      # What GitHub says about a change that carries an approval of its gate
+      # files: the check runs of the unsigned head (the one parent of the
+      # approval commit) with the workflow each comes from, the gate report of
+      # that head, and the pull request's comments. The gate judges it
+      # (bot_core.go). Anything missing leaves no evidence file, and then no
+      # bot approval of a core gate file is admitted. The step itself does not
+      # fail the job: every other change is judged as before.
+      - name: Collect the evidence of a core gate change
+        if: github.event_name == 'pull_request_target'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          # core-evidence:begin
+          out="${RUNNER_TEMP}/core-evidence.json"
+          rm -f "${out}"
+          collect() (
+            set -euo pipefail
+            sha_re='^[0-9a-f]{40}$'
+            id_re='^[1-9][0-9]*$'
+            [[ "${PR_NUMBER}" =~ ^[1-9][0-9]{0,8}$ ]]
+            objects="${RUNNER_TEMP}/objects.git"
+            approval="cli/knowledge/approvals/gate-paths/pr-${PR_NUMBER}.json"
+            added="$(git -C "${objects}" diff --name-only --diff-filter=A "${BASE_SHA}" "${HEAD_SHA}" -- "${approval}")"
+            [ "${added}" = "${approval}" ]
+            read -r -a line <<< "$(git -C "${objects}" rev-list --parents -n 1 "${HEAD_SHA}")"
+            [ "${#line[@]}" -eq 2 ]
+            parent="${line[1]}"
+            [[ "${parent}" =~ ${sha_re} ]]
+            work="$(mktemp -d "${RUNNER_TEMP}/core-evidence.XXXXXX")"
+            gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${parent}/check-runs?filter=latest&per_page=100" \
+              --jq '{total: .total_count, runs: [.check_runs[] | {id, name, headSha: .head_sha, appId: (.app.id // 0), status, conclusion: (.conclusion // "")}]}' \
+              > "${work}/pages.json"
+            jq -s '{total: (.[0].total), runs: [.[].runs[]]}' "${work}/pages.json" > "${work}/checks.json"
+            # A check of a required name counts only as what its own Actions job
+            # says: the job has the check's id (a check written through the API
+            # has no job), and its status, conclusion and run come from there.
+            # The workflow file and event are read from that run. Anything that
+            # cannot be read ends the step.
+            : > "${work}/runs.jsonl"
+            : > "${work}/gate-runs"
+            jq -c '.runs[]' "${work}/checks.json" > "${work}/each.jsonl"
+            while IFS= read -r run; do
+              name="$(jq -r '.name' <<< "${run}")"
+              workflow=""
+              event=""
+              case "${name}" in
+                "Build, vet, test"|"Secret scan (gitleaks)"|"Merge policy"|"Knowledge gate")
+                  check_id="$(jq -r '.id' <<< "${run}")"
+                  [[ "${check_id}" =~ ${id_re} ]]
+                  gh api "repos/${GITHUB_REPOSITORY}/actions/jobs/${check_id}" > "${work}/job.json"
+                  jq -e --arg id "${check_id}" --arg name "${name}" --arg head "${parent}" \
+                    '(.id | tostring) == $id and .name == $name and .head_sha == $head' "${work}/job.json" > /dev/null
+                  run="$(jq -c --slurpfile job "${work}/job.json" '. + {status: ($job[0].status // ""), conclusion: ($job[0].conclusion // "")}' <<< "${run}")"
+                  run_id="$(jq -er '.run_id' "${work}/job.json")"
+                  [[ "${run_id}" =~ ${id_re} ]]
+                  gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}" > "${work}/run.json"
+                  [ "$(jq -r '.head_sha' "${work}/run.json")" = "${parent}" ]
+                  workflow="$(jq -er '.path | split("@")[0]' "${work}/run.json")"
+                  event="$(jq -er '.event' "${work}/run.json")"
+                  if [ "${name}" = "Knowledge gate" ] && [ "${workflow}" = ".github/workflows/knowledge-gate.yml" ] && [ "${event}" = "pull_request_target" ]; then
+                    echo "${run_id}" >> "${work}/gate-runs"
+                  fi
+                  ;;
+              esac
+              jq -c --arg w "${workflow}" --arg e "${event}" 'del(.id) + {workflow: $w, event: $e}' <<< "${run}" >> "${work}/runs.jsonl"
+            done < "${work}/each.jsonl"
+            gate_run="$(sort -n "${work}/gate-runs" | tail -n 1)"
+            [[ "${gate_run}" =~ ${id_re} ]]
+            gh run download "${gate_run}" --repo "${GITHUB_REPOSITORY}" --name knowledge-gate-report --dir "${work}/report"
+            jq -e 'type == "object"' "${work}/report/gate-report.json" > /dev/null
+            gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments?per_page=100" \
+              --jq '.[] | {login: (.user.login // ""), userType: (.user.type // ""), appId: (.performed_via_github_app.id // 0), body: (.body // ""), createdAt: .created_at, updatedAt: .updated_at}' \
+              > "${work}/comments.jsonl"
+            count="$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}" --jq '.comments')"
+            [[ "${count}" =~ ^[0-9]+$ ]]
+            jq -n -c --argjson pr "${PR_NUMBER}" --arg head "${parent}" --argjson count "${count}" \
+              --slurpfile checks "${work}/checks.json" --slurpfile runs "${work}/runs.jsonl" \
+              --slurpfile report "${work}/report/gate-report.json" --slurpfile comments "${work}/comments.jsonl" \
+              '{schema: "prufyx.io/bot-core-evidence/v1", pr: $pr, head: $head, checkRuns: $runs, checkRunsTotal: $checks[0].total, gateReport: $report[0], comments: $comments, commentsTotal: $count}' \
+              > "${work}/evidence.json"
+            mv "${work}/evidence.json" "${out}"
+          )
+          set +e
+          collect
+          status=$?
+          set -e
+          if [ "${status}" -ne 0 ]; then
+            rm -f "${out}"
+            echo "No evidence for a bot approval of a core gate file was collected."
+          fi
+          # core-evidence:end
+
       - name: Verify the change
         id: verify
         env:
@@ -387,6 +520,14 @@ jobs:
           if [ -n "${BOT_SIGNER_PAUSED_KINDS}" ]; then
             args+=(--bot-signer-paused-kinds "${BOT_SIGNER_PAUSED_KINDS}")
           fi
+          # bot-core:begin
+          if [ "${BOT_CORE}" = on ]; then
+            args+=(--bot-core on)
+          fi
+          if [ -n "${BOT_READER_LOGIN}" ]; then
+            args+=(--bot-reader-login "${BOT_READER_LOGIN}")
+          fi
+          # bot-core:end
           # base-is-tip:begin
           # The gate may admit a bot approval only when the base it counts the
           # caps from is the live tip of main. The statement is derived here,
@@ -411,6 +552,16 @@ jobs:
           # conditionally: the gate decides what pauses (and a run that does not
           # pass it admits no content-bound approval).
           args+=(--content-pause "${CONTENT_APPROVALS_PAUSED}")
+          # What a bot approval is bound to: the commit this run checks, read
+          # from the object store, the event, and for core gate files what the
+          # step above collected.
+          args+=(--head-git-dir "${RUNNER_TEMP}/objects.git" --event-name "${GITHUB_EVENT_NAME}" --repository "${GITHUB_REPOSITORY}")
+          if [ -n "${CHECK_APP_ID}" ]; then
+            args+=(--announcer-app-id "${CHECK_APP_ID}")
+          fi
+          if [ -f "${RUNNER_TEMP}/core-evidence.json" ]; then
+            args+=(--core-evidence "${RUNNER_TEMP}/core-evidence.json")
+          fi
           author="${PR_AUTHOR}"
           if [ "${GITHUB_EVENT_NAME}" = "merge_group" ]; then
             # The author and the label come from the queue entry's own pull
@@ -456,8 +607,11 @@ jobs:
           if [ -f "${RUNNER_TEMP}/rerun-worklist.json" ]; then
             args+=(--rerun-worklist "${RUNNER_TEMP}/rerun-worklist.json")
           fi
+          # The pass over unchanged records reads commits and trees over
+          # anonymous git: it needs far more of them than the REST limit of a
+          # token allows.
           if [ "${GITHUB_EVENT_NAME}" = "schedule" ] || [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
-            args+=(--rederive-all --shard "${SHARD}")
+            args+=(--rederive-all --shard "${SHARD}" --git-objects)
           fi
           status=0
           token="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
@@ -468,6 +622,18 @@ jobs:
             echo "result=$(jq -r 'if .result == "pass" then "pass" else "fail" end' "${RUNNER_TEMP}/gate-report.json")" >> "${GITHUB_OUTPUT}"
             echo "auto_merge_eligible=$(jq -r 'if .autoMerge.eligible == true then "true" else "false" end' "${RUNNER_TEMP}/gate-report.json")" >> "${GITHUB_OUTPUT}"
             echo "head_sha=${HEAD_SHA}" >> "${GITHUB_OUTPUT}"
+            echo "attempt=${GITHUB_RUN_ATTEMPT}" >> "${GITHUB_OUTPUT}"
+            # gate-app-id:begin
+            app_id="$(jq -r '.announcerAppId // empty' "${RUNNER_TEMP}/gate-report.json")"
+            if [[ "${app_id}" =~ ^[1-9][0-9]*$ ]]; then
+              echo "app_id=${app_id}" >> "${GITHUB_OUTPUT}"
+            fi
+            # gate-app-id:end
+            # The announcement the gate built, encoded so it stays one line.
+            core_announcement="$(jq -r '.coreAnnouncement // empty' "${RUNNER_TEMP}/gate-report.json" | base64 -w0)"
+            if [[ "${core_announcement}" =~ ^[A-Za-z0-9+/]+={0,2}$ ]]; then
+              echo "core_announcement=${core_announcement}" >> "${GITHUB_OUTPUT}"
+            fi
           fi
           # The alarm job runs only for a numeric, non-zero count, so a missing file, a failed
           # extraction or a malformed count must fail this step (the required check then
@@ -503,6 +669,138 @@ jobs:
             ${{ runner.temp }}/gate-alarms.md
           if-no-files-found: ignore
           retention-days: 30
+
+  # Tells the owner, on the pull request, that core gate files change: the
+  # waiting time of a bot approval counts from this comment's creation. It runs
+  # no code of the change and posts the text the gate built from the base, byte
+  # for byte, once per content; the gate accepts no other text.
+  announce:
+    name: Announce a core gate change
+    needs: gate
+    if: ${{ always() && github.event_name == 'pull_request_target' && vars.KNOWLEDGE_CHECK_APP_ID == '' && needs.gate.outputs.core-announcement != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Post the announcement
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          ANNOUNCEMENT: ${{ needs.gate.outputs.core-announcement }}
+          ANNOUNCER_LOGIN: github-actions[bot]
+        run: |
+          set -euo pipefail
+          # core-announce:begin
+          [[ "${PR_NUMBER}" =~ ^[1-9][0-9]{0,8}$ ]]
+          body="$(printf '%s' "${ANNOUNCEMENT}" | base64 -d)"
+          [[ "${body}" == "bot-gate-announcement v1"$'\n'"content: sha256:"* ]]
+          # The same text, whichever commit it names, is already there.
+          seen="$(BODY="${body}" gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments?per_page=100" \
+            --jq 'def anycommit: gsub("(?<p>commit: |/commit/|/compare/main\\.\\.\\.)[0-9a-f]{40}"; "\(.p)X"); .[] | select(.user.login == env.ANNOUNCER_LOGIN and .created_at == .updated_at and ((.body // "") | anycommit) == (env.BODY | anycommit)) | .id')"
+          if [ -n "${seen}" ]; then
+            echo "This content is already announced."
+            exit 0
+          fi
+          gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" -f body="${body}" > /dev/null
+          # core-announce:end
+
+  # Marks the head as not yet judged, as the own App, so an earlier verdict of
+  # the same commit does not stand while the gate runs again. The gate job does
+  # not need this job: a failure here must never skip the gate.
+  pending:
+    name: Open the gate verdict
+    if: ${{ github.event_name == 'pull_request_target' && vars.KNOWLEDGE_CHECK_APP_ID != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: gate-check
+    permissions: {}
+    steps:
+      - name: Create the check App token
+        id: token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          app-id: ${{ vars.KNOWLEDGE_CHECK_APP_ID }}
+          private-key: ${{ secrets.KNOWLEDGE_CHECK_APP_PRIVATE_KEY }}
+          permission-checks: write
+
+      - name: Mark the head as not yet judged
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          [[ "${HEAD_SHA}" =~ ^[0-9a-f]{40}$ ]]
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" -f name='Knowledge gate verdict' -f head_sha="${HEAD_SHA}" -f status=in_progress > /dev/null
+
+  # Writes the gate's verdict as the own App, and the announcement of a core
+  # gate change. No checkout, no code of the change, no workflow token: the
+  # conclusion is success only when the gate job of this very attempt passed
+  # this very head, and took the announcement from the App this job writes as.
+  verdict:
+    name: Post the gate verdict
+    needs: [gate, pending]
+    if: ${{ always() && github.event_name == 'pull_request_target' && vars.KNOWLEDGE_CHECK_APP_ID != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: gate-check
+    permissions: {}
+    steps:
+      - name: Create the check App token
+        id: token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          app-id: ${{ vars.KNOWLEDGE_CHECK_APP_ID }}
+          private-key: ${{ secrets.KNOWLEDGE_CHECK_APP_PRIVATE_KEY }}
+          permission-checks: write
+          permission-pull-requests: write
+
+      - name: Post the verdict
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GATE_JOB: ${{ needs.gate.result }}
+          GATE_RESULT: ${{ needs.gate.outputs.result }}
+          GATE_HEAD: ${{ needs.gate.outputs.head-sha }}
+          GATE_ATTEMPT: ${{ needs.gate.outputs.attempt }}
+          # The id the gate reports against the id this job was given. A
+          # variable changed or emptied during the run fails the verdict.
+          GATE_APP_ID: ${{ needs.gate.outputs.app-id }}
+          CHECK_APP_ID: ${{ vars.KNOWLEDGE_CHECK_APP_ID }}
+        run: |
+          set -euo pipefail
+          # gate-verdict:begin
+          [[ "${HEAD_SHA}" =~ ^[0-9a-f]{40}$ ]]
+          conclusion=failure
+          if [ "${GATE_JOB}" = success ] && [ "${GATE_RESULT}" = pass ] && [ "${GATE_HEAD}" = "${HEAD_SHA}" ] && [ "${GATE_ATTEMPT}" = "${GITHUB_RUN_ATTEMPT}" ] && [ -n "${CHECK_APP_ID}" ] && [ "${GATE_APP_ID}" = "${CHECK_APP_ID}" ]; then
+            conclusion=success
+          fi
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" -f name='Knowledge gate verdict' -f head_sha="${HEAD_SHA}" -f status=completed -f conclusion="${conclusion}" \
+            -f details_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" > /dev/null
+          # gate-verdict:end
+
+      # The same script as the announce job, which is skipped once the App
+      # exists (a test holds the two together).
+      - name: Post the announcement
+        if: needs.gate.outputs.core-announcement != ''
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          ANNOUNCEMENT: ${{ needs.gate.outputs.core-announcement }}
+          ANNOUNCER_LOGIN: ${{ steps.token.outputs.app-slug }}[bot]
+        run: |
+          set -euo pipefail
+          [[ "${PR_NUMBER}" =~ ^[1-9][0-9]{0,8}$ ]]
+          body="$(printf '%s' "${ANNOUNCEMENT}" | base64 -d)"
+          [[ "${body}" == "bot-gate-announcement v1"$'\n'"content: sha256:"* ]]
+          # The same text, whichever commit it names, is already there.
+          seen="$(BODY="${body}" gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments?per_page=100" \
+            --jq 'def anycommit: gsub("(?<p>commit: |/commit/|/compare/main\\.\\.\\.)[0-9a-f]{40}"; "\(.p)X"); .[] | select(.user.login == env.ANNOUNCER_LOGIN and .created_at == .updated_at and ((.body // "") | anycommit) == (env.BODY | anycommit)) | .id')"
+          if [ -n "${seen}" ]; then
+            echo "This content is already announced."
+            exit 0
+          fi
+          gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" -f body="${body}" > /dev/null
 
   # Opens or updates an issue for the alarms, in a separate repository the
   # owner names. It is a no-op until the owner creates the repository

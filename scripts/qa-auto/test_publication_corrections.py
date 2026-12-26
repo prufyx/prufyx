@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from seeded_support import write_seeded
 from test_batch_envelope_scope import gate_source
+from test_usage_exit import removal_report
 from unittest.mock import patch
 
 import crd_oracle as crd
@@ -17,6 +18,7 @@ import k8s_oracle as k8s
 import qalib as q
 import corpus
 import source_floors
+import upstream_limits
 
 
 HERE = Path(__file__).resolve().parent
@@ -55,7 +57,12 @@ def publication_runner():
             code = 0
         else:
             code = 0 if any("R4.ctl." in str(arg) for arg in args) else 10
-        return subprocess.CompletedProcess(args, code, "", "")
+            if "scan" in args and code:  # the unlisted name of R5 stays refused
+                return subprocess.CompletedProcess(args, 2, "", 'prufyx: unknown component "qa-unlisted-name"\n')
+            if "--native-resource" in args and not code:  # a served resource is answered with claims and no gap
+                return subprocess.CompletedProcess(
+                    args, code, json.dumps({"check": {"claims": [{"ruleId": "served.control", "status": "PASS"}]}}), "")
+        return subprocess.CompletedProcess(args, code, removal_report(args), "")
 
     with patch.object(q, "SRC", str(source)), patch.object(q, "TMP", str(out / "tmp")), patch.object(
             q, "sh", side_effect=review_command), patch("sys.argv", ["review_cases.py", "--out",
@@ -102,6 +109,9 @@ def publication_runner():
                       summary=dict(documentsRead=requested, documentsOmitted=0), omitted=[], provenance=provenance)
         if no_removals:
             report.update(verdict="SCOPE_COMPLETE_PASS", findings=[])
+        if mode == "range-exit-2" and Path(path).stem == "range":
+            report.update(verdict="SCOPE_COMPLETE_PASS", findings=[])
+            return 2, report, ""
         # Mutate only the companion scan: earlier range/single controls stay clean.
         if Path(path).stem == "plan":
             if mode == "plan-omitted":
@@ -147,6 +157,7 @@ def publication_runner():
         return subprocess.CompletedProcess(args, code, json.dumps(dict(check=dict(claims=claims))), "")
     # The synthetic rules hold none of the shipped source floors' components; the floors have their own tests.
     with patch.object(source_floors, "cases", return_value=[]), patch.object(
+            upstream_limits, "cases", return_value=[]), patch.object(
             q, "SRC", str(source)), patch.object(q, "TMP", str(out / "tmp")), patch.object(
             corpus, "variants", return_value=[dict(id="enc.control", data=b"{}", project=None)]), patch.object(
             subprocess, "run", side_effect=rule_command), patch("sys.argv", ["rules_oracle.py", "--out",
@@ -160,7 +171,7 @@ def publication_runner():
 
 class PublicationCorrectionTests(unittest.TestCase):
     def test_clean_baseline_and_one_variable_negatives_reach_gate(self):
-        for mode, expected in (("clean", 0), ("review-pass", 2), ("rules-pass", 2), ("plan-unknown", 3),
+        for mode, expected in (("clean", 0), ("review-pass", 2), ("rules-pass", 2), ("range-exit-2", 2), ("plan-unknown", 3),
                                ("plan-no-finding", 3), ("plan-wrong-rule", 3), ("plan-wrong-object", 3),
                                ("plan-omitted", 3), ("plan-foreign-input", 3), ("plan-gap", 3),
                                ("plan-empty-stages", 3), ("plan-line-endpoint", 0),
@@ -189,7 +200,12 @@ class PublicationCorrectionTests(unittest.TestCase):
                 self.assertEqual(calls[-2][0], "scan")
                 self.assertEqual(calls[-1][0], "plan")
                 self.assertEqual(calls[-2][1:], calls[-1][1:])
-                if mode in ("clean", "review-pass", "rules-pass", "retained-clean", "retained-unknown-scope-limit", "plan-line-endpoint"):
+                if mode == "range-exit-2":  # the claim still alarms, and the case is an error too
+                    case = summary["wrongpass_cases"][0]
+                    self.assertEqual((case["suite"], case["error"]), ("k8s-range", True))
+                    self.assertTrue(any(item["target"].startswith("k8s-range|") for item in scope["omitted"]))
+                elif mode in ("clean", "review-pass", "rules-pass", "retained-clean", "retained-unknown-scope-limit",
+                              "plan-line-endpoint"):
                     self.assertIn(PLAN + " overall", scope["executed"])
                     self.assertEqual(scope["omitted"], [])
                 else:
