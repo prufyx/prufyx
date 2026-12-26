@@ -9,7 +9,7 @@ GitHub holds it: the archive's bytes, which must have the SHA-256 GitHub lists
 for it. It checks their shape and size without unpacking them to disk, and adds
 them, unchanged, as sightings/<request>/artifact.zip to the branch
 "sighting-results". It only adds: no other branch, no file replaced, no branch
-made and nothing forced.
+made and no history rewritten.
 
 What it pushes is still what the job that ran the foreign programs wrote. A
 reader takes the archive only if its SHA-256 is the one GitHub lists for the
@@ -26,6 +26,7 @@ import os
 import random
 import re
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
@@ -33,6 +34,7 @@ import time
 import urllib.error
 import urllib.request
 import zipfile
+import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sighting as s  # noqa: E402
@@ -98,6 +100,46 @@ def artifact(call, token, facts):
     return content
 
 
+def nothing_unread(content, entries, read):
+    """The archive is its members and its directory, and nothing else is in it.
+
+    What a zip reader skips would reach the branch without anybody having looked
+    at it: a comment, an extra field, bytes between or behind the parts.
+    """
+    why = "the archive holds bytes that are not read"
+    need(len(content) >= 22, why)
+    mark, disk, start_disk, here, total, size, offset, comment = struct.unpack("<4s4H2LH", content[-22:])
+    need(mark == b"PK\x05\x06" and disk == start_disk == comment == 0 and here == total == len(entries)
+         and offset + size == len(content) - 22, why)
+    position = 0
+    for item in sorted(entries, key=lambda item: item.header_offset):
+        need(item.header_offset == position and not item.extra and not item.comment, why)
+        mark, flags, method, crc, packed, plain, name, extra = struct.unpack(
+            "<4s2x2H4x3L2H", content[position:position + 30])
+        # A streamed member has zeros here and the three values behind its data.
+        streamed, sizes = flags & 8, (item.CRC, item.compress_size, item.file_size)
+        need(mark == b"PK\x03\x04" and flags == item.flag_bits and method == item.compress_type and extra == 0
+             and (crc, packed, plain) == ((0, 0, 0) if streamed else sizes), why)
+        position += 30 + name
+        data = content[position:position + item.compress_size]
+        if method == zipfile.ZIP_DEFLATED:
+            inflate = zlib.decompressobj(-zlib.MAX_WBITS)
+            need(inflate.decompress(data, item.file_size + 1) == read[item.filename] and inflate.eof
+                 and not inflate.unused_data and not inflate.unconsumed_tail, why)
+        else:
+            need(data == read[item.filename], why)
+        position += item.compress_size
+        if streamed:
+            need(content[position:position + 16] == struct.pack("<4s3L", b"PK\x07\x08", *sizes), why)
+            position += 16
+    need(position == offset, why)
+    for _ in entries:
+        mark, name, extra, comment = struct.unpack("<4s24x3H", content[position:position + 34])
+        need(mark == b"PK\x01\x02" and extra == comment == 0, why)
+        position += 46 + name
+    need(position == len(content) - 22, why)
+
+
 def check_archive(content, program, platform, releases, facts):
     """Exactly the files of a sighting of this run, plain and bounded. Read into memory only."""
     observations = {"observations/%s@%s.json" % (program, release): s.MAX_FILE_BYTES for release, _ in releases}
@@ -116,6 +158,7 @@ def check_archive(content, program, platform, releases, facts):
             need(len(data) <= wanted[item.filename] and total <= s.MAX_TOTAL_BYTES + MAX_SIGHTING
                  and len(data) == item.file_size, "a member over its bound or of another size")
             read[item.filename] = data
+    nothing_unread(content, entries, read)
     said = json.loads(read["sighting.json"].decode("ascii"))
     need(isinstance(said, dict), "the sighting is no object")
     expected = {"schema": s.SCHEMA, "program": program, "platform": platform, "request": facts["request"],
@@ -169,8 +212,10 @@ def add(content, path, message, remote, token, pause, before_push):
             commit = git(work, ["commit-tree", tree, "-p", tip, "-m", message])[1]
             if before_push:
                 before_push()
-            # No plus and no force: a branch that moved refuses this.
-            if git(work, ["push", "--quiet", "origin", "%s:%s" % (commit, BRANCH)], token=token, check=False)[0] == 0:
+            # Taken only while the branch is at the tip read above: one that moved refuses it, and one
+            # that was deleted is not made again. The commit's parent is that tip, so nothing is rewritten.
+            push = ["push", "--quiet", "--force-with-lease=%s:%s" % (BRANCH, tip), "origin", "%s:%s" % (commit, BRANCH)]
+            if git(work, push, token=token, check=False)[0] == 0:
                 return commit
             pause(random.uniform(1, 3 * (attempt + 1)))
     raise s.Refused("the results branch did not take the file")

@@ -51,7 +51,7 @@ def fake(change=None, status=0, document=None, handed=None):
         read_releases=M.read_releases, checked_image=M.checked_image, canonical=M.canonical,
         load_runner=lambda path: None, main=main, __file__=M.__file__,
         manifest=lambda runner, repository, reference: (reference, {"manifests": []} if document is None else document),
-        platform_digest=lambda runner, repository, reference, platform: CHILD[platform])
+        platform_entry=lambda document, platform: CHILD[platform])
 
 
 class Sighting(unittest.TestCase):

@@ -279,6 +279,30 @@ def tighten(runner, container):
     runner.CONTAINER = container
     runner.OUTPUT_CAP = min(runner.OUTPUT_CAP, 4 * 1024 * 1024)
     runner.subprocess = Guarded(subprocess, container)
+    runner.streams = []
+    runner._drain = watched_drain(runner)
+
+
+def watched_drain(runner):
+    """The runner's reading of one stream, which also notes whether all of it was kept.
+
+    The runner cuts a stream at a number of bytes and goes on if its reading does
+    not end; neither can be told from the text it returns.
+    """
+    def drain(stream, sink):
+        state, total = {"whole": False}, 0
+        runner.streams.append(state)
+        while True:
+            chunk = stream.read(65536)
+            if not chunk:
+                break
+            if total < runner.OUTPUT_CAP:
+                sink.append(chunk[:runner.OUTPUT_CAP - total])
+            total += len(chunk)
+        # Reached only at the end of the stream: a failure to read leaves it not whole.
+        state["whole"] = total <= runner.OUTPUT_CAP
+
+    return drain
 
 
 class Docker:
@@ -292,8 +316,12 @@ class Docker:
             raise NoObservation("over 20 minutes for one image")
         timeout = self.runner.START_TIMEOUT if timeout is None else timeout
         begun = self.clock()
+        self.runner.streams.clear()
         code, text = self.runner.docker_run(self.ref, self.spec["path"], args, min(timeout, HELP_TIMEOUT))
         self.spent[self.ref] = self.spent.get(self.ref, 0) + self.clock() - begun
+        # Both streams, each read to its end and nothing of it dropped.
+        if len(self.runner.streams) != 2 or not all(state["whole"] for state in self.runner.streams):
+            raise NoObservation("the output is not whole")
         if len(text) >= self.runner.OUTPUT_CAP - 8:
             raise NoObservation("more output than the limit")
         if code == 125:
@@ -337,7 +365,7 @@ def architecture_of(platform):
 
 def platform_digest(runner, repository, reference, platform=PLATFORM):
     """The digest of the platform's manifest behind a tag or digest."""
-    architecture = architecture_of(platform)
+    architecture_of(platform)
     digest, document = manifest(runner, repository, reference)
     if "manifests" not in document:
         # A single manifest does not say its platform; it is only ever taken
@@ -345,6 +373,12 @@ def platform_digest(runner, repository, reference, platform=PLATFORM):
         if platform != PLATFORM:
             raise NoObservation("no index, so no %s manifest is shown" % platform)
         return digest
+    return platform_entry(document, platform)
+
+
+def platform_entry(document, platform):
+    """The digest of the platform's manifest in an index that has been read."""
+    architecture = architecture_of(platform)
     found = [item["digest"] for item in document["manifests"]
              if (item.get("platform") or {}).get("os") == "linux"
              and (item.get("platform") or {}).get("architecture") == architecture
