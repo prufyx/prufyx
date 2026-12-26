@@ -1,0 +1,19 @@
+{
+  "schema": "prufyx.io/crd-version-target/v1",
+  "target": {
+    "project": "katib",
+    "catalog": "community",
+    "name": "katib",
+    "repo": "github.com/kubeflow/katib",
+    "component": "pkg:github/kubeflow/katib",
+    "factProject": "katib",
+    "tagPrefixes": ["v"],
+    "minFrom": "0.14",
+    "paths": [
+      {"path": "manifests/v1beta1/components/crd/experiment.yaml"},
+      {"path": "manifests/v1beta1/components/crd/suggestion.yaml"},
+      {"path": "manifests/v1beta1/components/crd/trial.yaml"}
+    ],
+    "exclude": []
+  }
+}

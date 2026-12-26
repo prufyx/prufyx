@@ -191,6 +191,24 @@
       ]
     },
     {
+      "slug": "cartographer",
+      "catalog": "community",
+      "upstream": {
+        "name": "cartographer",
+        "repository": "https://github.com/vmware-tanzu/cartographer",
+        "license": "NOASSERTION",
+        "licenseSource": "https://github.com/vmware-tanzu/cartographer/blob/0952f11926ede652aa9e7eaa698281ebaffecb55/LICENSE"
+      },
+      "factProject": "cartographer",
+      "component": "pkg:github/vmware-tanzu/cartographer",
+      "groups": [
+        {
+          "name": "carto.run",
+          "source": "https://github.com/vmware-tanzu/cartographer/blob/0952f11926ede652aa9e7eaa698281ebaffecb55/config/crd/bases/carto.run_workloads.yaml"
+        }
+      ]
+    },
+    {
       "slug": "cass-operator",
       "catalog": "community",
       "upstream": {
@@ -319,6 +337,24 @@
         {
           "name": "postgresql.cnpg.io",
           "source": "https://github.com/cloudnative-pg/cloudnative-pg/blob/4b5e244a7d031f67e025c83c1555e7726ecbbfa1/config/crd/bases/postgresql.cnpg.io_subscriptions.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "cloudtty",
+      "catalog": "community",
+      "upstream": {
+        "name": "cloudtty",
+        "repository": "https://github.com/cloudtty/cloudtty",
+        "license": "MIT",
+        "licenseSource": "https://github.com/cloudtty/cloudtty/blob/38bc89eb8ee217c41fc06e2ee2d6e69f10c4b22d/LICENSE"
+      },
+      "factProject": "cloudtty",
+      "component": "pkg:github/cloudtty/cloudtty",
+      "groups": [
+        {
+          "name": "cloudshell.cloudtty.io",
+          "source": "https://github.com/cloudtty/cloudtty/blob/38bc89eb8ee217c41fc06e2ee2d6e69f10c4b22d/charts/cloudtty/_crds/cloudshell.cloudtty.io_cloudshells.yaml"
         }
       ]
     },
@@ -488,6 +524,18 @@
         {
           "name": "datadoghq.com",
           "source": "https://github.com/datadog/datadog-operator/blob/db6a88ca8796d8fff93c96b0c3e41fef85e2bdd1/bundle-community-operators/manifests/datadoghq.com_datadogslos.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "devfile",
+      "catalog": "cncf",
+      "factProject": "devfile",
+      "component": "pkg:github/devfile/api",
+      "groups": [
+        {
+          "name": "workspace.devfile.io",
+          "source": "https://github.com/devfile/api/blob/c088cf36a78ddadb8a45b951a2e7214a2ef2da26/crds/workspace.devfile.io_devworkspacetemplates.yaml"
         }
       ]
     },
@@ -912,6 +960,18 @@
       ]
     },
     {
+      "slug": "kairos",
+      "catalog": "cncf",
+      "factProject": "kairos",
+      "component": "pkg:github/kairos-io/kairos",
+      "groups": [
+        {
+          "name": "keyserver.kairos.io",
+          "source": "https://github.com/kairos-io/kairos/blob/22fa94901a8642bad820643a3c1bdc50d3e0d10c/kcrypt/config/crd/bases/keyserver.kairos.io_sealedvolumes.yaml"
+        }
+      ]
+    },
+    {
       "slug": "kamaji",
       "catalog": "community",
       "upstream": {
@@ -978,6 +1038,29 @@
         {
           "name": "work.karmada.io",
           "source": "https://github.com/karmada-io/karmada/blob/6d7b233a54d59c8473803901768153f6e4353d02/charts/karmada/_crds/bases/work/work.karmada.io_works.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "katib",
+      "catalog": "community",
+      "upstream": {
+        "name": "katib",
+        "repository": "https://github.com/kubeflow/katib",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/kubeflow/katib/blob/578e60f1ce83dbb5e7151026a3bdc4de233947fc/LICENSE"
+      },
+      "factProject": "katib",
+      "component": "pkg:github/kubeflow/katib",
+      "groups": [
+        {
+          "name": "kubeflow.org",
+          "source": "https://github.com/kubeflow/katib/blob/578e60f1ce83dbb5e7151026a3bdc4de233947fc/manifests/v1beta1/components/crd/trial.yaml",
+          "kinds": [
+            "Experiment",
+            "Suggestion",
+            "Trial"
+          ]
         }
       ]
     },
@@ -1160,6 +1243,24 @@
         {
           "name": "api.kubemod.io",
           "source": "https://github.com/kubemod/kubemod/blob/f030b2756ec873d0290e0561f95b8ab64a78dd95/config/crd/bases/api.kubemod.io_modrules.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "kubeorbit",
+      "catalog": "community",
+      "upstream": {
+        "name": "kubeorbit",
+        "repository": "https://github.com/teamcode-inc/kubeorbit",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/teamcode-inc/kubeorbit/blob/66c4fccd516ee265d92b85d97a3084f49a821bbd/LICENSE"
+      },
+      "factProject": "kubeorbit",
+      "component": "pkg:github/teamcode-inc/kubeorbit",
+      "groups": [
+        {
+          "name": "network.kubeorbit.io",
+          "source": "https://github.com/teamcode-inc/kubeorbit/blob/66c4fccd516ee265d92b85d97a3084f49a821bbd/config/crd/bases/network.kubeorbit.io_serviceroutes.yaml"
         }
       ]
     },
@@ -1412,6 +1513,18 @@
         {
           "name": "lb.lbconfig.carlosedp.com",
           "source": "https://github.com/carlosedp/lbconfig-operator/blob/0d8c9105d9cd9a1eed2701f93ea109935a8dea53/config/crd/bases/lb.lbconfig.carlosedp.com_externalloadbalancers.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "llm-d",
+      "catalog": "cncf",
+      "factProject": "llm_d",
+      "component": "pkg:github/llm-d/llm-d",
+      "groups": [
+        {
+          "name": "podsnapshot.gke.io",
+          "source": "https://github.com/llm-d/llm-d/blob/733f17d8e3c8ebaa25ef7cc4fbda199afe420000/.github/scripts/gke-podsnapshot-crds.yaml"
         }
       ]
     },
@@ -1723,6 +1836,28 @@
       ]
     },
     {
+      "slug": "opensearch-k8s-operator",
+      "catalog": "community",
+      "upstream": {
+        "name": "opensearch-k8s-operator",
+        "repository": "https://github.com/opensearch-project/opensearch-k8s-operator",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/opensearch-project/opensearch-k8s-operator/blob/9266e6c1b0bcb2cf0df7aac90142b3305b41b617/LICENSE"
+      },
+      "factProject": "opensearch_k8s_operator",
+      "component": "pkg:github/opensearch-project/opensearch-k8s-operator",
+      "groups": [
+        {
+          "name": "opensearch.opster.io",
+          "source": "https://github.com/opensearch-project/opensearch-k8s-operator/blob/9266e6c1b0bcb2cf0df7aac90142b3305b41b617/opensearch-operator/config/crd/bases/opensearch.opster.io_opensearchusers.yaml"
+        },
+        {
+          "name": "opensearch.org",
+          "source": "https://github.com/opensearch-project/opensearch-k8s-operator/blob/9266e6c1b0bcb2cf0df7aac90142b3305b41b617/opensearch-operator/config/crd/bases/opensearch.org_opensearchusers.yaml"
+        }
+      ]
+    },
+    {
       "slug": "opentelemetry-operator",
       "catalog": "community",
       "upstream": {
@@ -1779,6 +1914,18 @@
         {
           "name": "operators.coreos.com",
           "source": "https://github.com/operator-framework/operator-lifecycle-manager/blob/0368a3f9dff1fa14c8645b867fba25c3be9df845/deploy/chart/crds/0000_50_olm_00-subscriptions.crd.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "ovn-kubernetes",
+      "catalog": "cncf",
+      "factProject": "ovn_kubernetes",
+      "component": "pkg:github/ovn-kubernetes/ovn-kubernetes",
+      "groups": [
+        {
+          "name": "k8s.ovn.org",
+          "source": "https://github.com/ovn-kubernetes/ovn-kubernetes/blob/d6a3812d1bc1c36bf24c7eda0e86e9b13d84907d/helm/ovn-kubernetes/crds/k8s.ovn.org_vteps.yaml"
         }
       ]
     },
@@ -2033,6 +2180,24 @@
       ]
     },
     {
+      "slug": "snapscheduler",
+      "catalog": "community",
+      "upstream": {
+        "name": "snapscheduler",
+        "repository": "https://github.com/backube/snapscheduler",
+        "license": "AGPL-3.0-only",
+        "licenseSource": "https://github.com/backube/snapscheduler/blob/46883ceb23a2e3dbf59fcc4e0ef59c96a6195ba6/LICENSE"
+      },
+      "factProject": "snapscheduler",
+      "component": "pkg:github/backube/snapscheduler",
+      "groups": [
+        {
+          "name": "snapscheduler.backube",
+          "source": "https://github.com/backube/snapscheduler/blob/46883ceb23a2e3dbf59fcc4e0ef59c96a6195ba6/config/crd/bases/snapscheduler.backube_snapshotschedules.yaml"
+        }
+      ]
+    },
+    {
       "slug": "spicedb-operator",
       "catalog": "community",
       "upstream": {
@@ -2079,6 +2244,24 @@
       ]
     },
     {
+      "slug": "substrate",
+      "catalog": "community",
+      "upstream": {
+        "name": "substrate",
+        "repository": "https://github.com/agent-substrate/substrate",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/agent-substrate/substrate/blob/16a64bfcacc70d0c151d3a4be810fe87632f34a5/LICENSE"
+      },
+      "factProject": "substrate",
+      "component": "pkg:github/agent-substrate/substrate",
+      "groups": [
+        {
+          "name": "ate.dev",
+          "source": "https://github.com/agent-substrate/substrate/blob/16a64bfcacc70d0c151d3a4be810fe87632f34a5/manifests/ate-install/generated/ate.dev_workerpools.yaml"
+        }
+      ]
+    },
+    {
       "slug": "tekton",
       "catalog": "cncf",
       "factProject": "tekton",
@@ -2113,6 +2296,24 @@
       ]
     },
     {
+      "slug": "tilt",
+      "catalog": "community",
+      "upstream": {
+        "name": "tilt",
+        "repository": "https://github.com/tilt-dev/tilt",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/tilt-dev/tilt/blob/56d5c6be58a630cee75c8ab96429b280e3b00aa4/LICENSE"
+      },
+      "factProject": "tilt",
+      "component": "pkg:github/tilt-dev/tilt",
+      "groups": [
+        {
+          "name": "tilt.dev",
+          "source": "https://github.com/tilt-dev/tilt/blob/56d5c6be58a630cee75c8ab96429b280e3b00aa4/integration/crd/crd.yaml"
+        }
+      ]
+    },
+    {
       "slug": "trickster",
       "catalog": "cncf",
       "factProject": "trickster",
@@ -2139,6 +2340,24 @@
         {
           "name": "aquasecurity.github.io",
           "source": "https://github.com/aquasecurity/trivy-operator/blob/047f1d95f4f8355569aadbdad0f1c74550c6cbec/deploy/helm/crds/aquasecurity.github.io_vulnerabilityreports.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "valkey-operator",
+      "catalog": "community",
+      "upstream": {
+        "name": "valkey-operator",
+        "repository": "https://github.com/hyperspike/valkey-operator",
+        "license": "NOASSERTION",
+        "licenseSource": "https://github.com/hyperspike/valkey-operator/blob/36c1f2ea650d2a306b73029f3c94ae3326ebc241/LICENSE.md"
+      },
+      "factProject": "valkey_operator",
+      "component": "pkg:github/hyperspike/valkey-operator",
+      "groups": [
+        {
+          "name": "hyperspike.io",
+          "source": "https://github.com/hyperspike/valkey-operator/blob/36c1f2ea650d2a306b73029f3c94ae3326ebc241/config/crd/bases/hyperspike.io_valkeyusers.yaml"
         }
       ]
     },

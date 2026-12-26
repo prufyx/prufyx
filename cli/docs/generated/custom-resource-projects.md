@@ -18,6 +18,7 @@ The reviewed table of projects whose custom-resource versions Prufyx records
 | `atlas-operator` | community | `component.atlas_operator.custom_resource_versions_set` | `db.atlasgo.io` |
 | `awx-operator` | community | `component.awx_operator.custom_resource_versions_set` | `awx.ansible.com` |
 | `burrito` | community | `component.burrito.custom_resource_versions_set` | `config.terraform.padok.cloud` |
+| `cartographer` | community | `component.cartographer.custom_resource_versions_set` | `carto.run` |
 | `cass-operator` | community | `component.cass_operator.custom_resource_versions_set` | `cassandra.datastax.com`, `control.k8ssandra.io` |
 | `ceph-s3-operator` | community | `component.ceph_s3_operator.custom_resource_versions_set` | `quota.openshift.io`, `s3.snappcloud.io` |
 | `cert-manager` | CNCF | `component.cert_manager.custom_resource_versions_set` | `acme.cert-manager.io`, `cert-manager.io` |
@@ -26,6 +27,7 @@ The reviewed table of projects whose custom-resource versions Prufyx records
 | `chisel-operator` | community | `component.chisel_operator.custom_resource_versions_set` | `chisel-operator.io` |
 | `cilium` | CNCF | `component.cilium.custom_resource_versions_set` | `cilium.io` |
 | `cloudnativepg` | CNCF | `component.cloudnativepg.custom_resource_versions_set` | `postgresql.cnpg.io` |
+| `cloudtty` | community | `component.cloudtty.custom_resource_versions_set` | `cloudshell.cloudtty.io` |
 | `cluster-api` | community | `component.cluster_api.custom_resource_versions_set` | `cluster.x-k8s.io`, `clusterctl.cluster.x-k8s.io`, `runtime.cluster.x-k8s.io` |
 | `cluster-operator` | community | `component.cluster_operator.custom_resource_versions_set` | `rabbitmq.com` (RabbitmqCluster) |
 | `clusterpedia` | CNCF | `component.clusterpedia.custom_resource_versions_set` | `cluster.clusterpedia.io`, `policy.clusterpedia.io` |
@@ -35,6 +37,7 @@ The reviewed table of projects whose custom-resource versions Prufyx records
 | `cyclops` | community | `component.cyclops.custom_resource_versions_set` | `cyclops-ui.com` |
 | `dapr` | CNCF | `component.dapr.custom_resource_versions_set` | `dapr.io` |
 | `datadog-operator` | community | `component.datadog_operator.custom_resource_versions_set` | `datadoghq.com` |
+| `devfile` | CNCF | `component.devfile.custom_resource_versions_set` | `workspace.devfile.io` |
 | `dex` | CNCF | `component.dex.custom_resource_versions_set` | `dex.coreos.com` |
 | `dynatrace-operator` | community | `component.dynatrace_operator.custom_resource_versions_set` | `dynatrace.com` |
 | `eck-operator` | community | `component.eck_operator.custom_resource_versions_set` | `agent.k8s.elastic.co`, `apm.k8s.elastic.co`, `autoops.k8s.elastic.co`, `autoscaling.k8s.elastic.co`, `beat.k8s.elastic.co`, `elasticsearch.k8s.elastic.co`, `enterprisesearch.k8s.elastic.co`, `kibana.k8s.elastic.co`, `logstash.k8s.elastic.co`, `maps.k8s.elastic.co`, `packageregistry.k8s.elastic.co`, `stackconfigpolicy.k8s.elastic.co` |
@@ -55,9 +58,11 @@ The reviewed table of projects whose custom-resource versions Prufyx records
 | `k8gb` | CNCF | `component.k8gb.custom_resource_versions_set` | `k8gb.absa.oss`, `k8gb.io` |
 | `k8s-cleaner` | community | `component.k8s_cleaner.custom_resource_versions_set` | `apps.projectsveltos.io` |
 | `k8up` | CNCF | `component.k8up.custom_resource_versions_set` | `k8up.io` |
+| `kairos` | CNCF | `component.kairos.custom_resource_versions_set` | `keyserver.kairos.io` |
 | `kamaji` | community | `component.kamaji.custom_resource_versions_set` | `kamaji.clastix.io` |
 | `kanister` | CNCF | `component.kanister.custom_resource_versions_set` | `cr.kanister.io` |
 | `karmada` | CNCF | `component.karmada.custom_resource_versions_set` | `apps.karmada.io`, `autoscaling.karmada.io`, `config.karmada.io`, `networking.karmada.io`, `operator.karmada.io`, `policy.karmada.io`, `remedy.karmada.io`, `work.karmada.io` |
+| `katib` | community | `component.katib.custom_resource_versions_set` | `kubeflow.org` (Experiment, Suggestion, Trial) |
 | `kbind` | CNCF | `component.kbind.custom_resource_versions_set` | `kube-bind.io` |
 | `kcp` | CNCF | `component.kcp.custom_resource_versions_set` | `apis.kcp.io`, `cache.kcp.io`, `core.kcp.io`, `migration.kcp.io`, `tenancy.kcp.io`, `topology.kcp.io` |
 | `keda` | CNCF | `component.keda.custom_resource_versions_set` | `eventing.keda.sh`, `keda.sh` |
@@ -68,6 +73,7 @@ The reviewed table of projects whose custom-resource versions Prufyx records
 | `kube-green` | community | `component.kube_green.custom_resource_versions_set` | `kube-green.com` |
 | `kubean` | CNCF | `component.kubean.custom_resource_versions_set` | `kubean.io` |
 | `kubemod` | community | `component.kubemod.custom_resource_versions_set` | `api.kubemod.io` |
+| `kubeorbit` | community | `component.kubeorbit.custom_resource_versions_set` | `network.kubeorbit.io` |
 | `kuberhealthy` | CNCF | `component.kuberhealthy.custom_resource_versions_set` | `kuberhealthy.github.io` |
 | `kubernetes-ingress` | community | `component.kubernetes_ingress.custom_resource_versions_set` | `appprotect.f5.com`, `appprotectdos.f5.com`, `externaldns.nginx.org`, `k8s.nginx.org` |
 | `kubernetes-nmstate` | community | `component.kubernetes_nmstate.custom_resource_versions_set` | `nmstate.io` |
@@ -80,6 +86,7 @@ The reviewed table of projects whose custom-resource versions Prufyx records
 | `kuperator` | community | `component.kuperator.custom_resource_versions_set` | `apps.kusionstack.io` |
 | `kyverno` | CNCF | `component.kyverno.custom_resource_versions_set` | `kyverno.io`, `policies.kyverno.io`, `reports.kyverno.io`, `wgpolicyk8s.io` |
 | `lbconfig-operator` | community | `component.lbconfig_operator.custom_resource_versions_set` | `lb.lbconfig.carlosedp.com` |
+| `llm-d` | CNCF | `component.llm_d.custom_resource_versions_set` | `podsnapshot.gke.io` |
 | `logging-operator-kube-logging` | CNCF | `component.logging_operator_kube_logging.custom_resource_versions_set` | `logging-extensions.banzaicloud.io`, `logging.banzaicloud.io` |
 | `longhorn` | CNCF | `component.longhorn.custom_resource_versions_set` | `longhorn.io` |
 | `mariadb-operator` | community | `component.mariadb_operator.custom_resource_versions_set` | `k8s.mariadb.com` |
@@ -98,9 +105,11 @@ The reviewed table of projects whose custom-resource versions Prufyx records
 | `openchoreo` | CNCF | `component.openchoreo.custom_resource_versions_set` | `openchoreo.dev` |
 | `openfunction` | CNCF | `component.openfunction.custom_resource_versions_set` | `core.openfunction.io`, `events.openfunction.io` |
 | `openkruise` | CNCF | `component.openkruise.custom_resource_versions_set` | `apps.kruise.io`, `policy.kruise.io` |
+| `opensearch-k8s-operator` | community | `component.opensearch_k8s_operator.custom_resource_versions_set` | `opensearch.opster.io`, `opensearch.org` |
 | `opentelemetry-operator` | community | `component.opentelemetry_operator.custom_resource_versions_set` | `opentelemetry.io` |
 | `openyurt` | CNCF | `component.openyurt.custom_resource_versions_set` | `apps.openyurt.io`, `iot.openyurt.io`, `network.openyurt.io`, `raven.openyurt.io` |
 | `operator-lifecycle-manager` | community | `component.operator_lifecycle_manager.custom_resource_versions_set` | `operators.coreos.com` |
+| `ovn-kubernetes` | CNCF | `component.ovn_kubernetes.custom_resource_versions_set` | `k8s.ovn.org` |
 | `percona-postgresql-operator` | community | `component.percona_postgresql_operator.custom_resource_versions_set` | `pgv2.percona.com`, `upstream.pgv2.percona.com` |
 | `percona-server-mysql-operator` | community | `component.percona_server_mysql_operator.custom_resource_versions_set` | `ps.percona.com` |
 | `prometheus-operator` | community | `component.prometheus_operator.custom_resource_versions_set` | `monitoring.coreos.com` |
@@ -113,13 +122,17 @@ The reviewed table of projects whose custom-resource versions Prufyx records
 | `schemahero` | CNCF | `component.schemahero.custom_resource_versions_set` | `databases.schemahero.io`, `schemas.schemahero.io` |
 | `scylla-operator` | community | `component.scylla_operator.custom_resource_versions_set` | `scylla.scylladb.com` |
 | `sealed-secrets` | community | `component.sealed_secrets.custom_resource_versions_set` | `bitnami.com` |
+| `snapscheduler` | community | `component.snapscheduler.custom_resource_versions_set` | `snapscheduler.backube` |
 | `spicedb-operator` | community | `component.spicedb_operator.custom_resource_versions_set` | `authzed.com` |
 | `strimzi` | CNCF | `component.strimzi.custom_resource_versions_set` | `core.strimzi.io`, `kafka.strimzi.io` |
 | `submariner` | CNCF | `component.submariner.custom_resource_versions_set` | `submariner.io` |
+| `substrate` | community | `component.substrate.custom_resource_versions_set` | `ate.dev` |
 | `tekton` | CNCF | `component.tekton.custom_resource_versions_set` | `resolution.tekton.dev`, `tekton.dev` |
 | `temporal-operator` | community | `component.temporal_operator.custom_resource_versions_set` | `temporal.io` |
+| `tilt` | community | `component.tilt.custom_resource_versions_set` | `tilt.dev` |
 | `trickster` | CNCF | `component.trickster.custom_resource_versions_set` | `trickstercache.org` |
 | `trivy-operator` | community | `component.trivy_operator.custom_resource_versions_set` | `aquasecurity.github.io` |
+| `valkey-operator` | community | `component.valkey_operator.custom_resource_versions_set` | `hyperspike.io` |
 | `vault-secrets-operator` | community | `component.vault_secrets_operator.custom_resource_versions_set` | `ricoberger.de` |
 | `velero` | CNCF | `component.velero.custom_resource_versions_set` | `velero.io` |
 | `volcano` | CNCF | `component.volcano.custom_resource_versions_set` | `batch.volcano.sh`, `bus.volcano.sh`, `config.volcano.sh`, `flow.volcano.sh`, `nodeinfo.volcano.sh`, `scheduling.volcano.sh`, `shard.volcano.sh`, `topology.volcano.sh` |
@@ -138,10 +151,12 @@ The reviewed table of projects whose custom-resource versions Prufyx records
 | `atlas-operator` | atlas-operator | https://github.com/ariga/atlas-operator | [`Apache-2.0`](https://github.com/ariga/atlas-operator/blob/70e3603d72bdd6360c4d6b41dc15c3357c68b80b/LICENSE) |
 | `awx-operator` | awx-operator | https://github.com/ansible/awx-operator | [`Apache-2.0`](https://github.com/ansible/awx-operator/blob/5e66b6aeb06c30ddc7300893145d7a31b1655ccd/LICENSE) |
 | `burrito` | burrito | https://github.com/padok-team/burrito | [`Apache-2.0`](https://github.com/padok-team/burrito/blob/08431668a19a75dab289d9bb55c74ef1c6ef772a/LICENSE) |
+| `cartographer` | cartographer | https://github.com/vmware-tanzu/cartographer | [`NOASSERTION`](https://github.com/vmware-tanzu/cartographer/blob/0952f11926ede652aa9e7eaa698281ebaffecb55/LICENSE) |
 | `cass-operator` | cass-operator | https://github.com/k8ssandra/cass-operator | [`Apache-2.0`](https://github.com/k8ssandra/cass-operator/blob/f88f577347336c300419a5567e258ba8eb5c5a07/LICENSE.txt) |
 | `ceph-s3-operator` | ceph-s3-operator | https://github.com/snapp-incubator/ceph-s3-operator | [`GPL-3.0-only`](https://github.com/snapp-incubator/ceph-s3-operator/blob/8226785eb0b944a30493199816c3a07cd49adb65/LICENSE) |
 | `chaosblade-operator` | chaosblade-operator | https://github.com/chaosblade-io/chaosblade-operator | [`Apache-2.0`](https://github.com/chaosblade-io/chaosblade-operator/blob/e778bef0d9944b4ed70f39ee50e4b8f8fe1b069b/LICENSE) |
 | `chisel-operator` | chisel-operator | https://github.com/fyralabs/chisel-operator | [`GPL-3.0-only`](https://github.com/fyralabs/chisel-operator/blob/2ad5f1b18e4465a93401b23458bcaf20ac9f4da7/LICENSE.md) |
+| `cloudtty` | cloudtty | https://github.com/cloudtty/cloudtty | [`MIT`](https://github.com/cloudtty/cloudtty/blob/38bc89eb8ee217c41fc06e2ee2d6e69f10c4b22d/LICENSE) |
 | `cluster-api` | Cluster API | https://github.com/kubernetes-sigs/cluster-api | [`Apache-2.0`](https://github.com/kubernetes-sigs/cluster-api/blob/560d4acf507bc7cac34b2da449fa5cd53eaeb149/LICENSE) |
 | `cluster-operator` | cluster-operator | https://github.com/rabbitmq/cluster-operator | [`MPL-2.0`](https://github.com/rabbitmq/cluster-operator/blob/3ad2b0ec0b43dbeb4b57c1142fc5c813a5716033/LICENSE.txt) |
 | `crownlabs` | crownlabs | https://github.com/netgroup-polito/crownlabs | [`Apache-2.0`](https://github.com/netgroup-polito/crownlabs/blob/f7a03610e2cbf82f2de8fcaeececffdf59fa01f3/LICENSE) |
@@ -162,9 +177,11 @@ The reviewed table of projects whose custom-resource versions Prufyx records
 | `k6-operator` | k6-operator | https://github.com/grafana/k6-operator | [`Apache-2.0`](https://github.com/grafana/k6-operator/blob/925e2a750ca572a4ff3f0414c4b11dd649d040cb/LICENSE) |
 | `k8s-cleaner` | k8s-cleaner | https://github.com/gianlucam76/k8s-cleaner | [`Apache-2.0`](https://github.com/gianlucam76/k8s-cleaner/blob/d733e5954391774658eea53dcb111f8272e8a23f/LICENSE) |
 | `kamaji` | kamaji | https://github.com/clastix/kamaji | [`Apache-2.0`](https://github.com/clastix/kamaji/blob/487f4ec5fa48cae2384a9d3e2186314b16866006/LICENSE) |
+| `katib` | katib | https://github.com/kubeflow/katib | [`Apache-2.0`](https://github.com/kubeflow/katib/blob/578e60f1ce83dbb5e7151026a3bdc4de233947fc/LICENSE) |
 | `kong-ingress-controller` | Kong Ingress Controller | https://github.com/kong/kubernetes-ingress-controller | [`Apache-2.0`](https://github.com/kong/kubernetes-ingress-controller/blob/17f5dafd2a447a7e5ff7be84006a83787ac2882c/LICENSE) |
 | `kube-green` | kube-green | https://github.com/kube-green/kube-green | [`MIT`](https://github.com/kube-green/kube-green/blob/335696fad48024429afc421c104f5a76088a667d/LICENSE) |
 | `kubemod` | kubemod | https://github.com/kubemod/kubemod | [`BSD-3-Clause`](https://github.com/kubemod/kubemod/blob/f030b2756ec873d0290e0561f95b8ab64a78dd95/LICENSE) |
+| `kubeorbit` | kubeorbit | https://github.com/teamcode-inc/kubeorbit | [`Apache-2.0`](https://github.com/teamcode-inc/kubeorbit/blob/66c4fccd516ee265d92b85d97a3084f49a821bbd/LICENSE) |
 | `kubernetes-ingress` | kubernetes-ingress | https://github.com/nginx/kubernetes-ingress | [`Apache-2.0`](https://github.com/nginx/kubernetes-ingress/blob/2598147d84065276946301ee57534ba6c11b7a8e/LICENSE) |
 | `kubernetes-nmstate` | kubernetes-nmstate | https://github.com/nmstate/kubernetes-nmstate | [`Apache-2.0`](https://github.com/nmstate/kubernetes-nmstate/blob/5245b16f44c19d720474ddf5db57bf7dd1c6ffbe/LICENSE) |
 | `kubeswift` | kubeswift | https://github.com/kubeswift-io/kubeswift | [`AGPL-3.0-only`](https://github.com/kubeswift-io/kubeswift/blob/70947a12aab3c586aa63454f967afd77120e8cb9/LICENSE) |
@@ -182,6 +199,7 @@ The reviewed table of projects whose custom-resource versions Prufyx records
 | `ollama-operator` | ollama-operator | https://github.com/nekomeowww/ollama-operator | [`Apache-2.0`](https://github.com/nekomeowww/ollama-operator/blob/f95b0dd404df5ef5e26848400884817a8b5777ea/LICENSE) |
 | `onepassword-operator` | onepassword-operator | https://github.com/1password/onepassword-operator | [`MIT`](https://github.com/1password/onepassword-operator/blob/a42a96bd263eb919715197e09e58c9855fd840df/LICENSE) |
 | `open-feature-operator` | open-feature-operator | https://github.com/open-feature/open-feature-operator | [`NOASSERTION`](https://github.com/open-feature/open-feature-operator/blob/43bcc65c22964e59e3f60b90402ab5fb95626808/LICENSE) |
+| `opensearch-k8s-operator` | opensearch-k8s-operator | https://github.com/opensearch-project/opensearch-k8s-operator | [`Apache-2.0`](https://github.com/opensearch-project/opensearch-k8s-operator/blob/9266e6c1b0bcb2cf0df7aac90142b3305b41b617/LICENSE) |
 | `opentelemetry-operator` | opentelemetry-operator | https://github.com/open-telemetry/opentelemetry-operator | [`Apache-2.0`](https://github.com/open-telemetry/opentelemetry-operator/blob/513d6053adfc942b62f7f65502aad938c9ab0ff3/LICENSE) |
 | `operator-lifecycle-manager` | operator-lifecycle-manager | https://github.com/operator-framework/operator-lifecycle-manager | [`Apache-2.0`](https://github.com/operator-framework/operator-lifecycle-manager/blob/f6925fde7820b275e766af66363b5dab4fb9bff5/LICENSE) |
 | `percona-postgresql-operator` | Percona Operator for PostgreSQL | https://github.com/percona/percona-postgresql-operator | [`Apache-2.0`](https://github.com/percona/percona-postgresql-operator/blob/a6cb60bf372f0eec5c9680437c300e2c07362d70/LICENSE.md) |
@@ -193,9 +211,13 @@ The reviewed table of projects whose custom-resource versions Prufyx records
 | `renovate-operator` | renovate-operator | https://github.com/mogenius/renovate-operator | [`MIT`](https://github.com/mogenius/renovate-operator/blob/01b4299e9bd2af6f8a6dfcbed8cff65610cc64bf/LICENSE) |
 | `scylla-operator` | scylla-operator | https://github.com/scylladb/scylla-operator | [`Apache-2.0`](https://github.com/scylladb/scylla-operator/blob/66c9703724ce8a1582579b081ac5a5671973a7e5/LICENSE) |
 | `sealed-secrets` | sealed-secrets | https://github.com/bitnami/sealed-secrets | [`Apache-2.0`](https://github.com/bitnami/sealed-secrets/blob/6dc880366d1cafa16683173cc3c8e3b58e930937/LICENSE) |
+| `snapscheduler` | snapscheduler | https://github.com/backube/snapscheduler | [`AGPL-3.0-only`](https://github.com/backube/snapscheduler/blob/46883ceb23a2e3dbf59fcc4e0ef59c96a6195ba6/LICENSE) |
 | `spicedb-operator` | spicedb-operator | https://github.com/authzed/spicedb-operator | [`Apache-2.0`](https://github.com/authzed/spicedb-operator/blob/7a4292b85f17cc3da531643dd4fe9d2c434efd3a/LICENSE) |
+| `substrate` | substrate | https://github.com/agent-substrate/substrate | [`Apache-2.0`](https://github.com/agent-substrate/substrate/blob/16a64bfcacc70d0c151d3a4be810fe87632f34a5/LICENSE) |
 | `temporal-operator` | temporal-operator | https://github.com/alexandrevilain/temporal-operator | [`Apache-2.0`](https://github.com/alexandrevilain/temporal-operator/blob/0b07bcd4d922265b2f1e5d5d3c55397707189c7e/LICENSE) |
+| `tilt` | tilt | https://github.com/tilt-dev/tilt | [`Apache-2.0`](https://github.com/tilt-dev/tilt/blob/56d5c6be58a630cee75c8ab96429b280e3b00aa4/LICENSE) |
 | `trivy-operator` | trivy-operator | https://github.com/aquasecurity/trivy-operator | [`Apache-2.0`](https://github.com/aquasecurity/trivy-operator/blob/3d073500cfb4956371435fa4085f2f59b9ff6d57/LICENSE) |
+| `valkey-operator` | valkey-operator | https://github.com/hyperspike/valkey-operator | [`NOASSERTION`](https://github.com/hyperspike/valkey-operator/blob/36c1f2ea650d2a306b73029f3c94ae3326ebc241/LICENSE.md) |
 | `vault-secrets-operator` | vault-secrets-operator | https://github.com/ricoberger/vault-secrets-operator | [`MIT`](https://github.com/ricoberger/vault-secrets-operator/blob/98bf4bef7ec2a4a5bd57ba6780d9a96d824bff49/LICENSE) |
 | `volsync` | volsync | https://github.com/backube/volsync | [`AGPL-3.0-only`](https://github.com/backube/volsync/blob/d0d27f4ac04653b1dbfe0cb79b3810c85e1b9b83/LICENSE) |
 
