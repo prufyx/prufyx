@@ -1,6 +1,6 @@
 With your files this step changes: image ghcr.io/jkroepke/kube-webhook-certgen:1.11.2 becomes ghcr.io/jkroepke/kube-webhook-certgen:1.11.3 (2 containers); ... Not seen, so there may be more: what is made anew on each render and was not compared, as these differ between two renders of the same version (Secret monitoring/monitoring-grafana: its data).
 UNKNOWN: findings: 5, none BLOCKED. 3 of 3 applications NOT checked.
-Checks done: manifests 2 of 3, applications 0 of 3.
+Checks done: manifests 2 of 3, applications 0 of 3; fixed fields not checked.
 ...
 Not covered: 35 PrometheusRule, 13 ServiceMonitor, 1 Alertmanager, 1 Prometheus (custom resources: ...).
 ...
