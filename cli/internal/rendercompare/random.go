@@ -266,13 +266,13 @@ func (c *comparison) namedAtRandom(first, again *render, key identity, document 
 	return true
 }
 
-// unmatched counts the objects with a name made anew on each render that have no
+// unmatchedRenamed counts the objects with a name made anew on each render that have no
 // counterpart on the other side. old and next are those of the two sides,
 // oldAgain and nextAgain those of the second renders. They are held against each
 // other by kind, namespace and content, without the name, the version and chart
 // labels and what is made anew. A core Secret never matches: its data is not
 // held.
-func unmatched(old, next, oldAgain, nextAgain []intake.Document) int {
+func unmatchedRenamed(old, next, oldAgain, nextAgain []intake.Document) int {
 	group := func(documents []intake.Document) map[identity][]intake.Document {
 		out := map[identity][]intake.Document{}
 		for _, document := range documents {
