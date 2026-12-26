@@ -10,6 +10,7 @@ import os
 import stat
 import sys
 import tempfile
+import threading
 import types
 import unittest
 from unittest import mock
@@ -182,10 +183,92 @@ class OtherPlatform(unittest.TestCase):
             m.main(["--runner", "r", "--releases", "x", "--out", "o", "--report", "p", "--platform", "linux/arm"])
 
 
+OWN_FLAGS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "own-flags", "own_flags.py")
+
+
+class Stuck:
+    """A stream that gives its bytes and then does not end until it is let go."""
+
+    def __init__(self, first, let_go):
+        self.first, self.let_go = [first], let_go
+
+    def read(self, size):
+        if self.first:
+            return self.first.pop()
+        self.let_go.wait()
+        return b""
+
+
+class Broken:
+    def read(self, size):
+        raise OSError("gone")
+
+
+class CutOutput(unittest.TestCase):
+    """The pinned runner as tightened here: output that is not whole decides nothing."""
+
+    CAP = 300
+
+    def docker(self, out=b"", err=b""):
+        runner = m.load_runner(OWN_FLAGS)
+        m.tighten(runner, NAME)
+        runner.OUTPUT_CAP = self.CAP
+
+        class Quick(threading.Thread):
+            def __init__(self, **given):
+                super().__init__(daemon=True, **given)
+
+            def join(self, timeout=None):
+                super().join(0.2)
+
+        runner.threading = types.SimpleNamespace(Thread=Quick)
+        streams = [io.BytesIO(part) if isinstance(part, bytes) else part for part in (out, err)]
+        process = types.SimpleNamespace(stdout=streams[0], stderr=streams[1], wait=lambda timeout=None: 1)
+        runner.subprocess.real = types.SimpleNamespace(Popen=lambda line, **options: process, PIPE=-1, DEVNULL=-3,
+                                                       TimeoutExpired=TimeoutError)
+        return m.Docker(runner, REF, m.PROGRAMS["thanos"], {})
+
+    def test_more_bytes_than_the_cap_though_few_characters(self):
+        # Three bytes a character: far over the cap in bytes, far under it in characters.
+        long = "\u20ac".encode() * 150 + b"\nunknown flag: --gone\n"
+        for given in ({"out": long}, {"err": long}):
+            with self.subTest(list(given)), self.assertRaises(m.NoObservation):
+                self.docker(**given)(["query", "--gone"])
+
+    def test_output_within_the_cap_is_taken_as_it_is(self):
+        said = "\u20ac".encode() * 50
+        run = self.docker(out=said, err=said)
+        for _ in range(2):
+            self.assertEqual(run(["query", "--version"]), (1, "\u20ac" * 100))
+            for stream in (run.runner.subprocess.real.Popen(None).stdout, run.runner.subprocess.real.Popen(None).stderr):
+                stream.seek(0)
+
+    def test_a_stream_that_does_not_end(self):
+        let_go = threading.Event()
+        self.addCleanup(let_go.set)
+        with self.assertRaises(m.NoObservation):
+            self.docker(err=Stuck(b"a line\n", let_go))(["query", "--version"])
+
+    def test_a_stream_that_cannot_be_read(self):
+        with mock.patch.object(threading, "excepthook", lambda given: None), self.assertRaises(m.NoObservation):
+            self.docker(err=Broken())(["query", "--version"])
+
+    def test_streams_that_were_not_watched(self):
+        run = self.docker()
+        run.runner.docker_run = lambda ref, path, args, timeout: (1, "text")
+        with self.assertRaises(m.NoObservation):
+            run(["query", "--version"])
+
+
 class Budget(unittest.TestCase):
     def docker(self, answer, clock=lambda: 0):
-        runner = types.SimpleNamespace(START_TIMEOUT=15, OUTPUT_CAP=1000,
-                                       docker_run=lambda ref, path, args, timeout: answer(timeout))
+        runner = types.SimpleNamespace(START_TIMEOUT=15, OUTPUT_CAP=1000, streams=[])
+
+        def docker_run(ref, path, args, timeout):
+            runner.streams.extend({"whole": True} for _ in range(2))
+            return answer(timeout)
+
+        runner.docker_run = docker_run
         return m.Docker(runner, REF, m.PROGRAMS["thanos"], {}, clock)
 
     def test_twenty_minutes_per_image(self):

@@ -1,5 +1,6 @@
 """Tests of the hosted sighting; nothing is started and nothing is asked over a network."""
 
+import hashlib
 import json
 import os
 import re
@@ -132,6 +133,28 @@ class Sighting(unittest.TestCase):
 
     def test_a_listed_digest_must_be_an_index(self):
         self.refuses(measure=fake(document={"config": {}}))
+
+    def registry(self, document):
+        """A registry that serves one document, and notes each time it is asked."""
+        body, asked = json.dumps(document).encode(), []
+        runner = types.SimpleNamespace(fetch=lambda url, headers=None: (asked.append(url) or body, {}))
+        return runner, "sha256:" + hashlib.sha256(body).hexdigest(), asked
+
+    def test_each_index_is_read_once(self):
+        # A registry counts every read of a manifest, and stops after too many.
+        entries = [{"digest": CHILD[name], "platform": {"os": "linux", "architecture": name.partition("/")[2]}}
+                   for name in (AMD, ARM)]
+        runner, index, asked = self.registry({"manifests": entries})
+        found = s.images(M, runner, "loki", [("3.0.0", index)])
+        self.assertEqual(found, [{"release": "3.0.0", "index": index, "manifests": CHILD}])
+        self.assertEqual(len(asked), 1)
+        with self.assertRaises(M.NoObservation):
+            s.images(M, runner, "loki", [("3.0.0", INDEX["v1.0.0"])])
+        for document, refusal in (({"manifests": entries[:1]}, M.NoObservation), ({"manifests": {}}, s.Refused),
+                                  ({"config": {}}, s.Refused)):
+            runner, index, asked = self.registry(document)
+            with self.subTest(document=document), self.assertRaises(refusal):
+                s.images(M, runner, "loki", [("3.0.0", index)])
 
     def test_a_refused_measuring(self):
         self.refuses(measure=fake(status=1))

@@ -5,6 +5,7 @@ import io
 import json
 import os
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
@@ -49,18 +50,45 @@ def files(change_said=None):
     return out
 
 
-def archive(members=None, mode=None, names=()):
+class Pipe:
+    """A file that cannot go back, so that sizes and checksum follow each member's data."""
+
+    def __init__(self, data):
+        self.write, self.flush = data.write, data.flush
+
+
+def archive(members=None, mode=None, names=(), comment=b"", member_comment=b"", extra=b"", stream=False):
     data = io.BytesIO()
-    with zipfile.ZipFile(data, "w", zipfile.ZIP_DEFLATED) as handle:
+    with zipfile.ZipFile(Pipe(data) if stream else data, "w", zipfile.ZIP_DEFLATED) as handle:
         for name, content in (files() if members is None else members).items():
             info = zipfile.ZipInfo(name)
             info.compress_type = zipfile.ZIP_DEFLATED
+            info.comment, info.extra = member_comment, extra
             if mode:
                 info.external_attr = mode << 16
             handle.writestr(info, content)
         for name, content in names:
             handle.writestr(name, content)
+        handle.comment = comment
     return data.getvalue()
+
+
+def patched(data, at, value):
+    return data[:at] + value + data[at + len(value):]
+
+
+def spliced(data, at, junk):
+    """data with junk put in at `at` and every offset behind it moved along, so that it still reads."""
+    offset = struct.unpack("<I", data[-6:-2])[0]
+    out, moved = data[:at] + junk + data[at:], len(junk)
+    position = offset + moved if at <= offset else offset
+    while out[position:position + 4] == b"PK\x01\x02":
+        lengths = struct.unpack("<HHH", out[position + 28:position + 34])
+        header = struct.unpack("<I", out[position + 42:position + 46])[0]
+        if header >= at:
+            out = patched(out, position + 42, struct.pack("<I", header + moved))
+        position += 46 + sum(lengths)
+    return patched(out, len(out) - 6, struct.pack("<I", offset + moved)) if at <= offset else out
 
 
 def listing(content, change=None, count=None):
@@ -161,6 +189,58 @@ class Publish(unittest.TestCase):
         with self.assertRaises(s.Refused):
             self.publish()
         self.assertEqual(git(self.remote_dir, "for-each-ref", "--format=%(refname)").decode(), "refs/heads/main\n")
+
+    def test_a_branch_deleted_before_the_push_is_not_made_again(self):
+        def delete():
+            git(self.remote_dir, "update-ref", "-d", BRANCH)
+
+        with self.assertRaises(s.Refused):
+            self.publish(before_push=delete)
+        self.assertEqual(git(self.remote_dir, "for-each-ref", "--format=%(refname)").decode(), "refs/heads/main\n")
+
+    def test_no_byte_of_the_archive_goes_unread(self):
+        honest = archive()
+        first = 30 + struct.unpack("<H", honest[26:28])[0]
+        with zipfile.ZipFile(io.BytesIO(honest)) as handle:
+            entries = handle.infolist()
+        second, directory = entries[1].header_offset, struct.unpack("<I", honest[-6:-2])[0]
+        extra = struct.pack("<HH4s", 0x9999, 4, b"data")
+        stuffed = spliced(honest, first + entries[0].compress_size, b"hidden")
+        for at in (18, struct.unpack("<I", stuffed[-6:-2])[0] + 20):
+            stuffed = patched(stuffed, at, struct.pack("<I", entries[0].compress_size + 6))
+        cases = {
+            "before the first member": spliced(honest, 0, b"hidden"),
+            "between members": spliced(honest, second, b"hidden"),
+            "before the directory": spliced(honest, directory, b"hidden"),
+            "behind the compressed data": stuffed,
+            "an archive comment": archive(comment=b"hidden"),
+            "a member comment": archive(member_comment=b"hidden"),
+            "extra fields": archive(extra=extra),
+            "an extra field of the local header alone": patched(spliced(honest, first, extra), 28,
+                                                               struct.pack("<H", len(extra))),
+            "a checksum of the local header": patched(honest, 14, b"hide"),
+            "a disk number": patched(honest, len(honest) - 18, b"\x01\x00"),
+        }
+        for name, content in cases.items():
+            with self.subTest(name):
+                # A zip reader takes it; the refusal is for what that reader does not look at.
+                with zipfile.ZipFile(io.BytesIO(content)) as handle:
+                    self.assertIsNone(handle.testzip())
+                self.refuses(content=content)
+
+    def test_an_archive_written_as_a_stream(self):
+        honest = archive(stream=True)
+        with zipfile.ZipFile(io.BytesIO(honest)) as handle:
+            entries = handle.infolist()
+        self.assertTrue(all(item.flag_bits & 8 for item in entries))
+        second = entries[1].header_offset
+        for name, content in {"another checksum behind the data": patched(honest, second - 12, b"hide"),
+                              "bytes behind the descriptor": spliced(honest, second, b"hidden"),
+                              "a checksum where zero belongs": patched(honest, 14, b"hide")}.items():
+            with self.subTest(name):
+                self.refuses(content=content)
+        self.publish(honest)
+        self.assertEqual(git(self.remote_dir, "cat-file", "blob", "%s:%s" % (BRANCH, PATH)), honest)
 
     def test_a_branch_that_holds_other_things_is_not_written(self):
         self.commit(BRANCH, {"README.md": b"r\n", "code.py": b"x\n"}, parent=self.start)
@@ -280,7 +360,9 @@ class Publish(unittest.TestCase):
         with_token = [command for command, env in calls if "GIT_CONFIG_VALUE_0" in env]
         self.assertEqual(len(with_token), 1)
         self.assertIn("push", with_token[0])
-        self.assertFalse([word for word in with_token[0] if word.startswith(("+", "--force", "-f"))])
+        # The one force word there is: the push is taken only while the branch is at the tip read before it.
+        self.assertEqual([word for word in with_token[0] if word.startswith(("+", "--force", "-f"))],
+                         ["--force-with-lease=%s:%s" % (BRANCH, self.start)])
 
     def test_the_fixed_names(self):
         self.assertEqual((p.BRANCH, p.REMOTE), (BRANCH, "https://github.com/prufyx/prufyx.git"))
