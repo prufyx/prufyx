@@ -9,6 +9,7 @@ import (
 	"io"
 	"maps"
 	"path"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -182,6 +183,34 @@ func withoutStep(ctx context.Context, o Options, sides [2]folder) (out step, _ e
 		out.unchecked = append(out.unchecked, name)
 	}
 	return out, nil
+}
+
+// sameDocuments reports that a YAML file writes the same documents on both
+// sides, comments and layout aside. It is false when that cannot be told.
+func sameDocuments(sides [2]folder, name string) bool {
+	var documents [2][]any
+	for i, side := range sides {
+		if _, present := side.entries[name]; !present {
+			return false
+		}
+		raw, err := side.read(name)
+		if err != nil || len(raw) > maxStepBytes {
+			return false
+		}
+		decoder := yaml.NewDecoder(bytes.NewReader(raw))
+		for {
+			var document any
+			err := decoder.Decode(&document)
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			if err != nil {
+				return false
+			}
+			documents[i] = append(documents[i], document)
+		}
+	}
+	return reflect.DeepEqual(documents[0], documents[1])
 }
 
 // noVersionMoved compares the values of two YAML files. It is false when either

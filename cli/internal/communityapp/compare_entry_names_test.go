@@ -25,8 +25,8 @@ func unnamedEntries() map[string]func(entries string) string {
 			"roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: r}\nsubjects: "),
 		"cluster role binding subjects": beside("apiVersion: rbac.authorization.k8s.io/v1\nkind: ClusterRoleBinding\nmetadata: {name: cb}\n" +
 			"roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: r}\nsubjects: "),
-		"owner references": beside("apiVersion: v1\nkind: ConfigMap\ndata: {a: b}\nmetadata:\n  name: c\n  namespace: shop\n  ownerReferences: "),
-		"undefined field": beside("apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: other, namespace: shop}\nspec:\n  loginItems: "),
+		"owner references":        beside("apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: owned\n  namespace: shop\n  ownerReferences: "),
+		"undefined field":         beside("apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: other, namespace: shop}\nspec:\n  loginItems: "),
 		"a listed word elsewhere": beside("apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: other, namespace: shop}\nspec:\n  env: "),
 		"containers of a service": beside("apiVersion: v1\nkind: Service\nmetadata: {name: web, namespace: shop}\nspec:\n  containers: "),
 		"header names":            pod("      hostAliases"),

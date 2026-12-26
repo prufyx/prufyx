@@ -253,9 +253,11 @@ func answer(ctx context.Context, o Options, stderr io.Writer) (Report, error) {
 		}
 		return report
 	}
+	// Asked before beside, which takes names out of the list.
+	altered := slices.ContainsFunc(changed.unchecked, func(name string) bool { return !sameDocuments(sides, name) })
 	if len(changed.doubts) == 0 {
 		report, err := unstepped(ctx, o, sides, changed.unchecked, stderr)
-		if len(changed.unchecked)+len(changed.notRead) > 0 {
+		if altered || len(changed.notRead) > 0 {
 			report.FixedFields = rendercompare.FixedNotChecked
 		}
 		return read(report), err
@@ -273,7 +275,7 @@ func answer(ctx context.Context, o Options, stderr io.Writer) (Report, error) {
 	report, err = beside(ctx, o, sides, plan, changed.unchecked, changed.doubts, report, stderr)
 	// A file that changed beside the step, or a step that was not compared, was
 	// checked for no field.
-	if !report.Compared || report.Comparison.FixedFields != "" || len(report.Unchecked)+len(report.NotCompared)+len(changed.notRead) > 0 {
+	if !report.Compared || report.Comparison.FixedFields != "" || altered && len(report.Unchecked) > 0 || len(report.NotCompared)+len(changed.notRead) > 0 {
 		report.FixedFields = rendercompare.FixedNotChecked
 		if report.Comparison != nil {
 			report.Comparison.MarkFixedNotChecked()

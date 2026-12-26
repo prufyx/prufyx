@@ -147,6 +147,7 @@ that the Kubernetes in `to` does not serve) and the report is:
 
 ```text
 no upgrade step in this change; nothing was compared
+fixed fields not checked
 These files changed without a version change and were not checked: web.yaml
 ```
 
@@ -154,6 +155,7 @@ When a version changes in a place the check does not read, the report is:
 
 ```text
 Prufyx change check: UNKNOWN: the changed version is not a chart or image step the renderer knows. Next step: render both versions with your own tool and settings and give them to prufyx compare.
+fixed fields not checked
 
 Nothing was compared. This is not a pass: no check ran.
 
