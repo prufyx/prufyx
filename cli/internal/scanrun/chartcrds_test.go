@@ -228,6 +228,63 @@ func TestScanChartCRDRemovedLine(t *testing.T) {
 	}
 }
 
+// A definition the old chart shipped in its templates and the new one does not
+// ship is deleted by the upgrade unless it is annotated to be kept: it gets its
+// own line and is never told to be left in place. One from crds/ is not said to
+// be deleted.
+func TestScanChartCRDRemovedFromTemplatesLine(t *testing.T) {
+	t.Parallel()
+	const (
+		kept    = "synthetic 2.0.0 no longer ships CustomResourceDefinitions (b.example.com) || do not delete them; "
+		deleted = "synthetic 2.0.0 drops CustomResourceDefinitions its templates shipped (%s) || " +
+			"check before upgrading: the upgrade may delete each of these definitions and all its objects, " +
+			"unless annotated helm.sh/resource-policy: keep"
+	)
+	for name, tc := range map[string]struct {
+		old           []string
+		kept, deleted string
+	}{
+		"templates":   {[]string{"d"}, "", "d.example.com"},
+		"two of them": {[]string{"d", "e"}, "", "d.example.com and 1 more"},
+		"both places": {[]string{"b", "d"}, kept, "d.example.com"},
+		"crds only":   {[]string{"b"}, kept, ""},
+	} {
+		table := func() (*chartcrds.Table, error) {
+			out, err := syntheticCRDTable()
+			if err != nil {
+				return nil, err
+			}
+			out.Definitions["d"] = chartcrds.Definition{Name: "d.example.com", Ships: chartcrds.ShipsTemplates}
+			out.Definitions["e"] = chartcrds.Definition{Name: "e.example.com", Ships: chartcrds.ShipsTemplates}
+			out.Sets["old"], out.Sets["new"] = tc.old, nil
+			return out, nil
+		}
+		report := syntheticCRDReport("synthetic", "2.0.0")
+		if err := chartCRDSteps(&report, nil, table); err != nil {
+			t.Fatal(err)
+		}
+		lines := strings.Split(chartCRDText(report), "\n")
+		want := 0
+		if tc.kept != "" {
+			want++
+			if !strings.HasPrefix(lines[0], tc.kept) {
+				t.Errorf("%s: no %q first in %q", name, tc.kept, lines)
+			}
+		}
+		if tc.deleted != "" {
+			want++
+			if lines[len(lines)-1] != fmt.Sprintf(deleted, tc.deleted) {
+				t.Errorf("%s: no deletion line last in %q", name, lines)
+			}
+		} else if text := strings.Join(lines, "\n"); strings.Contains(text, "may delete") {
+			t.Errorf("%s: %q", name, text)
+		}
+		if len(lines) != want || len(report.Passes) != 0 || len(report.Findings) != 0 {
+			t.Errorf("%s: %d lines, %d passes, %d findings: %q", name, len(lines), len(report.Passes), len(report.Findings), lines)
+		}
+	}
+}
+
 // A declared chart step says that its versions are chart versions, so results
 // that need the application version are not given, and how to get them. It is
 // one line per declared chart and adds no pass; an application scan has none.
@@ -250,7 +307,7 @@ func TestScanChartStepSaysApplicationVersionResultsAreNotGiven(t *testing.T) {
 	}
 	want := func(slug string) string {
 		return slug + " chart " + slug + ": chart versions are not mapped to application versions; results needing those are not given" +
-			" || scan again without --chart and declarations.helm, giving " + slug + " application versions in --from and --to"
+			" || also scan without --chart and declarations.helm, giving " + slug + " application versions in --from and --to, and keep this result too"
 	}
 	for name, args := range map[string][]string{
 		"with a current version":    {"--from", "keda=2.16.0", "--to", "keda=2.17.0"},
