@@ -11,6 +11,11 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 <!-- release-notes:end -->
 
+### Fixed
+
+- `scan` and `check` give no pass for Volcano into v1.13: applying the release
+  manifests over an older install can fail on Job `volcano-admission-init`.
+
 ## [0.1.0-beta.4] - 2026-12-26
 
 <!-- release-notes:begin -->

@@ -116,7 +116,7 @@ It can be a blocked or undecided scan; the report headline shows which.
   A step on which a failure is known that no rule reads is never a PASS either,
   and where a rule would have passed it, the action says `upgrade not confirmed`
   with its source:
-  - Volcano into 1.14 or 1.15, and KubeMod into 0.19: applying the release
+  - Volcano into 1.13, 1.14 or 1.15, and KubeMod into 0.19: applying the release
     manifests over an older install can fail on a Job that cannot be changed.
   - Strimzi into 1.0: `status.storedVersions` is not checked, and 1.0.0 removes
     a version that earlier releases stored.

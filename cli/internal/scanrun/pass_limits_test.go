@@ -49,6 +49,7 @@ func familyPasses(result Result, slug string) int {
 func TestScanFamilyIsNotPassWhereAFailureIsOpen(t *testing.T) {
 	t.Parallel()
 	for _, test := range []struct{ slug, from, to, job, source string }{
+		{"volcano", "1.12.0", "1.13.0", "volcano-admission-init", "943b8c23d402/installer/volcano-development.yaml#L231"},
 		{"volcano", "1.13.5", "1.14.6", "volcano-admission-init", "volcano-development.yaml#L231"},
 		{"volcano", "1.14.6", "1.15.3", "volcano-admission-init", "volcano-development.yaml#L231"},
 		{"kubemod", "0.18.1", "0.19.1", "kubemod-crt-job", "README.md#L67"},
@@ -74,7 +75,6 @@ func TestScanFamilyIsNotPassWhereAFailureIsOpen(t *testing.T) {
 func TestScanFamilyPassStaysBesideAnOpenFailure(t *testing.T) {
 	t.Parallel()
 	for _, test := range []struct{ slug, from, to string }{
-		{"volcano", "1.12.0", "1.13.0"},
 		{"kubemod", "0.17.0", "0.18.0"},
 		{"kubemod", "0.19.1", "0.20.0"},
 		{"keda", "2.16.0", "2.17.0"},

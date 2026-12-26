@@ -30,10 +30,15 @@ const (
 )
 
 var passLimits = []passLimit{
-	// The Job keeps its name and changes its pod template with every release.
+	// The Job keeps its name and its image follows the release, so the manifests
+	// of a later release change its pod template. The annotations that delete it
+	// are read by Helm, not by kubectl.
+	{"pkg:github/volcano-sh/volcano", [3]int{1, 13, 0}, volcanoOpen, volcanoSource + "943b8c23d402/installer/volcano-development.yaml#L231"},
 	{"pkg:github/volcano-sh/volcano", [3]int{1, 14, 0}, volcanoOpen, volcanoSource + "55da8dc0c54b/installer/volcano-development.yaml#L231"},
 	{"pkg:github/volcano-sh/volcano", [3]int{1, 15, 0}, volcanoOpen, volcanoSource + "d2dd7024f4af/installer/volcano-development.yaml#L231"},
-	// Upstream's upgrade steps delete the Job before the bundle is applied.
+	// Upstream's upgrade steps delete the Job before every upgrade. Its pod
+	// template is the same in the bundles of 0.17.0 to 0.18.1, and in those of
+	// 0.19.0 to 0.20.0, so of these steps only the one into 0.19 changes it.
 	{"pkg:github/kubemod/kubemod", [3]int{0, 19, 0},
 		"applying the release bundle over an older install can fail on Job kubemod-crt-job (immutable); delete it first",
 		"https://github.com/kubemod/kubemod/blob/97d0b9847e09/README.md#L67"},

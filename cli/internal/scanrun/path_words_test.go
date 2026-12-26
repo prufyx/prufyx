@@ -35,7 +35,6 @@ func TestScanSaysTheUpgradePathIsNotChecked(t *testing.T) {
 		lines          int
 		want           string
 	}{
-		{"volcano", "1.12.0", "1.13.0", 1, "PASS within"},
 		{"kubemod", "0.17.0", "0.18.0", 1, "PASS within"},
 		{"kubemod", "0.19.1", "0.20.0", 1, "PASS within"},
 		{"volcano", "1.13.5", "1.15.3", 1, "not decided"},
