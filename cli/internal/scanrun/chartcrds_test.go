@@ -285,6 +285,63 @@ func TestScanChartCRDRemovedFromTemplatesLine(t *testing.T) {
 	}
 }
 
+// A definition that moves from the old chart's templates to the new chart's
+// crds/ leaves the release manifest, so the upgrade may delete it: it gets the
+// check-before-upgrading line beside the apply line. No other move gets it.
+func TestScanChartCRDMovedToCRDsLine(t *testing.T) {
+	t.Parallel()
+	const moved = "synthetic 2.0.0 moves CustomResourceDefinitions from its templates to crds/ (%s) || " +
+		"check before upgrading: the upgrade may delete each of these definitions and all its objects, " +
+		"unless annotated helm.sh/resource-policy: keep"
+	for name, tc := range map[string]struct {
+		old, new []string
+		moved    string
+	}{
+		"moved":             {[]string{"dt"}, []string{"dc"}, "d.example.com"},
+		"two moved":         {[]string{"dt", "et"}, []string{"dc", "ec"}, "d.example.com and 1 more"},
+		"stays in crds":     {[]string{"dc"}, []string{"dc2"}, ""},
+		"stays in template": {[]string{"dt"}, []string{"dt2"}, ""},
+		"crds to templates": {[]string{"dc"}, []string{"dt"}, ""},
+	} {
+		table := func() (*chartcrds.Table, error) {
+			out, err := syntheticCRDTable()
+			if err != nil {
+				return nil, err
+			}
+			for key, d := range map[string]chartcrds.Definition{
+				"dt":  {Name: "d.example.com", Ships: chartcrds.ShipsTemplates},
+				"dt2": {Name: "d.example.com", Ships: chartcrds.ShipsTemplates, RestSHA256: "2"},
+				"dc":  {Name: "d.example.com", Ships: chartcrds.ShipsCRDs},
+				"dc2": {Name: "d.example.com", Ships: chartcrds.ShipsCRDs, RestSHA256: "2"},
+				"et":  {Name: "e.example.com", Ships: chartcrds.ShipsTemplates},
+				"ec":  {Name: "e.example.com", Ships: chartcrds.ShipsCRDs},
+			} {
+				out.Definitions[key] = d
+			}
+			out.Sets["old"], out.Sets["new"] = tc.old, tc.new
+			return out, nil
+		}
+		report := syntheticCRDReport("synthetic", "2.0.0")
+		if err := chartCRDSteps(&report, nil, table); err != nil {
+			t.Fatal(err)
+		}
+		text := chartCRDText(report)
+		if tc.moved == "" {
+			if strings.Contains(text, "may delete") {
+				t.Errorf("%s:\n%s", name, text)
+			}
+		} else {
+			lines := strings.Split(text, "\n")
+			if len(lines) != 2 || !strings.Contains(lines[0], "apply --server-side") || lines[1] != fmt.Sprintf(moved, tc.moved) {
+				t.Errorf("%s: %q", name, lines)
+			}
+		}
+		if len(report.Passes) != 0 || len(report.Findings) != 0 {
+			t.Errorf("%s: %d passes, %d findings", name, len(report.Passes), len(report.Findings))
+		}
+	}
+}
+
 // A declared chart step says that its versions are chart versions, so results
 // that need the application version are not given, and how to get them. It is
 // one line per declared chart and adds no pass; an application scan has none.
