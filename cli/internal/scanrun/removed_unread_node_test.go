@@ -3,6 +3,9 @@
 package scanrun
 
 import (
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -51,6 +54,63 @@ func TestK3sUnreadFileHoldsTheBlock(t *testing.T) {
 				if strings.Contains(text, "AES256") || strings.Contains(text, ".Args") {
 					t.Errorf("%v: a value of the file is written:\n%s", extra, text)
 				}
+			}
+		})
+	}
+}
+
+// scanK3sDir scans one directory holding the files, on the 1.24 step of k3s.
+func scanK3sDir(t *testing.T, files map[string]string) Result {
+	t.Helper()
+	dir := t.TempDir()
+	for name, text := range files {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return mustScan(t, nil, dir, "--from", "kubernetes=1.23.17", "--to", "kubernetes=1.24.17",
+		"--resource-scope-complete", "--target-api-apply-required", "--kubelet-version-min", "1.23.17",
+		"--distribution", "k3s", "--now", embeddedNow)
+}
+
+// TestK3sSkippedEntriesHoldTheBlock: a template by its name, a hidden directory
+// and empty documents before the keys leave it unknown what k3s starts with.
+func TestK3sSkippedEntriesHoldTheBlock(t *testing.T) {
+	t.Parallel()
+	const other = "kube-apiserver-arg: [v=2]\n"
+	for name, files := range map[string]map[string]string{
+		"leading empty documents": {"a.yaml": "---\n---\n" + unreadPort},
+		"j2":                      {"a.yaml": unreadPort, "b.j2": other},
+		"jinja":                   {"a.yaml": unreadPort, "b.jinja": other},
+		"jinja2":                  {"a.yaml": unreadPort, "b.jinja2": other},
+		"tmpl":                    {"a.yaml": unreadPort, "b.tmpl": other},
+		"tpl":                     {"a.yaml": unreadPort, "b.tpl": other},
+		"gotmpl":                  {"a.yaml": unreadPort, "b.gotmpl": other},
+		"a hidden directory":      {"a.yaml": unreadPort, ".k3s/b.yaml": other},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			result := scanK3sDir(t, files)
+			text := gapText(result.Report, removedReason)
+			if got := refusedIDs(result.Report); result.Exit != scanreport.ExitUnknown || len(got) != 0 || !strings.Contains(text, "not blocked, it is not known what") {
+				t.Fatalf("exit %d, findings %v\n%s", result.Exit, got, text)
+			}
+		})
+	}
+	for name, files := range map[string]map[string]string{
+		"repository directories": {"a.yaml": unreadPort, ".git/b.yaml": other, ".github/workflows/b.yml": other},
+		"one start marker":       {"a.yaml": "---\n" + unreadPort},
+		"other names":            {"a.yaml": unreadPort, "Makefile": "x\n", "main.tf": "x\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			result := scanK3sDir(t, files)
+			if got := refusedIDs(result.Report); result.Exit != scanreport.ExitBlocked || !slices.Equal(got, []string{"flag.kube-apiserver.insecure-port"}) {
+				t.Fatalf("exit %d, findings %v\n%s", result.Exit, got, gapText(result.Report, ""))
 			}
 		})
 	}
