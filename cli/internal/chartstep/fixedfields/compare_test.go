@@ -461,9 +461,8 @@ func TestObjectsOnOneSide(t *testing.T) {
 
 func TestLeftOut(t *testing.T) {
 	for name, annotation := range map[string]string{
-		"helm hook":  "helm.sh/hook: pre-upgrade",
-		"argo hook":  "argocd.argoproj.io/hook: PreSync",
-		"argo force": "argocd.argoproj.io/sync-options: Force=true,Replace=true",
+		"helm hook": "helm.sh/hook: pre-upgrade",
+		"argo hook": "argocd.argoproj.io/hook: PreSync",
 	} {
 		t.Run(name, func(t *testing.T) {
 			plain := job("  completions: 2\n")

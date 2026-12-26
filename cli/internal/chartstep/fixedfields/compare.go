@@ -141,8 +141,24 @@ func index(name string, s stream, result *Result) side {
 	return out
 }
 
-// recreated reports annotations under which an object is created anew instead
-// of being updated.
+// forced reports the Argo CD sync option Force=true, under which the object
+// that is applied is deleted and created anew. It is read from the new side
+// only: Argo CD reads it from the object it applies. Replace=true alone is an
+// update.
+func forced(document intake.Document) bool {
+	metadata, _ := document.Value["metadata"].(map[string]any)
+	annotations, _ := metadata["annotations"].(map[string]any)
+	options, _ := annotations["argocd.argoproj.io/sync-options"].(string)
+	for _, option := range strings.Split(options, ",") {
+		if strings.TrimSpace(option) == "Force=true" {
+			return true
+		}
+	}
+	return false
+}
+
+// recreated reports annotations of either side under which an object is created
+// anew instead of being updated.
 func recreated(document intake.Document) bool {
 	metadata, _ := document.Value["metadata"].(map[string]any)
 	annotations, _ := metadata["annotations"].(map[string]any)
@@ -154,12 +170,6 @@ func recreated(document intake.Document) bool {
 	}
 	if force, _ := annotations["kustomize.toolkit.fluxcd.io/force"].(string); strings.EqualFold(force, "enabled") {
 		return true
-	}
-	options, _ := annotations["argocd.argoproj.io/sync-options"].(string)
-	for _, option := range strings.Split(options, ",") {
-		if option = strings.TrimSpace(option); option == "Force=true" || option == "Replace=true" {
-			return true
-		}
 	}
 	return false
 }
@@ -239,7 +249,7 @@ func Compare(in Input) (Result, error) {
 			result.NotChecked = append(result.NotChecked, Gap{Object: object(shown), Reason: DuplicateObject})
 			continue
 		}
-		if (inOld && recreated(old)) || (inNew && recreated(next)) {
+		if (inOld && recreated(old)) || (inNew && (recreated(next) || forced(next))) {
 			result.LeftOut = append(result.LeftOut, Gap{Object: object(shown), Reason: Hook})
 			continue
 		}

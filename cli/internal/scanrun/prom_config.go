@@ -274,9 +274,11 @@ func promInputs(fact string, raw []byte, sections cncfprepare.PrometheusSections
 		}
 	default:
 		// The requirement is the caller's: both values are candidates.
+		// The file is parsed once, not once for each entry.
+		file := cncfprepare.ReadPrometheusRemoteWrites(raw)
 		for _, name := range sections.RemoteWriteNames {
 			for _, required := range []bool{true, false} {
-				add(cncfprepare.PreparePrometheusRemoteWriteConfig(raw, name, from, to, true, true, &required))
+				add(file.Prepare(name, from, to, true, true, &required))
 			}
 		}
 	}
@@ -286,12 +288,17 @@ func promInputs(fact string, raw []byte, sections cncfprepare.PrometheusSections
 	if failed {
 		return nil, promWhyReader
 	}
+	// Each input is evaluated once, however many entries give it.
 	var out [][]byte
+	seen := map[string]bool{}
 	for _, p := range prepared {
 		if p.State != cncfprepare.StatePrepared {
 			why = promWhyReader
 		}
-		out = append(out, p.CanonicalInputJSON)
+		if !seen[string(p.CanonicalInputJSON)] {
+			seen[string(p.CanonicalInputJSON)] = true
+			out = append(out, p.CanonicalInputJSON)
+		}
 	}
 	return out, why
 }
