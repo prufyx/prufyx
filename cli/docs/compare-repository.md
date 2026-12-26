@@ -76,11 +76,20 @@ and the report does not start with the line below. Otherwise the report starts
 
 ```text
 no upgrade step in this change; nothing was compared
+fixed fields not checked
 These files changed without a version change and were not checked: FILE, ...
 ```
 
-The second line is there when a YAML deployment file changed. The verdict in the
-JSON report stays `UNKNOWN`. It is said only when every changed file is one of
+The last line is there when a YAML deployment file changed. The verdict in the
+JSON report stays `UNKNOWN`.
+
+`fixed fields not checked` is said wherever a file changed, or an object
+differs, and the fields that may not change (a StatefulSet's `serviceName`, a
+claim size, a selector) were not checked for it: in the report, on standard
+error and in the JSON field `fixedFields`. It does not change the exit status,
+so here such a change still ends with 0: check it by hand.
+
+The report says there is no upgrade step only when every changed file is one of
 the following.
 
 - Documentation that no file names. Outside a chart or kustomization folder

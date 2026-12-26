@@ -143,7 +143,8 @@ func fixedFields(c *comparison) (Check, error) {
 		return Check{}, ErrInput
 	}
 	for _, o := range result.Checked {
-		c.compared[identity{group: groupOf(o.APIVersion), kind: o.Kind, namespace: o.Namespace, name: o.Name}] = true
+		id := identity{group: groupOf(o.APIVersion), kind: o.Kind, namespace: o.Namespace, name: o.Name}
+		c.compared[id], c.fixed[id] = true, true
 	}
 	for _, f := range result.Findings {
 		finding := Finding{

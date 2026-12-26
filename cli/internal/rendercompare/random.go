@@ -127,11 +127,13 @@ func secondOf(again *render, key identity) (intake.Document, bool) {
 	return intake.Document{}, false
 }
 
-// writePath is a path as the report writes it. The name of an entry of a list
-// is written only where the API gives the list, that is for a kind allow.go
-// knows: elsewhere it is a value of the files.
-func (c *comparison) writePath(entryNames bool, path []step) string {
+// writePath is a path of an object of groupKind as the report writes it. The
+// name of an entry of a list is written only for a list of namedLists:
+// elsewhere it is a value of the files.
+func (c *comparison) writePath(groupKind string, path []step) string {
 	var out strings.Builder
+	// at are the keys to the place, without the entries of lists.
+	var at []string
 	for index, one := range path {
 		// Under --redact which keys the user chose is not known here: only the
 		// parts every object has are written, and nothing below them.
@@ -144,11 +146,12 @@ func (c *comparison) writePath(entryNames bool, path []step) string {
 			break
 		}
 		switch {
-		case one.name != "" && !entryNames:
+		case one.name != "" && !namesEntries(groupKind, at):
 			out.WriteString("[?]")
 		case one.name != "":
 			out.WriteString("[" + c.shownKey(one.name) + "]")
 		case one.key != "":
+			at = append(at, one.key)
 			if out.Len() > 0 {
 				out.WriteString(".")
 			}
@@ -207,7 +210,7 @@ func (c *comparison) stable(key identity, old, next intake.Document) (map[string
 	var fields []string
 	for _, path := range paths {
 		blank(was, is, path)
-		fields = append(fields, c.writePath(apiTables[key.group+"/"+key.kind] != nil, path))
+		fields = append(fields, c.writePath(key.group+"/"+key.kind, path))
 	}
 	slices.Sort(fields)
 	if fields = slices.Compact(fields); len(fields) > 0 {
@@ -261,6 +264,77 @@ func (c *comparison) namedAtRandom(first, again *render, key identity, document 
 	c.renamed[c.objectOf(document)] = true
 	c.random[c.objectOf(document).String()+": its name"] = true
 	return true
+}
+
+// unmatched counts the objects with a name made anew on each render that have no
+// counterpart on the other side. old and next are those of the two sides,
+// oldAgain and nextAgain those of the second renders. They are held against each
+// other by kind, namespace and content, without the name, the version and chart
+// labels and what is made anew. A core Secret never matches: its data is not
+// held.
+func unmatched(old, next, oldAgain, nextAgain []intake.Document) int {
+	group := func(documents []intake.Document) map[identity][]intake.Document {
+		out := map[identity][]intake.Document{}
+		for _, document := range documents {
+			key := identityOf(document)
+			key.name = ""
+			out[key] = append(out[key], document)
+		}
+		return out
+	}
+	before, after, second, third := group(old), group(next), group(oldAgain), group(nextAgain)
+	count := 0
+	for _, key := range keys(before, after) {
+		was, is := before[key], after[key]
+		if key.group == "" && key.kind == "Secret" {
+			count += len(was) + len(is)
+			continue
+		}
+		copies := func(documents []intake.Document) []map[string]any {
+			var out []map[string]any
+			for _, document := range documents {
+				value, _ := deepCopy(document.Value).(map[string]any)
+				out = append(out, value)
+			}
+			return out
+		}
+		olds, news := copies(was), copies(is)
+		// What is made anew is known only where one object has one second render.
+		if len(was) == 1 && len(is) == 1 {
+			var moving [][]step
+			if again := second[key]; len(again) == 1 {
+				movingPaths(was[0].Value, again[0].Value, nil, &moving)
+			}
+			if again := third[key]; len(again) == 1 {
+				movingPaths(is[0].Value, again[0].Value, nil, &moving)
+			}
+			for _, path := range moving {
+				blank(olds[0], news[0], path)
+			}
+		}
+		bare := func(value map[string]any) []any {
+			if metadata, ok := value["metadata"].(map[string]any); ok {
+				delete(metadata, "name")
+			}
+			taken := map[string]any{}
+			return []any{withoutNamed(value, "", "", "", taken), namedPart(taken, checksumAnnotation)}
+		}
+		var free [][]any
+		for _, value := range news {
+			free = append(free, bare(value))
+		}
+		for _, value := range olds {
+			one := bare(value)
+			at := slices.IndexFunc(free, func(other []any) bool { return reflect.DeepEqual(one, other) })
+			if at < 0 {
+				count++
+				continue
+			}
+			free = slices.Delete(free, at, at+1)
+		}
+		count += len(free)
+	}
+	return count
 }
 
 // randomParts is what was not compared because it is made anew on each render,

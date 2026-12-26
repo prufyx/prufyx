@@ -173,6 +173,25 @@ type comparison struct {
 	// the other side's, answered those with a container an application rule
 	// decided. Both may hold objects that do not change.
 	compared, answered map[identity]bool
+	// fixed are the objects whose fields that may not change were held against
+	// the other side's.
+	fixed map[identity]bool
+}
+
+// fixedUnchecked reports that something changes which the check of fields that
+// may not change did not hold against the other side.
+func (c *comparison) fixedUnchecked(checks []Check) bool {
+	found := c.found
+	for id := range found.changed {
+		if !c.fixed[id] {
+			return true
+		}
+	}
+	differs := found.differ() || len(found.changed) > 0 || found.secrets > 0 || found.unmatched > 0 || found.unpaired ||
+		found.unreadContainers || c.old.unread != "" || c.next.unread != ""
+	return differs && slices.ContainsFunc(checks, func(check Check) bool {
+		return check.ID == "fixed-fields" && check.State != StateDone && check.State != StatePart
+	})
 }
 
 // comparedSomething reports that what changes was held against the other side:
@@ -187,7 +206,7 @@ func (c *comparison) comparedSomething() bool {
 	// Version and chart labels move with every release: by themselves they are
 	// no difference.
 	same := len(found.images) == 0 && len(found.others) == 0 && !found.checksums &&
-		found.secrets == 0 && !found.unpaired && !found.unreadContainers && c.old.unread == "" && c.next.unread == ""
+		found.secrets == 0 && found.unmatched == 0 && !found.unpaired && !found.unreadContainers && c.old.unread == "" && c.next.unread == ""
 	for id := range found.changed {
 		if c.compared[id] || c.appDone > 0 && c.answered[id] {
 			return true
@@ -234,7 +253,7 @@ func Compare(in Input) (Result, error) {
 	if in.PlainFiles {
 		in.OldAgain, in.CRDsIncluded = &in.Old, true
 	}
-	c := &comparison{in: in, customs: map[identity]Object{}, random: map[string]bool{}, renamed: map[Object]bool{}, compared: map[identity]bool{}, answered: map[identity]bool{}}
+	c := &comparison{in: in, customs: map[identity]Object{}, random: map[string]bool{}, renamed: map[Object]bool{}, compared: map[identity]bool{}, answered: map[identity]bool{}, fixed: map[identity]bool{}}
 	var err error
 	if c.old, err = readRender("old", in.Old, !in.Redact); err != nil {
 		return Result{}, err
@@ -338,6 +357,9 @@ func Compare(in Input) (Result, error) {
 	}
 	report.Opening = c.opening()
 	report.conclude(c)
+	if c.fixedUnchecked(report.Checks) {
+		report.MarkFixedNotChecked()
+	}
 	nothing := !c.comparedSomething()
 	report.NothingCompared = nothing
 	if nothing && !report.Blocked() {

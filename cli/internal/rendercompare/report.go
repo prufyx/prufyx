@@ -161,6 +161,8 @@ type Report struct {
 	// Unchecked says how many applications were not checked, or is "" when
 	// every image of the input was.
 	Unchecked string `json:"unchecked,omitempty"`
+	// FixedFields is FixedNotChecked or "".
+	FixedFields string `json:"fixedFields,omitempty"`
 	// PartlyApplied is said where the API server refuses the step.
 	PartlyApplied string `json:"partlyApplied,omitempty"`
 	// NotRead counts the objects of built-in kinds that the check of fields
@@ -186,6 +188,19 @@ type Report struct {
 	// noneToCheck says that containers were seen and none of them changes, so
 	// no application was there to check.
 	noneToCheck bool
+}
+
+// FixedNotChecked is said where something changes and the fields that may not
+// change were not checked for it.
+const FixedNotChecked = "fixed fields not checked"
+
+// MarkFixedNotChecked says FixedNotChecked on the line of the checks done.
+func (r *Report) MarkFixedNotChecked() {
+	if r.FixedFields != "" {
+		return
+	}
+	r.FixedFields = FixedNotChecked
+	r.ChecksDone = strings.TrimSuffix(r.ChecksDone, ".") + "; " + FixedNotChecked + "."
 }
 
 // Blocked reports whether a finding is BLOCKED.

@@ -299,7 +299,10 @@ type differences struct {
 	// moving are the images written the same way whose tag can move.
 	moving []string
 	// secrets counts the Secrets of both sides whose data may differ.
-	secrets          int
+	secrets int
+	// unmatched counts the objects with a name made anew that have no
+	// counterpart on the other side.
+	unmatched        int
 	unreadContainers bool
 	unpaired         bool
 	// fields names, per object, what the others differ in.
@@ -355,22 +358,29 @@ func (c *comparison) differences() differences {
 	before, unpairedOld := c.old.byIdentity(all)
 	after, unpairedNew := c.next.byIdentity(all)
 	out.unpaired = unpairedOld || unpairedNew
-	var again map[identity]intake.Document
+	var again, nextAgain map[identity]intake.Document
 	if c.again != nil {
 		again, _ = c.again.byIdentity(all)
 	}
+	if c.nextAgain != nil {
+		nextAgain, _ = c.nextAgain.byIdentity(all)
+	}
+	// The objects left out below because their names are made anew.
+	var renamedOld, renamedNew []intake.Document
 	for number, key := range keys(before, after) {
 		old, inOld := before[key]
 		next, inNew := after[key]
 		switch {
 		case !inOld:
 			if c.namedAtRandom(&c.next, c.nextAgain, key, next) {
+				renamedNew = append(renamedNew, next)
 				continue
 			}
 			out.others = append(out.others, objectChange{c.objectOf(next), objectNew})
 			continue
 		case !inNew:
 			if c.namedAtRandom(&c.old, c.again, key, old) {
+				renamedOld = append(renamedOld, old)
 				continue
 			}
 			out.others = append(out.others, objectChange{c.objectOf(old), objectGone})
@@ -455,6 +465,17 @@ func (c *comparison) differences() differences {
 			}
 		}
 	}
+	// only are the objects of a second render that the first does not write.
+	only := func(second, first map[identity]intake.Document) []intake.Document {
+		var documents []intake.Document
+		for _, key := range keys(second, nil) {
+			if _, found := first[key]; !found {
+				documents = append(documents, second[key])
+			}
+		}
+		return documents
+	}
+	out.unmatched = unmatched(renamedOld, renamedNew, only(again, before), only(nextAgain, after))
 	return out
 }
 
@@ -530,6 +551,9 @@ func (c *comparison) opening() string {
 	}
 	if found.secrets > 0 {
 		unseen = append(unseen, "the data of "+plural(found.secrets, "Secret"))
+	}
+	if found.unmatched > 0 {
+		unseen = append(unseen, "what differs in "+plural(found.unmatched, "object")+" whose name is made anew on each render")
 	}
 	if len(found.moving) > 0 {
 		slices.Sort(found.moving)

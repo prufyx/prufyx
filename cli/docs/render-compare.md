@@ -224,7 +224,21 @@ the JSON report holds
 `"nothingCompared": true`, under `comparison` in the folder form; otherwise the
 field is absent.
 
-The report names objects, field paths, line numbers, the image references of containers and the names of environment variables and ConfigMap entries.
+An object whose name is made anew on each render is held against the other
+side's by kind, namespace and content, without the name and what else is made
+anew; where they differ or cannot be matched one to one, that is a difference
+that was not compared. A core Secret of that kind never matches.
+
+Where something changes and the fields that may not change were not checked for
+it, the report says `fixed fields not checked`, on the line of checks done, on
+standard error and in the JSON field `fixedFields`. The exit status does not
+change with it.
+
+The report names objects, field paths, line numbers, the image references of
+containers, the names of environment variables and ConfigMap entries, and the
+names of the entries of these lists only: containers, init and ephemeral
+containers, their env, ports, volume mounts and volume devices, a pod's volumes,
+a Service's ports and webhooks. The entries of any other list are written `[?]`.
 Of your values the report prints only those of the list above.
 `--redact` leaves changed values out, replaces names,
 namespaces, images, file names and entry names with digests;

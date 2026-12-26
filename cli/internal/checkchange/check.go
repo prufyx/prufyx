@@ -103,6 +103,9 @@ type Report struct {
 	// SourcesNotRead are the other sources of the application of the step,
 	// which were not rendered.
 	SourcesNotRead []string `json:"sourcesNotRead,omitempty"`
+	// FixedFields is rendercompare.FixedNotChecked where a file changed whose
+	// fields that may not change were not checked, or "".
+	FixedFields string `json:"fixedFields,omitempty"`
 	// notServed: the new side uses an API version the target does not serve.
 	notServed bool
 }
@@ -151,6 +154,9 @@ func Run(ctx context.Context, o Options, stdout, stderr io.Writer) int {
 	if err != nil {
 		fmt.Fprintln(stderr, "prufyx: the report cannot be written")
 		return communityapp.ExitIntegrity
+	}
+	if report.FixedFields != "" {
+		fmt.Fprintln(stderr, "prufyx: "+report.FixedFields)
 	}
 	if report.NoStep {
 		fmt.Fprintln(stderr, "prufyx: "+NoUpgradeStep)
@@ -249,6 +255,9 @@ func answer(ctx context.Context, o Options, stderr io.Writer) (Report, error) {
 	}
 	if len(changed.doubts) == 0 {
 		report, err := unstepped(ctx, o, sides, changed.unchecked, stderr)
+		if len(changed.unchecked)+len(changed.notRead) > 0 {
+			report.FixedFields = rendercompare.FixedNotChecked
+		}
 		return read(report), err
 	}
 	// A source file no tool reads is no version line for the planner either.
@@ -262,6 +271,14 @@ func answer(ctx context.Context, o Options, stderr io.Writer) (Report, error) {
 		return Report{}, err
 	}
 	report, err = beside(ctx, o, sides, plan, changed.unchecked, changed.doubts, report, stderr)
+	// A file that changed beside the step, or a step that was not compared, was
+	// checked for no field.
+	if !report.Compared || report.Comparison.FixedFields != "" || len(report.Unchecked)+len(report.NotCompared)+len(changed.notRead) > 0 {
+		report.FixedFields = rendercompare.FixedNotChecked
+		if report.Comparison != nil {
+			report.Comparison.MarkFixedNotChecked()
+		}
+	}
 	return read(report), err
 }
 
@@ -299,7 +316,10 @@ func refused(stderr io.Writer) func(error) (Report, error) {
 	return func(err error) (Report, error) {
 		var one *refusal
 		if errors.As(err, &one) {
-			return none(stderr, one.reason, one.next)
+			// What changed cannot be told.
+			report, err := none(stderr, one.reason, one.next)
+			report.FixedFields = rendercompare.FixedNotChecked
+			return report, err
 		}
 		return Report{}, err
 	}
@@ -428,7 +448,7 @@ func stepOf(ctx context.Context, o Options, sides [2]folder, aside map[string]bo
 		return none(stderr, "compare did not accept the renders (a side is at most 16 MiB and 256 documents)", "render one release at a time and give the renders to prufyx compare")
 	}
 	for _, note := range strings.SplitAfter(notes.String(), "\n") {
-		if !strings.Contains(note, "--fail-on") {
+		if !strings.Contains(note, "--fail-on") && !strings.Contains(note, rendercompare.FixedNotChecked) {
 			_, _ = io.WriteString(stderr, note)
 		}
 	}
@@ -707,6 +727,10 @@ func render(r Report, format string) ([]byte, error) {
 		title += ". Next step: " + r.NextStep + "."
 	}
 	out.WriteString(title + "\n")
+	// A comparison says it on its own line of checks.
+	if r.Comparison == nil && r.FixedFields != "" {
+		out.WriteString(r.FixedFields + "\n")
+	}
 	out.WriteString(notReadLine(r))
 	for _, source := range r.SourcesNotRead {
 		out.WriteString("Not read, another source of the application: " + source + ". The application is not fully compared. Next step: check by hand what that source deploys.\n")
