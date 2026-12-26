@@ -19,21 +19,9 @@ const kubernetes = "kubernetes"
 // The field of a finding of the check of API versions. Only FieldAPIVersion is
 // about an API version the API server does not serve.
 const (
-	FieldAPIVersion  = "apiVersion"
-	FieldOption      = "option of a Kubernetes component"
-	FieldFeatureGate = "feature gate of a Kubernetes component"
-	FieldRemoved     = "something the target removed"
+	FieldAPIVersion = "apiVersion"
+	FieldRemoved    = "something the target removed"
 )
-
-func findingField(ruleID string) string {
-	switch {
-	case strings.HasPrefix(ruleID, scanreport.RemovedFlagRulePrefix):
-		return FieldOption
-	case strings.HasPrefix(ruleID, scanreport.RemovedGateRulePrefix):
-		return FieldFeatureGate
-	}
-	return FieldAPIVersion
-}
 
 // gapPlace is where the scan's text of a removed thing says it stands.
 var gapPlace = regexp.MustCompile(` in "(?:[^"\\]|\\.)*" line ([0-9]+)`)
@@ -126,7 +114,7 @@ func apiVersions(c *comparison) (Check, error) {
 		for _, citation := range f.Citations {
 			source += fmt.Sprintf("; %s lines %d-%d", citation.URL, citation.StartLine, citation.EndLine)
 		}
-		base := Finding{Blocked: renderedForTarget, readFrom: "new", Field: findingField(f.RuleID), Message: forCompare.Replace(f.Title), Source: source, Action: forCompare.Replace(f.Fix)}
+		base := Finding{Blocked: renderedForTarget, readFrom: "new", Field: FieldAPIVersion, Message: forCompare.Replace(f.Title), Source: source, Action: forCompare.Replace(f.Fix)}
 		if len(f.Locations) == 0 {
 			check.Findings = append(check.Findings, base)
 			continue
