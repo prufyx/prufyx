@@ -1,17 +1,32 @@
 """Scan the files run_rendered.py rendered and print one line per upgrade step.
 
 Usage: python3 -I measure_rendered.py --out DIR --db DIR --cli NAME=PATH ...
+    [--reports DIR] [--without-chart]
 
 DIR (--out) is the report directory of run_rendered.py. Every program is run
 with the embedded knowledge and with the installed knowledge in --db. Nothing
 of a rendered file is printed: only what the programs say about it.
+
+scan is given the chart each case was rendered from, as a user declares it:
+--chart PROJECT=NAME, and the chart versions as --from and --to. With
+--without-chart it is given application versions only, as before. --reports
+keeps the JSON report (or the refusal) of every scan.
 """
 import argparse
 import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import make_cases  # noqa: E402
+
+CHARTS = {case[0]: case[1:5] for case in make_cases.CATCH}
+# The project name scan takes, where the step is listed under the chart's name.
+SCAN_NAME = {"kube-prometheus-stack": "prometheus-operator"}
 
 OUTCOMES = {0: "PASS", 2: "refused", 10: "BLOCKED", 11: "UNKNOWN"}
 NOW = "2026-12-25T08:00:00Z"
@@ -133,7 +148,13 @@ def main():
     parser.add_argument("--out", required=True)
     parser.add_argument("--db", required=True)
     parser.add_argument("--cli", action="append", required=True)
+    parser.add_argument("--reports")
+    parser.add_argument("--without-chart", action="store_true")
     args = parser.parse_args()
+    reports = os.path.abspath(args.reports) if args.reports else None
+    if reports:
+        os.makedirs(reports, exist_ok=True)
+    keep = (reports, not args.without_chart)
     clis = [(name, os.path.abspath(path)) for name, path in
             (item.split("=", 1) for item in args.cli)]
     knowledge = [("embedded", ["--knowledge", "embedded"]),
@@ -147,12 +168,25 @@ def main():
             names = [case] if case in LOKI_CASES else [case, case + "-on"]
             for name in names:
                 measure(args.out, work, name, project, old, new, marker,
-                        clis, knowledge)
+                        clis, knowledge, keep)
     finally:
         shutil.rmtree(work)
 
 
-def measure(out_dir, work, name, project, old, new, marker, clis, knowledge):
+def declare(name, project, start, new, with_chart):
+    """The scan arguments of one step."""
+    if not with_chart:
+        return ["--from", f"{project}={start}", "--to", f"{project}={new}"]
+    chart, _, first, last = CHARTS[name]
+    slug = SCAN_NAME.get(project, project)
+    return ["--chart", f"{slug}={chart}",
+            "--from", f"{slug}={first.removeprefix('v')}",
+            "--to", f"{slug}={last.removeprefix('v')}"]
+
+
+def measure(out_dir, work, name, project, old, new, marker, clis, knowledge,
+            keep):
+    reports, with_chart = keep
     folder = os.path.join(out_dir, "cases", name)
     if not os.path.isdir(folder):
         return
@@ -179,20 +213,40 @@ def measure(out_dir, work, name, project, old, new, marker, clis, knowledge):
     runs = [(head, old)]
     if app and app != old and project in CHECKS:
         runs.append((head + f" (from={app})", app))
-    for label, start in runs:
+    for index, (label, start) in enumerate(runs):
         answers = []
-        for cli_name, cli in clis:
+        # An application version is not a chart version: with a chart declared
+        # the second run of a named-check project is the named check alone.
+        scanned = clis if index == 0 or not with_chart else []
+        for cli_name, cli in scanned:
             for kind, flags in knowledge:
-                outcome, out, err = run(
-                    [cli, "scan", path, "--from", f"{project}={start}",
-                     "--to", f"{project}={new}", "--distribution",
-                     "official_upstream", "--resource-scope-complete",
-                     "--target-api-apply-required"] + flags, work)
+                argv = ([cli, "scan", path]
+                        + declare(name, project, start, new, with_chart)
+                        + ["--distribution", "official_upstream",
+                           "--resource-scope-complete",
+                           "--target-api-apply-required"] + flags)
+                outcome, out, err = run(argv, work)
                 answers.append((f"{cli_name}/{kind}", outcome,
                                 said(outcome, out, err)))
-        show(f"{label} | {holds} | {app}", answers)
+                if reports and index == 0:
+                    keep_report(reports, f"{name}.{cli_name}.{kind}",
+                                run(argv + ["--format", "json"], work))
+        if answers:
+            if with_chart:
+                print("  declared: "
+                      + " ".join(declare(name, project, start, new, True)))
+            show(f"{label} | {holds} | {app}", answers)
         if project in CHECKS:
             check(work, label, text, project, start, new, clis)
+
+
+def keep_report(reports, stem, answer):
+    """Write the JSON report, or the refusal, of one scan."""
+    outcome, out, err = answer
+    if outcome == "refused" or outcome == "ERROR":
+        private(os.path.join(reports, stem + ".refused.txt"), err)
+    else:
+        private(os.path.join(reports, stem + ".json"), out)
 
 
 def show(label, answers):
