@@ -475,7 +475,7 @@ func (c *comparison) differences() differences {
 		}
 		return documents
 	}
-	out.unmatched = unmatched(renamedOld, renamedNew, only(again, before), only(nextAgain, after))
+	out.unmatched = unmatchedRenamed(renamedOld, renamedNew, only(again, before), only(nextAgain, after))
 	return out
 }
 
