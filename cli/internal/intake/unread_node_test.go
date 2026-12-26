@@ -29,8 +29,26 @@ func TestUnreadNodes(t *testing.T) {
 		"values.yaml":     "replicas: 1\n",
 		"z-empty.yaml":    "",
 		"z-comments.yaml": "# x\n",
+		// Empty documents before the keys, and one start marker.
+		"j.yaml": "---\n---\nkubelet-arg: [v=2]\n",
+		"k.yaml": "# x\n---\nkubelet-arg: [v=2]\n",
+		// Templates by name.
+		"l.j2":     "x\n",
+		"m.jinja":  "x\n",
+		"n.jinja2": "x\n",
+		"o.TMPL":   "x\n",
+		"p.tpl":    "x\n",
+		"q.gotmpl": "x\n",
+		// Hidden directories: a tool's own, and any other.
+		".git/x.yaml":    "kubelet-arg: [v=2]\n",
+		".github/x.yaml": "kubelet-arg: [v=2]\n",
+		".k3s/x.yaml":    "kubelet-arg: [v=2]\n",
 	} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -45,7 +63,8 @@ func TestUnreadNodes(t *testing.T) {
 	for _, source := range workspace.UnreadNodes {
 		got = append(got, filepath.Base(source.Display))
 	}
-	want := []string{"b.yaml", "c.yaml", "d.yaml", "e.yaml", "f.yaml.j2", "g.yml.enc", "link"}
+	want := []string{".k3s", "b.yaml", "c.yaml", "d.yaml", "e.yaml", "f.yaml.j2", "g.yml.enc",
+		"j.yaml", "l.j2", "link", "m.jinja", "n.jinja2", "o.TMPL", "p.tpl", "q.gotmpl"}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}
