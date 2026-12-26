@@ -133,7 +133,7 @@ func TestChartHopWithoutChartRules(t *testing.T) {
 		details += gap.Detail + "\n"
 	}
 	if len(report.Gaps) != 2 || !strings.Contains(details, "keda chart keda: only its values and Kubernetes-version rules are checked") ||
-		!strings.Contains(details, "keda chart keda: the declared versions are chart versions") {
+		!strings.Contains(details, "keda chart keda: chart versions are not mapped to application versions") {
 		t.Fatalf("gaps %+v", report.Gaps)
 	}
 	path := report.Paths[0]

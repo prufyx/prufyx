@@ -936,8 +936,8 @@ declared step of the chart `traefik` (from 30.0.0) or `kube-prometheus-stack`
 (from 70.0.0), `scan` compares the definitions of the two releases and names
 what has to be done: apply them, check the ones the chart's templates install,
 or keep the ones no longer shipped. The chart no longer installs or updates
-those: if you use them, install and update them yourself, at the version the
-project asks for. Definitions an application needs and its chart does not carry
+those: if you use them, install the version the project asks for yourself, and
+keep it updated yourself. Definitions an application needs and its chart does not carry
 are not part of this. Where it cannot compare the two (a
 release it has not recorded, another repository, a downgrade, or a part of a
 chart it could not read) it says so. These are gaps only: they never pass or

@@ -193,8 +193,8 @@ func TestScanChartCRDStepHidesRepository(t *testing.T) {
 // no other line says it.
 func TestScanChartCRDRemovedLine(t *testing.T) {
 	t.Parallel()
-	const action = "do not delete them while objects of those kinds exist; the chart no longer installs or updates them: " +
-		"if you use them, install and update them yourself, at the version %s asks for"
+	const action = "do not delete them; this chart no longer installs or updates them: " +
+		"if you use them, install the version %s asks for yourself"
 	synthetic := syntheticCRDReport("synthetic", "2.0.0")
 	if err := chartCRDSteps(&synthetic, nil, syntheticCRDTable); err != nil {
 		t.Fatal(err)
@@ -239,7 +239,7 @@ func TestScanChartStepSaysApplicationVersionResultsAreNotGiven(t *testing.T) {
 	lines := func(report scanreport.Report) map[string]string {
 		out := map[string]string{}
 		for _, gap := range report.Gaps {
-			if strings.Contains(gap.Detail, "results that need the application version") {
+			if strings.Contains(gap.Detail, "results needing those are not given") {
 				if _, twice := out[gap.Component]; twice || gap.Reason != scanreport.ReasonComponentNotCovered {
 					t.Errorf("%s: %s %q", gap.Component, gap.Reason, gap.Detail)
 				}
@@ -249,9 +249,8 @@ func TestScanChartStepSaysApplicationVersionResultsAreNotGiven(t *testing.T) {
 		return out
 	}
 	want := func(slug string) string {
-		return slug + " chart " + slug + ": the declared versions are chart versions, which scan does not turn into application versions, " +
-			"so results that need the application version are not given || for those, scan again without the chart declaration " +
-			"(--chart or declarations.helm), with application versions in --from " + slug + "= and --to " + slug + "="
+		return slug + " chart " + slug + ": chart versions are not mapped to application versions; results needing those are not given" +
+			" || scan again without --chart and declarations.helm, giving " + slug + " application versions in --from and --to"
 	}
 	for name, args := range map[string][]string{
 		"with a current version":    {"--from", "keda=2.16.0", "--to", "keda=2.17.0"},
