@@ -232,7 +232,9 @@ that was not compared. A core Secret of that kind never matches.
 Where something changes and the fields that may not change were not checked for
 it, the report says `fixed fields not checked`, on the line of checks done, on
 standard error and in the JSON field `fixedFields`. The exit status does not
-change with it.
+change with it. Two narrow cases are not covered and print no such words: a
+field that is made anew on each render when nothing else changed, and a folder
+that holds only JSON or flow-style manifests.
 
 The report names objects, field paths, line numbers, the image references of
 containers, the names of environment variables and ConfigMap entries, and the
