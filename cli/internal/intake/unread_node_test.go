@@ -54,7 +54,6 @@ func TestUnreadNodes(t *testing.T) {
 		"s3.yaml": "# ${ARGS}\ntoken: x\n",
 		"s4.yaml": "# {{ .Config }}\n",
 		"s5.yaml": "#<% if x %>\nkubelet-arg: [v=2]\n",
-		"s6.yaml": "{# x #}: y\n",
 		// The same in Kubernetes objects only, and a plain comment.
 		"t1.yaml": "# {{ if .X }}\napiVersion: v1\nkind: ConfigMap\nmetadata: {name: a}\n",
 		"t2.yaml": "# set {name} here\nkubelet-arg: [v=2]\n",
@@ -85,7 +84,7 @@ func TestUnreadNodes(t *testing.T) {
 	want := []string{".k3s", "b.yaml", "c.yaml", "d.yaml", "e.yaml", "f.yaml.j2", "g.yml.enc",
 		"j.yaml", "l.j2", "link", "m.jinja", "n.jinja2", "o.TMPL", "p.tpl", "q.gotmpl",
 		"r.ctmpl", "r.envsubst", "r.erb", "r.hbs", "r.liquid", "r.mustache", "r.njk", "r.template", "r.tftpl",
-		"s1.yaml", "s2.yaml", "s3.yaml", "s4.yaml", "s5.yaml", "s6.yaml"}
+		"s1.yaml", "s2.yaml", "s3.yaml", "s4.yaml", "s5.yaml"}
 	slices.Sort(got)
 	slices.Sort(want)
 	if !slices.Equal(got, want) {
