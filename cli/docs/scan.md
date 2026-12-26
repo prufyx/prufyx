@@ -630,7 +630,9 @@ document does not change the exit code (it stays `0` unless something else
 fails the run), and a document or file that is not read makes it `11`. So exit
 `0` under `--fail-on blocked` does not mean that a partly read document was
 checked: the other checks read documents of every kind at any depth, and none of
-them read it. Render the manifests and scan the output.
+them read it. A partly read document is not counted as checked either: a scan
+that read or checked nothing else of the input keeps exit `11`. Render the
+manifests and scan the output.
 
 - **`partly read: removed-API check only`**: `apiVersion` and `kind` are
   literal (for a `List`, those of every item), and the Kubernetes upgrade was

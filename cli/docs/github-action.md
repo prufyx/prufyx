@@ -126,7 +126,8 @@ same way. So does a template document or file that was not read
 does not write it): render the manifests and scan the output. A partly read
 document (literal `apiVersion` and `kind`, removed-API check only) does not fail
 the step: the verdict stays `unknown`, and a green step with `fail-on: blocked`
-does not mean the document was checked.
+does not mean the document was checked. A scan whose only documents are partly
+read checked nothing of the input, so it still fails the step.
 The default `fail-on` already stops the job until a person has reviewed
 the gaps (see [answers and exit codes](scan.md#answers-and-exit-codes)).
 Invalid input (exit `2`) and a knowledge integrity failure (exit `3`) always

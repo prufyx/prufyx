@@ -18,7 +18,7 @@ const pathWords = "custom-resource versions only; the upgrade itself is not deci
 func summaryLines(rendered string) []string {
 	var out []string
 	for _, line := range strings.Split(rendered, "\n") {
-		for _, mark := range []string{": UNKNOWN. The direct step from ", ": PASS within ",": BLOCKED within ", "on the stepwise path", "STEPWISE\\_PASS, every hop", "STEPWISE_PASS, every hop", "hop of the stepwise path is not decided"} {
+		for _, mark := range []string{": UNKNOWN. The direct step from ", ": PASS within ", ": BLOCKED within ", "on the stepwise path", "STEPWISE\\_PASS, every hop", "STEPWISE_PASS, every hop", "hop of the stepwise path is not decided"} {
 			if strings.Contains(line, mark) {
 				out = append(out, line)
 				break

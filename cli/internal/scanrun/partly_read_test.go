@@ -136,12 +136,30 @@ func TestPartlyReadCleanStaysUnknown(t *testing.T) {
 	}
 }
 
-// A partly read document on its own is UNKNOWN, never a pass, and keeps exit 0
+// wantPartlyAlone asserts that a run holding only partly read documents is
+// UNKNOWN and keeps exit 11 under blocked: nothing of the input was checked.
+// The documents themselves are not counted as unread.
+func wantPartlyAlone(t *testing.T, name string, manifests map[string]string) Result {
+	t.Helper()
+	result, request := partlyScan(t, manifests, "--fail-on", "blocked")
+	if code := request.ExitCode(result.Report, result.Exit); result.Report.Verdict != scanreport.VerdictUnknown || code != scanreport.ExitUnknown ||
+		!result.Report.Summary.NothingChecked || result.Report.Summary.UnrenderedDocuments != 0 {
+		t.Errorf("%s: verdict %s, exit %d, summary %+v", name, result.Report.Verdict, code, result.Report.Summary)
+	}
+	for _, entry := range result.Report.Omitted {
+		if !entry.PartlyRead {
+			t.Errorf("%s: omitted %+v", name, entry)
+		}
+	}
+	return result
+}
+
+// A partly read document on its own is UNKNOWN, never a pass, and keeps exit 11
 // under blocked.
 func TestPartlyReadSingleDocument(t *testing.T) {
 	served := strings.Replace(partlyCronJob, "batch/v1beta1", "batch/v1", 1)
-	wantPartly(t, "served CronJob alone", map[string]string{"cron.yaml": served})
-	wantPartly(t, "Deployment alone", map[string]string{"web.yaml": partlyDeployment})
+	wantPartlyAlone(t, "served CronJob alone", map[string]string{"cron.yaml": served})
+	wantPartlyAlone(t, "Deployment alone", map[string]string{"web.yaml": partlyDeployment})
 }
 
 // The other checks do not read a dropped document, so it never passes,
@@ -177,7 +195,7 @@ func TestPartlyReadKindNotAString(t *testing.T) {
 
 // Dropped documents alone never pass.
 func TestPartlyReadAloneNeverPasses(t *testing.T) {
-	result := wantPartly(t, "alone", map[string]string{"web.yaml": partlyDeployment})
+	result := wantPartlyAlone(t, "alone", map[string]string{"web.yaml": partlyDeployment})
 	if len(result.Report.Passes) != 0 {
 		t.Fatalf("passes %+v", result.Report.Passes)
 	}

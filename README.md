@@ -254,8 +254,9 @@ not support.
 Full meanings: [verdicts](cli/docs/verdicts.md) and [exit codes](cli/docs/exit-codes.md).
 In CI, `scan` gates on its exit code. `--fail-on blocked` makes an `UNKNOWN`
 scan exit `0`, except when the report has a gap `API_VERSION_NOT_SERVED` or
-`REMOVED_IN_TARGET`, or when nothing of the input was read or checked; that `0`
-is not a pass, so use it knowingly.
+`REMOVED_IN_TARGET`, when a template document or file is not read, or when
+nothing of the input was read or checked; that `0` is not a pass, so use it
+knowingly.
 
 ### More examples
 
