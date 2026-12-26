@@ -200,14 +200,18 @@ func TestNoUpgradeStep(t *testing.T) {
 		t.Run(one.name, func(t *testing.T) {
 			c := twoFolders(t, "flux", nil)
 			one.setUp(t, c)
-			want := noStepLine + "\n"
+			// Values that change are checked for no field; a comment changes none.
+			want, wantNote := noStepLine+"\n", "prufyx: "+noStepLine+"\n"
+			if one.name == "values only" {
+				want, wantNote = want+"fixed fields not checked\n", "prufyx: fixed fields not checked\n"+wantNote
+			}
 			if one.files != "" {
 				want += notChecked + one.files + "\n"
 			}
 			for _, policy := range policies {
 				for _, format := range []string{"text", "markdown"} {
 					report, note, code := c.compareFolders(t, policy, "--format", format)
-					if code != 0 || report != want || note != "prufyx: "+noStepLine+"\n" || c.helmRan() {
+					if code != 0 || report != want || note != wantNote || c.helmRan() {
 						t.Errorf("--fail-on %q %s: %d\n%q\n%q", policy, format, code, report, note)
 					}
 				}

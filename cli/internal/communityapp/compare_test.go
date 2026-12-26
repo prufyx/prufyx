@@ -355,7 +355,7 @@ func TestCompareText(t *testing.T) {
 	t.Log(code, "\n"+stdout)
 	// A changed list of versions of a definition may be refused depending on
 	// the cluster, so the check of fixed fields is not done either.
-	want := "\nBLOCKED: this step is refused by the API server. 1 of 1 application NOT checked.\nChecks done: manifests 1 of 3, applications 0 of 1.\n\n" +
+	want := "\nBLOCKED: this step is refused by the API server. 1 of 1 application NOT checked.\nChecks done: manifests 1 of 3, applications 0 of 1; fixed fields not checked.\n\n" +
 		"A refused upgrade can be partly applied"
 	if code != ExitBlocked || !strings.HasPrefix(stdout, "With your files ") || !strings.Contains(stdout, want) || !strings.Contains(stdout, "\nNot covered: 2 Widget (custom resources:") ||
 		!strings.Contains(stdout, "- BLOCKED: Deployment shop/web, spec.selector") {

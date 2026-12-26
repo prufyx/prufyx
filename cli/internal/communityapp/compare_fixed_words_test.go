@@ -31,10 +31,10 @@ func TestCompareSaysFixedFieldsNotChecked(t *testing.T) {
 		old, next string
 		more      []string
 	}{
-		"no target":            {set("one"), set("two"), nil},
+		"no target":            {set("one"), set("two"), []string{"--kubernetes-not-stated"}},
 		"no second old render": {set("one"), set("two"), compareDeclared},
 		"a custom resource":    {custom("1"), custom("2"), declared(custom("1"))},
-		"plain files":          {set("one"), set("two"), []string{"--plain-files"}},
+		"plain files":          {set("one"), set("two"), []string{"--plain-files", "--kubernetes-not-stated"}},
 	} {
 		for _, format := range []string{"human", "markdown", "json"} {
 			_, stdout, stderr := run(tc.old, tc.next, append(tc.more, "--format", format)...)
@@ -49,7 +49,7 @@ func TestCompareSaysFixedFieldsNotChecked(t *testing.T) {
 		want      int
 	}{
 		"checked and blocked": {set("one"), set("two"), declared(set("one")), ExitBlocked},
-		"nothing differs":     {set("one"), set("one") + "# new\n", nil, ExitOK},
+		"nothing differs":     {set("one"), set("one") + "# new\n", []string{"--kubernetes-not-stated"}, ExitOK},
 	} {
 		code, stdout, stderr := run(tc.old, tc.next, tc.more...)
 		if code != tc.want || strings.Contains(stdout+stderr, words) {
