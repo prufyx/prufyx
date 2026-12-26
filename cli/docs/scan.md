@@ -218,10 +218,12 @@ namespace. Nothing is read when an object is in the input more than once, or
 when a kustomization, a `Chart.yaml`, a raw template or a document with template
 syntax that was not read is among the inputs, or when a template action may write
 YAML that is not read: pass rendered manifests. That is any `{{` in a document
-that is left out; in a comment, any action but a single word or a `.Release` or
-`.Chart` name; and in a document that is read, any action but a name with its
-fields (not under `.Values` or `.Files`) or a rule variable with functions that
-take no argument. A Secret is never read, and no configuration value is
+that is left out or in a value that is not read as a string; in a comment, any
+action but a single word, `.Release.Name`, `.Release.Namespace`, `.Chart.Name`
+or `.Chart.Version`; and in a document that is read, any action but a name with
+its fields (not under `.Values` or `.Files`, and under `.Chart` or `.Release`
+only those four) or a rule variable with functions that take no argument. An
+action with a `-` trim marker is never one of these. A Secret is never read, and no configuration value is
 written to the report. `airflow`, `ceph`, `fluent-bit`, `kibana`, `mariadb`
 and `opensearch` checks, and the MariaDB Operator prerequisite of 26.6, are not
 read from manifests; the gap names the command.

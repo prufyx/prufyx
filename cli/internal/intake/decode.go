@@ -86,6 +86,9 @@ type decodeOptions struct {
 	// rendered says that the bytes are the output of a renderer; see
 	// rendered.go. It needs lines.
 	rendered bool
+	// hidden, when not nil, is set when a scalar that is not read as a
+	// string holds a template action, skipped documents included.
+	hidden *bool
 }
 
 // documentLines is where the apiVersion key of a document, and of each item
@@ -231,6 +234,10 @@ func decodeDocuments(raw []byte, opts decodeOptions) ([]any, error) {
 		}
 		if len(node.Content) != 1 {
 			return nil, errK8sComponentYAML
+		}
+		// The raw tree is judged: a tag can drop a text from the decoded value.
+		if opts.hidden != nil && hiddenAction(node.Content[0]) {
+			*opts.hidden = true
 		}
 		if root := node.Content[0]; root.Kind == yaml.ScalarNode && root.ShortTag() == "!!null" {
 			// An empty document between separators carries no configuration.

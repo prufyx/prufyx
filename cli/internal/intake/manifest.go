@@ -194,6 +194,8 @@ func decodeFile(display string, raw []byte, bounds decodeOptions) (Workspace, er
 	bounds.maxDepth = MaxManifestDepth
 	var lines []documentLines
 	bounds.lines = &lines
+	var hidden bool
+	bounds.hidden = &hidden
 	values, err := decodeDocuments(raw, bounds)
 	if err != nil {
 		var limit limitReached
@@ -228,7 +230,7 @@ func decodeFile(display string, raw []byte, bounds decodeOptions) (Workspace, er
 			workspace.Omissions[index].CommentAction = true
 		}
 	}
-	workspace.MayWrite = workspace.MayWrite || commentMayWrite(raw)
+	workspace.MayWrite = workspace.MayWrite || hidden || commentMayWrite(raw)
 	return workspace, nil
 }
 
