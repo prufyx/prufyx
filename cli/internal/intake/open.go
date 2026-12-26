@@ -397,6 +397,11 @@ func (o *opener) rename(oldDisplay, newDisplay string) {
 			o.out.Auxiliary[i].Source.Display = newDisplay
 		}
 	}
+	for i := range o.out.NodeConfigs {
+		if o.out.NodeConfigs[i].Source.Display == oldDisplay {
+			o.out.NodeConfigs[i].Source.Display = newDisplay
+		}
+	}
 	for i := range o.out.Encrypted {
 		if o.out.Encrypted[i].Display == oldDisplay {
 			o.out.Encrypted[i].Display = newDisplay
@@ -469,6 +474,7 @@ func (o *opener) consume(key, display string, reader io.Reader, size int64, perm
 	o.out.Omissions = append(o.out.Omissions, decoded.Omissions...)
 	o.out.Auxiliary = append(o.out.Auxiliary, decoded.Auxiliary...)
 	o.out.Encrypted = append(o.out.Encrypted, decoded.Encrypted...)
+	o.out.NodeConfigs = append(o.out.NodeConfigs, decoded.NodeConfigs...)
 	return nil
 }
 
@@ -492,6 +498,7 @@ func (o *opener) finish() Workspace {
 	sort.SliceStable(w.Omissions, func(i, j int) bool { return sourceLess(w.Omissions[i].Source, w.Omissions[j].Source) })
 	sort.SliceStable(w.Auxiliary, func(i, j int) bool { return sourceLess(w.Auxiliary[i].Source, w.Auxiliary[j].Source) })
 	sort.SliceStable(w.Encrypted, func(i, j int) bool { return sourceLess(w.Encrypted[i], w.Encrypted[j]) })
+	sort.SliceStable(w.NodeConfigs, func(i, j int) bool { return sourceLess(w.NodeConfigs[i].Source, w.NodeConfigs[j].Source) })
 	digest := sha256.New()
 	readable := 0
 	digests := make([]string, 0, len(w.Files))

@@ -1,0 +1,3 @@
+### Changed
+
+- `scan` now answers BLOCKED (exit `10`) instead of UNKNOWN (exit `11`) when the upgrade crosses the removal of a command-line option and the manifests give that option to a Kubernetes component that was seen to refuse it, on the component's own command line (`command`/`args` of a container running its image, distribution `official_upstream`). The finding quotes the refusal word for word, names the release that accepted the option and the one that refused it, and links the upstream changelog. 134 options of `kube-apiserver`, `kube-controller-manager`, `kube-scheduler`, `kubelet` and `kube-proxy` have such a record. For kubeadm `extraArgs` see the entry on configuration files; every other use of a removed option is UNKNOWN.
