@@ -805,7 +805,6 @@ const (
 	labelComponentsRulesMany    = "%d of %d components have rules"
 	labelPartiallyEvaluated     = " (partially evaluated)"
 	labelNothingEvaluated       = " (nothing evaluated)"
-	labelBlockerChecksEvaluated = " (partially evaluated: the checks that found a problem in %s)"
 	labelPassCount              = " %d checks passed (--show-passes)."
 	labelPassCountOne           = " 1 check passed (--show-passes)."
 	labelNotEvaluated           = "Scope limits: %s."
