@@ -87,7 +87,10 @@ JSON report stays `UNKNOWN`.
 differs, and the fields that may not change (a StatefulSet's `serviceName`, a
 claim size, a selector) were not checked for it: in the report, on standard
 error and in the JSON field `fixedFields`. It does not change the exit status,
-so here such a change still ends with 0: check it by hand.
+so here such a change still ends with 0: check it by hand. Two narrow cases are
+not covered and print no such words: a field that is made anew on each render
+when nothing else changed, and a folder that holds only JSON or flow-style
+manifests.
 
 The report says there is no upgrade step only when every changed file is one of
 the following.
@@ -238,7 +241,12 @@ it uses an API version the target does not serve. When nothing was compared the 
 that does not fail is not a pass.
 
 Of your values the report prints only those of the closed list in [render-compare.md](render-compare.md): the image references of containers, apiVersion and kind, and numbers, switches, quantities and fixed words in fields the Kubernetes API defines. `--redact` leaves changed values out.
-Flag names and environment variable names can be printed.
+The report names objects, field paths, line numbers, the image references of
+containers, the names of environment variables and ConfigMap entries, and the
+names of the entries of these lists only: containers, init and ephemeral
+containers, their env, ports, volume mounts and volume devices, a pod's volumes,
+a Service's ports and webhooks. The entries of any other list are written `[?]`.
+Flag names can be printed.
 
 ## What it reads
 
