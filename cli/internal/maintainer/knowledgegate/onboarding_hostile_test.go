@@ -24,17 +24,12 @@ import (
 // signer's own checks are not a control against a signer that does not run
 // them. TestHostileHonestBatchAdmitted holds the builder to the signer's bytes.
 
-// pendingGateConditions skips the cases the gate does not yet decide as
-// written here. The change that adds those conditions removes this constant
-// and every skip that names it.
-const pendingGateConditions = "the gate does not yet hold bot batches to this condition"
-
 // The reasons the gate is expected to give. A change that words a refusal
 // differently changes the constant, not the assertion.
 const (
-	wantWholeGroups = "whole new groups"
-	wantNameMatch   = "GitHub owner"
-	wantBatchCap    = "at most 5 projects"
+	wantWholeGroups = "only whole groups are admitted"
+	wantNameMatch   = "does not name the owner of its repository"
+	wantBatchCap    = "at most 5 bot-tier projects"
 	wantDailyCap    = "24 h"
 )
 
@@ -207,7 +202,7 @@ func hostileAdmission(t *testing.T, f *onboardingFixture, history ...mainBatch) 
 	}
 	paused, zero := false, 0
 	g := &OnboardingGitContext{GitDir: repo, BaseCommit: base, HeadCommit: head, DailyCommits: daily, Paused: &paused, ObservedAt: gateNow}
-	opts := Options{Layout: DefaultLayout(), Base: f.base, Head: f.head, Source: f.src, Now: gateNow, OnboardingGit: g, ApprovalKeysDigest: pinnedDigest(keyRaw), BotLogin: DefaultBotLogin, MaxLoosening: 200, MaxWithdrawPercent: 5, MaxWithdrawProject: 20, MaxDailyLoosening: 50, DailyLoosening: &zero, AdmissionRESTBudget: 900, Author: botLogin, Sender: botLogin}
+	opts := Options{Layout: DefaultLayout(), Base: f.base, Head: f.head, Source: f.src, Now: gateNow, OnboardingGit: g, ApprovalKeysDigest: pinnedDigest(keyRaw), BotLogin: DefaultBotLogin, MaxLoosening: 200, MaxWithdrawPercent: 5, MaxWithdrawProject: 20, MaxDailyLoosening: 50, DailyLoosening: &zero, AdmissionRESTBudget: 900, Author: botLogin, Sender: botLogin, BotBaseIsTip: true}
 
 	ctx := context.Background()
 	cls, err := Classify(opts.Layout, f.base, f.head)
@@ -363,7 +358,6 @@ func TestHostileKindCapture(t *testing.T) {
 		requirePass(t, f.gate(t))
 	})
 	t.Run("bot tier refuses it", func(t *testing.T) {
-		t.Skip(pendingGateConditions)
 		requireBotRefused(t, hostileAdmission(t, build(t)), wantWholeGroups)
 	})
 }
@@ -373,8 +367,7 @@ func TestHostileKindCapture(t *testing.T) {
 // of a definition in that repository.
 func TestHostileGroupSquat(t *testing.T) {
 	t.Parallel()
-	t.Skip(pendingGateConditions)
-	other := hostilePicks(t, 2)[1].owner
+	other :=hostilePicks(t, 2)[1].owner
 	for name, group := range map[string]func(hostileProject) string{
 		"another owner's name":         func(hostileProject) string { return "widgets." + other + ".io" },
 		"own name one label too early": func(p hostileProject) string { return p.owner + ".widgets.io" },
@@ -393,7 +386,6 @@ func TestHostileGroupSquat(t *testing.T) {
 // (C) Six projects in one batch, each honest.
 func TestHostileSixProjects(t *testing.T) {
 	t.Parallel()
-	t.Skip(pendingGateConditions)
 	f, _ := newHostileBatch(t, 6, ownGroup)
 	requireBotRefused(t, hostileAdmission(t, f), wantBatchCap)
 }
@@ -410,7 +402,6 @@ func TestHostileSecondBatchInADay(t *testing.T) {
 		return hostileAdmission(t, f, mainBatch{name: name, raw: raw, at: committed})
 	}
 	t.Run("committed 2 h ago, signer times 71 h ago", func(t *testing.T) {
-		t.Skip(pendingGateConditions)
 		requireBotRefused(t, build(t, gateNow.Add(-71*time.Hour), gateNow.Add(-2*time.Hour)), wantDailyCap)
 	})
 	t.Run("committed 30 h ago is admitted", func(t *testing.T) {
@@ -471,7 +462,6 @@ func TestHostileNewTargetSettings(t *testing.T) {
 // settings that differ from them do not refuse an honest batch.
 func TestHostileRepositorySettingsDoNotRefuseHonestBatch(t *testing.T) {
 	t.Parallel()
-	t.Skip(pendingGateConditions)
 	f, _ := newHostileBatch(t, 1, ownGroup)
 	a := hostileAdmission(t, f)
 	a.opts.MaxDailyLoosening, a.opts.BotLogin = 500, "prufyx-bot"
