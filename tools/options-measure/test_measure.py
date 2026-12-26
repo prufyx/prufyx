@@ -183,6 +183,15 @@ class OtherPlatform(unittest.TestCase):
         with self.assertRaises(SystemExit):
             m.main(["--runner", "r", "--releases", "x", "--out", "o", "--report", "p", "--platform", "linux/arm"])
 
+    def test_an_empty_only_is_not_every_program(self):
+        for only in ("", ","):
+            said = io.StringIO()
+            with tempfile.TemporaryDirectory() as temporary, mock.patch.object(sys, "stderr", said):
+                out = os.path.join(temporary, "o")
+                self.assertEqual(m.main(["--runner", "r", "--releases", "x", "--out", out, "--report", "p",
+                                         "--only", only]), 1)
+            self.assertIn("an empty --only", said.getvalue())
+
     def test_a_kept_digest_is_of_one_platform(self):
         index = index_of((self.AMD, "amd64", None), (self.ARMD, "arm64", "v8"))
         reference = "sha256:" + hashlib.sha256(index.fetch("")[0]).hexdigest()

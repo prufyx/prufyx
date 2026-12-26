@@ -189,6 +189,18 @@ class Platforms(unittest.TestCase):
             self.assertEqual(len(c.load([amd])), 1)
 
 
+class Unlisted(unittest.TestCase):
+    """A releases file without the program says nothing about gaps: no pairs from it."""
+
+    def test_a_program_the_releases_file_does_not_name_is_refused(self):
+        docs = [observed("v1.0.0", ["kept"], []), observed("v1.2.0", ["kept"], [])]
+        for expected in ({}, {"thanos": ["v1"]}):
+            with self.assertRaises(m.Refuse):
+                c.steps(None, docs, expected)
+            with self.assertRaises(m.Refuse):
+                c.hints(None, [docs], expected)
+
+
 class Table(unittest.TestCase):
     def test_every_program_is_started_only_in_its_listed_way(self):
         for name, spec in m.PROGRAMS.items():

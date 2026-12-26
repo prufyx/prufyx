@@ -1,9 +1,14 @@
 #!/usr/bin/env python3
 """Tests of derive.py. Nothing is fetched and nothing is started."""
 
+import contextlib
 import io
+import json
+import os
 import tarfile
+import tempfile
 import unittest
+from unittest import mock
 
 import derive as d
 
@@ -63,7 +68,8 @@ class Image(unittest.TestCase):
     def test_the_block_named_like_the_program(self):
         values = {"server": {"image": {"repository": "quay.io/x/demo", "tag": "1"}},
                   "reload": {"image": {"repository": "quay.io/x/reloader", "tag": "2"}}}
-        self.assertEqual(image(values)["repository"], "quay.io/x/demo")
+        line = 'image: "{{ .Values.server.image.repository }}:{{ .Values.server.image.tag }}"'
+        self.assertEqual(image(values, line)["repository"], "quay.io/x/demo")
 
     def test_two_images_and_no_name_is_not_guessed(self):
         values = {"a": {"image": {"repository": "quay.io/x/one", "tag": "1"}},
@@ -161,6 +167,102 @@ class Start(unittest.TestCase):
                        {"Entrypoint": ["/entrypoint"]}):
             with self.assertRaises(d.CannotDerive):
                 d.start_path(config)
+
+
+class NoTemplateLine(unittest.TestCase):
+    def test_a_tag_no_template_line_writes_is_not_derived(self):
+        values = {"image": {"repository": "quay.io/x/demo", "tag": "1.0.0"}}
+        for templates in ('image: {{ include "demo.image" . }}', "",
+                          'image: "{{ .Values.other.repository }}:{{ .Values.other.tag }}"'):
+            with self.assertRaises(d.CannotDerive):
+                image(values, templates)
+
+
+class InitOptions(unittest.TestCase):
+    def test_the_program_follows_the_double_dash(self):
+        config = {"Entrypoint": ["tini", "-p", "SIGTERM", "--", "/bin/x"]}
+        self.assertEqual(d.start_path(config), ("/bin/x", []))
+        self.assertEqual(d.start_path({"Entrypoint": ["tini", "/bin/x", "--", "run"]}), ("/bin/x", []))
+
+    def test_options_without_a_double_dash_are_not_read(self):
+        for entry in (["tini", "-p", "SIGTERM", "/bin/x"], ["/usr/bin/dumb-init", "-c", "demo"],
+                      ["tini", "-g", "--"], ["tini", "-g", "--", "-x"]):
+            with self.assertRaises(d.CannotDerive, msg=entry):
+                d.start_path({"Entrypoint": entry})
+
+
+INDEX = b"entries: {demo: [{version: 1.0.0, appVersion: '1', urls: [d.tgz]}]}"
+HTML = b"<!DOCTYPE html>\n<html><body>moved</body></html>\n"
+
+
+class BadAnswers(unittest.TestCase):
+    def side(self, index, archive=b""):
+        def fetch(url, headers=None, limit=0):
+            return index if url.endswith("/index.yaml") else archive
+
+        with mock.patch.object(d, "fetch", fetch):
+            return d.chart_side("demo", "https://charts.example", "demo", {})
+
+    def test_an_index_of_another_shape(self):
+        for index in ({}, None, "page", [], {"entries": []}, {"entries": {"demo": "x"}},
+                      {"entries": {"demo": ["x"]}}, {"entries": {"demo": [{"version": "1.0.0", "urls": "a"}]}},
+                      {"entries": {"demo": [{"version": "1.0.0", "urls": [7]}]}}):
+            with self.assertRaises(d.CannotDerive, msg=index):
+                d.index_versions(index, "demo", "https://charts.example")
+
+    def test_an_html_page_as_index(self):
+        for page in (HTML, b"moved", b""):
+            found, why = self.side(page)
+            self.assertEqual(found, [])
+            self.assertTrue(why)
+
+    def test_a_truncated_archive(self):
+        out = io.BytesIO()
+        with tarfile.open(fileobj=out, mode="w:gz") as archive:
+            text = bytes(range(256)) * 64
+            member = tarfile.TarInfo("demo/templates/a.yaml")
+            member.size = len(text)
+            archive.addfile(member, io.BytesIO(text))
+        whole = out.getvalue()
+        for cut in (len(whole) // 2, len(whole) - 4, 12):
+            found, why = self.side(INDEX, whole[:cut])
+            self.assertEqual(found, [], cut)
+            self.assertTrue(why, cut)
+
+
+class Run(unittest.TestCase):
+    """One program that cannot be read does not end the run."""
+
+    def run_main(self, charts, releases, **patched):
+        with tempfile.TemporaryDirectory() as top:
+            for name, text in (("charts.tsv", charts), ("releases.tsv", releases)):
+                with open(os.path.join(top, name), "w", encoding="ascii") as handle:
+                    handle.write(text)
+            with mock.patch.multiple(d, **patched) if patched else contextlib.nullcontext():
+                with contextlib.redirect_stdout(io.StringIO()):
+                    code = d.main(["--charts", os.path.join(top, "charts.tsv"),
+                                   "--releases", os.path.join(top, "releases.tsv"), "--out", os.path.join(top, "out")])
+            with open(os.path.join(top, "out", "result.json"), encoding="utf-8") as handle:
+                return code, {item["program"]: item for item in json.load(handle)["results"]}
+
+    def test_an_empty_releases_file(self):
+        code, results = self.run_main("demo\t-\t-\nollama\t-\t-\n", "")
+        self.assertEqual(code, 0)
+        self.assertEqual((results["demo"]["image"], results["demo"]["releases"]), ("cannot derive", "cannot derive"))
+        self.assertIn("no hand-chosen", results["demo"]["stopped"])
+        self.assertIn("ollama", results)
+
+    def test_an_unexpected_error_is_of_one_program_and_fails_the_run(self):
+        def chart_side(program, url, name, indexes):
+            if program == "open-webui":
+                raise TypeError("odd shape")
+            return [], "none"
+
+        code, results = self.run_main("open-webui\t-\t-\nollama\t-\t-\n", "", chart_side=chart_side)
+        self.assertEqual(code, 1)
+        self.assertEqual(results["open-webui"]["releases"], "cannot derive")
+        self.assertIn("TypeError", results["open-webui"]["stopped"])
+        self.assertEqual(results["ollama"]["stopped"], "none")
 
 
 class Compare(unittest.TestCase):

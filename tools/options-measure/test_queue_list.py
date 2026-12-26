@@ -66,5 +66,29 @@ class Rows(unittest.TestCase):
         self.assertNotIn("switch-one", said.getvalue())
 
 
+class Documents(unittest.TestCase):
+    def root(self, top, name, release, platform):
+        document = {"schema": m.SCHEMA, "program": "loki", "release": release, "image": {"platform": platform}}
+        m.write(os.path.join(top, name), document)
+        return os.path.join(top, name)
+
+    def test_two_platforms_are_refused(self):
+        with tempfile.TemporaryDirectory() as top:
+            amd = self.root(top, "amd", "1.0.0", "linux/amd64")
+            arm = self.root(top, "arm", "2.0.0", "linux/arm64")
+            with self.assertRaises(m.Refuse):
+                q.documents([amd, arm])
+            self.assertEqual(list(q.documents([amd])["loki"]), ["1.0.0"])
+
+    def test_a_root_with_nothing_to_read_is_refused(self):
+        with tempfile.TemporaryDirectory() as top:
+            amd = self.root(top, "amd", "1.0.0", "linux/amd64")
+            empty = os.path.join(top, "empty")
+            os.mkdir(empty)
+            for other in (empty, os.path.join(top, "absent")):
+                with self.assertRaises(m.Refuse):
+                    q.documents([amd, other])
+
+
 if __name__ == "__main__":
     unittest.main()
