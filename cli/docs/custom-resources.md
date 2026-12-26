@@ -198,7 +198,7 @@ chmod 600 manifests.yaml
 ```
 
 With the knowledge of this release (it has a first and a last day: the answer
-below holds for a pinned time after 2026-12-24 and before 2027-01-25, see
+below holds for a pinned time after 2026-12-24 and before 2027-01-26, see
 [quickstart.md](quickstart.md)):
 
 ```
