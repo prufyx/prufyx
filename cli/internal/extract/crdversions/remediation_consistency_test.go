@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -170,25 +171,28 @@ func communityRule(r publishedRule) bool {
 	return customresources.IsCommunity(project)
 }
 
-// generated reports whether a rule's advice row is generated from the rule:
+// rowIsGenerated reports whether a rule's advice row is generated from the rule:
 // only for a rule of a community project that holds neither a hand-written
 // row nor a verification record. A community rule with a record and no row
 // keeps today's failure, so a half-written pair is never waved through.
-func generated(r publishedRule, rows map[string]adviceRow, rec map[string]verifiedRule) bool {
+func rowIsGenerated(r publishedRule, rows map[string]adviceRow, rec map[string]verifiedRule) bool {
 	_, hasRow := rows[r.ID]
 	_, hasRecord := rec[r.ID]
 	return !hasRow && !hasRecord && communityRule(r)
 }
 
+// versionName is the shape of a Kubernetes API version name: a DNS label of at most 63 bytes.
+var versionName = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`)
+
 // adviceFromRule derives the advice row of a rule from the rule alone. It
 // finds the replacement version and the storage state under which the current
 // extractor renders exactly the published advice for the rule's own kind,
 // group and target; the templates come from nextAction itself, so no wording
-// is written here twice. The replacement must not be a version the rule
-// removes, every cited source needs a revision and a sha256 content digest,
-// and the row is bound to the cited sources. What the generated row does not
-// check: the replacement and the storage state are read from the advice text;
-// no test compares them with the cited CRD files.
+// is written here twice. The replacement must be a version name the rule
+// does not remove, every cited source needs a revision and a sha256 content
+// digest, and the row is bound to the cited sources. What the generated row
+// does not check: the replacement and the storage state are read from the
+// advice text; no test compares them with the cited CRD files.
 func adviceFromRule(r publishedRule) (adviceRow, error) {
 	kind, group, err := kindGroup(r)
 	if err != nil {
@@ -212,6 +216,9 @@ func adviceFromRule(r publishedRule) (adviceRow, error) {
 		}
 		rest := r.Next[len(head):]
 		repl := rest[:len(rest)-len(tail)]
+		if len(repl) > 63 || !versionName.MatchString(repl) {
+			return adviceRow{}, fmt.Errorf("the advice of %s names %q as the replacement, which is not a version name", r.ID, repl)
+		}
 		found = append(found, adviceRow{RuleID: r.ID, Replacement: repl, StoredVersionsPresent: stored})
 	}
 	if len(found) != 1 {
@@ -244,7 +251,7 @@ func adviceFor(r publishedRule, rows map[string]adviceRow, rec map[string]verifi
 	if row, ok := rows[r.ID]; ok {
 		return row, true, nil
 	}
-	if !generated(r, rows, rec) {
+	if !rowIsGenerated(r, rows, rec) {
 		return adviceRow{}, false, nil
 	}
 	row, err := adviceFromRule(r)
@@ -584,7 +591,7 @@ func checkRowsMatchVerification(t *testing.T, rules []publishedRule) {
 	seen := map[string]bool{}
 	for _, r := range rules {
 		seen[r.ID] = true
-		if generated(r, rows, rec) {
+		if rowIsGenerated(r, rows, rec) {
 			// A generated row stands alone: no record verifies it, so the
 			// rule itself must derive one.
 			if _, err := adviceFromRule(r); err != nil {
@@ -627,7 +634,7 @@ func checkVerificationMutationsDetected(t *testing.T, rules []publishedRule) {
 		t.Fatal("no published crd-version-removal rules")
 	}
 	for _, r := range rules {
-		if generated(r, rows, rec) {
+		if rowIsGenerated(r, rows, rec) {
 			// A generated row stands alone nowhere: row and record are the
 			// rule itself, so deriving it is the whole check.
 			if _, err := adviceFromRule(r); err != nil {
