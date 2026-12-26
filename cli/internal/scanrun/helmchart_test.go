@@ -128,7 +128,12 @@ func TestChartHopWithoutChartRules(t *testing.T) {
 	if report.Verdict != scanreport.VerdictUnknown || len(report.Passes) != 0 || len(report.Findings) != 0 {
 		t.Fatalf("verdict %s %+v %+v", report.Verdict, report.Passes, report.Findings)
 	}
-	if len(report.Gaps) != 1 || !strings.Contains(report.Gaps[0].Detail, "keda chart keda: only its values and Kubernetes-version rules are checked") {
+	details := ""
+	for _, gap := range report.Gaps {
+		details += gap.Detail + "\n"
+	}
+	if len(report.Gaps) != 2 || !strings.Contains(details, "keda chart keda: only its values and Kubernetes-version rules are checked") ||
+		!strings.Contains(details, "keda chart keda: the declared versions are chart versions") {
 		t.Fatalf("gaps %+v", report.Gaps)
 	}
 	path := report.Paths[0]

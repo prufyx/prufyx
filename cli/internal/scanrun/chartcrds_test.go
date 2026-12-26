@@ -4,6 +4,7 @@ package scanrun
 
 import (
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -184,6 +185,95 @@ func TestScanChartCRDStepHidesRepository(t *testing.T) {
 		if !strings.Contains(text, "--repo YOUR-REPOSITORY") || strings.Contains(text, "internal.example.net") {
 			t.Errorf("%s:\n%s", name, text)
 		}
+	}
+}
+
+// A definition the new chart no longer ships is not installed or updated by it
+// any more: the line says so and who has to do it. No command is printed, and
+// no other line says it.
+func TestScanChartCRDRemovedLine(t *testing.T) {
+	t.Parallel()
+	const action = "do not delete them while objects of those kinds exist; the chart no longer installs or updates them: " +
+		"if you use them, install and update them yourself, at the version %s asks for"
+	synthetic := syntheticCRDReport("synthetic", "2.0.0")
+	if err := chartCRDSteps(&synthetic, nil, syntheticCRDTable); err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		report scanreport.Report
+		chart  string
+	}{
+		"synthetic": {synthetic, "synthetic"},
+		"traefik":   {chartCRDScan(t, "traefik", "traefik", "39.0.9", "43.4.0").Report, "traefik"},
+	} {
+		lines := 0
+		for _, gap := range tc.report.Gaps {
+			if strings.Contains(gap.Detail, "no longer ships") {
+				lines++
+				if gap.Action != fmt.Sprintf(action, tc.chart) {
+					t.Errorf("%s: action %q", name, gap.Action)
+				}
+			} else if strings.Contains(gap.Action, "no longer installs") {
+				t.Errorf("%s: %q on %q", name, gap.Action, gap.Detail)
+			}
+		}
+		if lines != 1 || len(tc.report.Passes) != 0 || len(tc.report.Findings) != 0 {
+			t.Errorf("%s: %d removal lines, %d passes, %d findings", name, lines, len(tc.report.Passes), len(tc.report.Findings))
+		}
+	}
+	// A step that removes nothing says nothing of the kind.
+	kept := chartCRDScan(t, "prometheus-operator", "kube-prometheus-stack", "92.22.0", "93.0.0").Report
+	if text := chartCRDText(kept); strings.Contains(text, "no longer") {
+		t.Errorf("nothing removed:\n%s", text)
+	}
+}
+
+// A declared chart step says that its versions are chart versions, so results
+// that need the application version are not given, and how to get them. It is
+// one line per declared chart and adds no pass; an application scan has none.
+func TestScanChartStepSaysApplicationVersionResultsAreNotGiven(t *testing.T) {
+	t.Parallel()
+	knowledge := embeddedKnowledge(t)
+	dir := helmDir(t, map[string]string{})
+	manifest := filepath.Join(dir, "manifest.yaml")
+	lines := func(report scanreport.Report) map[string]string {
+		out := map[string]string{}
+		for _, gap := range report.Gaps {
+			if strings.Contains(gap.Detail, "results that need the application version") {
+				if _, twice := out[gap.Component]; twice || gap.Reason != scanreport.ReasonComponentNotCovered {
+					t.Errorf("%s: %s %q", gap.Component, gap.Reason, gap.Detail)
+				}
+				out[gap.Component] = gap.Detail + " || " + gap.Action
+			}
+		}
+		return out
+	}
+	want := func(slug string) string {
+		return slug + " chart " + slug + ": the declared versions are chart versions, which scan does not turn into application versions, " +
+			"so results that need the application version are not given || for those, scan again without the chart declaration " +
+			"(--chart or declarations.helm), with application versions in --from " + slug + "= and --to " + slug + "="
+	}
+	for name, args := range map[string][]string{
+		"with a current version":    {"--from", "keda=2.16.0", "--to", "keda=2.17.0"},
+		"without a current version": {"--to", "keda=2.17.0"},
+	} {
+		result := mustScan(t, knowledge, append([]string{manifest, "--now", testNow, "--chart", "keda=keda"}, args...)...)
+		got := lines(result.Report)
+		if len(got) != 1 || got["keda"] != want("keda") {
+			t.Errorf("%s: %q", name, got)
+		}
+		if result.Exit != scanreport.ExitUnknown || len(result.Report.Passes) != 0 || len(result.Report.Findings) != 0 {
+			t.Errorf("%s: exit %d, %d passes, %d findings", name, result.Exit, len(result.Report.Passes), len(result.Report.Findings))
+		}
+	}
+	two := lines(mustScan(t, knowledge, manifest, "--now", testNow, "--chart", "keda=keda", "--from", "keda=2.16.0", "--to", "keda=2.17.0",
+		"--chart", "metallb=metallb", "--from", "metallb=0.14.0", "--to", "metallb=0.15.0").Report)
+	if len(two) != 2 || two["keda"] != want("keda") || two["metallb"] != want("metallb") {
+		t.Errorf("two charts: %q", two)
+	}
+	app := mustScan(t, knowledge, manifest, "--now", testNow, "--from", "keda=2.16.0", "--to", "keda=2.17.0").Report
+	if got := lines(app); len(got) != 0 {
+		t.Errorf("application versions: %q", got)
 	}
 }
 
