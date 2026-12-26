@@ -151,15 +151,20 @@ func (c *comparison) diff(path string, at []string, a, b any, depth int, out *[]
 		oldNamed, oldOrder, oldOK := byName(was)
 		newNamed, newOrder, newOK := byName(is)
 		if oldOK && newOK {
+			named := namesEntries(groupOf(c.api.apiVersion)+"/"+c.api.kind, at)
 			for _, entry := range differing(oldNamed, newNamed) {
-				label := path + "[" + c.shownKey(entry) + "]"
+				shown := "?"
+				if named {
+					shown = c.shownKey(entry)
+				}
+				label := path + "[" + shown + "]"
 				old, had := oldNamed[entry]
 				next, has := newNamed[entry]
 				switch {
 				case !had:
-					say("+ [" + c.shownKey(entry) + "]")
+					say("+ [" + shown + "]")
 				case !has:
-					say("- [" + c.shownKey(entry) + "]")
+					say("- [" + shown + "]")
 				default:
 					c.diff(label, at, old, next, depth+1, out)
 				}

@@ -251,6 +251,45 @@ var apiTables = func() map[string]fieldTable {
 	return tables
 }()
 
+// namedLists are the lists whose entries the report names by their name, by API
+// group and kind and by the place of the list in the object. The entries of
+// every other list, one of the same word in another place included, are not
+// named: their name is a value of the files. A claim template is named in its
+// metadata, so it has no entry here.
+var namedLists = func() map[string]map[string]bool {
+	lists := map[string]map[string]bool{}
+	add := func(kind string, paths ...string) {
+		if lists[kind] == nil {
+			lists[kind] = map[string]bool{}
+		}
+		for _, path := range paths {
+			lists[kind][strings.ReplaceAll(path, ".", separator)] = true
+		}
+	}
+	for kind, path := range podPaths {
+		prefix := strings.Join(path, ".") + "."
+		add(kind, prefix+"volumes")
+		for _, list := range []string{"containers", "initContainers", "ephemeralContainers"} {
+			add(kind, prefix+list, prefix+list+".env", prefix+list+".ports", prefix+list+".volumeMounts", prefix+list+".volumeDevices")
+		}
+	}
+	add("/Service", "spec.ports")
+	add("admissionregistration.k8s.io/ValidatingWebhookConfiguration", "webhooks")
+	add("admissionregistration.k8s.io/MutatingWebhookConfiguration", "webhooks")
+	return lists
+}()
+
+// namesEntries reports that the entries of the list at may be named; at is the
+// fields to it, without the entries of lists above it. groupKind is "group/Kind".
+func namesEntries(groupKind string, at []string) bool {
+	for _, step := range at {
+		if strings.Contains(step, separator) {
+			return false
+		}
+	}
+	return namedLists[groupKind][strings.Join(at, separator)]
+}
+
 // ruleOf is the entry of the list for a field, if there is one.
 func ruleOf(object apiKind, at []string) (valueRule, bool) {
 	table := apiTables[groupOf(object.apiVersion)+"/"+object.kind]
