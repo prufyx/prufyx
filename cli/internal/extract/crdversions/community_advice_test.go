@@ -108,16 +108,17 @@ func TestCommunityRuleNeedsNoHandAdviceRow(t *testing.T) {
 // TestGeneratedAdviceIsRefusedWhenTheRuleIsNotConsistent holds, on copies of
 // the fixtures, what adviceFromRule refuses: an advice that is not the
 // extractor's wording for the rule's own kind, group and target; a replacement
-// that names a version the rule removes; a cited source without a revision or
-// without a sha256 content digest, or no source at all; members of two kinds
-// or none; an empty advice. The untouched fixtures each derive a row. A
-// generated row checks the wording, the replacement and the cited sources,
-// and reads the replacement version and the storage state from the advice
-// text: no test compares them with the cited CRD files. The last check states
-// that limit: for a copy whose storage prefix is flipped the derived row has
-// the storage state flipped and no error. That a flipped text is refused
-// where the row comes from the unmutated rule is proved by the
-// input_mutations subtest of TestCommunityRuleNeedsNoHandAdviceRow.
+// that names a version the rule removes; a replacement that is not a version
+// name; a cited source without a revision or without a sha256 content digest,
+// or no source at all; members of two kinds or none; an empty advice. The
+// untouched fixtures each derive a row. A generated row checks the wording,
+// the replacement and the cited sources, and reads the replacement version
+// and the storage state from the advice text: no test compares them with the
+// cited CRD files. The last check states that limit: for a copy whose storage
+// prefix is flipped the derived row has the storage state flipped and no
+// error. That a flipped text is refused where the row comes from the
+// unmutated rule is proved by the input_mutations subtest of
+// TestCommunityRuleNeedsNoHandAdviceRow.
 func TestGeneratedAdviceIsRefusedWhenTheRuleIsNotConsistent(t *testing.T) {
 	for _, r := range communityRuleFixtures() {
 		row, err := adviceFromRule(r)
@@ -160,6 +161,10 @@ func TestGeneratedAdviceIsRefusedWhenTheRuleIsNotConsistent(t *testing.T) {
 				x.Next = nextAction(&CRD{Kind: kind, Group: group}, removed, storedList, x.To)
 				return x
 			}},
+			{"a replacement that is not a version name", namesGroup, func(x publishedRule) publishedRule {
+				x.Next = strings.Replace(x.Next, "/"+row.Replacement+";", "/"+row.Replacement+"; upgrade to 9.9.9;", 1)
+				return x
+			}},
 			{"a cited source without a digest", true, func(x publishedRule) publishedRule {
 				x.Sources = append([]citedSource(nil), x.Sources...)
 				x.Sources[0].ContentDigest = ""
@@ -200,7 +205,8 @@ func TestGeneratedAdviceIsRefusedWhenTheRuleIsNotConsistent(t *testing.T) {
 			}
 		}
 		// The limit of a generated row: the storage state follows the text.
-		const prefix = "verify completed storage migration before removing old status.storedVersions; "
+		crd := &CRD{Kind: kind, Group: group}
+		prefix := strings.TrimSuffix(nextAction(crd, "", []string{"stored"}, r.To), nextAction(crd, "", nil, r.To))
 		flipped := r
 		if row.StoredVersionsPresent {
 			flipped.Next = strings.TrimPrefix(flipped.Next, prefix)
