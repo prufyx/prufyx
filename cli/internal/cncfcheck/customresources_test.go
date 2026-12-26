@@ -213,10 +213,11 @@ func TestCustomResourceRuleOverPreparedInput(t *testing.T) {
 		"removed version, complete":     {[]string{kafka("v1beta2")}, true, "BLOCKED", "CRD_VERSION_NOT_SERVED"},
 		"removed version, partial":      {[]string{kafka("v1beta2")}, false, "BLOCKED", "CRD_VERSION_NOT_SERVED"},
 		"removed version, unattributed": {[]string{kafka("v1beta2"), other}, true, "BLOCKED", "CRD_VERSION_NOT_SERVED"},
-		"served version, complete":      {[]string{kafka("v1")}, true, "PASS", "CRD_VERSION_NOT_SERVED"},
-		"served version, partial":       {[]string{kafka("v1")}, false, "UNKNOWN", "RULE_SET_FACT_INCOMPLETE"},
-		"served version, unattributed":  {[]string{kafka("v1"), other}, true, "UNKNOWN", "RULE_SET_FACT_INCOMPLETE"},
-		"templated input":               {[]string{kafka("v1"), "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: {{ x }}\n"}, true, "UNKNOWN", "RULE_FACT_UNAVAILABLE"},
+		// It would pass; the step into 1.0.0 has an open matter.
+		"served version, complete":     {[]string{kafka("v1")}, true, "UNKNOWN", "RULE_TRANSITION_NOT_REVIEWED"},
+		"served version, partial":      {[]string{kafka("v1")}, false, "UNKNOWN", "RULE_SET_FACT_INCOMPLETE"},
+		"served version, unattributed": {[]string{kafka("v1"), other}, true, "UNKNOWN", "RULE_SET_FACT_INCOMPLETE"},
+		"templated input":              {[]string{kafka("v1"), "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: {{ x }}\n"}, true, "UNKNOWN", "RULE_FACT_UNAVAILABLE"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			raw := []byte(strings.Join(tc.docs, "---\n"))
@@ -234,6 +235,9 @@ func TestCustomResourceRuleOverPreparedInput(t *testing.T) {
 			claim := report.Check.Claims[0]
 			if claim.RuleID != crdKafkaRuleID || claim.Status != tc.status || claim.ReasonCode != tc.reason {
 				t.Fatalf("claim %s %s %s", claim.RuleID, claim.Status, claim.ReasonCode)
+			}
+			if withheld := tc.reason == "RULE_TRANSITION_NOT_REVIEWED"; constraintengine.PassLimitText(claim.NextAction) != withheld {
+				t.Fatalf("next action %q", claim.NextAction)
 			}
 			if tc.status == "BLOCKED" && (len(claim.MatchedMembers) != 1 || claim.MatchedMembers[0] != "kafka.strimzi.io/v1beta2/Kafka") {
 				t.Fatalf("matched %v", claim.MatchedMembers)

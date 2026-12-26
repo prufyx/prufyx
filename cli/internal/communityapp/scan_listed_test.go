@@ -39,12 +39,17 @@ func TestScanListedNameCommand(t *testing.T) {
 	if code != ExitUnknown || err != nil || report.Verdict != scanreport.VerdictUnknown {
 		t.Fatalf("json: %d %v", code, err)
 	}
-	// The documented --fail-on rules: blocked and none turn an UNKNOWN into exit 0
-	// and say so; the verdict stays UNKNOWN.
+	// Nothing of the input was checked here, so blocked keeps the exit code and
+	// says why; only none turns it into exit 0.
 	code, stdout, stderr = runScan(t, append(append([]string{}, base...), "--fail-on", "blocked", "--format", "json")...)
 	report, err = scanreport.DecodeJSON([]byte(stdout))
-	if code != ExitOK || err != nil || report.Verdict != scanreport.VerdictUnknown || !strings.Contains(stderr, "this is not a PASS") {
+	if code != ExitUnknown || err != nil || !report.Summary.NothingChecked || !strings.Contains(stderr, "nothing of the input was checked") {
 		t.Fatalf("fail-on blocked: %d %v %s", code, err, stderr)
+	}
+	code, stdout, stderr = runScan(t, append(append([]string{}, base...), "--fail-on", "none", "--format", "json")...)
+	report, err = scanreport.DecodeJSON([]byte(stdout))
+	if code != ExitOK || err != nil || report.Verdict != scanreport.VerdictUnknown || !strings.Contains(stderr, "this is not a PASS") {
+		t.Fatalf("fail-on none: %d %v %s", code, err, stderr)
 	}
 	code, _, _ = runScan(t, append(append([]string{}, base...), "--redact")...)
 	if code != ExitUnknown {

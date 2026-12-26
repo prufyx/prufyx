@@ -167,7 +167,7 @@ func TestKubernetesComponentConfigHumanOutputShowsEvidenceBasis(t *testing.T) {
 		claim constraintengine.Claim
 		line  string
 	}{
-		{"reviewed", constraintengine.Claim{RuleID: "kubernetes.example", Status: "BLOCKED", ReasonCode: "X", NextAction: "act", Sources: sources}, "evidence basis: reviewed by maintainer\n"},
+		{"reviewed", constraintengine.Claim{RuleID: "kubernetes.example", Status: "BLOCKED", ReasonCode: "X", NextAction: "act", Sources: sources}, "evidence basis: reviewed (checked in our own process, mostly by automated programs)\n"},
 		{"mechanical", constraintengine.Claim{RuleID: "kubernetes.example", Status: "BLOCKED", ReasonCode: "X", NextAction: "act", Sources: sources, EvidenceBasis: "mechanical", EvidenceExtractor: &constraintengine.Extractor{ID: "example.removal", Version: "1.2.3", CodeDigest: "sha256:bb"}}, "evidence basis: derived from source by example.removal v1.2.3\n"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -195,7 +195,7 @@ func TestKubernetesComponentConfigHumanOutputNamesMatchedMembers(t *testing.T) {
 	if err := writeKubernetesComponentClaims(&out, []constraintengine.Claim{blocked}); err != nil {
 		t.Fatal(err)
 	}
-	if out.String() != "kubernetes.example: BLOCKED (X)\nnext action: act\nforbidden members present: GateA, GateB\nevidence basis: reviewed by maintainer\n" {
+	if out.String() != "kubernetes.example: BLOCKED (X)\nnext action: act\nforbidden members present: GateA, GateB\nevidence basis: reviewed (checked in our own process, mostly by automated programs)\n" {
 		t.Fatalf("output=%q", out.String())
 	}
 	out.Reset()

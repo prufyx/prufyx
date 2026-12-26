@@ -21,7 +21,21 @@ import (
 // those components. With both present, the report enumerates per component
 // what was evaluated and what was not, and may report SCOPE_COMPLETE_PASS or
 // BLOCKED over the declared scope only.
+//
+// Evaluate reads the rules and the upgrade order limits only; it is what an
+// extractor proves its own rules with. A verdict shown to a user comes from
+// EvaluateUpgrade.
 func Evaluate(input Input, rules RuleSet, now time.Time) (Report, error) {
+	return evaluate(input, rules, now, false)
+}
+
+// EvaluateUpgrade is Evaluate for an answer about a user's upgrade: it also
+// withholds the PASS of a step with an open matter (pass_limits.go).
+func EvaluateUpgrade(input Input, rules RuleSet, now time.Time) (Report, error) {
+	return evaluate(input, rules, now, true)
+}
+
+func evaluate(input Input, rules RuleSet, now time.Time, openMatters bool) (Report, error) {
 	if !input.Valid() || !rules.Valid() || input.registryDigest == "" || input.registryDigest != rules.registryDigest || now.IsZero() || now.Location() != time.UTC || now.Nanosecond() != 0 {
 		return Report{}, fmt.Errorf("evaluation capability or clock: %w", ErrIntegrity)
 	}
@@ -45,6 +59,9 @@ func Evaluate(input Input, rules RuleSet, now time.Time) (Report, error) {
 		for _, candidate := range rules.document.Rules {
 			if candidate.ID == claims[index].RuleID {
 				claims[index] = withholdPass(input.document, packagedOrderLimits, candidate.Subject.Component, claims[index])
+				if openMatters {
+					claims[index] = withholdUnconfirmed(input.document, candidate.Subject.Component, claims[index])
+				}
 			}
 		}
 	}
@@ -298,13 +315,13 @@ const RequestCoverageURL = "https://github.com/prufyx/prufyx/issues/new?template
 // withdrawnAction is the next action of a rule whose evidence was withdrawn.
 const withdrawnAction = "this rule was withdrawn because its evidence could not be verified; use newer knowledge, or check this change by hand against its cited source"
 
-// staleAction is the next action of a rule whose review has expired. It names
+// staleAction is the next action of a rule whose source check has expired. It names
 // `prufyx db update` and a build from newer source; it does not claim that
 // newer knowledge exists.
 func staleAction(validUntil string) string {
 	date, _, _ := strings.Cut(validUntil, "T")
-	return boundedAction(fmt.Sprintf("the review of this rule expired on %s; run `prufyx db update` to fetch newer knowledge (a run with --knowledge=embedded or --knowledge-db ignores it), or build from newer source, or check this change by hand against its cited source", date),
-		"the review of this rule expired; use newer knowledge, or check this change by hand against its cited source")
+	return boundedAction(fmt.Sprintf("the check of this rule expired on %s; run `prufyx db update` to fetch newer knowledge (a run with --knowledge=embedded or --knowledge-db ignores it), or build from newer source, or check this change by hand against its cited source", date),
+		"the check of this rule expired; use newer knowledge, or check this change by hand against its cited source")
 }
 
 // factAction tells a user which fact the input lacks and exactly where and

@@ -3,6 +3,7 @@
 package cncfprepare
 
 import (
+	"cmp"
 	"encoding/json"
 	"sort"
 	"strings"
@@ -95,9 +96,10 @@ type kubernetesInspection struct {
 func inspectKubernetesFlowControl(set kubernetesApplySet, complete bool) kubernetesInspection {
 	if set.reason != "" {
 		// The documents that were read can only show the removed version
-		// present; they never show it absent.
+		// present; they never show it absent. A present one counts whatever
+		// version stands beside it.
 		if complete && !set.readablePaginated {
-			if removed, matched, reason := classifyKubernetesFlowControl(set.readable); reason == "" && removed {
+			if removed, matched, _ := classifyKubernetesFlowControl(set.readable); removed {
 				return kubernetesInspection{Removed: true, PresentOnly: true, Reason: set.reason, Matched: matched}
 			}
 		}
@@ -122,15 +124,18 @@ func inspectKubernetesFlowControl(set kubernetesApplySet, complete bool) kuberne
 }
 
 // classifyKubernetesFlowControl reports whether a document is at the removed
-// flow-control version and which ones are. A non-empty reason means the
-// documents cannot establish the fact either way.
+// flow-control version and which ones are. A non-empty reason (the first one
+// met) means the documents cannot establish the fact either way; only an
+// unresolved set, which can show presence alone, uses the matches then.
 func classifyKubernetesFlowControl(documents []kubernetesDocument) (bool, []intake.Source, Reason) {
 	removed := false
 	var matched []intake.Source
+	var unresolved Reason
 	for _, document := range documents {
 		api, kind, ok := kubernetesGVK(document.value)
 		if !ok {
-			return false, nil, ReasonKubernetesUnresolved
+			unresolved = cmp.Or(unresolved, ReasonKubernetesUnresolved)
+			continue
 		}
 		if kind != "FlowSchema" && kind != "PriorityLevelConfiguration" {
 			continue
@@ -147,10 +152,10 @@ func classifyKubernetesFlowControl(documents []kubernetesDocument) (bool, []inta
 		if api != "flowcontrol.apiserver.k8s.io/v1" {
 			// The two reviewed served GVKs are v1beta3 and v1. A group/kind
 			// match with another version cannot establish either predicate.
-			return false, nil, ReasonKubernetesUnreviewed
+			unresolved = cmp.Or(unresolved, ReasonKubernetesUnreviewed)
 		}
 	}
-	return removed, matched, ""
+	return removed, matched, unresolved
 }
 
 func kubernetesGVK(value map[string]any) (string, string, bool) {

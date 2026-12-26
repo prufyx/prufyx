@@ -1,6 +1,6 @@
 # Beta tester guide
 
-This guide is for people trying the Prufyx v0.1.0-beta.3 pre-release. Prufyx
+This guide is for people trying the Prufyx v0.1.0-beta.4 pre-release. Prufyx
 checks a planned upgrade of Kubernetes or a CNCF project against reviewed,
 source-cited rules. It runs locally, offline, and uploads nothing.
 
@@ -9,7 +9,7 @@ and a wrong `PASS` is the worst bug this project can have. Reports of a wrong
 answer are the most useful thing you can send.
 
 What this build covers is stated in the
-[release notes](release-notes-v0.1.0-beta.3.md) (generated figures at the end)
+[release notes](release-notes-v0.1.0-beta.4.md) (generated figures at the end)
 and the generated [support inventory](community-support-inventory.md). This
 guide types no coverage figure on purpose.
 
@@ -26,7 +26,7 @@ Stock Debian, Ubuntu and Alpine images have no `curl`. Install it first
 ca-certificates` on Debian and Ubuntu).
 
 ```sh
-TAG=v0.1.0-beta.3
+TAG=v0.1.0-beta.4
 ARCHIVE="prufyx_${TAG}_linux_amd64.tar.gz"   # linux or darwin, amd64 or arm64
 BASE="https://github.com/prufyx/prufyx/releases/download/$TAG"
 curl -fsSLO "$BASE/SHA256SUMS" && curl -fsSLO "$BASE/$ARCHIVE"
@@ -278,7 +278,7 @@ expired rule, a missing declaration. Read the reason lines. Full tables:
   (needs `curl` or `wget`, see section 1):
 
   ```sh
-  TAG=v0.1.0-beta.3
+  TAG=v0.1.0-beta.4
   curl -fsSLO https://prufyx.github.io/prufyx/knowledge/cncf-projects.tar
   curl -fsSL -o root.json \
     "https://raw.githubusercontent.com/prufyx/prufyx/$TAG/cli/internal/knowledgepin/root.json"

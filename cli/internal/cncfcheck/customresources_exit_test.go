@@ -3,6 +3,7 @@
 package cncfcheck
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -48,6 +49,71 @@ func passingClaims(t *testing.T, report Report, want int) int {
 	return reading
 }
 
+// withheldClaims fails unless every claim of the report is a pass withheld for
+// the open matter of the step into Strimzi 1.0.0 and the report does not exit
+// 0. It returns how many of the claims read a custom-resource version set.
+func withheldClaims(t *testing.T, report Report, want int) int {
+	t.Helper()
+	if len(report.Check.Claims) != want {
+		t.Fatalf("%d claims, want %d", len(report.Check.Claims), want)
+	}
+	reading := 0
+	for _, claim := range report.Check.Claims {
+		if claim.Status != "UNKNOWN" || claim.ReasonCode != "RULE_TRANSITION_NOT_REVIEWED" || !constraintengine.PassLimitText(claim.NextAction) {
+			t.Fatalf("claim %s %s %s %q", claim.RuleID, claim.Status, claim.ReasonCode, claim.NextAction)
+		}
+		if ReadsCustomResourceVersions(claim) {
+			reading++
+		}
+	}
+	if got := ClaimExit(report); got != 11 {
+		t.Fatalf("withheld claims: exit %d, want 11", got)
+	}
+	return reading
+}
+
+// movedPair returns the pack with its Strimzi rules for 0.51.0 -> 1.0.0 moved
+// to 1.0.0 -> 1.1.0, a step with no open matter, so that the exit rule over
+// passing claims can still be stated.
+func movedPair(t *testing.T, raw []byte) []byte {
+	t.Helper()
+	var pack rulePack
+	if err := strictJSON(raw, &pack); err != nil {
+		t.Fatal(err)
+	}
+	moved := 0
+	for i := range pack.Entries {
+		var rule map[string]any
+		if err := json.Unmarshal(pack.Entries[i].Rule, &rule); err != nil {
+			t.Fatal(err)
+		}
+		subject, _ := rule["subject"].(map[string]any)
+		if subject["component"] != crdStrimziComponent || subject["from"] != "0.51.0" || subject["to"] != "1.0.0" {
+			continue
+		}
+		subject["from"], subject["to"] = "1.0.0", "1.1.0"
+		encoded, err := json.Marshal(rule)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pack.Entries[i].Rule = encoded
+		moved++
+	}
+	if moved == 0 {
+		t.Fatal("no Strimzi rule to move")
+	}
+	out, err := json.Marshal(pack)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// movedInput is strimziDeclaredInput for the moved step.
+func movedInput(set string) []byte {
+	return []byte(strings.NewReplacer(`"version":"0.51.0"`, `"version":"1.0.0"`, `"version":"1.0.0"`, `"version":"1.1.0"`).Replace(string(strimziDeclaredInput(set))))
+}
+
 // The generic caller-input route evaluates every rule of the project. When
 // one of them reads a custom-resource version set, passing every rule never
 // exits 0, on embedded and on external knowledge alike: nothing yet shows
@@ -56,10 +122,34 @@ func passingClaims(t *testing.T, report Report, want int) int {
 func TestClaimExitNeverPassesCustomResourceRules(t *testing.T) {
 	t.Parallel()
 	now := packClock(t)
-	plain := syntheticBaseBundle(t)
+	// On the step into 1.0.0 every one of these passes is withheld.
+	real, err := syntheticBaseBundle(t).check("strimzi", "", strimziDeclaredInput(""), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reading := withheldClaims(t, real, 1); reading != 0 {
+		t.Fatalf("Kafka rule alone: %d set claims", reading)
+	}
+	realPack := crdPack(t, compiledDefinitions(), crdKafkaEntry())
+	realWithSet, err := assembleWith(realPack, compiledDefinitions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	real, err = realWithSet.check("strimzi", "", strimziDeclaredInput(servedStrimziSet), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reading := withheldClaims(t, real, 2); reading != 1 {
+		t.Fatalf("%d claims read the set", reading)
+	}
+
+	plain, err := assembleSynthetic(movedPair(t, syntheticBaseRaw(t)), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	// Baseline: the reviewed Kafka rule alone (syntheticBase holds no set
 	// rule) passes and exits 0.
-	report, err := plain.check("strimzi", "", strimziDeclaredInput(""), now)
+	report, err := plain.check("strimzi", "", movedInput(""), now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,12 +157,12 @@ func TestClaimExitNeverPassesCustomResourceRules(t *testing.T) {
 		t.Fatalf("Kafka rule alone: %d set claims, exit %d", reading, ClaimExit(report))
 	}
 
-	pack := crdPack(t, compiledDefinitions(), crdKafkaEntry())
+	pack := movedPair(t, realPack)
 	withSet, err := assembleWith(pack, compiledDefinitions())
 	if err != nil {
 		t.Fatal(err)
 	}
-	report, err = withSet.check("strimzi", "", strimziDeclaredInput(servedStrimziSet), now)
+	report, err = withSet.check("strimzi", "", movedInput(servedStrimziSet), now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +181,7 @@ func TestClaimExitNeverPassesCustomResourceRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	report, err = external.Evaluate("strimzi", strimziDeclaredInput(servedStrimziSet), now)
+	report, err = external.Evaluate("strimzi", movedInput(servedStrimziSet), now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,18 +193,24 @@ func TestClaimExitNeverPassesCustomResourceRules(t *testing.T) {
 	}
 
 	// A removed version still blocks.
-	report, err = withSet.check("strimzi", "", strimziDeclaredInput(`{"members":["kafka.strimzi.io/v1beta2/Kafka"],"complete":true}`), now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := ClaimExit(report); got != 10 {
-		t.Fatalf("removed version: exit %d, want 10", got)
+	const removed = `{"members":["kafka.strimzi.io/v1beta2/Kafka"],"complete":true}`
+	for name, tc := range map[string]struct {
+		bundle bundle
+		input  []byte
+	}{"moved step": {withSet, movedInput(removed)}, "step into 1.0.0": {realWithSet, strimziDeclaredInput(removed)}} {
+		report, err = tc.bundle.check("strimzi", "", tc.input, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := ClaimExit(report); got != 10 {
+			t.Fatalf("%s, removed version: exit %d, want 10", name, got)
+		}
 	}
 
 	// The shipped knowledge, at the clock of its custom-resource rules:
-	// the reviewed Kafka rule and every published Strimzi set rule pass on
-	// a complete served set, and the exit is still never 0 when one of them
-	// reads the set; with no published set rule it is 0.
+	// the reviewed Kafka rule and every published Strimzi set rule would
+	// pass on a complete served set; each pass is withheld and the exit is
+	// never 0.
 	shipped, err := load()
 	if err != nil {
 		t.Fatal(err)
@@ -124,11 +220,8 @@ func TestClaimExitNeverPassesCustomResourceRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	sets := crdbatchids.Count("strimzi")
-	if reading := passingClaims(t, report, 1+sets); reading != sets {
+	if reading := withheldClaims(t, report, 1+sets); reading != sets {
 		t.Fatalf("shipped: %d claims read the set, want %d", reading, sets)
-	}
-	if got, want := ClaimExit(report), map[bool]int{false: 0, true: 11}[sets > 0]; got != want {
-		t.Fatalf("shipped: exit %d, want %d", got, want)
 	}
 }
 

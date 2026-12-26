@@ -31,7 +31,9 @@ func TestDecodePrometheusRuleTemplates(t *testing.T) {
 		"if block in annotation":   {promRuleHead + "      annotations:\n        summary: \"{{- if .Values.on }}x\"\n", omit},
 		"prom if still flagged":    {promRuleHead + "      annotations:\n        summary: \"{{ if $labels.a }}x{{ end }}\"\n", omit},
 		"include in annotation":    {promRuleHead + "      annotations:\n        summary: '{{ include \"x\" . }}'\n", omit},
-		"shell var in annotation":  {promRuleHead + "      annotations:\n        summary: \"${X}\"\n", omit},
+		// Changed on purpose: no check reads annotation text, and a shell or
+		// dashboard variable there cannot decide what the object is.
+		"shell var in annotation":  {promRuleHead + "      annotations:\n        summary: \"${X}\"\n", doc},
 		"templated expr":           {"apiVersion: monitoring.coreos.com/v1\nkind: PrometheusRule\nmetadata: {name: r}\nspec:\n  groups:\n  - name: g\n    rules:\n    - alert: A\n      expr: \"up == {{ $value }}\"\n", omit},
 		"templated name":           {"apiVersion: monitoring.coreos.com/v1\nkind: PrometheusRule\nmetadata: {name: \"{{ $labels.x }}\"}\nspec: {groups: []}\n", omit},
 		"templated annotation key": {promRuleHead + "      annotations:\n        \"{{ $labels.k }}\": v\n", omit},

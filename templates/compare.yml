@@ -1,0 +1,157 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# The GitLab CI component of `prufyx compare --before --after`. It only writes the merge
+# base and the source of the merge request into two folders, calls prufyx and
+# keeps the report as an artifact of the job. No token is used and nothing is
+# written to the merge request. The options and the report are those of the
+# GitHub step.
+#
+# GitLab's documentation says that rules in an included file do not make merge
+# request pipelines start. The project's own .gitlab-ci.yml must hold the rule of
+# this job too; cli/docs/put-in-your-repository-gitlab.md gives the lines.
+spec:
+  inputs:
+    image:
+      description: >-
+        An image holding bash, git, helm, kustomize and a prufyx that has this
+        form of compare (release v0.1.0-beta.4 or later). The release publishes no
+        image, so there is no default.
+    stage:
+      default: test
+    to:
+      default: ""
+      description: Target version, kubernetes=X.Y.Z.
+    from:
+      default: ""
+      description: Version in use now, kubernetes=X.Y.Z.
+    distribution:
+      default: ""
+      description: official_upstream or custom_build.
+    config:
+      default: ""
+      description: Path to a prufyx.yaml of the repository.
+    cluster-matches-old:
+      default: "false"
+      description: '"true" declares that the cluster holds what the target branch renders.'
+    redact:
+      default: "false"
+      description: '"true" replaces names and paths with digests.'
+    format:
+      default: text
+      description: Report format, text, markdown or json.
+    fail-on:
+      default: blocked
+      description: >-
+        When the job fails: blocked (on BLOCKED), unknown (on UNKNOWN too) or
+        none. When something was there to compare and was not, it fails under
+        blocked and unknown; a change with no upgrade step passes, unless to is
+        set and a manifest in it uses an API version the target does not serve.
+        The words mean what --fail-on means for the command, whose own default
+        is unknown; this job passes blocked. It always fails on an API version
+        the target does not serve. A green job is not a pass.
+---
+prufyx-compare:
+  stage: $[[ inputs.stage ]]
+  image: $[[ inputs.image ]]
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  variables:
+    GIT_DEPTH: "0"
+    PRUFYX_IN_TO: "$[[ inputs.to ]]"
+    PRUFYX_IN_FROM: "$[[ inputs.from ]]"
+    PRUFYX_IN_DISTRIBUTION: "$[[ inputs.distribution ]]"
+    PRUFYX_IN_CONFIG: "$[[ inputs.config ]]"
+    PRUFYX_IN_CLUSTER_MATCHES_OLD: "$[[ inputs.cluster-matches-old ]]"
+    PRUFYX_IN_REDACT: "$[[ inputs.redact ]]"
+    PRUFYX_IN_FORMAT: "$[[ inputs.format ]]"
+    PRUFYX_IN_CHECK_FAIL_ON: "$[[ inputs.fail-on ]]"
+  script:
+    - |
+      set -euo pipefail
+      die() { printf 'prufyx: %s\n' "$1" >&2; exit 1; }
+      case "$PRUFYX_IN_FORMAT" in
+        text) ext=txt ;;
+        markdown) ext=md ;;
+        json) ext=json ;;
+        *) die "input 'format' must be text, markdown or json" ;;
+      esac
+      fail_on="$PRUFYX_IN_CHECK_FAIL_ON"
+      case "$fail_on" in
+        blocked | unknown | none) ;;
+        *) die "input 'fail-on' must be blocked, unknown or none" ;;
+      esac
+      flags=()
+      for pair in "cluster-matches-old=$PRUFYX_IN_CLUSTER_MATCHES_OLD" "redact=$PRUFYX_IN_REDACT"; do
+        case "${pair#*=}" in
+          true) flags+=("--${pair%%=*}") ;;
+          false) ;;
+          *) die "input 'cluster-matches-old' and 'redact' must be true or false" ;;
+        esac
+      done
+      sha_re='^([0-9a-f]{40}|[0-9a-f]{64})$'
+      base="${CI_MERGE_REQUEST_DIFF_BASE_SHA:-}"
+      head_sha="${CI_MERGE_REQUEST_SOURCE_BRANCH_SHA:-${CI_COMMIT_SHA:-}}"
+      [[ "$base" =~ $sha_re && "$head_sha" =~ $sha_re ]] || die "compare runs for a merge request only"
+      gitdir="$(git rev-parse --absolute-git-dir)" || die "the repository is not checked out"
+      work="$(mktemp -d)"
+      [ "$base" != "$head_sha" ] || die "before and after are the same commit; check the checkout step"
+      changed="$(git diff --raw --no-renames --ignore-submodules=none "$base" "$head_sha" --)" || die "the two commits cannot be compared (GIT_DEPTH must be 0)"
+      submodule_re=$'(^|\n):(160000 [0-7]{6}|[0-7]{6} 160000) '
+      [[ ! "$changed" =~ $submodule_re ]] || die "the change moves, adds or removes a submodule, which is not compared"
+      empty_tree="$(git hash-object -t tree /dev/null)" || die "git cannot name the empty tree"
+      folder() {
+        mkdir "$2"
+        (
+          cd "$2"
+          export GIT_INDEX_FILE="$2.index"
+          git --git-dir="$gitdir" --work-tree="$2" read-tree "$1" &&
+            git --attr-source="$empty_tree" --git-dir="$gitdir" --work-tree="$2" -c core.fsmonitor=false -c core.attributesFile=/dev/null checkout-index --all --force
+        ) >/dev/null 2>&1 || die "a commit cannot be written out (GIT_DEPTH must be 0; git 2.41 or newer is needed)"
+      }
+      folder "$base" "$work/before"
+      folder "$head_sha" "$work/after"
+      out="$CI_PROJECT_DIR/prufyx-change-report"
+      rm -rf -- "$out"
+      mkdir -- "$out"
+      set +e
+      prufyx compare --before "$work/before" --after "$work/after" \
+        --to "$PRUFYX_IN_TO" --from "$PRUFYX_IN_FROM" \
+        --distribution "$PRUFYX_IN_DISTRIBUTION" --config "$PRUFYX_IN_CONFIG" \
+        --repository-url "${CI_PROJECT_URL:-}" --branch "${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-}" \
+        --format "$PRUFYX_IN_FORMAT" --fail-on "$fail_on" \
+        ${flags[@]+"${flags[@]}"} >"$out/report.$ext" 2>"$work/stderr.txt"
+      code=$?
+      set -e
+      notes="$(cat "$work/stderr.txt")"
+      rm -rf -- "$work"
+      printf '%s\n' "$notes" >&2
+      if [ ! -s "$out/report.$ext" ]; then rm -rf -- "$out"; die "prufyx compare gave no report (exit $code)"; fi
+      cat "$out/report.$ext"
+      said() { [[ $'\n'"$notes"$'\n' == *$'\n'"$1"$'\n'* ]]; }
+      lowered() {
+        said "prufyx: note: verdict $1 (exit $2) reported as exit 0 by --fail-on $fail_on; this is not a PASS"
+      }
+      nothing='nothing was compared: see the reason and the next step above; the job fails because no check ran'
+      case "$code" in
+        10 | 11)
+          if said 'prufyx: nothing was compared'; then printf 'prufyx: %s\n' "$nothing" >&2; fi
+          exit "$code"
+          ;;
+        0) ;;
+        *) die "prufyx compare failed with exit code $code" ;;
+      esac
+      if said 'prufyx: the new side uses an API version the target does not serve'; then
+        die "prufyx compare: exit 0 for an API version the target does not serve"
+      fi
+      if said 'prufyx: no upgrade step in this change; nothing was compared' && ! said 'prufyx: nothing was compared'; then exit 0; fi
+      if [ "$fail_on" != none ] && said 'prufyx: nothing was compared'; then die "$nothing"; fi
+      case "$fail_on" in
+        blocked) lowered UNKNOWN 11 || die "prufyx compare: exit 0 without its reason" ;;
+        none) lowered UNKNOWN 11 || lowered BLOCKED 10 || die "prufyx compare: exit 0 without its reason" ;;
+        *) die "prufyx compare: exit 0 under fail-on $fail_on" ;;
+      esac
+  artifacts:
+    when: always
+    expose_as: Prufyx change check
+    paths:
+      - prufyx-change-report/

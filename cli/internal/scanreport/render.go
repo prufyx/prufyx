@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -75,6 +76,14 @@ func Human(report Report, options HumanOptions) []byte {
 	for _, path := range report.Paths {
 		line("")
 		line("%s", pathLabel(report, path))
+		// The answer of a step that is not allowed comes before anything a
+		// part of the way says.
+		refused := path.Jump != nil && path.Jump.StepNotAllowed != ""
+		if refused {
+			for _, text := range JumpLines(path.Component, path.From, path.To, *path.Jump) {
+				line("%s", text)
+			}
+		}
 		if options.Verbose {
 			for _, hop := range path.Hops {
 				status := hop.Status
@@ -95,7 +104,7 @@ func Human(report Report, options HumanOptions) []byte {
 		for _, text := range patchStepStatements(path) {
 			line("  %s", text)
 		}
-		if path.Jump != nil {
+		if path.Jump != nil && !refused {
 			for _, text := range JumpLines(path.Component, path.From, path.To, *path.Jump) {
 				line("%s", text)
 			}
@@ -112,6 +121,17 @@ func Human(report Report, options HumanOptions) []byte {
 		line(labelNotChecked, len(report.Gaps))
 		for _, gap := range report.Gaps {
 			line("  %s   %s - %s", gapScope(gap), gap.Detail, gap.Action)
+		}
+	}
+	if dropped := droppedDocuments(report); len(dropped) > 0 {
+		line("")
+		line(labelDroppedDocuments, len(dropped))
+		for _, d := range dropped {
+			object := d.object
+			if object != "" {
+				object = "  " + object
+			}
+			line("  %s%s   %s", d.place, object, d.status)
 		}
 	}
 	if len(report.CustomResources) > 0 {
@@ -290,6 +310,16 @@ func checkedLine(report Report) string {
 	case report.Verdict == VerdictPass:
 	case somethingRan(report):
 		components += labelPartiallyEvaluated
+	case len(report.Findings) > 0:
+		// A check found a problem, so something was evaluated.
+		var names []string
+		for _, finding := range report.Findings {
+			if !slices.Contains(names, finding.Component) {
+				names = append(names, finding.Component)
+			}
+		}
+		slices.Sort(names)
+		components += fmt.Sprintf(labelBlockerChecksEvaluated, strings.Join(names, ", "))
 	default:
 		components += labelNothingEvaluated
 	}
@@ -314,15 +344,16 @@ func familyLines(path Path) []string {
 	for _, hop := range path.Hops {
 		for _, f := range hop.Families {
 			from, to := hop.From.String(), hop.To.String()
+			scope, unchecked := splitPathMark(f.Scope)
 			switch f.Status {
 			case FamilyPass:
-				out = append(out, Sanitize(fmt.Sprintf(labelFamilyPass, path.Component, from, to, f.Family, f.Line, f.Basis, path.Component, to)))
+				out = append(out, Sanitize(fmt.Sprintf(labelFamilyPass, path.Component, from, to, f.Family, f.Line, f.Basis, path.Component, to)+unchecked))
 			case FamilyBlocked:
-				out = append(out, Sanitize(fmt.Sprintf(labelFamilyBlocked, path.Component, from, to, f.Family, f.Line, f.Basis)))
+				out = append(out, Sanitize(fmt.Sprintf(labelFamilyBlocked, path.Component, from, to, f.Family, f.Line, f.Basis)+unchecked))
 			default:
 				continue
 			}
-			out = append(out, Sanitize(fmt.Sprintf(labelFamilyScope, f.Scope, path.Component)))
+			out = append(out, Sanitize(fmt.Sprintf(labelFamilyScope, scope, path.Component)))
 		}
 	}
 	return out

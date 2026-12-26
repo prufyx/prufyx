@@ -88,7 +88,7 @@ func ScopeReportLimitations() []string {
 	return []string{
 		"the aggregate covers only the declared component scope; it is never SAFE and is not a whole-upgrade verdict",
 		"the declared scope was validated against the caller's own declared bundle and against compiled Landscape identities; it was NOT cross-checked against observed cluster state",
-		"completeness rests on the maintainer's corpus attestation for the listed components at this pack revision; absence of evidence is reported as UNKNOWN, never as a pass",
+		"completeness rests on our corpus attestation for the listed components at this pack revision; absence of evidence is reported as UNKNOWN, never as a pass",
 		"reviewed rules with no native CLI descriptor are evaluated from declared facts like any other; when those facts were not declared the rule is enumerated as not evaluated and the aggregate stays UNKNOWN",
 	}
 }
@@ -425,7 +425,7 @@ func assessScopeWith(b bundle, attestationRaw, inputRaw []byte, now time.Time) (
 	if err != nil {
 		return ScopeReport{}, ErrInvalid
 	}
-	result, err := constraintengine.Evaluate(input, rules, now)
+	result, err := constraintengine.EvaluateUpgrade(input, rules, now)
 	if err != nil {
 		return ScopeReport{}, ErrInvalid
 	}

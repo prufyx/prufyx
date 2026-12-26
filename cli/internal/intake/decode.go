@@ -26,6 +26,9 @@ const (
 	// MaxDocuments and MaxNodes bound one decode call.
 	MaxDocuments = 256
 	MaxNodes     = 200000
+	// maxRenderedNodes bounds one call over rendered output, whose stream may
+	// be twice as large; one document of it keeps MaxNodes.
+	maxRenderedNodes = 2 * MaxNodes
 	// MaxDepth, MaxObjectMembers and MaxArrayItems bound one document. They
 	// equal the limits of the strict JSON decoder used by the preparers.
 	MaxDepth = 32
@@ -80,6 +83,9 @@ type decodeOptions struct {
 	// lines, when not nil, receives the apiVersion lines of every returned
 	// document, in the same order.
 	lines *[]documentLines
+	// rendered says that the bytes are the output of a renderer; see
+	// rendered.go. It needs lines.
+	rendered bool
 }
 
 // documentLines is where the apiVersion key of a document, and of each item
@@ -87,6 +93,9 @@ type decodeOptions struct {
 type documentLines struct {
 	root  int
 	items []int
+	// keepText is set in the rendered mode when every marker of the document
+	// stands where rendered text can hold it.
+	keepText bool
 }
 
 // apiVersionLine returns the line of the apiVersion key of a mapping node.
@@ -189,6 +198,9 @@ func decodeDocuments(raw []byte, opts decodeOptions) ([]any, error) {
 	decoder := yaml.NewDecoder(bytes.NewReader(raw))
 	documents := make([]any, 0, 1)
 	local := MaxNodes
+	if opts.rendered {
+		local = maxRenderedNodes
+	}
 	budget := &local
 	if opts.nodes != nil {
 		budget = opts.nodes
@@ -200,6 +212,8 @@ func decodeDocuments(raw []byte, opts decodeOptions) ([]any, error) {
 	if opts.maxDocuments != 0 {
 		maxDocuments = max(opts.maxDocuments, 0)
 	}
+	// The scalar bytes left for documents whose aliases are written out.
+	expanded := maxExpandedBytes
 	for {
 		var node yaml.Node
 		err := decoder.Decode(&node)
@@ -222,13 +236,24 @@ func decodeDocuments(raw []byte, opts decodeOptions) ([]any, error) {
 			// An empty document between separators carries no configuration.
 			continue
 		}
+		if opts.rendered {
+			if node.Content[0], err = expandAliases(node.Content[0], min(*budget, MaxNodes), opts.depthLimit(), &expanded); err != nil {
+				return nil, err
+			}
+		}
+		before := *budget
 		value, err := opts.yamlValue(node.Content[0], 0, budget, crdContext(node.Content[0]))
 		if err != nil {
 			return nil, err
 		}
+		if opts.rendered && before-*budget > MaxNodes {
+			return nil, limitReached{"nodes"}
+		}
 		documents = append(documents, value)
 		if opts.lines != nil {
-			*opts.lines = append(*opts.lines, linesOf(node.Content[0]))
+			found := linesOf(node.Content[0])
+			found.keepText = opts.rendered && !unrendered(node.Content[0])
+			*opts.lines = append(*opts.lines, found)
 		}
 		if len(documents) > maxDocuments {
 			return nil, limitReached{"documents"}
@@ -373,17 +398,21 @@ func (opts decodeOptions) yamlValue(node *yaml.Node, depth int, budget *int, ctx
 			case key.Anchor != "" || key.Alias != nil || key.Kind == yaml.AliasNode:
 				return nil, refusal{key.Line, whatAnchor}
 			case key.Kind == yaml.ScalarNode && key.Value == "<<":
+				if opts.rendered {
+					// Never blamed on template text.
+					return nil, structural(key.Line, whatMerge)
+				}
 				return nil, refusal{key.Line, whatMerge}
 			case key.Kind != yaml.ScalarNode || key.ShortTag() != "!!str" || key.Value == "":
 				return nil, refusal{key.Line, whatKey}
 			}
 			if _, duplicate := object[key.Value]; duplicate {
-				return nil, structural(key.Line, whatDup)
+				return nil, repeatedKey(key.Line, whatDup, key.Value)
 			}
 			if opts.foldKeys && ctx != ctxProps {
 				folded := strings.ToLower(key.Value)
 				if seen[folded] {
-					return nil, structural(key.Line, whatFold)
+					return nil, repeatedKey(key.Line, whatFold, key.Value)
 				}
 				seen[folded] = true
 			}

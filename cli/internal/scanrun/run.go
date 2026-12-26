@@ -48,6 +48,10 @@ type Options struct {
 	SkipUnknown bool
 	// Stdin is read for the path "-".
 	Stdin io.Reader
+	// RenderedInput says that the inputs are the output of a renderer (see
+	// intake.DecodeRendered). Only the comparison of two renders sets it: a
+	// scan of a user's files never does.
+	RenderedInput bool
 	// Knowledge, when nil, is the embedded knowledge.
 	Knowledge Knowledge
 	// Clock gives the current time when the request has no --now.
@@ -351,7 +355,7 @@ func Run(request Request, options Options) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	workspace, err := intake.Open(paths, intake.Options{Permissions: request.Permissions, Stdin: options.Stdin, Limits: inputLimits(request)})
+	workspace, err := intake.Open(paths, intake.Options{Permissions: request.Permissions, Stdin: options.Stdin, Limits: renderedLimits(inputLimits(request), options), Rendered: options.RenderedInput})
 	if err != nil {
 		return Result{}, inputError(err, request)
 	}
@@ -438,6 +442,12 @@ func Run(request Request, options Options) (Result, error) {
 	}
 
 	kubeletUsed := false
+	// kubernetesObjects counts the Kubernetes objects of the input that the
+	// Kubernetes checks looked at.
+	kubernetesObjects := 0
+	// valuesChecked is true once a chart rule decided over values that were
+	// read.
+	valuesChecked := false
 	slugs := make([]string, 0, len(effective.Target)+len(effective.Current))
 	inventory := map[string]*scanreport.Component{}
 	for slug, value := range effective.Current {
@@ -513,6 +523,7 @@ func Run(request Request, options Options) (Result, error) {
 			if err := run.evaluate(component.Current, component.Target); err != nil {
 				return Result{}, err
 			}
+			valuesChecked = valuesChecked || run.valuesChecked
 			continue
 		}
 		if run, ok := newCustomResourceRun(knowledge, now, &report, manifests, slug, component.Component, declarationsOf(effective), request.TrustPolicy); ok {
@@ -532,7 +543,20 @@ func Run(request Request, options Options) (Result, error) {
 			continue
 		}
 		if slug != kubernetesSlug {
+			if err := promConfigScan(knowledge, now, &report, manifests, slug, component.Component, component.Current, component.Target, request.TrustPolicy, request.ProjectImages, request.ProjectImagesAlone, request.Redact); err != nil {
+				return Result{}, err
+			}
 			changeListPath, changeListed := changeListJump(knowledge, now, &report, slug, component.Component, component.Current, component.Target, request.TrustPolicy)
+			// A project with no custom-resource table (etcd, Harbor) still
+			// has its upgrade order limit named.
+			if component.Current != "" {
+				if refusal, refused := refusedStep(component.Component, component.Current, component.Target); refused {
+					if changeListPath.Jump != nil {
+						changeListPath.Jump.Refuse(refusal.sentence)
+					}
+					report.Gaps = append(report.Gaps, scanreport.NewGap(slug, nil, scanreport.GapUpgradeOrderLimit, refusal.action()))
+				}
+			}
 			if changeListed {
 				report.Paths = append(report.Paths, changeListPath)
 			}
@@ -540,6 +564,9 @@ func Run(request Request, options Options) (Result, error) {
 			report.Inventory = append(report.Inventory, *component)
 			if path, ok := notCoveredPath(slug, component.Component, component.Current, component.Target); ok && !changeListed {
 				report.Paths = append(report.Paths, path)
+			}
+			if err := containerArgs(knowledge, now, &report, manifests, *component, changeListed, request.TrustPolicy, request.ProjectImages, request.ProjectImagesAlone, request.Redact); err != nil {
+				return Result{}, err
 			}
 			continue
 		}
@@ -566,6 +593,7 @@ func Run(request Request, options Options) (Result, error) {
 		if err := run.evaluate(component.Current, component.Target); err != nil {
 			return Result{}, err
 		}
+		kubernetesObjects += run.inputObjects
 		skew := scanreport.OmissionNodeSkew
 		if run.kubeletCompared {
 			skew = scanreport.OmissionNodeSkewDeclared
@@ -582,6 +610,12 @@ func Run(request Request, options Options) (Result, error) {
 				report.Notes = append(report.Notes, scanreport.NoteKubeletMaxNotDeclared)
 			}
 		}
+	}
+	// kubeletUsed also says that the Kubernetes run read the manifests, and
+	// with them the kubeadm configurations. Without it an etcd upgrade names
+	// the etcd settings of those itself.
+	if component, ok := inventory[etcdSlug]; ok && component.Target != "" && !kubeletUsed {
+		report.Gaps = append(report.Gaps, unreadEtcdGaps(manifests.Documents, request.Redact)...)
 	}
 	if kubelet.Minimum != "" && !kubeletUsed {
 		report.Notes = append(report.Notes, scanreport.NoteKubeletUnused)
@@ -608,11 +642,26 @@ func Run(request Request, options Options) (Result, error) {
 	for _, u := range scheme {
 		report.Gaps = append(report.Gaps, scanreport.NewGap(u.Component, nil, scanreport.GapVersionScheme, u.Component, u.version))
 	}
+	report.Summary.NothingChecked = !valuesChecked && !documentsChecked(report, kubernetesObjects)
 	scanreport.Finalize(&report)
 	if request.Redact {
 		scanreport.Redact(&report)
 	}
 	return Result{Report: report, Exit: scanreport.Exit(report), KnowledgeAge: knowledgeAgeNote(knowledge, now), PinnedNowWarning: pinnedNowWarning, KnowledgeSource: knowledgeSource, KnowledgeNote: knowledgeNote, Unknown: unknown}, nil
+}
+
+// documentsChecked reports whether an object of the documents was checked: an
+// object the served list of the target names or a removal matched, a manifest
+// that uses something the target removed, or a custom resource the report
+// lists as evaluated. It is true only on such positive evidence. A set
+// that holds no object of a component may still count as complete and be
+// decided, and a declaration (a version, a kubelet version) is not the input:
+// neither is evidence here. Values of a declared chart are judged by the chart
+// run (helmChartRun.valuesChecked).
+func documentsChecked(report scanreport.Report, kubernetesObjects int) bool {
+	return kubernetesObjects > 0 || ReportHasNotServedGap(report) || slices.ContainsFunc(report.CustomResources, func(resource scanreport.CustomResource) bool {
+		return resource.Status == scanreport.CRStatusEvaluated
+	})
 }
 
 // knowledgeAgeNote words the age note for the knowledge a scan used,
@@ -844,6 +893,9 @@ func splitUnknown(knowledge componentCatalog, effective *scanconfig.Effective, n
 		if _, community := cncfprepare.CommunityCustomResourceProject(slug); community {
 			declared.Component, declared.Reason = slug, UnknownNotCovered
 			declared.Detail = slug + " is in the community catalog; scan reads no knowledge about community projects yet"
+		} else if slices.Contains(knowledge.Projects(), slug) {
+			declared.Component, declared.Reason = slug, UnknownNotCovered
+			declared.Detail = slug + " is in the catalog; scan reads no knowledge about it yet"
 		} else {
 			detail := slug + " is not in the catalog"
 			if near := closest(slug, knowledge.Projects(), 3); len(near) > 0 {
@@ -932,7 +984,11 @@ func splitConfigDocuments(workspace intake.Workspace, report *scanreport.Report,
 		manifests.Documents = append(manifests.Documents, document)
 	}
 	for _, omission := range workspace.Omissions {
-		report.Omitted = append(report.Omitted, omitted(omission.Source, string(omission.Reason)))
+		entry := omitted(omission.Source, string(omission.Reason))
+		if cncfprepare.ValidObjectIdentity(omission.APIVersion, omission.Kind) {
+			entry.APIVersion, entry.Kind = omission.APIVersion, omission.Kind
+		}
+		report.Omitted = append(report.Omitted, entry)
 	}
 	return manifests
 }
@@ -973,6 +1029,22 @@ func omissionCounts(omissions []intake.Omission) map[scanreport.GapKey]int {
 		counts[outcome.gap]++
 	}
 	return counts
+}
+
+// omissionArgs are the arguments of the gap that counts n omissions of key:
+// the templated gap also names the field of the first templated one.
+func omissionArgs(key scanreport.GapKey, n int, omissions []intake.Omission) []any {
+	if key != scanreport.GapDocumentsTemplated {
+		return []any{n}
+	}
+	where := "a document that was not read"
+	for _, omission := range omissions {
+		if omission.Where != "" {
+			where = omission.Where
+			break
+		}
+	}
+	return []any{n, where}
 }
 
 func omitted(source intake.Source, reason string) scanreport.Omitted {
@@ -1107,6 +1179,19 @@ func inputLimits(request Request) intake.Limits {
 		return intake.SmallLimits()
 	}
 	return intake.Limits{}
+}
+
+// renderedStreamBytes bounds the one stream the comparison of two renders gives
+// to the scan.
+const renderedStreamBytes int64 = 16 << 20
+
+// renderedLimits raises the bound of one stream for rendered input only: a scan
+// of a user's files keeps its bounds.
+func renderedLimits(limits intake.Limits, options Options) intake.Limits {
+	if options.RenderedInput {
+		limits.FileBytes = renderedStreamBytes
+	}
+	return limits
 }
 
 // splitVersionScheme removes from effective every component whose declared

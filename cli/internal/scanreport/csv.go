@@ -68,6 +68,22 @@ func renderCSV(report Report, options RenderOptions) ([]byte, error) {
 			return nil, err
 		}
 	}
+	for _, d := range droppedDocuments(report) {
+		row := make([]string, len(csvColumns))
+		row[0] = csvCell("NOT_READ")
+		if d.entry.PartlyRead {
+			row[0] = csvCell("PARTLY_READ")
+		}
+		row[3] = csvCell(d.entry.File)
+		if d.entry.Line > 0 {
+			row[4] = csvCell(strconv.Itoa(d.entry.Line))
+		}
+		row[5] = csvCell(d.entry.Kind)
+		row[8] = csvCell(strings.TrimSpace(d.entry.APIVersion + " " + d.status))
+		if err := writer.Write(row); err != nil {
+			return nil, err
+		}
+	}
 	for _, cr := range report.CustomResources {
 		if err := writer.Write(csvCustomResourceRow(cr)); err != nil {
 			return nil, err

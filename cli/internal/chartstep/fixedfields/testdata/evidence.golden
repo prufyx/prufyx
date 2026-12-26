@@ -1,0 +1,79 @@
+# rule | file | minor or minor range = line. A rule has an entry for exactly the
+# minors at which the sample input of the evidence test makes it report.
+deployment.selector|pkg/apis/apps/validation/validation.go|37=707 34-36=712
+deployment.selector|pkg/registry/apps/deployment/strategy.go|33=151 27-32=149 23-26=142 22=151 21=145 20=132
+daemonset.selector|pkg/apis/apps/validation/validation.go|37=398 34-36=403
+daemonset.selector|pkg/registry/apps/daemonset/strategy.go|26-33=165 25=162 23-24=197 22=205 21=199 20=152
+replicaset.selector|pkg/apis/apps/validation/validation.go|37=762 34-36=767
+replicaset.selector|pkg/registry/apps/replicaset/strategy.go|33=163 27-32=161 23-26=155 22=164 21=158 20=145
+
+statefulset.selector|pkg/apis/apps/validation/validation.go|37=261 34-36=268 33=210 31-32=193 27-30=192 26=188 25=182 24=184,186 23=186,188 22=163,165 21=156 20=154
+statefulset.volumeClaimTemplates|pkg/apis/apps/validation/validation.go|37=262 34-36=268 33=210 31-32=193 27-30=192 26=188 25=182 24=184,186 23=186,188 22=163,165 21=156 20=154
+statefulset.serviceName|pkg/apis/apps/validation/validation.go|37=263 34-36=268 33=210 31-32=193 27-30=192 26=188 25=182 24=184,186 23=186,188 22=163,165 21=156 20=154
+statefulset.podManagementPolicy|pkg/apis/apps/validation/validation.go|37=264 34-36=268 33=210 31-32=193 27-30=192 26=188 25=182 24=184,186 23=186,188 22=163,165 21=156 20=154
+statefulset.revisionHistoryLimit|pkg/apis/apps/validation/validation.go|31-32=193 27-30=192 26=188 25=182 24=184,186 23=186,188 22=163,165 21=156 20=154
+
+job.selector|pkg/apis/batch/validation/validation.go|37=643 32-36=627 31=628 30=608 28-29=449 27=388 26=377 25=376 24=241 23=238 22=235 21=190 20=171
+job.completions|pkg/apis/batch/validation/validation.go|37=1016-1036 35-36=902-920 32-34=859-877 31=860-878 30=840-864 29=639-663 28=632-656 27=570-597 26=376 25=375 24=240 23=237 22=234 21=189 20=170
+job.completionMode|pkg/apis/batch/validation/validation.go|37=645 32-36=629 31=630 30=610 28-29=451 27=390 26=379 25=378 24=243 23=240 22=237 21=192
+job.podFailurePolicy|pkg/apis/batch/validation/validation.go|37=646 32-36=630 31=631 30=611 28-29=452 27=391 26=380 25=379
+job.backoffLimitPerIndex|pkg/apis/batch/validation/validation.go|37=647 32-36=631 31=632 30=612 28-29=453
+job.managedBy|pkg/apis/batch/validation/validation.go|37=648 32-36=632 31=633 30=613
+job.successPolicy|pkg/apis/batch/validation/validation.go|37=649 32-36=633 31=634 30=614
+
+service.clusterIP|pkg/apis/core/validation/validation.go|37=9540,9555,9570 36=9220,9235,9250 35=9111,9126,9141 34=8804,8819,8834 33=8381,8396,8411 32=8180,8195,8210 31=7902,7917,7932 30=7892,7907,7922 29=7735,7750,7765 28=7444,7459,7474 27=7179,7194,7209 26=7015,7030,7045 25=6843,6858,6873 24=6719,6734,6749 23=6714,6729,6744 22=6435,6450,6465 21=6279,6294,6309 20=6197,6212,6227
+service.ipFamilies|pkg/apis/core/validation/validation.go|37=9604,9619,9636 36=9284,9299,9316 35=9175,9190,9207 34=8868,8883,8900 33=8445,8460,8477 32=8244,8259,8276 31=7966,7981,7998 30=7956,7971,7988 29=7799,7814,7831 28=7508,7523,7540 27=7243,7258,7275 26=7079,7094,7111 25=6907,6922,6939 24=6783,6798,6815 23=6778,6793,6810 22=6499,6514,6531 21=6343,6358,6375
+service.loadBalancerClass|pkg/apis/core/validation/validation.go|37=9658 36=9338 35=9229 34=8922 33=8499 32=8298 31=8020 30=8010 29=7853 28=7562 27=7297 26=7133 25=6961 24=6837 23=6832 22=6553 21=6397
+service.healthCheckNodePort|pkg/apis/core/validation/validation.go|37=7297 36=6977 35=6868 34=6599 33=6212 32=6036 31=5803 30=5779 29=5626 28=5425 27=5182 26=5023 25=4869 24=4790 23=4801
+service.healthCheckNodePort|pkg/registry/core/service/storage/rest.go|22=400 21=397 20=402
+
+pv.source|pkg/apis/core/validation/validation.go|37=2310 36=2276 35=2283 34=2210 33=2145 32=2128 31=2117 30=2109 29=2081 28=1997 27=1996 25-26=2004 24=1998 23=2002 22=1985 21=1948 20=1932
+pv.volumeMode|pkg/apis/core/validation/validation.go|37=2312 36=2278 35=2285 34=2212 33=2147 32=2130 31=2119 30=2111 29=2083 28=1999 27=1998 25-26=2006 24=2000 23=2004 22=1987 21=1950 20=1934
+pv.nodeAffinity|pkg/apis/core/validation/validation.go|34=2216 33=2151 32=2134 31=2123 30=2115 29=2087 28=2003 27=2002 25-26=2010 24=2004 23=2008 22=1991 21=1954 20=1938
+pv.volumeAttributesClassName|pkg/apis/core/validation/validation.go|37=2326 36=2292 35=2299 34=2225
+
+pvc.spec|pkg/apis/core/validation/validation.go|37=2610 36=2576 35=2583 34=2509 33=2440 32=2423 31=2412 30=2402 29=2374 28=2254 27=2251 26=2259 25=2202 24=2186 23=2194 22=2170 21=2062 20=2046
+pvc.storageClassName|pkg/apis/core/validation/validation.go|37=2610 36=2576 35=2583 34=2509 33=2440 32=2423 31=2412 30=2402 29=2374 28=2254 27=2251 26=2259 25=2202 24=2186 23=2194 22=2170 21=2062 20=2046
+pvc.storageClassAnnotation|pkg/apis/core/validation/validation.go|37=2585 36=2551 35=2558 34=2484 33=2415 32=2398 31=2387 30=2379 29=2351 28=2233 27=2230 26=2238 25=2181 24=2172 23=2179 22=2156 21=2048 20=2032
+pvc.volumeMode|pkg/apis/core/validation/validation.go|37=2625 36=2591 35=2598 34=2524 33=2455 32=2438 31=2427 30=2417 29=2389 28=2269 27=2266 26=2274 25=2217 24=2201 23=2218 22=2185 21=2077 20=2061
+
+pod.containerCount|pkg/apis/core/validation/validation.go|37=5746 36=5588 35=5582 34=5461 33=5161 32=5114 31=4975 30=4960 29=4817 28=4610 27=4448 26=4408 25=4264 24=4181 23=4190 22=3951 21=3850 20=3823
+pod.spec|pkg/apis/core/validation/validation.go|37=5997 36=5839 35=5833 34=5712 33=5412 32=5365 31=5269,5271 30=5254,5256 29=5110,5112 28=4909,4911 27=4747,4749 26=4605 25=4451 24=4368 23=4377 22=4138 21=4034 20=4007
+pod.activeDeadlineSeconds|pkg/apis/core/validation/validation.go|37=5895 36=5737 35=5731 34=5610 33=5310 32=5263 31=5134 30=5119 29=4975 28=4768 27=4606 26=4548 25=4399 24=4316 23=4325 22=4086 21=3988 20=3961
+pod.tolerations|pkg/apis/core/validation/validation.go|37=4428 36=4318 35=4316 34=4225 33=3977 32=3926 31=3906 30=3896 29=3857 28=3677 27=3573 26=3535 25=3414 24=3324 23=3343 22=3237 21=3118 20=3097
+pod.schedulingGates|pkg/apis/core/validation/validation.go|37=4453 36=4343 35=4341 34=4250 33=4002 32=3951 31=3931 30=3921 29=3882 28=3702 27=3598
+
+secret.type|pkg/apis/core/validation/validation.go|37=8170 36=7847 35=7738 34=7431 33=7034 32=6851 31=6602 30=6618 29=6450 28=6249 27=5984 26=5826 25=5670 24=5591 23=5597 22=5340 21=5269 20=5212
+secret.immutable|pkg/apis/core/validation/validation.go|37=8173 36=7850 35=7741 34=7434 33=7037 32=6854 31=6605 30=6621 29=6453 28=6252 27=5987 26=5829 25=5673 24=5594 23=5600 22=5343 21=5272 20=5215
+configmap.immutable|pkg/apis/core/validation/validation.go|37=8230 36=7907 35=7798 34=7491 33=7094 32=6911 31=6662 30=6678 29=6510 28=6309 27=6044 26=5886 25=5730 24=5651 23=5657 22=5400 21=5329 20=5272
+configmap.data|pkg/apis/core/validation/validation.go|37=8233 36=7910 35=7801 34=7494 33=7097 32=6914 31=6665 30=6681 29=6513 28=6312 27=6047 26=5889 25=5733 24=5654 23=5660 22=5403 21=5332 20=5275
+configmap.binaryData|pkg/apis/core/validation/validation.go|37=8236 36=7913 35=7804 34=7497 33=7100 32=6917 31=6668 30=6684 29=6516 28=6315 27=6050 26=5892 25=5736 24=5657 23=5663 22=5406 21=5335 20=5278
+
+storageclass.parameters|pkg/apis/storage/validation/validation.go|36-37=65 33-35=72 27-32=70 25-26=68 22-24=71 21=72 20=66
+storageclass.provisioner|pkg/apis/storage/validation/validation.go|36-37=67 33-35=76 27-32=74 25-26=72 22-24=75 21=76 20=70
+storageclass.reclaimPolicy|pkg/apis/storage/validation/validation.go|36-37=69 33-35=80 27-32=78 25-26=76 22-24=79 21=80 20=74
+storageclass.volumeBindingMode|pkg/apis/storage/validation/validation.go|36-37=71 33-35=83 27-32=81 25-26=79 22-24=82 21=83 20=77
+csidriver.attachRequired|pkg/apis/storage/validation/validation.go|37=477 36=403 33-35=440 29-32=420 28=416 27=421 25-26=419 23-24=426 22=425 21=429
+csidriver.volumeLifecycleModes|pkg/apis/storage/validation/validation.go|37=478 36=404 33-35=441 30-32=421 29=423 28=419 27=424 25-26=422 23-24=429 22=428 21=432
+csidriver.fsGroupPolicy|pkg/apis/storage/validation/validation.go|29=421 28=417 27=422 25-26=420 23-24=427 22=426 21=430
+csidriver.podInfoOnMount|pkg/apis/storage/validation/validation.go|29=422 28=418 27=423 25-26=421 23-24=428 22=427 21=431
+csidriver.storageCapacity|pkg/apis/storage/validation/validation.go|22=429 21=433
+csidriver.spec|pkg/apis/storage/validation/validation.go|20=415
+
+ingressclass.controller|pkg/apis/networking/validation/validation.go|34-37=588 33=577 30-32=539 29=538 28=539 27=544 26=543 25=491 24=490 23=485 22=534 21=536 20=513
+rolebinding.roleRef|pkg/apis/rbac/validation/validation.go|37=165 26-36=166 20-25=160
+clusterrolebinding.roleRef|pkg/apis/rbac/validation/validation.go|37=206 26-36=210 20-25=204
+priorityclass.value|pkg/apis/scheduling/validation/validation.go|37=69 36=64 35=61 25-34=58 20-24=57
+priorityclass.preemptionPolicy|pkg/apis/scheduling/validation/validation.go|37=72 36=67 35=64 25-34=61 20-24=60
+
+# Kinds with no fixed field: the check of an update, for the stable version.
+nofixed.Role|pkg/apis/rbac/validation/validation.go|37=52-57 20-36=51-56
+nofixed.ClusterRole|pkg/apis/rbac/validation/validation.go|37=96-101 26-36=95-100 20-25=89-94
+nofixed.ValidatingWebhookConfiguration|pkg/apis/admissionregistration/validation/validation.go|35-37=728-738 32-34=733-744 31=687-698 30=686-697 28-29=681-691 27=625-634 26=564-571 24-25=501-507 23=499-505 20-22=500-506
+nofixed.MutatingWebhookConfiguration|pkg/apis/admissionregistration/validation/validation.go|35-37=741-751 32-34=747-758 31=701-712 30=700-711 28-29=694-704 27=637-646 26=574-581 24-25=510-516 23=508-514 20-22=509-515
+nofixed.ValidatingAdmissionPolicy|pkg/apis/admissionregistration/validation/validation.go|35-37=1239-1244 32-34=1254-1260 31=1208-1214 30=1207-1213
+nofixed.ValidatingAdmissionPolicyBinding|pkg/apis/admissionregistration/validation/validation.go|35-37=1252-1254 32-34=1268-1270 31=1222-1224 30=1221-1223
+nofixed.DeviceClass|pkg/apis/resource/validation/validation.go|37=712-721 36=561-570 35=558-567 34=527-531
+
+crd.group|staging/src/k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/validation/validation.go|37=661 35-36=659 33-34=628 31-32=627 30=610 29=581 28=541 27=478 26=476 25=475 24=476 23=461 20-22=464
+crd.plural|staging/src/k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/validation/validation.go|37=662 35-36=660 33-34=629 31-32=628 30=611 29=582 28=542 27=479 26=477 25=476 24=477 23=462 20-22=465

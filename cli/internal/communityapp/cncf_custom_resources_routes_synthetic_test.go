@@ -67,9 +67,7 @@ func TestGenericInputNeverPassesCustomResourceRules(t *testing.T) {
 		for _, claim := range report.Check.Claims {
 			if claim.RuleID == "strimzi.kafka-v1beta2-api-removed.1-0" {
 				kafka++
-				if claim.Status != "PASS" {
-					t.Fatalf("Kafka rule %s %s", claim.Status, claim.ReasonCode)
-				}
+				assertWithheld(t, claim.RuleID, claim.Status, claim.ReasonCode, claim.NextAction)
 			}
 		}
 		if kafka != 1 || len(report.Check.Claims) != 1+len(ids) {
@@ -77,8 +75,19 @@ func TestGenericInputNeverPassesCustomResourceRules(t *testing.T) {
 		}
 	}
 
-	useStrimziCRDKnowledge(t)
-	inputRaw := strimziHandWrittenInput(strimziServedSet + "," + strimziKafkaRuleFacts)
+	handWritten := strimziHandWrittenInput(strimziServedSet + "," + strimziKafkaRuleFacts)
+	t.Run("pass withheld at 1.0.0", func(t *testing.T) {
+		useStrimziCRDKnowledge(t)
+		testGenericCustomResourceInput(t, handWritten, "0.51.0", "1.0.0", true)
+	})
+	t.Run("step with no open matter", func(t *testing.T) {
+		useMovedStrimziCRDKnowledge(t)
+		testGenericCustomResourceInput(t, movedStep(handWritten), "1.0.0", "1.1.0", false)
+	})
+}
+
+func testGenericCustomResourceInput(t *testing.T, inputRaw []byte, from, to string, open bool) {
+	const now = "2026-10-05T00:00:00Z"
 	input := writeCNCFFile(t, "input.json", inputRaw, 0o600)
 	code, original, stderr := runCNCFCLI(t, "check", "cncf", "--project", "strimzi", "--input", input, "--now", now, "--format", "json")
 	if code != ExitUnknown || stderr != "" {
@@ -90,19 +99,32 @@ func TestGenericInputNeverPassesCustomResourceRules(t *testing.T) {
 	}
 	reading := 0
 	for _, claim := range report.Check.Claims {
-		if claim.Status != "PASS" {
+		switch {
+		case open:
+			assertWithheld(t, claim.RuleID, claim.Status, claim.ReasonCode, claim.NextAction)
+		case claim.Status != "PASS":
 			t.Fatalf("claim %s %s %s", claim.RuleID, claim.Status, claim.ReasonCode)
 		}
 		if cncfcheck.ReadsCustomResourceVersions(claim) {
 			reading++
 		}
 	}
-	if len(report.Check.Claims) != 11 || reading != 10 {
-		t.Fatalf("%d claims, %d read the set; want 11 PASS claims, 10 over the set", len(report.Check.Claims), reading)
+	// The reviewed Kafka rule reads no set and covers only the step into
+	// 1.0.0, so the moved step does not select it.
+	want := 10
+	if open {
+		want = 11
+	}
+	if len(report.Check.Claims) != want || reading != 10 {
+		t.Fatalf("%d claims, %d read the set; want %d claims, 10 over the set", len(report.Check.Claims), reading, want)
+	}
+	word := "strimzi.crd-version-removal.kafkas-kafka-strimzi-io.0-51-0-to-1-0-0 (PASS"
+	if open {
+		word = "status.storedVersions is not checked"
 	}
 
 	code, human, stderr := runCNCFCLI(t, "check", "cncf", "--project", "strimzi", "--input", input, "--now", now, "--show-passes", "-v")
-	if code != ExitUnknown || stderr != "" || !strings.Contains(human, customResourceScopeLine) || !strings.Contains(human, "strimzi.kafka-v1beta2-api-removed.1-0 (PASS") {
+	if code != ExitUnknown || stderr != "" || !strings.Contains(human, customResourceScopeLine) || !strings.Contains(human, word) || (open && strings.Contains(human, "(PASS")) {
 		t.Fatalf("human: code=%d stdout=%q stderr=%q", code, human, stderr)
 	}
 
@@ -116,7 +138,7 @@ func TestGenericInputNeverPassesCustomResourceRules(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "strimzi.json"), inputRaw, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	plan, err := json.Marshal(batchcheck.Plan{Schema: batchcheck.PlanSchema, Authority: batchcheck.PlanAuthority, Knowledge: batchcheck.KnowledgeSelection{Mode: "embedded_only"}, Items: []batchcheck.Item{{ID: "strimzi", Kind: "cncf", Project: "strimzi", From: "0.51.0", To: "1.0.0", InputPath: "strimzi.json"}}})
+	plan, err := json.Marshal(batchcheck.Plan{Schema: batchcheck.PlanSchema, Authority: batchcheck.PlanAuthority, Knowledge: batchcheck.KnowledgeSelection{Mode: "embedded_only"}, Items: []batchcheck.Item{{ID: "strimzi", Kind: "cncf", Project: "strimzi", From: from, To: to, InputPath: "strimzi.json"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,21 +199,44 @@ func TestSyntheticCustomResourceExitNeverReturnsZero(t *testing.T) {
 		t.Fatalf("customResourceExit over a report ClaimExit passes = %d, want %d", got, ExitUnknown)
 	}
 
-	useStrimziCRDKnowledge(t)
-	setRules, err := cncfcheck.Check("strimzi", strimziHandWrittenInput(strimziServedSet+","+strimziKafkaRuleFacts), now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	passed := 0
-	for _, claim := range setRules.Check.Claims {
-		if claim.Status == "PASS" && cncfcheck.ReadsCustomResourceVersions(claim) {
-			passed++
+	handWritten := strimziHandWrittenInput(strimziServedSet + "," + strimziKafkaRuleFacts)
+	t.Run("pass withheld at 1.0.0", func(t *testing.T) {
+		useStrimziCRDKnowledge(t)
+		setRules, err := cncfcheck.Check("strimzi", handWritten, now)
+		if err != nil {
+			t.Fatal(err)
 		}
-	}
-	if passed != 10 {
-		t.Fatalf("%d passing set-rule claims, want 10", passed)
-	}
-	if got := customResourceExit(setRules); got != ExitUnknown {
-		t.Fatalf("customResourceExit over passing set rules = %d, want %d", got, ExitUnknown)
-	}
+		withheld := 0
+		for _, claim := range setRules.Check.Claims {
+			if cncfcheck.ReadsCustomResourceVersions(claim) {
+				assertWithheld(t, claim.RuleID, claim.Status, claim.ReasonCode, claim.NextAction)
+				withheld++
+			}
+		}
+		if withheld != 10 {
+			t.Fatalf("%d withheld set-rule claims, want 10", withheld)
+		}
+		if got := customResourceExit(setRules); got != ExitUnknown {
+			t.Fatalf("customResourceExit over withheld set rules = %d, want %d", got, ExitUnknown)
+		}
+	})
+	t.Run("step with no open matter", func(t *testing.T) {
+		useMovedStrimziCRDKnowledge(t)
+		setRules, err := cncfcheck.Check("strimzi", movedStep(handWritten), now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		passed := 0
+		for _, claim := range setRules.Check.Claims {
+			if claim.Status == "PASS" && cncfcheck.ReadsCustomResourceVersions(claim) {
+				passed++
+			}
+		}
+		if passed != 10 {
+			t.Fatalf("%d passing set-rule claims, want 10", passed)
+		}
+		if got := customResourceExit(setRules); got != ExitUnknown {
+			t.Fatalf("customResourceExit over passing set rules = %d, want %d", got, ExitUnknown)
+		}
+	})
 }

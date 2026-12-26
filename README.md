@@ -15,6 +15,8 @@ for the project. See [How rules are checked](#how-rules-are-checked).
 Of the 308 active rules shipped today, 262 with basis `reviewed`, 46 with basis `mechanical`. A `reviewed` rule was established by a person who read the cited upstream evidence. A `mechanical` rule was derived from upstream source by an extractor program that is re-run and checked before the rule is accepted; no person reviewed it rule by rule. The 409 release-line attestations and served-API lists are separate records: 409 with basis `mechanical`.
 <!-- basis-counts:end -->
 
+For rules marked `reviewed`, the cited source was checked in our own process, mostly by automated programs. We cannot show for each rule that a person read it. Where the paragraph above says otherwise, this sentence is right.
+
 Only `mechanical` rules record how they were established; a rule that records
 nothing counts as `reviewed`. You can limit a `scan` to one basis (by default `scan` uses every
 basis except `lead`; `--require-basis reviewed` keeps only rules with the mark
@@ -22,7 +24,7 @@ reviewed). Prufyx evaluates locally and offline, uploads nothing, and a
 deterministic engine computes every verdict: no model runs on your machine. When the
 evidence does not decide the question, the answer is `UNKNOWN`, not a guess.
 
-> **Status: public beta (pre-release), `v0.1.0-beta.3`.** Published builds are
+> **Status: public beta (pre-release), `v0.1.0-beta.4`.** Published builds are
 > on the [releases page](https://github.com/prufyx/prufyx/releases). The binary
 > carries embedded, time-limited knowledge, and `prufyx db update` fetches the
 > official signed feed. A build that cannot read the feed says so and keeps its
@@ -31,11 +33,11 @@ evidence does not decide the question, the answer is `UNKNOWN`, not a guess.
 
 ## See it in a minute
 
-Install the `v0.1.0-beta.3` release for Linux amd64 (the tag is pinned; the
+Install the `v0.1.0-beta.4` release for Linux amd64 (the tag is pinned; the
 checksum is verified before anything is unpacked), then scan the example:
 
 ```sh
-v=v0.1.0-beta.3; f=prufyx_${v}_linux_amd64.tar.gz; u=https://github.com/prufyx/prufyx/releases/download/$v; curl -fsSLO $u/$f && curl -fsSL $u/SHA256SUMS | grep " $f\$" | sha256sum -c - && tar xzf $f && mkdir -p ~/.local/bin && install prufyx_${v}_linux_amd64/prufyx ~/.local/bin/
+v=v0.1.0-beta.4; f=prufyx_${v}_linux_amd64.tar.gz; u=https://github.com/prufyx/prufyx/releases/download/$v; curl -fsSLO $u/$f && curl -fsSL $u/SHA256SUMS | grep " $f\$" | sha256sum -c - && tar xzf $f && mkdir -p ~/.local/bin && install prufyx_${v}_linux_amd64/prufyx ~/.local/bin/
 export PATH="$HOME/.local/bin:$PATH"
 git clone --depth 1 https://github.com/prufyx/prufyx.git
 cd prufyx/examples/cronjob && chmod 600 prufyx.yaml rendered.yaml
@@ -252,7 +254,9 @@ not support.
 Full meanings: [verdicts](cli/docs/verdicts.md) and [exit codes](cli/docs/exit-codes.md).
 In CI, `scan` gates on its exit code. `--fail-on blocked` makes an `UNKNOWN`
 scan exit `0`, except when the report has a gap `API_VERSION_NOT_SERVED` or
-`REMOVED_IN_TARGET`; that `0` is not a pass, so use it knowingly.
+`REMOVED_IN_TARGET`, when a template document or file is not read, or when
+nothing of the input was read or checked; that `0` is not a pass, so use it
+knowingly.
 
 ### More examples
 
@@ -342,11 +346,11 @@ where the cited evidence states that range. Outside it, the result is
 
 ## Beta
 
-This tree is prepared as the beta pre-release `v0.1.0-beta.3`; published builds
+This tree is prepared as the beta pre-release `v0.1.0-beta.4`; published builds
 are on the [releases page](https://github.com/prufyx/prufyx/releases). Read the
 [beta tester guide](cli/docs/beta-tester-guide.md) for install and
 verification, the main commands and how to report a wrong answer, and the
-[release notes](cli/docs/release-notes-v0.1.0-beta.3.md) for what a build
+[release notes](cli/docs/release-notes-v0.1.0-beta.4.md) for what a build
 contains and its known limits. The coverage figures live in the generated block
 below, not in the guide. A beta result is a scoped finding, never a whole-upgrade
 certificate.
@@ -772,17 +776,29 @@ Run `prufyx catalog checks --project PROJECT` (for example `kubernetes`) to
 list a project's embedded rules and the exact command and input each one reads. The [community checks reference](cli/docs/community-checks.md)
 documents every input contract.
 
+## Comparing two renders with `compare`
+
+`prufyx compare --old old.yaml --new new.yaml --to kubernetes=X.Y.Z` reads the
+manifests of the installed and of the proposed version and names what its checks
+find the step would break. The answer is `BLOCKED` or `UNKNOWN`; a finding
+covers only what its check read. What to declare and what is not checked:
+[render-compare.md](cli/docs/render-compare.md).
+
 ## What `scan` covers today
 
 `prufyx scan` reads your rendered Kubernetes manifests and a target version and
 reports which API versions in them a Kubernetes release on the way to the
 target stops serving. It covers Kubernetes only; other projects are reported as
-not covered, with the `prufyx check cncf` command that does cover them. It also
+not covered, with the `prufyx check cncf` command that does cover them (for
+Cortex and Thanos it also reads the
+[removed flags in container args](cli/docs/scan.md#removed-flags-in-container-args-cortex-thanos)). It also
 names other things a release removed that it finds in the manifests, such as
 volume types or component options; it never decides them (see
 [removed things](cli/docs/scan.md#removed-things-other-than-api-versions)). It
-does not look at a live cluster, stored versions or admission behaviour, and it
-reads component configuration only in the places that guide lists. Node
+does not look at a live cluster, stored versions or admission behaviour. Of
+component configuration it reads only the places that guide lists, those flags
+and the reviewed Prometheus configuration keys in a mounted `prometheus.yml`
+([what is not checked](cli/docs/scan.md#what-is-not-checked)). Node
 version skew is not observed: `scan` applies the kubelet version-skew policy
 only to the kubelet versions you declare with `--kubelet-version-min` (see
 [declared kubelet versions](cli/docs/scan.md#declared-kubelet-versions)), and
@@ -975,7 +991,7 @@ that proves it.
   [upstream contribution guide](cli/docs/upstream-contributions.md).
 - Propose a rule with the [rule contribution guide](cli/docs/contributing-rules.md).
 
-Every contribution is reviewed by a maintainer before it becomes a rule. Never include customer
+Every contribution is checked in our own process, mostly by automated programs, and a maintainer decides whether it becomes a rule. Never include customer
 configuration, cluster snapshots, or credentials. See
 [CONTRIBUTING.md](CONTRIBUTING.md) for build and test requirements.
 Contributors sign the [Contributor License Agreement](CLA.md) once; the CLA

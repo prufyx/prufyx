@@ -246,6 +246,9 @@ type helmChartRun struct {
 	universe  cncfprepare.HelmUniverse
 	excluded  map[string]bool
 	rootGaps  map[scanreport.GapKey]scanreport.Gap
+	// valuesChecked is true once a rule that reads the values set decided
+	// (PASS or BLOCKED) over values that were read.
+	valuesChecked bool
 }
 
 // valuesFact returns the values-path set fact of the declared chart: the
@@ -327,7 +330,7 @@ func (r *helmChartRun) evaluate(from, to string) error {
 	counts := omissionCounts(r.workspace.Omissions)
 	for _, key := range []scanreport.GapKey{scanreport.GapDocumentsTemplated, scanreport.GapDocumentsLists, scanreport.GapDocumentsFiles, scanreport.GapDocumentsShape} {
 		if counts[key] > 0 {
-			r.rootGap(key, counts[key])
+			r.rootGap(key, omissionArgs(key, counts[key], r.workspace.Omissions)...)
 		}
 	}
 
@@ -480,6 +483,8 @@ func (r *helmChartRun) hop(hop upgradepath.Hop, chart *scanreport.PathChart, onl
 
 	blocked, applicable := false, 0
 	overlapping := map[string]bool{}
+	// named holds the sentences of withheld passes already given as a gap.
+	named := map[string]bool{}
 	for _, rule := range r.rules {
 		if rule.Chart == nil || *rule.Chart != r.decl.chart || rule.Scope.Component != r.component || !hop.Overlaps(rule.Scope.Transition) {
 			continue
@@ -516,6 +521,9 @@ func (r *helmChartRun) hop(hop upgradepath.Hop, chart *scanreport.PathChart, onl
 			result.Reasons = append(result.Reasons, r.gap(&ref, scanreport.GapRuleNeedsOtherEvidence, rule.Scope.ID, r.slug))
 			continue
 		}
+		if (claim.Status == "PASS" || claim.Status == "BLOCKED") && len(rule.Facts) > 0 && prepared.PathsRead > 0 {
+			r.valuesChecked = true
+		}
 		switch claim.Status {
 		case "BLOCKED":
 			blocked = true
@@ -523,10 +531,15 @@ func (r *helmChartRun) hop(hop upgradepath.Hop, chart *scanreport.PathChart, onl
 		case "PASS":
 			r.report.Passes = append(r.report.Passes, scanreport.Pass{RuleID: rule.Scope.ID, Component: r.slug, Hop: ref})
 		case "UNKNOWN":
-			if constraintengine.OrderLimitWithheld(claim) {
-				result.Reasons = append(result.Reasons, r.gap(&ref, scanreport.GapUpgradeOrderLimit, claim.NextAction))
+			if !constraintengine.OrderLimitWithheld(claim) {
+				result.Reasons = append(result.Reasons, r.unknown(rule, claim, prepared, ref)...)
+				break
 			}
-			result.Reasons = append(result.Reasons, r.unknown(rule, claim, prepared, ref)...)
+			// The rule would pass: the limit or open matter is what is said.
+			if !named[claim.NextAction] {
+				named[claim.NextAction] = true
+				result.Reasons = append(result.Reasons, r.gap(&ref, withheldGap(claim.NextAction), claim.NextAction))
+			}
 		case constraintengine.StatusNoKnownIssue:
 			result.Reasons = append(result.Reasons, r.gap(&ref, scanreport.GapRuleNoKnownIssue, rule.Scope.ID, rule.Basis))
 		default:

@@ -4,6 +4,8 @@ package scanrun
 
 import (
 	"github.com/prufyx/prufyx/cli/internal/cncfcheck"
+	"github.com/prufyx/prufyx/cli/internal/constraintengine"
+	"github.com/prufyx/prufyx/cli/internal/projectcheck"
 	"github.com/prufyx/prufyx/cli/internal/scanlisted"
 	"github.com/prufyx/prufyx/cli/internal/scanreport"
 )
@@ -39,6 +41,28 @@ func addSetAside(report *scanreport.Report, u UnknownComponent) {
 		key = scanreport.GapNoScanKnowledgeProjectCheck
 	}
 	report.Gaps = append(report.Gaps, scanreport.NewGap(u.Component, nil, key, u.Component, spanOf(u)))
+	// The missing knowledge says nothing about the order of versions. When
+	// the project has an upgrade order limit that the asked step does not
+	// keep, the limit is named too, as check project names it.
+	if why, broken := setAsideOrderLimit(u); broken {
+		report.Gaps = append(report.Gaps, scanreport.NewGap(u.Component, nil, scanreport.GapUpgradeOrderLimit, why))
+	}
+}
+
+// setAsideOrderLimit asks the list of upgrade order limits about the step a
+// component set aside was asked for, from and to as the call gave them. It
+// asks only for a project whose identity the project check holds, and only
+// when both versions are plain versions of the project (a chart version is not
+// the version a limit is about).
+func setAsideOrderLimit(u UnknownComponent) (string, bool) {
+	if u.current == "" || u.target == "" || u.chart != "" {
+		return "", false
+	}
+	component, err := projectcheck.Component(u.Component)
+	if err != nil {
+		return "", false
+	}
+	return constraintengine.UpgradeOrderLimit(component, u.current, u.target)
 }
 
 // noKnowledgeNext rewrites the next step of a custom resource whose owner scan

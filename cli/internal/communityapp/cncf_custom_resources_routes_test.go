@@ -45,8 +45,9 @@ func crdRouteEntry(now time.Time) map[string]any {
 // the shipped line attestations of Strimzi lines, which list them) replaced
 // by the test-only custom-resource rule, at the pack level of what remains:
 // the set-rule level, or the line attestation level while another
-// project's line attestation remains.
-func crdRoutePack(t *testing.T, now time.Time) []byte {
+// project's line attestation remains. from and to are the pair of the
+// test-only rule.
+func crdRoutePack(t *testing.T, now time.Time, from, to string) []byte {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join("..", "cncfcheck", "data", "rules.json"))
 	if err != nil {
@@ -58,7 +59,10 @@ func crdRoutePack(t *testing.T, now time.Time) []byte {
 	if err := decoder.Decode(&pack); err != nil {
 		t.Fatal(err)
 	}
-	entries := []any{crdRouteEntry(now)}
+	entry := crdRouteEntry(now)
+	subject := entry["rule"].(map[string]any)["subject"].(map[string]any)
+	subject["from"], subject["to"] = from, to
+	entries := []any{entry}
 	for _, item := range pack["entries"].([]any) {
 		rule := item.(map[string]any)["rule"].(map[string]any)
 		// A release-note removal rule (crossing-only set rule) needs a
@@ -105,13 +109,34 @@ const crdRouteInput = `{"schema":"prufyx.io/operator-declared-constraint-input/v
 
 // TestExternalGenericInputNeverPassesCustomResourceRules: with a selected
 // signed store whose Strimzi rule reads the custom-resource version set,
-// the generic caller-input route passes the rule but exits 11, never 0,
-// both for the current check and for its historical replay, and the human
-// output says why.
+// the generic caller-input route exits 11, never 0, both for the current
+// check and for its historical replay, and the human output says why. On a
+// pair with no open matter the rule itself passes; on the step into 1.0.0
+// the pass is withheld and the claim says what is not checked.
 func TestExternalGenericInputNeverPassesCustomResourceRules(t *testing.T) {
 	t.Parallel()
+	for name, pair := range map[string]struct {
+		from, to string
+		open     bool
+	}{
+		"rule passes":            {"1.0.0", "1.1.0", false},
+		"pass withheld at 1.0.0": {"0.51.0", "1.0.0", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			testExternalGenericCustomResourceRoute(t, pair.from, pair.to, pair.open)
+		})
+	}
+}
+
+// crdRouteInputFor moves crdRouteInput to the step from -> to.
+func crdRouteInputFor(from, to string) string {
+	return strings.NewReplacer(`"version":"0.51.0"`, `"version":"`+from+`"`, `"version":"1.0.0"`, `"version":"`+to+`"`).Replace(crdRouteInput)
+}
+
+func testExternalGenericCustomResourceRoute(t *testing.T, from, to string, open bool) {
 	now := time.Now().UTC().Truncate(time.Second)
-	bundle, err := cncfcheck.ExportExternalBundleFromPack(crdRoutePack(t, now), "9")
+	bundle, err := cncfcheck.ExportExternalBundleFromPack(crdRoutePack(t, now, from, to), "9")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,17 +160,21 @@ func TestExternalGenericInputNeverPassesCustomResourceRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	inputRaw := []byte(crdRouteInput)
+	inputRaw := []byte(crdRouteInputFor(from, to))
 	input := writeCNCFFile(t, "input.json", inputRaw, 0o600)
 	args := func(extra ...string) []string {
 		return append([]string{"check", "cncf", "--project", "strimzi", "--input", input, "--input-digest", cncfDigest(inputRaw), "--knowledge-db", store, "--knowledge-revision", "9", "--knowledge-bundle-digest", cncfDigest(bundle), "--knowledge-trust-receipt-digest", receipt.TrustReceiptDigest}, extra...)
 	}
 	code, original, stderr := runCNCFCLI(t, args("--format", "json")...)
-	if code != ExitUnknown || stderr != "" || strings.Count(original, `"status":"PASS"`) != 1 || strings.Contains(original, `"status":"UNKNOWN"`) || !strings.Contains(original, `"knowledgeOrigin":"external_declared"`) {
+	passes, unknowns, word := 1, 0, "PASS"
+	if open {
+		passes, unknowns, word = 0, 1, "status.storedVersions is not checked"
+	}
+	if code != ExitUnknown || stderr != "" || strings.Count(original, `"status":"PASS"`) != passes || strings.Count(original, `"status":"UNKNOWN"`) != unknowns || strings.Contains(original, "status.storedVersions") != open || !strings.Contains(original, `"knowledgeOrigin":"external_declared"`) {
 		t.Fatalf("external json code=%d stdout=%q stderr=%q", code, original, stderr)
 	}
 	code, human, stderr := runCNCFCLI(t, args()...)
-	if code != ExitUnknown || stderr != "" || !strings.Contains(human, customResourceScopeLine) || !strings.Contains(human, "PASS") {
+	if code != ExitUnknown || stderr != "" || !strings.Contains(human, customResourceScopeLine) || !strings.Contains(human, word) {
 		t.Fatalf("external human code=%d stdout=%q stderr=%q", code, human, stderr)
 	}
 	report := writeCNCFFile(t, "report.json", []byte(original), 0o600)

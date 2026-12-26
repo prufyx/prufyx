@@ -181,7 +181,7 @@ func TestScanBlockerNeedingUnreadableDocumentStaysUnknown(t *testing.T) {
 
 	// The removed version is only in the templated document.
 	for name, chart := range map[string]string{
-		"templated name":        "apiVersion: batch/v1beta1\nkind: CronJob\nmetadata: {name: '{{ .Release.Name }}'}\n",
+		"templated kind":        "apiVersion: batch/v1beta1\nkind: '{{ .Values.kind }}'\nmetadata: {name: nightly}\n",
 		"unparseable template":  "apiVersion: batch/v1beta1\nkind: CronJob\nmetadata:\n  name: {{ .Release.Name }}\n",
 		"templated api version": "apiVersion: '{{ .Values.cronjobAPI }}'\nkind: CronJob\nmetadata: {name: nightly}\n",
 	} {
@@ -193,6 +193,16 @@ func TestScanBlockerNeedingUnreadableDocumentStaysUnknown(t *testing.T) {
 			}
 		})
 	}
+
+	// With a literal apiVersion and kind the removed version is established,
+	// and nothing else of the document is: the gap stays.
+	t.Run("literal apiVersion and kind", func(t *testing.T) {
+		chart := "apiVersion: batch/v1beta1\nkind: CronJob\nmetadata: {name: '{{ .Release.Name }}'}\n"
+		result := scanDir(t, knowledge, map[string]string{"applyset.yaml": cronjobV1, "chart.yaml": chart}, "1.30.4")
+		if result.Exit != scanreport.ExitBlocked || len(result.Report.Findings) != 1 || result.Report.Findings[0].RuleID != cronjobRuleID || !gapNamed(result.Report, "DOCUMENTS_TEMPLATED") {
+			t.Fatalf("exit %d findings %+v gaps %v", result.Exit, result.Report.Findings, gapReasons(result.Report))
+		}
+	})
 
 	// A rule that blocks the readable CronJob only when no PodSecurityPolicy
 	// at a removed version is present needs every document: the absence is
@@ -245,9 +255,40 @@ func TestScanFlowControlBlockerNotHidden(t *testing.T) {
 	if with.Exit != scanreport.ExitBlocked || !reflect.DeepEqual(with.Report.Findings, alone.Report.Findings) || !gapNamed(with.Report, "DOCUMENTS_TEMPLATED") {
 		t.Fatalf("with a template: exit %d findings %+v gaps %v", with.Exit, with.Report.Findings, gapReasons(with.Report))
 	}
-	only := run(map[string]string{"flow.yaml": "apiVersion: flowcontrol.apiserver.k8s.io/v1\nkind: FlowSchema\nmetadata: {name: exempt}\n", "chart.yaml": "apiVersion: flowcontrol.apiserver.k8s.io/v1beta3\nkind: FlowSchema\nmetadata: {name: '{{ x }}'}\n"})
+	served := "apiVersion: flowcontrol.apiserver.k8s.io/v1\nkind: FlowSchema\nmetadata: {name: exempt}\n"
+	only := run(map[string]string{"flow.yaml": served, "chart.yaml": "apiVersion: flowcontrol.apiserver.k8s.io/v1beta3\nkind: '{{ x }}'\nmetadata: {name: s}\n"})
 	if only.Exit != scanreport.ExitUnknown || len(only.Report.Findings) != 0 {
-		t.Fatalf("removed version only in the template: exit %d findings %+v", only.Exit, only.Report.Findings)
+		t.Fatalf("removed version only in the template, kind not literal: exit %d findings %+v", only.Exit, only.Report.Findings)
+	}
+	literal := run(map[string]string{"flow.yaml": served, "chart.yaml": "apiVersion: flowcontrol.apiserver.k8s.io/v1beta3\nkind: FlowSchema\nmetadata: {name: '{{ x }}'}\n"})
+	if literal.Exit != scanreport.ExitBlocked || len(literal.Report.Findings) != 1 {
+		t.Fatalf("removed version only in the template, literal: exit %d findings %+v", literal.Exit, literal.Report.Findings)
+	}
+	// A dropped document at an unreviewed version must not hide the removed
+	// version that a read document is at.
+	beside := run(map[string]string{"flow.yaml": flowSchema, "chart.yaml": "apiVersion: flowcontrol.apiserver.k8s.io/v1beta2\nkind: FlowSchema\nmetadata: {name: '{{ x }}'}\n"})
+	if beside.Exit != scanreport.ExitBlocked || !reflect.DeepEqual(beside.Report.Findings, alone.Report.Findings) {
+		t.Fatalf("read removed version beside an unreviewed one in a template: exit %d findings %+v gaps %v", beside.Exit, beside.Report.Findings, gapReasons(beside.Report))
+	}
+}
+
+// TestScanRemovedBlockerBesideUnreviewedTemplate: the same for the removals
+// outside flow control.
+func TestScanRemovedBlockerBesideUnreviewedTemplate(t *testing.T) {
+	knowledge := newKnowledge(t, knowledgeOptions{lines: allLines, policy: "current"})
+	cronJob := "apiVersion: batch/v1beta1\nkind: CronJob\nmetadata: {name: nightly}\n"
+	run := func(contents map[string]string) Result {
+		var result Result
+		dir, _ := files(t, contents)
+		inDir(t, dir, func() {
+			result = mustScan(t, knowledge, args([]string{"."}, "--from", "kubernetes=1.24.0", "--to", "kubernetes=1.25.0")...)
+		})
+		return result
+	}
+	alone := run(map[string]string{"cron.yaml": cronJob})
+	beside := run(map[string]string{"cron.yaml": cronJob, "chart.yaml": "apiVersion: batch/v2alpha1\nkind: CronJob\nmetadata: {name: '{{ x }}'}\n"})
+	if alone.Exit != scanreport.ExitBlocked || beside.Exit != scanreport.ExitBlocked || !reflect.DeepEqual(beside.Report.Findings, alone.Report.Findings) {
+		t.Fatalf("alone: exit %d findings %+v; beside: exit %d findings %+v gaps %v", alone.Exit, alone.Report.Findings, beside.Exit, beside.Report.Findings, gapReasons(beside.Report))
 	}
 }
 
@@ -509,6 +550,12 @@ func TestScanWitnessMustBeRenderedUnconditionally(t *testing.T) {
 			"legacy/templates/cronjob.yaml": cron,
 		}, false},
 		"test hook as a YAML list": {map[string]string{"cron.yaml": "apiVersion: batch/v1beta1\nkind: CronJob\nmetadata:\n  name: legacy\n  annotations:\n    helm.sh/hook: [pre-install, test]\n", "chart.yaml": templated}, false},
+		"partly read document in a conditional subchart": {map[string]string{
+			"Chart.yaml":                           "apiVersion: v2\nname: app\nversion: 1.0.0\ndependencies:\n- name: legacy\n  version: 1.0.0\n  condition: legacy.enabled\n",
+			"charts/legacy/Chart.yaml":             "apiVersion: v2\nname: legacy\nversion: 1.0.0\n",
+			"charts/legacy/templates/cronjob.yaml": "apiVersion: batch/v1beta1\nkind: CronJob\nmetadata: {name: '{{ x }}'}\n",
+		}, false},
+		"partly read test hook": {map[string]string{"cron.yaml": "apiVersion: batch/v1beta1\nkind: CronJob\nmetadata:\n  name: '{{ x }}'\n  annotations: {helm.sh/hook: test}\n"}, false},
 		// Rendered unconditionally: still a blocker.
 		"action closed within the templated document": {map[string]string{"chart.yaml": cron + "---\napiVersion: v1\nkind: ConfigMap\nmetadata: {name: a}\ndata:\n  x: |\n    {{- if .Values.on }}on{{- else }}off{{- end }}\n"}, true},
 		"open action in another file":                 {map[string]string{"cron.yaml": cron, "chart.yaml": "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: a}\ndata: {x: \"{{- if .Values.legacy }}\"}\n"}, true},

@@ -83,6 +83,23 @@ type Omission struct {
 	// open and close within one value. Such an action can span the other
 	// documents of the same file, so they may not be rendered at all.
 	OpenAction bool
+	// Where is set on a TEMPLATED omission: the kind, the field path and the
+	// line of the first template or variable syntax that keeps the document
+	// unread. It holds no value. A map key is written only when it looks like a
+	// field name, and no key under data, stringData, binaryData, annotations,
+	// labels, matchLabels or nodeSelector is written; other maps whose keys the
+	// author chooses are not told apart from fields.
+	Where string
+	// APIVersion and Kind are those of a document omitted as TEMPLATED, set
+	// only when both are literal strings. Objects holds the objects such a
+	// document declares with literal apiVersion and kind (each carries nothing
+	// else of the document), and WholeLiteral says that is all of them.
+	APIVersion, Kind string
+	Objects          []Document
+	WholeLiteral     bool
+	// CommentAction is set when the file holds a template control action in a
+	// comment.
+	CommentAction bool
 }
 
 // Workspace is the decoded content of one file (Decode) or of every input
@@ -111,6 +128,9 @@ type Workspace struct {
 	// Digest is sha256 over the sorted file digests.
 	Digest  string
 	Notices []string
+	// keepText holds, while one top-level value is added, the answer of the
+	// rendered mode for it.
+	keepText bool
 }
 
 // ErrDecode reports bytes that are not valid or not within bounds.
@@ -146,6 +166,18 @@ func Decode(display string, raw []byte) (Workspace, error) {
 	return workspace, nil
 }
 
+// DecodeRendered is Decode for the output of a renderer: braces and `${` inside
+// a string do not by themselves make a document unrendered (see rendered.go),
+// and aliases are written out within bounds (see aliases.go).
+// Scanning a user's files does not use it.
+func DecodeRendered(display string, raw []byte) (Workspace, error) {
+	workspace, err := decodeFile(display, raw, decodeOptions{rendered: true})
+	if err != nil {
+		return Workspace{}, RenderedRefusal(err)
+	}
+	return workspace, nil
+}
+
 // decodeFile is Decode with caller-chosen document and node budgets. A bound
 // that is exceeded is returned as a limitReached error.
 func decodeFile(display string, raw []byte, bounds decodeOptions) (Workspace, error) {
@@ -168,7 +200,7 @@ func decodeFile(display string, raw []byte, bounds decodeOptions) (Workspace, er
 		// duplicate key) is never blamed on template syntax: it is reported
 		// as undecodable.
 		if !errors.Is(err, errStructure) && hasTemplateSyntax(string(raw)) {
-			return Workspace{Omissions: []Omission{{Source: Source{Display: display, Digest: digest, Item: -1}, Reason: ReasonUnparseable}}}, nil
+			return Workspace{Omissions: []Omission{{Source: Source{Display: display, Digest: digest, Item: -1}, Reason: ReasonUnparseable, Where: "a file that does not parse as YAML"}}}, nil
 		}
 		var named refusal
 		if errors.As(err, &named) {
@@ -182,8 +214,15 @@ func decodeFile(display string, raw []byte, bounds decodeOptions) (Workspace, er
 		var itemLines []int
 		if index < len(lines) {
 			source.Line, itemLines = lines[index].root, lines[index].items
+			workspace.keepText = lines[index].keepText
 		}
 		workspace.add(source, value, nil, "", "", itemLines)
+		workspace.keepText = false
+	}
+	if commentActionRE.Match(raw) {
+		for index := range workspace.Omissions {
+			workspace.Omissions[index].CommentAction = true
+		}
 	}
 	return workspace, nil
 }
@@ -197,6 +236,11 @@ func (w *Workspace) add(source Source, value any, listMetadata any, listAPI, ite
 	}
 	object, ok := value.(map[string]any)
 	if !ok {
+		// A document that is only template text may render to any object.
+		if valueHasTemplateSyntax(value) {
+			omit(ReasonTemplated)
+			return
+		}
 		omit(ReasonNotKubernetesShaped)
 		return
 	}
@@ -210,12 +254,28 @@ func (w *Workspace) add(source Source, value any, listMetadata any, listAPI, ite
 		api, kind, apiOK, kindOK = listAPI, itemKind, true, true
 		object["apiVersion"], object["kind"] = api, kind
 	}
-	templated := objectHasTemplateSyntax(object, api, kind)
+	// keepText is set only for rendered text whose markers all stand where
+	// rendered text can hold them.
+	var where string
+	var templated bool
+	if !w.keepText {
+		where, templated = unresolvedSyntax(object, api, kind)
+	}
 	if kind == "Secret" {
 		stripSecret(object)
 	}
 	if !apiOK || !kindOK || api == "" || kind == "" {
-		omit(ReasonNotKubernetesShaped)
+		// Template syntax in a document that declares apiVersion or kind, or
+		// in a key that may render to one, leaves it a template not read. A
+		// Chart.yaml or kustomization declares an apiVersion of its own.
+		_, declaresAPI := object["apiVersion"]
+		_, declaresKind := object["kind"]
+		declaresObject := declaresKind || !auxiliaryName(source.Display) && (declaresAPI || templatedKey(object))
+		if templated && declaresObject {
+			omit(ReasonTemplated)
+		} else {
+			omit(ReasonNotKubernetesShaped)
+		}
 		w.retainAuxiliary(source, object, api, kind, templated)
 		if source.Item < 0 && HasSOPSMetadata(object) {
 			w.Encrypted = append(w.Encrypted, source)
@@ -224,6 +284,17 @@ func (w *Workspace) add(source Source, value any, listMetadata any, listAPI, ite
 	}
 	if templated {
 		omit(ReasonTemplated)
+		omission := &w.Omissions[len(w.Omissions)-1]
+		if source.Line > 0 {
+			where += " (line " + strconv.Itoa(source.Line) + ")"
+		}
+		omission.Where = where
+		if literalAPI, ok := literalString(api); ok {
+			if literalKind, ok := literalString(kind); ok && !templatedKey(object) {
+				omission.APIVersion, omission.Kind = literalAPI, literalKind
+			}
+		}
+		omission.Objects, omission.WholeLiteral = literalObjects(source, object, itemLines)
 		return
 	}
 	_, hasItems := object["items"]
@@ -322,165 +393,6 @@ func valueHasOpenAction(value any) bool {
 			if valueHasOpenAction(child) {
 				return true
 			}
-		}
-	}
-	return false
-}
-
-// promTemplateRE matches one whole Prometheus alert template action that
-// starts from a rule variable, for example {{ $labels.instance }} or
-// {{ $value | humanize }}. The pipeline is checked by promPipelineOK.
-var promTemplateRE = regexp.MustCompile(`\{\{-?\s*(\$(?:labels|value|externalLabels|externalURL)\b[\w$.|"%:,() \t-]*?)\s*-?\}\}`)
-
-// promVariableRE is the first pipeline element: a rule variable and fields.
-var promVariableRE = regexp.MustCompile(`^\$(?:labels|value|externalLabels|externalURL)(?:\.\w+)*$`)
-
-// promFunctions are the template functions valid in alert templates that
-// this exception admits after a pipe. Functions that exist only in Helm are
-// absent, so they are still reported.
-var promFunctions = map[string]bool{
-	"humanize": true, "humanize1024": true, "humanizeDuration": true,
-	"humanizePercentage": true, "humanizeTimestamp": true, "title": true,
-	"toUpper": true, "toLower": true, "printf": true, "reReplaceAll": true,
-}
-
-// promArgRE is one function argument: a number or a double-quoted string.
-var promArgRE = regexp.MustCompile(`^(?:-?[0-9.]+|"[\w %:.,-]*")$`)
-
-// promPipelineOK reports whether the pipeline is a rule variable followed
-// only by allowed functions with literal arguments.
-func promPipelineOK(pipeline string) bool {
-	parts := strings.Split(pipeline, "|")
-	if !promVariableRE.MatchString(strings.TrimSpace(parts[0])) {
-		return false
-	}
-	for _, part := range parts[1:] {
-		fields := strings.Fields(part)
-		if len(fields) == 0 || !promFunctions[fields[0]] {
-			return false
-		}
-		for _, arg := range fields[1:] {
-			if !promArgRE.MatchString(arg) {
-				return false
-			}
-		}
-	}
-	return true
-}
-
-// promAnnotationValue reports whether text holds template syntax only as
-// Prometheus alert template actions on the rule variables.
-func promAnnotationValue(text string) bool {
-	for _, match := range promTemplateRE.FindAllStringSubmatch(text, -1) {
-		if !promPipelineOK(match[1]) {
-			return false
-		}
-	}
-	return !hasTemplateSyntax(promTemplateRE.ReplaceAllString(text, ""))
-}
-
-// objectHasTemplateSyntax is valueHasTemplateSyntax with one exception: the
-// string values of a PrometheusRule rule's annotations and labels may hold
-// Prometheus alert templates, which are evaluated by Prometheus, not Helm.
-// Keys, every other field and any other kind are checked in full.
-func objectHasTemplateSyntax(object map[string]any, api, kind string) bool {
-	if kind == "CustomResourceDefinition" && strings.HasPrefix(api, "apiextensions.k8s.io/") {
-		return crdHasTemplateSyntax(object)
-	}
-	if kind != "PrometheusRule" || !strings.HasPrefix(api, "monitoring.coreos.com/") {
-		return valueHasTemplateSyntax(object)
-	}
-	for key, child := range object {
-		if hasTemplateSyntax(key) {
-			return true
-		}
-		if key != "spec" {
-			if valueHasTemplateSyntax(child) {
-				return true
-			}
-			continue
-		}
-		spec, ok := child.(map[string]any)
-		if !ok {
-			if valueHasTemplateSyntax(child) {
-				return true
-			}
-			continue
-		}
-		if specHasTemplateSyntax(spec) {
-			return true
-		}
-	}
-	return false
-}
-
-func specHasTemplateSyntax(spec map[string]any) bool {
-	for key, child := range spec {
-		if hasTemplateSyntax(key) {
-			return true
-		}
-		groups, ok := child.([]any)
-		if key != "groups" || !ok {
-			if valueHasTemplateSyntax(child) {
-				return true
-			}
-			continue
-		}
-		for _, group := range groups {
-			g, ok := group.(map[string]any)
-			if !ok {
-				if valueHasTemplateSyntax(group) {
-					return true
-				}
-				continue
-			}
-			for gk, gv := range g {
-				rules, ok := gv.([]any)
-				if hasTemplateSyntax(gk) || gk != "rules" || !ok {
-					if hasTemplateSyntax(gk) || valueHasTemplateSyntax(gv) {
-						return true
-					}
-					continue
-				}
-				for _, rule := range rules {
-					if ruleHasTemplateSyntax(rule) {
-						return true
-					}
-				}
-			}
-		}
-	}
-	return false
-}
-
-func ruleHasTemplateSyntax(rule any) bool {
-	r, ok := rule.(map[string]any)
-	if !ok {
-		return valueHasTemplateSyntax(rule)
-	}
-	for key, child := range r {
-		if hasTemplateSyntax(key) {
-			return true
-		}
-		if key == "annotations" || key == "labels" {
-			if m, ok := child.(map[string]any); ok {
-				for mk, mv := range m {
-					if hasTemplateSyntax(mk) {
-						return true
-					}
-					if s, ok := mv.(string); ok {
-						if !promAnnotationValue(s) {
-							return true
-						}
-					} else if valueHasTemplateSyntax(mv) {
-						return true
-					}
-				}
-				continue
-			}
-		}
-		if valueHasTemplateSyntax(child) {
-			return true
 		}
 	}
 	return false

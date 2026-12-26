@@ -107,10 +107,32 @@ It can be a blocked or undecided scan; the report headline shows which.
   input. `scan` lists every cause under `NOT CHECKED`; `check` prints each
   undecided rule with a `to decide:` action (the reason code is behind `-v`).
   A step that breaks an upstream upgrade order limit in
-  [our list](../../scripts/qa-auto/source_floors.json), goes back to an older
+  [our list](../internal/constraintengine/order_limits_data.go), goes back to an older
   release of a listed project, or names a version that its list of releases does
   not hold, is never a PASS; the action names the limit and its source. For a
-  project without a limit in the list, the order of versions is not checked.
+  project without a limit in the list, the order of versions is not checked. The
+  list includes the oldest source upstream names for etcd 3.6 and 3.7, Harbor
+  2.15 and 2.16, Contour 1.20 and 1.24, and Ceph 18.2, 19.2 and 20.2.
+  A step on which a failure is known that no rule reads is never a PASS either,
+  and where a rule would have passed it, the action says `upgrade not confirmed`
+  with its source:
+  - Volcano into 1.14 or 1.15, and KubeMod into 0.19: applying the release
+    manifests over an older install can fail on a Job that cannot be changed.
+  - Strimzi into 1.0: `status.storedVersions` is not checked, and 1.0.0 removes
+    a version that earlier releases stored.
+  - KEDA into 2.18: the `type` setting of the cpu and memory scaler triggers is
+    refused from 2.18.0 (use `metricType`), and no check reads the triggers. A
+    rule that would pass such a step says this, also where no trigger uses the
+    setting. Where no rule would pass it (for example `check cncf` from 2.17 to
+    2.18, or a chart step with no chart rule), the answer may not name it. A
+    step of the `keda` chart from `https://kedacore.github.io/charts` is read by
+    the chart versions, whose minor line is that of KEDA.
+
+  A chart version is not the release such a matter is about, so for a component
+  in this list a chart rule that would pass reads UNKNOWN, whatever the chart
+  versions are. The `keda` chart above is the one exception.
+
+  This is a short list of what was seen, not a check of every project.
 - **Does not mean:** the upgrade is fine, and does not mean it is broken. It
   means the evidence did not decide, so the answer is "do not assume".
 - **Do:** read the `to decide:` line or the `NOT CHECKED` entries. Add a missing

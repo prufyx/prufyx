@@ -929,8 +929,7 @@ func (r Report) HasPreReleaseInput() bool {
 
 // EvidenceBasisLine is the one-line human statement of how the claim's rule
 // was produced and, for a basis that limits it, what the rule may decide.
-// It is presentation only. An absent basis means a maintainer reviewed the
-// rule.
+// It is presentation only. An absent basis counts as reviewed.
 func (c Claim) EvidenceBasisLine() string {
 	switch EffectiveBasis(c.EvidenceBasis) {
 	case BasisMechanical:
@@ -944,5 +943,5 @@ func (c Claim) EvidenceBasisLine() string {
 	case BasisLead:
 		return "evidence basis: one unverified model reading; never blocks or passes"
 	}
-	return "evidence basis: reviewed by maintainer"
+	return "evidence basis: reviewed (checked in our own process, mostly by automated programs)"
 }

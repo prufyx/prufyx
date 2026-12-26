@@ -62,6 +62,10 @@ and provenance are behind `-v`.
   bug.** Prufyx never claims a scoped PASS from missing evidence, and it never
   claims a whole-upgrade PASS from a set of scoped PASS results.
 
+The word `reviewed` in this output and on these pages is the name of an evidence
+basis: the cited source of the rule was checked in our own process, mostly by
+automated programs. It does not say that a person read the rule.
+
 [verdicts.md](verdicts.md) has the full page: what each answer means, what it
 does not mean, and what to do.
 
@@ -122,8 +126,8 @@ saved report (`--replay-report`) and runs with `--knowledge-db` keep their
 recorded time and get no warning.
 
 Example commands in these docs pin `--now`. The embedded knowledge has a first
-and a last day. For the beta.3 build the examples answer as printed with a
-pinned time after 2026-12-24 and before 2027-01-25 (`prufyx db status` names
+and a last day. For the beta.4 build the examples answer as printed with a
+pinned time after 2026-12-24 and before 2027-01-26 (`prufyx db status` names
 the end). Outside that window an answer may differ or be UNKNOWN. Without
 `--now` the time of the run is used. Change the date in an example to a time
 inside the window, or drop `--now` where the command allows it.

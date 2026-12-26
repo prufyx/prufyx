@@ -27,7 +27,7 @@
 | kubernetes | it is not declared that these manifests are applied to the target kubernetes API | if they are, add targetApplyRequired: true to prufyx.yaml or pass --target-api-apply-required |
 | kubernetes | the kubernetes distribution is not declared | for upstream builds, add distribution: official\_upstream to prufyx.yaml or pass --distribution official\_upstream |
 | kubernetes | the kubernetes manifests are not declared to be the complete set you apply | if they are, add resourceScopeComplete: true to prufyx.yaml or pass --resource-scope-complete |
-| kubernetes | 1 document(s) contain unrendered templates | render them (for example with helm template) and scan the output |
+| kubernetes | 1 document(s) may hold unrendered templates or unresolved variables; first: ConfigMap metadata.name (line 1) | render them (for example with helm template, after any variable substitution) and scan the output; if they are already rendered, check those documents by hand |
 | kubernetes 1.24.17 -> 1.25 | the kubelet version skew of this step is not checked: the lowest kubelet version is not declared | add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true |
 | kubernetes 1.25 -> 1.26 | the kubelet version skew of this step is not checked: the lowest kubelet version is not declared | add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true |
 | kubernetes 1.26 -> 1.27 | the kubelet version skew of this step is not checked: the lowest kubelet version is not declared | add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true |
@@ -35,6 +35,12 @@
 | kubernetes 1.27 -> 1.28 | no review confirms that the removed-API rules for kubernetes 1.28 name every API that line removes | check the kubernetes 1.28 release notes for other removed APIs by hand, or request a line review |
 | kubernetes 1.28 -> 1.29 | the kubelet version skew of this step is not checked: the lowest kubelet version is not declared | add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true |
 | kubernetes 1.29 -> 1.30.4 | the kubelet version skew of this step is not checked: the lowest kubelet version is not declared | add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true |
+
+## DOCUMENTS NOT READ IN FULL (1)
+
+| Where | Object | What |
+| --- | --- | --- |
+| sha256:d1f97aec87d2:1 | v1 ConfigMap | partly read: removed-API check only; render it (for example with helm template) and scan the output |
 
 ## ONE-WAY CHANGES (1)
 

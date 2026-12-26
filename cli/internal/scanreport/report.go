@@ -14,6 +14,7 @@ package scanreport
 import (
 	"cmp"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 
@@ -113,9 +114,18 @@ type Summary struct {
 	// DocumentsAllowlistSkipped counts directory entries skipped by name
 	// because they cannot carry a Kubernetes object; they are not gaps.
 	DocumentsAllowlistSkipped int `json:"documentsAllowlistSkipped,omitempty"`
-	Notices                   int `json:"notices"`
-	Leads                     int `json:"leads"`
-	Unsupported               int `json:"unsupported"`
+	// UnrenderedDocuments counts the documents and files dropped for template
+	// syntax that no check read; they keep exit 11 under --fail-on blocked.
+	// Partly read ones (Omitted.PartlyRead) are not counted. Every template
+	// drop, counted or not, keeps the verdict from PASS.
+	UnrenderedDocuments int `json:"unrenderedDocuments,omitempty"`
+	Notices             int `json:"notices"`
+	Leads               int `json:"leads"`
+	Unsupported         int `json:"unsupported"`
+	// NothingChecked is true on an UNKNOWN report when nothing of the input
+	// was read or checked; --fail-on blocked then keeps exit 11. The caller
+	// sets it before Finalize, which clears it on any other verdict.
+	NothingChecked bool `json:"nothingChecked,omitempty"`
 }
 
 // Component is one component named by a version declaration.
@@ -438,6 +448,40 @@ type Omitted struct {
 	Item     int    `json:"item"`
 	Line     int    `json:"line,omitempty"`
 	Reason   string `json:"reason"`
+	// APIVersion and Kind name a document dropped for template syntax, when
+	// both are literal.
+	APIVersion string `json:"apiVersion,omitempty"`
+	Kind       string `json:"kind,omitempty"`
+	// PartlyRead is true when the removed-API check read the document; nothing
+	// else of it was checked.
+	PartlyRead bool `json:"partlyRead,omitempty"`
+}
+
+// Reasons of omitted documents. The first two are template drops.
+const (
+	omittedTemplated   = "TEMPLATED"
+	omittedUnparseable = "UNPARSEABLE"
+	omittedNotShaped   = "NOT_KUBERNETES_SHAPED"
+	omittedNestedList  = "NESTED_LIST"
+	omittedListShape   = "LIST_SHAPE_UNRESOLVED"
+)
+
+// templateDropped reports a document or file dropped for template syntax.
+func templateDropped(entry Omitted) bool {
+	return entry.Reason == omittedTemplated || entry.Reason == omittedUnparseable
+}
+
+// unrendered counts the template drops that were not read. A partly read one
+// (literal apiVersion and kind, read by the removed-API check) is not counted:
+// it keeps the exit code under --fail-on blocked. It still never passes.
+func unrendered(omitted []Omitted) int {
+	n := 0
+	for _, entry := range omitted {
+		if templateDropped(entry) && !entry.PartlyRead {
+			n++
+		}
+	}
+	return n
 }
 
 // Custom resource states and typed reasons.
@@ -604,10 +648,12 @@ func Finalize(report *Report) {
 		report.Summary.Hops += len(path.Hops)
 	}
 	report.Summary.DocumentsOmitted = len(report.Omitted)
+	report.Summary.UnrenderedDocuments = unrendered(report.Omitted)
 	report.Summary.Notices = len(report.Notices)
 	report.Summary.Leads = len(report.Leads)
 	report.Summary.Unsupported = len(report.Unsupported)
 	report.Verdict = verdict(*report)
+	report.Summary.NothingChecked = report.Summary.NothingChecked && report.Verdict == VerdictUnknown
 	if report.Verdict != VerdictPass {
 		// The served list is named only where a PASS rests on it.
 		for p := range report.Paths {
@@ -624,7 +670,7 @@ func verdict(report Report) string {
 	if len(report.Findings) > 0 {
 		return VerdictBlocked
 	}
-	if len(report.Gaps) > 0 || len(report.Paths) == 0 {
+	if len(report.Gaps) > 0 || len(report.Paths) == 0 || slices.ContainsFunc(report.Omitted, templateDropped) {
 		return VerdictUnknown
 	}
 	for _, path := range report.Paths {

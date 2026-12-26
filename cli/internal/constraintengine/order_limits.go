@@ -10,8 +10,9 @@ import (
 
 // A rule reviews settings of one version pair. It says nothing about the order
 // in which a project wants its versions installed. The limits below are the
-// upstream limits the quality oracle probes (scripts/qa-auto/source_floors.json,
-// of which orderLimitData is an exact copy, held equal by a test). A
+// upstream limits in orderLimitData. A test holds that it has every limit the
+// quality oracle probes (scripts/qa-auto/source_floors.json), identical or
+// stricter; it may also hold limits of its own, each named in that test. A
 // pair that breaks one is never PASS: the claim becomes UNKNOWN. Nothing else
 // changes, so the limits can only tighten a report. A list, an entry or a
 // version this file cannot interpret counts as breaking the limit.
@@ -25,14 +26,17 @@ const (
 	orderReleaseOrder = "release-order"
 )
 
-// OrderLimitText reports whether a next action is the sentence of an upgrade
-// order limit.
-func OrderLimitText(action string) bool { return strings.HasPrefix(action, orderLimitPrefix) }
+// OrderLimitText reports whether a next action is the sentence of a limit
+// that withholds a PASS: an upgrade order limit or an open matter
+// (pass_limits.go).
+func OrderLimitText(action string) bool {
+	return strings.HasPrefix(action, orderLimitPrefix) || PassLimitText(action)
+}
 
-// OrderLimitWithheld reports whether a claim is UNKNOWN because an upgrade
-// order limit withheld its PASS. It shares its reason code with rules for
-// other transitions, so a renderer must ask this before it collapses one:
-// the sentence naming the limit and its source has to stay visible.
+// OrderLimitWithheld reports whether a claim is UNKNOWN because such a limit
+// withheld its PASS. It shares its reason code with rules for other
+// transitions, so a renderer must ask this before it collapses one: the
+// sentence naming the limit and its source has to stay visible.
 func OrderLimitWithheld(claim Claim) bool {
 	return claim.Status == "UNKNOWN" && claim.ReasonCode == orderLimitReason && OrderLimitText(claim.NextAction)
 }
@@ -59,6 +63,40 @@ var packagedOrderLimits = parseOrderLimits(orderLimitData)
 // upstream states it.
 func UpgradeOrderLimit(component, from, to string) (string, bool) {
 	return packagedOrderLimits.check(component, from, to)
+}
+
+// UpgradeOrderChecked reports whether a known upstream limit checks this step
+// and the step meets it. It is for wording only: it never changes a claim.
+func UpgradeOrderChecked(component, from, to string) bool {
+	return packagedOrderLimits.checked(component, from, to)
+}
+
+// checked is false wherever it is unsure. A floor speaks for steps into its own
+// line only, a no-skip list for sources below its bound, and the release order
+// check (publication dates) says nothing about what a step passes over.
+func (l orderLimits) checked(component, from, to string) bool {
+	if _, broken := l.check(component, from, to); broken {
+		return false
+	}
+	source, _, sourceOK := looseVersion(from)
+	target, _, targetOK := looseVersion(to)
+	if !sourceOK || !targetOK {
+		return false
+	}
+	for _, entry := range l.byComponent[component] {
+		switch entry.kind {
+		case orderNoSkip:
+			if versionOrder(source, entry.below) < 0 {
+				return true
+			}
+		case orderReleaseOrder:
+		default:
+			if target[0] == entry.line[0] && target[1] == entry.line[1] {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func parseOrderLimits(raw []byte) orderLimits {

@@ -32,10 +32,15 @@ const (
 // kubernetesRun evaluates the planned upgrade of Kubernetes for the removed
 // served API versions of the manifests.
 type kubernetesRun struct {
-	knowledge    Knowledge
-	now          time.Time
-	report       *scanreport.Report
-	workspace    intake.Workspace
+	knowledge Knowledge
+	now       time.Time
+	report    *scanreport.Report
+	workspace intake.Workspace
+	// apply is workspace with the partly read documents added: what the
+	// removed-API check reads. partly holds the dropped documents it reads in
+	// full. Nothing else is evaluated from a dropped document.
+	apply        intake.Workspace
+	partly       map[intake.Source]bool
 	component    string
 	declarations declarations
 	policy       cncfcheck.TrustPolicy
@@ -73,6 +78,10 @@ type kubernetesRun struct {
 	kubeletCompared bool
 	// kubeletRaise is the first kubelet upgrade the current path needs.
 	kubeletRaise kubeletRaise
+	// inputObjects counts the objects of the input with positive evidence of
+	// a check: named by the usable served list of the target, or matched by a
+	// removal.
+	inputObjects int
 }
 
 func (r *kubernetesRun) evaluate(from, to string) (err error) {
@@ -90,6 +99,7 @@ func (r *kubernetesRun) evaluate(from, to string) (err error) {
 	r.stepReasons = map[string][]stepReason{}
 	r.hopDigests = map[int]string{}
 	r.hopNeutral, r.wholeNeutral = map[int][]neutralRule{}, nil
+	r.addPartlyRead()
 	r.rootGaps = r.componentGaps()
 	r.kubeletAheadGap(from)
 	// Map order must not reach the report: the jump takes the first gap's
@@ -108,7 +118,7 @@ func (r *kubernetesRun) evaluate(from, to string) (err error) {
 			r.report.Gaps = append(r.report.Gaps, gap)
 		}
 	}
-	r.unresolvedSetGap(cncfprepare.KubernetesApplySetReason(r.workspace))
+	r.unresolvedSetGap(cncfprepare.KubernetesApplySetReason(r.apply))
 
 	path := scanreport.Path{Component: kubernetesSlug, From: from, To: to}
 	// entered are the release lines the planned upgrade enters; it stays
@@ -202,6 +212,31 @@ func (r *kubernetesRun) evaluate(from, to string) (err error) {
 	return nil
 }
 
+// addPartlyRead builds the apply set of the removed-API check: the documents
+// read, and the literal apiVersion and kind of the dropped ones. The omissions
+// stay. The other checks read documents of every kind at any depth
+// (removedUses), so no dropped document may be taken as checked: it keeps its
+// gap, and it never shows that something is absent. It can show a removed API.
+func (r *kubernetesRun) addPartlyRead() {
+	objects, whole := cncfprepare.PartlyRead(r.workspace)
+	r.partly = whole
+	r.apply = r.workspace
+	r.apply.Documents = append(slices.Clone(r.workspace.Documents), objects...)
+}
+
+// markPartlyRead marks, in the report, the dropped documents the removed-API
+// check read.
+func (r *kubernetesRun) markPartlyRead() {
+	for source := range r.partly {
+		for i := range r.report.Omitted {
+			omitted := &r.report.Omitted[i]
+			if omitted.File == source.Display && omitted.Document == source.Document && omitted.Item == source.Item {
+				omitted.PartlyRead = true
+			}
+		}
+	}
+}
+
 // hasFinding reports whether a Kubernetes rule blocks the upgrade.
 func (r *kubernetesRun) hasFinding() bool {
 	return slices.ContainsFunc(r.report.Findings, func(finding scanreport.Finding) bool { return finding.Component == kubernetesSlug })
@@ -249,14 +284,14 @@ func (r *kubernetesRun) componentGaps() map[scanreport.GapKey]scanreport.Gap {
 			add(key, kubernetesSlug)
 		}
 	}
-	for key, n := range omissionCounts(r.workspace.Omissions) {
-		add(key, n)
+	for key, n := range omissionCounts(r.apply.Omissions) {
+		add(key, omissionArgs(key, n, r.apply.Omissions)...)
 	}
 	if len(r.workspace.Documents) == 0 && len(r.workspace.Omissions) == 0 {
 		add(scanreport.GapDocumentsEmpty)
 	}
 	alpha, items := 0, false
-	for _, document := range r.workspace.Documents {
+	for _, document := range r.apply.Documents {
 		if alphaKubernetesAPI(document.APIVersion) {
 			alpha++
 		}
@@ -362,15 +397,18 @@ func (r *kubernetesRun) apiVersionGaps(to string, entered map[string]bool) *scan
 	for _, removal := range cncfprepare.KubernetesRemovedVersions() {
 		scanRuleLines[removal.Line] = true
 	}
-	for _, document := range r.workspace.Documents {
+	r.markPartlyRead()
+	for index, document := range r.apply.Documents {
 		group, version, found := strings.Cut(document.APIVersion, "/")
 		if !found {
 			group, version = "", document.APIVersion
 		}
+		matched := false
 		for _, removal := range removed {
 			if !removalApplies(removal, group, version, document.Kind, targetLine) {
 				continue
 			}
+			matched = true
 			switch {
 			case r.blocked[document.Source]:
 			case entered[removal.Line]:
@@ -381,7 +419,15 @@ func (r *kubernetesRun) apiVersionGaps(to string, entered map[string]bool) *scan
 			}
 			break
 		}
-		if !builtInGroup(group, servedGroups) {
+		// Positive evidence only: a removal matched the object, or the served
+		// list of the target names it. The shape of a group name shows nothing,
+		// and without a usable list an object cannot be checked. An object
+		// holding unread items is not counted, nor is a partly read document.
+		if _, holder := document.Value["items"].([]any); index < len(r.workspace.Documents) && !holder && (matched || usable && status.List.APIs[document.APIVersion+" "+document.Kind]) {
+			r.inputObjects++
+		}
+		// A partly read document gets the removed-API check only.
+		if index >= len(r.workspace.Documents) || !builtInGroup(group, servedGroups) {
 			continue
 		}
 		kubernetesObjects++
@@ -432,7 +478,7 @@ func (r *kubernetesRun) apiVersionGaps(to string, entered map[string]bool) *scan
 	// A pass over zero evaluated objects is a pass over nothing. An input
 	// with no document, or with omitted documents, already has its own gap,
 	// and an omitted document may well hold a Kubernetes object.
-	if kubernetesObjects == 0 && len(r.workspace.Documents) > 0 && len(r.workspace.Omissions) == 0 {
+	if kubernetesObjects == 0 && len(r.workspace.Documents) > 0 && len(r.apply.Omissions) == 0 {
 		r.rootGap(scanreport.GapNoKubernetesObjects)
 	}
 	if builtIn == 0 {
@@ -623,7 +669,7 @@ func containsFact(facts []string, fact string) bool {
 // evaluateTransition prepares the engine input for one concrete transition
 // exactly as the single-file route does and evaluates it.
 func (r *kubernetesRun) evaluateTransition(from, to string) (evaluation, error) {
-	scan, err := cncfprepare.PrepareKubernetesScan(r.workspace, from, to, r.declarations.distribution, r.declarations.applyRequired, r.declarations.scopeComplete, r.declarations.kubelet)
+	scan, err := cncfprepare.PrepareKubernetesScan(r.apply, from, to, r.declarations.distribution, r.declarations.applyRequired, r.declarations.scopeComplete, r.declarations.kubelet)
 	if err != nil {
 		return evaluation{}, ErrIntegrity
 	}
@@ -840,11 +886,11 @@ func (r *kubernetesRun) preparationGaps(prepared cncfprepare.Prepared, ruleID, c
 		// same set stays unsupported: a document uses a version the reviews
 		// do not name.
 		return []string{r.rootGap(scanreport.GapAPIVersionNotReviewed)}
-	case known && outcome.gap == scanreport.GapDocumentsUnresolved && (len(r.workspace.Omissions) > 0 || len(r.workspace.Documents) == 0):
+	case known && outcome.gap == scanreport.GapDocumentsUnresolved && (len(r.apply.Omissions) > 0 || len(r.workspace.Documents) == 0):
 		// The omitted documents (or the empty input) are the cause; they
 		// are component-level gaps already.
 		var reasons []string
-		for _, omission := range r.workspace.Omissions {
+		for _, omission := range r.apply.Omissions {
 			if documentGap, found := reasonOutcomes[string(omission.Reason)]; found {
 				reasons = append(reasons, documentGap.gap.Reason())
 			}
@@ -861,7 +907,7 @@ func (r *kubernetesRun) preparationGaps(prepared cncfprepare.Prepared, ruleID, c
 		}
 		switch outcome.gap {
 		case scanreport.GapDocumentsTemplated:
-			return []string{r.rootGap(outcome.gap, len(r.workspace.Omissions))}
+			return []string{r.rootGap(outcome.gap, omissionArgs(outcome.gap, len(r.apply.Omissions), r.apply.Omissions)...)}
 		case scanreport.GapDocumentsUnresolved, scanreport.GapDocumentsPaginated, scanreport.GapAPIVersionNotReviewed:
 			return []string{r.rootGap(outcome.gap)}
 		case scanreport.GapDeclarationScope:
@@ -1448,7 +1494,7 @@ func (r *kubernetesRun) finding(rule cncfcheck.ScanRule, claim constraintengine.
 
 func (r *kubernetesRun) location(source intake.Source) scanreport.Location {
 	location := scanreport.Location{File: source.Display, Document: source.Document, Item: source.Item, Line: source.Line}
-	for _, document := range r.workspace.Documents {
+	for _, document := range r.apply.Documents {
 		if document.Source == source {
 			location.Kind, location.Namespace, location.Name = document.Kind, document.Namespace, document.Name
 			break

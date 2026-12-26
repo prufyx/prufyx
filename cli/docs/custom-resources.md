@@ -198,12 +198,11 @@ chmod 600 manifests.yaml
 ```
 
 With the knowledge of this release (it has a first and a last day: the answer
-below holds for a pinned time after 2026-12-24 and before 2027-01-25, see
+below holds for a pinned time after 2026-12-24 and before 2027-01-26, see
 [quickstart.md](quickstart.md)):
 
 ```
-BLOCKED  1 must fix · 0 undecided     strimzi 0.51.0 -> 1.0.0, 10 reviewed rules
-checked: 9 rules passed; this is not a pass
+BLOCKED  1 must fix · 9 undecided     strimzi 0.51.0 -> 1.0.0, 10 reviewed rules
 
 MUST FIX (1)
   Strimzi 1.0.0 no longer serves version v1beta2 of Kafka (CustomResourceDefinition kafkas.kafka.strimzi.io), which 0.51.0 served
@@ -212,11 +211,15 @@ MUST FIX (1)
     source: strimzi/strimzi-kafka-operator/install/cluster-operator/040-Crd-kafka.yaml @ 54081abf97d0, lines 4969-12707, sha256:4966bceb2f85
     fix: verify completed storage migration before removing old status.storedVersions; migrate Kafka manifests/clients to kafka.strimzi.io/v1; for managed objects, follow supported controller migration or investigate before upgrade to 1.0.0
 
+UNDECIDED (9 rules)
+  9 rules with the same action (-v lists them)
+    to decide: upgrade not confirmed: status.storedVersions is not checked; 1.0.0 removes v1beta2, so convert stored objects first; source: https://github.com/strimzi/strimzi-kafka-operator/blob/4836c7dd74ce/CHANGELOG.md#L7
+
 custom-resource set: complete
 scope: only custom-resource versions named by published rules for this exact pair; check does not read line reviews, so this mode never passes (exit 11 at best); prufyx scan reports what a line review decides
 not checked: other custom-resource versions, other changes, stored objects and conversion
 Whole upgrade: not proven. This report evaluated only 10 reviewed rules.
-2 cited upstream sources (show with -v). 9 passed rules (--show-passes). Knowledge: embedded cncf-2026-09-13.8. No network used.
+20 cited upstream sources (show with -v). Knowledge: embedded cncf-2026-09-13.8. No network used.
 ```
 
 Flags:
@@ -325,9 +328,18 @@ line even when it did not apply, so a JSON consumer reads `families[]`, not the
 presence of `attestation`.
 
 ```
-  <project> <from> -> <to>: PASS within crd.custom_resource_versions only (line <line> attested complete, mechanical evidence): no manifest uses a version that <project> <to> stops serving
+  <project> <from> -> <to>: PASS within crd.custom_resource_versions only (line <line> attested complete, mechanical evidence): no manifest uses a version that <project> <to> stops serving; custom-resource versions only; the upgrade itself is not decided
     scope: the custom-resource versions (group/version/Kind) that the project's own CustomResourceDefinitions serve; not schemas, conversion, stored versions, other projects' CustomResourceDefinitions or anything else about the project; nothing else about <project> is checked
 ```
+
+When no reviewed path policy covers the step, the result line ends with
+`custom-resource versions only; the upgrade itself is not decided`, and in JSON the same
+words open the result's `scope`. The line of a multi-hop answer says the same,
+also when a policy of minor steps is used for a change of major line, and so
+does each hop of it that reads `PASS`. They are left out for a step that an
+upstream limit on the order of versions checks and that meets it: a lowest
+source for that target line, or a rule against skipping releases. The words
+change no status, verdict or exit code.
 
 A family result never makes the hop `COVERED`, the project covered, or the
 scan pass: the answer stays `UNKNOWN` (exit 11), or `BLOCKED` (exit 10) when a

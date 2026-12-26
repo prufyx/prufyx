@@ -411,7 +411,7 @@ func (b bundle) report(project, selectedRuleID string, family bool, input constr
 }
 
 func (b bundle) reportSelection(project, selectedRuleID string, family bool, input constraintengine.Input, selected selection, inputRaw []byte, now time.Time) (Report, error) {
-	result, err := constraintengine.Evaluate(input, selected.rules, now)
+	result, err := constraintengine.EvaluateUpgrade(input, selected.rules, now)
 	if err != nil {
 		return Report{}, ErrInvalid
 	}
@@ -437,7 +437,7 @@ func (b bundle) reportSelection(project, selectedRuleID string, family bool, inp
 	}
 	if len(result.Claims) == 0 {
 		if family {
-			report.NextAction = "no reviewed rule for this native input is packaged; the result stays UNKNOWN until a maintainer publishes one for this transition"
+			report.NextAction = "no rule for this native input is packaged; the result stays UNKNOWN until a rule is published for this transition"
 		} else if selectedRuleID != "" {
 			report.NextAction = "the selected reviewed native-input rule is unavailable; retain UNKNOWN and select knowledge that contains that exact rule"
 		} else {

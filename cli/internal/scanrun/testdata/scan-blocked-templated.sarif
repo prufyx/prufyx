@@ -87,6 +87,32 @@
             {
               "level": "warning",
               "message": {
+                "text": "chart/settings.yaml:1 v1 ConfigMap: partly read: removed-API check only; render it (for example with helm template) and scan the output"
+              },
+              "descriptor": {
+                "id": "TEMPLATED"
+              },
+              "properties": {
+                "kind": "dropped-document",
+                "component": ""
+              }
+            },
+            {
+              "level": "warning",
+              "message": {
+                "text": "chart/service.yaml: not read (UNPARSEABLE): render it (for example with helm template) and scan the output"
+              },
+              "descriptor": {
+                "id": "UNPARSEABLE"
+              },
+              "properties": {
+                "kind": "dropped-document",
+                "component": ""
+              }
+            },
+            {
+              "level": "warning",
+              "message": {
                 "text": "1 manifest(s) use API versions that the review of Kubernetes 1.30 does not list as served - check those API versions against the Kubernetes 1.30 API reference by hand"
               },
               "descriptor": {
@@ -100,7 +126,7 @@
             {
               "level": "warning",
               "message": {
-                "text": "2 document(s) contain unrendered templates - render them (for example with helm template) and scan the output"
+                "text": "2 document(s) may hold unrendered templates or unresolved variables; first: a file that does not parse as YAML - render them (for example with helm template, after any variable substitution) and scan the output; if they are already rendered, check those documents by hand"
               },
               "descriptor": {
                 "id": "DOCUMENTS_TEMPLATED"
@@ -270,7 +296,7 @@
           "ruleIndex": 3,
           "level": "warning",
           "message": {
-            "text": "2 document(s) contain unrendered templates - render them (for example with helm template) and scan the output"
+            "text": "2 document(s) may hold unrendered templates or unresolved variables; first: a file that does not parse as YAML - render them (for example with helm template, after any variable substitution) and scan the output; if they are already rendered, check those documents by hand"
           },
           "locations": [
             {
@@ -489,6 +515,7 @@
           "hops": 6,
           "documentsRead": 2,
           "documentsOmitted": 2,
+          "unrenderedDocuments": 1,
           "notices": 0,
           "leads": 0,
           "unsupported": 0

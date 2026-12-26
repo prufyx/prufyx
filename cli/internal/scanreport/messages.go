@@ -117,6 +117,9 @@ const (
 	// GapConfigUnread: a ConfigMap holds a component configuration as text
 	// that could not be read.
 	GapConfigUnread GapKey = ReasonRuleNotDecided + "/config-unread"
+	// GapKubeadmSettingUnread: a kubeadm configuration sets a field that no
+	// rule reads. The field is named; nothing under it is.
+	GapKubeadmSettingUnread GapKey = ReasonRuleNotDecided + "/kubeadm-setting-unread"
 	// GapVersionPreRelease: an end of the hop is a pre-release, which no
 	// reviewed rule covers; the hop is never passed.
 	GapVersionPreRelease GapKey = ReasonLineNotAttested + "/pre-release"
@@ -146,6 +149,10 @@ const (
 	// GapUpgradeOrderLimit: the step breaks an upstream upgrade order limit;
 	// the second argument is the engine's sentence naming it and its source.
 	GapUpgradeOrderLimit GapKey = ReasonRuleNotDecided + "/order-limit"
+	// GapUpgradeNotConfirmed: the step has an open matter no rule or line
+	// review reads; the argument is the engine's sentence naming it and its
+	// source.
+	GapUpgradeNotConfirmed GapKey = ReasonRuleNotDecided + "/not-confirmed"
 	// GapCustomResourcesOnly: a project whose custom-resource versions
 	// scan checks, and nothing else.
 	GapCustomResourcesOnly GapKey = ReasonComponentNotCovered + "/custom-resources-only"
@@ -297,8 +304,9 @@ var gapMessages = map[GapKey]gapMessage{
 		"add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true", 0},
 	GapDistributionNotCovered: {"the %[1]s distribution is %[2]s; only official_upstream is evaluated",
 		"check your distribution's release notes by hand", 2},
-	GapDocumentsTemplated: {"%[1]d document(s) contain unrendered templates",
-		"render them (for example with helm template) and scan the output", 1},
+	// The second argument names the field of the first one, never a value.
+	GapDocumentsTemplated: {"%[1]d document(s) may hold unrendered templates or unresolved variables; first: %[2]s",
+		"render them (for example with helm template, after any variable substitution) and scan the output; if they are already rendered, check those documents by hand", 2},
 	GapDocumentsLists: {"%[1]d document(s) are nested lists or lists that cannot be resolved",
 		"flatten the lists, or pass each object as its own document", 1},
 	GapDocumentsFiles: {"%[1]d file(s) or directories were not read (symlink, special file, hidden directory, or other name than .yaml, .yml, .json)",
@@ -337,6 +345,9 @@ var gapMessages = map[GapKey]gapMessage{
 		"check each gate for every release crossed: %[2]s", 2},
 	GapConfigUnread: {"component configuration that could not be read: %[1]s",
 		"check it by hand for removed fields and feature gates", 1},
+	// Arguments: where the field is, the program it configures.
+	GapKubeadmSettingUnread: {"kubeadm setting that no rule reads: %[1]s",
+		"check these settings against the %[2]s release notes for your target", 2},
 	GapStepNotDecided: {"step %[2]s -> %[3]s (enters %[1]s) decided nothing: %[4]s",
 		"check the Kubernetes %[1]s release notes for the removed APIs by hand, or scan with knowledge that reviews this line", 4},
 	GapLineNoScanRules: {"Kubernetes %[1]s removed API versions that scan has no removal rules for",
@@ -376,6 +387,8 @@ var gapMessages = map[GapKey]gapMessage{
 	// The sentence alone: it fits MaxText with its source, a prefix would not.
 	GapUpgradeOrderLimit: {"%[1]s",
 		"take the steps the project supports, or check by hand against the cited source", 1},
+	GapUpgradeNotConfirmed: {"%[1]s",
+		"do what the line above says before upgrading, or check this step by hand against the cited source", 1},
 	GapRuleStatusNotUnderstood: {"rule %[1]s returned a result this version of scan does not understand (%[2]s)",
 		"use a newer Prufyx release, or check by hand", 2},
 	GapCustomResourcesOnly: {"scan checks %[1]s only for custom-resource versions its target release no longer serves; nothing else about it is evaluated yet",
@@ -759,6 +772,11 @@ const (
 	labelSource                 = "source: %s lines %d-%d; revision %s; digest %s"
 	labelSharedSources          = "Sources cited by several findings:"
 	labelNotChecked             = "NOT CHECKED (%d)"
+	labelDroppedDocuments       = "DOCUMENTS NOT READ IN FULL (%d)"
+	labelPartlyRead             = "partly read: removed-API check only; render it (for example with helm template) and scan the output"
+	labelDroppedUnrendered      = "not read (%s): render it (for example with helm template) and scan the output"
+	labelDroppedOther           = "not read (%s)"
+	labelMDObjectHeader         = "Object"
 	labelOnlyBlocked            = "Hidden by --only-blocked: %d not-checked gap(s), %d other item(s) (notices, unsupported, leads). Run without the flag or use --format json to see them."
 	labelPassed                 = "PASSED (%d)"
 	labelAllowlistSkipped       = " %d non-manifest files skipped (allowlisted)."
@@ -771,6 +789,7 @@ const (
 	labelPassCountOne           = " 1 check passed (--show-passes)."
 	labelNotEvaluated           = "Scope limits: %s."
 	labelEvidence               = "Evidence: every finding cites pinned upstream source (--verbose). No network used."
+	labelBlockerChecksEvaluated = " (partially evaluated: the checks that found a problem in %s)"
 	labelKubeletVersions        = "kubelet versions: declared min %s%s via %s; declared by you, not observed"
 	labelProvenance             = "evaluated at %s; input %s; knowledge %s %s %s"
 	labelKnowledgeStore         = "knowledge database %s; layout %s; target %s; trust receipt %s"
@@ -993,7 +1012,9 @@ with where it is and how to fix it, and every area that was not checked.
   --to C=V                  target version of component C (repeatable; at least one)
   --from C=V                current version of component C (repeatable; never read from manifests)
   --config FILE             prufyx.yaml to read; default: prufyx.yaml next to the first PATH
-  --distribution D          official_upstream, custom_build, or a provider: eks, gke, aks, k3s (Kubernetes; a provider is not
+  --project-image C=REPOSITORY  an image repository you run as component C, such as a mirror
+                            (repeatable; no tag or digest). It only adds: no rule passes on it alone
+  --distribution D         official_upstream, custom_build, or a provider: eks, gke, aks, k3s (Kubernetes; a provider is not
                             evaluated as upstream, its announced support dates are shown as advice)
   --resource-scope-complete[=true|false]   the inputs are every manifest you apply
   --target-api-apply-required[=true|false] the inputs are applied to the target API
@@ -1015,8 +1036,10 @@ with where it is and how to fix it, and every area that was not checked.
   --only-blocked            list only BLOCKED findings and unserved-API gaps (human, markdown) and
                             count what is hidden; json and sarif stay complete
   --fail-on blocked|unknown|none   which verdicts give a failing exit code (default unknown:
-                            10 blocked, 11 unknown); blocked exits 0 for unknown; none always
-                            exits 0; usage (2) and integrity (3) errors and unserved API versions are never suppressed
+                            10 blocked, 11 unknown); blocked exits 0 for unknown, but not when
+                            nothing of the input was checked or a template document was not
+                            read at all; none always exits 0; usage (2) and integrity (3)
+                            errors and unserved API versions are never suppressed
   --verbose                 show hop status and cited sources (human, markdown)
   --redact                  print digests instead of file paths, names, namespaces and the
                             image repositories in version notes

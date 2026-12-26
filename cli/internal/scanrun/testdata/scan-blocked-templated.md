@@ -18,11 +18,11 @@
 - hop 5 1.28 -> 1.29: UNDECIDED (DOCUMENTS\_TEMPLATED, DECLARATION\_MISSING, API\_VERSION\_NOT\_REVIEWED)
 - hop 6 1.29 -> 1.30.4: UNDECIDED (DECLARATION\_MISSING, DOCUMENTS\_TEMPLATED, API\_VERSION\_NOT\_REVIEWED)
 - decided by hop 1
-- missing for hop 2: DOCUMENTS\_TEMPLATED, DECLARATION\_MISSING, API\_VERSION\_NOT\_REVIEWED; next: render them (for example with helm template) and scan the output
-- missing for hop 3: DOCUMENTS\_TEMPLATED, DECLARATION\_MISSING, API\_VERSION\_NOT\_REVIEWED; next: render them (for example with helm template) and scan the output
-- missing for hop 4: DECLARATION\_MISSING, DOCUMENTS\_TEMPLATED, API\_VERSION\_NOT\_REVIEWED; next: render them (for example with helm template) and scan the output
-- missing for hop 5: DOCUMENTS\_TEMPLATED, DECLARATION\_MISSING, API\_VERSION\_NOT\_REVIEWED; next: render them (for example with helm template) and scan the output
-- missing for hop 6: DECLARATION\_MISSING, DOCUMENTS\_TEMPLATED, API\_VERSION\_NOT\_REVIEWED; next: render them (for example with helm template) and scan the output
+- missing for hop 2: DOCUMENTS\_TEMPLATED, DECLARATION\_MISSING, API\_VERSION\_NOT\_REVIEWED; next: render them (for example with helm template, after any variable substitution) and scan the output; if they are already rendered, check those documents by hand
+- missing for hop 3: DOCUMENTS\_TEMPLATED, DECLARATION\_MISSING, API\_VERSION\_NOT\_REVIEWED; next: render them (for example with helm template, after any variable substitution) and scan the output; if they are already rendered, check those documents by hand
+- missing for hop 4: DECLARATION\_MISSING, DOCUMENTS\_TEMPLATED, API\_VERSION\_NOT\_REVIEWED; next: render them (for example with helm template, after any variable substitution) and scan the output; if they are already rendered, check those documents by hand
+- missing for hop 5: DOCUMENTS\_TEMPLATED, DECLARATION\_MISSING, API\_VERSION\_NOT\_REVIEWED; next: render them (for example with helm template, after any variable substitution) and scan the output; if they are already rendered, check those documents by hand
+- missing for hop 6: DECLARATION\_MISSING, DOCUMENTS\_TEMPLATED, API\_VERSION\_NOT\_REVIEWED; next: render them (for example with helm template, after any variable substitution) and scan the output; if they are already rendered, check those documents by hand
 - scope: composed from the hops of the planned path through the named releases, from the reviewed removed-API rules, line reviews and one-way notices that apply to each hop, for the objects of the manifests as they are today; a direct skip of a release line, other patch releases of an intermediate line, behaviour changes without a removed API, and gaps the report lists outside any hop are not part of a pass; kubelet skew not checked: no kubelet version is declared (--kubelet-version-min, --kubelet-version-max)
 
 ## NOT CHECKED (8)
@@ -30,13 +30,20 @@
 | Area | What | Next step |
 | --- | --- | --- |
 | kubernetes | 1 manifest(s) use API versions that the review of Kubernetes 1.30 does not list as served | check those API versions against the Kubernetes 1.30 API reference by hand |
-| kubernetes | 2 document(s) contain unrendered templates | render them (for example with helm template) and scan the output |
+| kubernetes | 2 document(s) may hold unrendered templates or unresolved variables; first: a file that does not parse as YAML | render them (for example with helm template, after any variable substitution) and scan the output; if they are already rendered, check those documents by hand |
 | kubernetes 1.24.17 -> 1.25 | the kubelet version skew of this step is not checked: the lowest kubelet version is not declared | add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true |
 | kubernetes 1.25 -> 1.26 | the kubelet version skew of this step is not checked: the lowest kubelet version is not declared | add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true |
 | kubernetes 1.26 -> 1.27 | the kubelet version skew of this step is not checked: the lowest kubelet version is not declared | add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true |
 | kubernetes 1.27 -> 1.28 | the kubelet version skew of this step is not checked: the lowest kubelet version is not declared | add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true |
 | kubernetes 1.28 -> 1.29 | the kubelet version skew of this step is not checked: the lowest kubelet version is not declared | add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true |
 | kubernetes 1.29 -> 1.30.4 | the kubelet version skew of this step is not checked: the lowest kubelet version is not declared | add --kubelet-version-min X.Y.Z (and --kubelet-version-max for a mixed fleet) or minimumKubeletVersion in prufyx.yaml; declare only what is true |
+
+## DOCUMENTS NOT READ IN FULL (2)
+
+| Where | Object | What |
+| --- | --- | --- |
+| chart/service.yaml |  | not read (UNPARSEABLE): render it (for example with helm template) and scan the output |
+| chart/settings.yaml:1 | v1 ConfigMap | partly read: removed-API check only; render it (for example with helm template) and scan the output |
 
 ## SOURCES
 

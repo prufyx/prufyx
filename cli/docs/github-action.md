@@ -3,20 +3,23 @@
 The repository root holds a composite GitHub Action (`action.yml`) that runs
 [`prufyx scan`](scan.md) in a workflow. Like the command, it works offline once
 the binary is installed: it reads the manifests you name and sends nothing
-anywhere.
+anywhere. The [`compare`](compare-repository.md#github) input is different:
+`helm` downloads the charts your files name.
 
 > **Releases are pre-releases.** The action installs a release binary by its
-> full tag, and accepts a pre-release tag such as `v0.1.0-beta.3`. A tag that
-> does not exist, or a release without the files the action needs, stops the
-> job with a clear message. Use `version: source` to build the binary from
+> full tag, such as `version: v0.1.0-beta.4` (or a later release), after it
+> checks the archive against the release's checksums and its build attestation.
+> A tag that does not exist, or a release without the files the action needs,
+> stops the job with a clear message. `version: source` builds the binary from
 > the ref the action was loaded from.
 
 ## Example
 
 This workflow scans on pull requests, writes the report to the job summary and
-uploads SARIF to code scanning. Replace `<full commit SHA>` with the full
-commit SHA of the Prufyx ref you have reviewed, and pin the other actions the
-same way.
+uploads SARIF to code scanning. Replace `<full commit SHA of v0.1.0-beta.4>` with
+the full commit of the release, which the
+[page for GitHub Actions](put-in-your-repository-github.md#3-change-two-things)
+shows how to look up, and pin the other actions the same way.
 
 ```yaml
 name: Upgrade check
@@ -41,9 +44,9 @@ jobs:
 
       - name: Scan
         id: prufyx
-        uses: prufyx/prufyx@<full commit SHA>
+        uses: prufyx/prufyx@<full commit SHA of v0.1.0-beta.4> # v0.1.0-beta.4
         with:
-          version: source
+          version: v0.1.0-beta.4
           paths: |
             manifests/
           from: kubernetes=1.24.17
@@ -74,6 +77,21 @@ forks. Run the workflow on `pull_request`. The action is
 written for code that has been checked out with read-only permissions and is
 not documented for `pull_request_target`.
 
+### Before the first run
+
+- **Helm charts and Kustomize folders: render them first.** The scan reads
+  manifests; it does not run Helm or Kustomize. Render in an earlier step of the
+  job, for example with `helm template` or `kustomize build`, write the result
+  into a file, and name that file in `paths`. A document that still holds
+  template text is not checked in full, and the report says so. The rendered file
+  can hold Secrets: do not keep it as a job artifact.
+- **Expect a red job at first.** An answer of `UNKNOWN` fails the step by
+  default, and most scans answer `UNKNOWN` today. The report names each area that
+  was not checked and what would settle it. For a Kubernetes upgrade, start with
+  `kubelet-version-min`.
+- **Names for `from` and `to`** are explained under
+  [component names](scan.md#component-names).
+
 ## Inputs
 
 | Input | Required | Meaning |
@@ -81,7 +99,7 @@ not documented for `pull_request_target`.
 | `version` | yes | A release tag such as `v0.1.0`, or `source`. `latest` is refused. |
 | `verify-attestation` | no | `auto` (default), `true` or `false`. When on, `gh attestation verify` checks that the archive was built by the release workflow for that tag. The install fails if the check fails or `gh` is not on the runner. `auto` is on for a release and off for `source`; `true` with `source` is refused. |
 | `archive-sha256` | no | The SHA-256 of the release archive for the runner's platform. When given, the archive must match it in addition to the release's `SHA256SUMS`. Not valid with `source`. |
-| `paths` | yes | Manifest files or directories, one per line. A line must not start with `-`. |
+| `paths` | yes, for the scan | Manifest files or directories, one per line. A line must not start with `-`. With `compare: "true"`, no `paths` and none of the scan's own inputs, no scan runs ([comparing a repository](compare-repository.md#github)). |
 | `to` | yes, unless `config` sets targets | `COMPONENT=VERSION`, one per line. |
 | `from` | no | `COMPONENT=VERSION` in use now, one per line. |
 | `config` | no | A [`prufyx.yaml`](scan-config.md). |
@@ -95,6 +113,10 @@ not documented for `pull_request_target`.
 | `require-basis` | no | Comma separated evidence bases, as for `--require-basis`. |
 | `knowledge-db` | no | A verified [knowledge database](scan.md#knowledge-database) directory. |
 | `fail-on` | no | When the step fails: `none`, `blocked`, or `unknown`, which means "unknown or worse" and also fails on BLOCKED (`blocked,unknown` is the same, and is the default). |
+| `compare` | no | `true` also compares the repository before and after a pull request, see [comparing a repository](compare-repository.md#github). Off by default. |
+| `compare-cluster-matches-old` | no | With `compare`, `true` declares that the cluster holds what the base renders. Default `false`. |
+| `compare-format` | no | With `compare`, the report format: `text` (default), `markdown` or `json`. |
+| `compare-fail-on` | no | With `compare`, `blocked` (default), `unknown` or `none`, see [when a CI job fails](compare-repository.md#when-a-ci-job-fails). |
 
 `blocked` is exit code `10` and `unknown` is exit code `11`, the answer
 `UNKNOWN`: no blocker in the checks that ran, but not every area was checked.
@@ -102,7 +124,15 @@ By default (`blocked,unknown`) an `UNKNOWN` scan (exit `11`) fails the step, so 
 green step is a pass for the declared scope. With `fail-on: blocked` it passes the
 step and adds a
 warning annotation that not every area was checked: a green step is not a
-pass. The one exception is the gap `API_VERSION_NOT_SERVED`: a manifest uses an API
+pass. It does not pass a scan that read or checked nothing of the input
+(only unrendered templates, only files that are not manifests, only objects no
+check covers, a wrong path): nothing read is never a green check, and only
+`none` lets that through. The action reads `summary.nothingChecked` from the
+JSON report; with an older installed release, which does not write it, only the
+case where no document was read (and no chart values were) fails. An older
+release that read only documents no check covers (for example only a
+kustomization or only custom resources) is not caught: the step stays green. The other exception is the gap
+`API_VERSION_NOT_SERVED`: a manifest uses an API
 version the target Kubernetes release does not serve, which the reviewed removal
 table establishes. That fails the step under `blocked`, `unknown`
 and `blocked,unknown`; only `none` lets it pass. The step outputs stay `verdict=unknown` and
@@ -113,7 +143,14 @@ confirm the gap the action reads a JSON report (the report itself when
 confirming scan does not exit `11`, the step fails rather than passing. The gap
 `REMOVED_IN_TARGET` (something else the target removed, see
 [scan.md](scan.md#removed-things-other-than-api-versions)) fails the step in the
-same way. The default `fail-on` already stops the job until a person has reviewed
+same way. So does a template document or file that was not read
+(`summary.unrenderedDocuments` in the JSON report; an older installed release
+does not write it): render the manifests and scan the output. A partly read
+document (literal `apiVersion` and `kind`, removed-API check only) does not fail
+the step: the verdict stays `unknown`, and a green step with `fail-on: blocked`
+does not mean the document was checked. A scan whose only documents are partly
+read checked nothing of the input, so it still fails the step.
+The default `fail-on` already stops the job until a person has reviewed
 the gaps (see [answers and exit codes](scan.md#answers-and-exit-codes)).
 Invalid input (exit `2`) and a knowledge integrity failure (exit `3`) always
 fail the step, whatever `fail-on` says. Because `scan` rarely answers PASS
@@ -140,6 +177,7 @@ names the input and not its value.
 | `exit-code` | The exit code of `prufyx scan`. |
 | `verdict` | `pass`, `blocked`, `unknown`, `invalid-input`, `integrity-failure` or `error`. |
 | `report-file` | The report in the requested format. Empty when nothing was written. |
+| `compare-report` | With `compare`, the path of the report file. Empty when `compare` is off or nothing was written. |
 
 Use `if: ${{ !cancelled() }}` on steps that read the report, so they run when
 the scan step failed because of a blocker. When an input is refused, or `prufyx`

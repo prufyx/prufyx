@@ -34,7 +34,7 @@ func TestCheckFactsEvaluatesOnlyTheNamedFactFamily(t *testing.T) {
 	// A family that no published rule uses yields no claims and an explicit
 	// UNKNOWN next action, never a PASS.
 	empty, err := CheckFacts("kubernetes", []string{"component.kubernetes.not_published_anywhere"}, prepared.CanonicalInputJSON, now)
-	if err != nil || len(empty.Check.Claims) != 0 || ClaimExit(empty) != 11 || !strings.Contains(empty.NextAction, "no reviewed rule") {
+	if err != nil || len(empty.Check.Claims) != 0 || ClaimExit(empty) != 11 || !strings.Contains(empty.NextAction, "no rule for this native input is packaged") {
 		t.Fatalf("empty family err=%v claims=%d next=%q", err, len(empty.Check.Claims), empty.NextAction)
 	}
 	if _, err := CheckFacts("kubernetes", nil, prepared.CanonicalInputJSON, now); err == nil {

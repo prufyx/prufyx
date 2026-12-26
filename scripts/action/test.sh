@@ -94,11 +94,14 @@ expect_ok "adversarial kubelet values are data"
 argv_has "--kubelet-version-min=$nasty" && argv_has --kubelet-version-max=--redact && ! argv_has --redact && ok "adversarial kubelet values stay one argument each" || bad "kubelet verbatim" "$(cat "$root/w/argv")"
 if [ -e "$root/PWNED3" ] || [ -e "$root/PWNED4" ]; then bad "no command execution from a kubelet value" "a command substitution ran"; else ok "no command execution from a kubelet value"; fi
 yml="$here/../../action.yml"
+# Apart from the env mapping, the only use allowed is the one condition that
+# says when the Scan step runs, and that line is compared whole.
+scan_if="      if: \${{ inputs.compare != 'true' || inputs.paths != '' || inputs.knowledge-db != '' || inputs.require-basis != '' || inputs.resource-scope-complete != '' || inputs.target-api-apply-required != '' || inputs.kubelet-version-min != '' || inputs.kubelet-version-max != '' || inputs.fail-on != 'blocked,unknown' || inputs.format != 'json' }}"
 for name in min max; do
   upper="$(printf '%s' "$name" | tr a-z A-Z)"
-  if grep -q "^  kubelet-version-$name:\$" "$yml" && grep -qF "PRUFYX_IN_KUBELET_VERSION_$upper: \${{ inputs.kubelet-version-$name }}" "$yml" && [ "$(grep -cF "inputs.kubelet-version-$name" "$yml")" = 1 ]; then
+  if grep -q "^  kubelet-version-$name:\$" "$yml" && grep -qxF "        PRUFYX_IN_KUBELET_VERSION_$upper: \${{ inputs.kubelet-version-$name }}" "$yml" && [ "$(grep -cxF -- "$scan_if" "$yml")" = 1 ] && [ "$(grep -oF "inputs.kubelet-version-$name" "$yml" | grep -c .)" = 2 ]; then
     ok "action.yml hands kubelet-version-$name to the script through env only"
-  else bad "action.yml kubelet-version-$name" "input or env mapping missing, or used elsewhere"; fi
+  else bad "action.yml kubelet-version-$name" "input, env mapping or Scan condition missing, or used elsewhere"; fi
 done
 
 # --- multiple paths, spaces and shell characters are plain data --------------
@@ -140,7 +143,7 @@ new_env; run_scan PRUFYX_IN_TO='' PRUFYX_IN_CONFIG=prufyx.yaml
 expect_ok "config without to"
 
 # --- exit code handling ------------------------------------------------------
-NOGAPS='{"gaps":[]}'
+NOGAPS='{"gaps":[],"summary":{"documentsRead":1}}'
 new_env; run_scan FAKE_EXIT=10
 [ "$RC" -ne 0 ] && grep -q '^verdict=blocked$' "$root/w/out" && ok "blocked fails by default" || bad "blocked default" "rc=$RC"
 new_env; run_scan FAKE_EXIT=10 PRUFYX_IN_FAIL_ON=none
@@ -237,7 +240,7 @@ new_env; run_scan PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 FAKE_STDOUT="$NOTSERVED
 [ "$RC" -ne 0 ] && ok "not-served gap fails under the default fail-on" || bad "not-served default" "rc=$RC"
 new_env; run_scan FAKE_EXIT=11 FAKE_STDOUT="$NOTSERVED" PRUFYX_IN_FAIL_ON=none
 [ "$RC" -eq 0 ] && ok "not-served gap passes under fail-on none" || bad "not-served none" "rc=$RC"
-new_env; run_scan PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 FAKE_STDOUT='{"gaps":[{"reason":"LINE_NOT_ATTESTED"}]}'
+new_env; run_scan PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 FAKE_STDOUT='{"gaps":[{"reason":"LINE_NOT_ATTESTED"}],"summary":{"documentsRead":1}}'
 [ "$RC" -eq 0 ] && ok "other UNKNOWN gaps keep the default" || bad "other unknown default" "rc=$RC"
 new_env; run_scan PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 FAKE_STDOUT="$NOTSERVED"
 grep -q 'API_VERSION_NOT_SERVED' "$root/w/log" && ! grep -q 'no blocker in the checks that ran' "$root/w/log" && ok "not-served log line does not say no blocker" || bad "not-served log" "$(cat "$root/w/log")"
@@ -279,6 +282,27 @@ new_env; nojq_run PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 FAKE_STDOUT="$NOGAPS"
 [ "$RC" -eq 0 ] && ok "no jq: plain UNKNOWN stays green" || bad "no jq plain unknown" "rc=$RC $(cat "$root/w/log")"
 new_env; nojq_run PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 FAKE_STDOUT="garbage"
 [ "$RC" -ne 0 ] && ok "no jq: non-JSON report fails closed" || bad "no jq garbage" "rc=$RC"
+# A template document not read in full fails the step the same way, with and
+# without jq; only fail-on none passes it. A count of zero does not.
+TEMPLATE_UNREAD='{"summary":{"unrenderedDocuments":2},"gaps":[{"reason":"DOCUMENTS_TEMPLATED"}]}'
+new_env; run_scan PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 FAKE_STDOUT="$TEMPLATE_UNREAD"
+[ "$RC" -ne 0 ] && grep -q 'not read' "$root/w/log" && ok "unread template fails under blocked" || bad "unread blocked" "rc=$RC"
+new_env; nojq_run PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 FAKE_STDOUT="$TEMPLATE_UNREAD"
+[ "$RC" -ne 0 ] && grep -q 'not read' "$root/w/log" && ok "no jq: unread template fails" || bad "no jq unread" "rc=$RC $(cat "$root/w/log")"
+new_env; run_scan FAKE_EXIT=11 FAKE_STDOUT="$TEMPLATE_UNREAD" PRUFYX_IN_FAIL_ON=none
+[ "$RC" -eq 0 ] && ok "unread template passes under fail-on none" || bad "unread none" "rc=$RC"
+new_env; run_scan PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 FAKE_STDOUT='{"summary":{"documentsRead":1,"unrenderedDocuments":0},"gaps":[]}'
+[ "$RC" -eq 0 ] && ok "no unread template stays green" || bad "unread zero" "rc=$RC"
+new_env; nojq_run PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 FAKE_STDOUT='{"summary":{"documentsRead":1,"unrenderedDocuments":0},"gaps":[]}'
+[ "$RC" -eq 0 ] && ok "no jq: no unread template stays green" || bad "no jq unread zero" "rc=$RC"
+# Both counts set: the step fails and names the unread templates. A zero count
+# of unread templates does not hide that nothing was checked.
+for run in run_scan nojq_run; do
+  new_env; "$run" PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 FAKE_STDOUT='{"summary":{"documentsRead":0,"unrenderedDocuments":1,"nothingChecked":true},"gaps":[]}'
+  [ "$RC" -ne 0 ] && grep -q 'some template documents were not read' "$root/w/log" && ok "$run unread templates are named before nothing-checked" || bad "$run unread and nothing-checked" "rc=$RC $(cat "$root/w/log")"
+  new_env; "$run" PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 FAKE_STDOUT='{"summary":{"documentsRead":1,"unrenderedDocuments":0,"nothingChecked":true},"gaps":[]}'
+  [ "$RC" -ne 0 ] && grep -q 'nothing of the input was checked' "$root/w/log" && ok "$run zero unread templates keeps nothing-checked" || bad "$run zero unread nothing-checked" "rc=$RC $(cat "$root/w/log")"
+done
 # Not-served: format json confirms from the first report, no second scan.
 new_env; run_scan PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 FAKE_STDOUT="$NOTSERVED" PRUFYX_IN_FORMAT=json
 calls="$(grep -c '^--call--$' "$root/w/argv")"
@@ -332,7 +356,8 @@ BIGGAP='{
 }'
 BIGNOGAP='{
   "pad": "'"$PAD"'",
-  "gaps": [ { "reason": "LINE_NOT_ATTESTED" } ]
+  "gaps": [ { "reason": "LINE_NOT_ATTESTED" } ],
+  "summary": { "documentsRead": 1 }
 }'
 for rep in 1 2 3; do
   new_env; nojq_run PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 FAKE_STDOUT="$BIGGAP"
@@ -343,6 +368,33 @@ for rep in 1 2 3; do
   [ "$RC" -ne 0 ] && grep -q 'manifests use API versions' "$root/w/log" && ok "large report with the gap fails ($rep)" || bad "big gap" "rc=$RC $(cut -c1-200 "$root/w/log")"
   new_env; run_scan PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 FAKE_STDOUT="$BIGNOGAP"
   [ "$RC" -eq 0 ] && ok "large report without the gap stays green ($rep)" || bad "big nogap" "rc=$RC $(cut -c1-200 "$root/w/log")"
+done
+
+# --- nothing of the input was read or checked ----------------------------------
+# Under fail-on blocked this fails the step; only none passes it. With and
+# without jq. A report from a program that does not write the field is judged by
+# its count of documents read: zero documents and no chart values path read.
+MARKED='{"gaps":[{"reason":"DOCUMENTS_TEMPLATED"}],"summary":{"documentsRead":1,"nothingChecked":true}}'
+UNREAD='{"gaps":[{"reason":"DOCUMENTS_TEMPLATED"}],"paths":[],"summary":{"documentsRead":0}}'
+CHARTREAD='{"gaps":[],"paths":[{"chart":{"name":"c","pathsRead":3}}],"summary":{"documentsRead":0}}'
+CHARTUNREAD='{"gaps":[],"paths":[{"chart":{"name":"c","pathsRead":0}}],"summary":{"documentsRead":0}}'
+UNCOUNTED='{"gaps":[]}'
+TEXTCOUNT='{"gaps":[],"summary":{"documentsRead":"1"}}'
+for run in run_scan nojq_run; do
+  for pair in "MARKED fails" "UNREAD fails" "CHARTUNREAD fails" "UNCOUNTED fails" "TEXTCOUNT fails" "CHARTREAD passes"; do
+    report="${pair%% *}"
+    for v in blocked none blocked,unknown; do
+      want="${pair##* }"
+      [ "$v" = none ] && want=passes
+      [ "$v" = blocked,unknown ] && want=fails
+      new_env; "$run" PRUFYX_IN_FAIL_ON="$v" FAKE_EXIT=11 FAKE_STDOUT="${!report}"
+      if { [ "$want" = fails ] && [ "$RC" -ne 0 ]; } || { [ "$want" = passes ] && [ "$RC" -eq 0 ]; }; then ok "$run $report fail-on=$v $want"; else bad "$run $report fail-on=$v" "wanted $want, rc=$RC $(cat "$root/w/log")"; fi
+    done
+  done
+  new_env; "$run" PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 FAKE_STDOUT="$MARKED"
+  grep -q 'nothing of the input was checked' "$root/w/log" && grep -q 'input resource-scope-complete, or declarations in prufyx.yaml); declare only what is true' "$root/w/log" && ! grep -q 'read or checked' "$root/w/log" && ! grep -q 'no blocker in the checks that ran' "$root/w/log" && ok "$run nothing-checked log line" || bad "$run nothing-checked log" "$(cat "$root/w/log")"
+  new_env; "$run" PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 PRUFYX_IN_FORMAT=sarif FAKE_CONFIRM_SET=1 FAKE_CONFIRM_EXIT=11 FAKE_CONFIRM_STDOUT="$MARKED"
+  [ "$RC" -ne 0 ] && ok "$run confirming scan finds nothing-checked" || bad "$run confirm nothing-checked" "rc=$RC"
 done
 
 # --- two uses in one job keep both reports -------------------------------------
@@ -455,6 +507,21 @@ run_install PRUFYX_IN_VERSION=v0.1.0 RUNNER_OS=Windows
 run_install PRUFYX_IN_VERSION=source PRUFYX_IN_ARCHIVE_SHA256="$(printf 'a%.0s' $(seq 64))"
 [ "$RC" -ne 0 ] && ok "pin with source rejected" || bad "pin+source" "accepted"
 
+
+# --- compare is true or false -------------------------------------------------
+new_env; mk_curl; mk_release v0.1.0
+for v in yes TRUE True 1 on '' 'true '; do
+  run_install PRUFYX_IN_VERSION=v0.1.0 PRUFYX_IN_COMPARE="$v"
+  if [ "$RC" -ne 0 ] && [ ! -s "$root/w/curl.log" ] && grep -q "'compare' must be true or false" "$root/w/log"; then ok "compare '$v' refused"; else bad "compare '$v'" "rc=$RC"; fi
+done
+for v in true false; do
+  run_install PRUFYX_IN_VERSION=v0.1.0 PRUFYX_IN_COMPARE="$v"
+  [ "$RC" -eq 0 ] && ok "compare $v accepted" || bad "compare $v" "$(cat "$root/w/log")"
+done
+grep -qF 'PRUFYX_IN_COMPARE: ${{ inputs.compare }}' "$here/../../action.yml" && ok "action.yml hands compare to the install step" || bad "action.yml compare" "not passed"
+# No input of the scan may switch the comparison off, and a failed scan may not
+# skip it: its condition names compare alone.
+grep -A1 -Fx '      id: compare' "$here/../../action.yml" | grep -qFx "      if: \${{ !cancelled() && inputs.compare == 'true' }}" && ok "action.yml compares whenever compare is true" || bad "action.yml compare condition" "depends on more than compare"
 
 # --- attestation ---------------------------------------------------------------
 new_env; mk_curl; mk_release v0.1.0

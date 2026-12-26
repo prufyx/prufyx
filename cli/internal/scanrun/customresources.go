@@ -42,6 +42,9 @@ type customResourceRun struct {
 	fact         string
 	declarations declarations
 	policy       cncfcheck.TrustPolicy
+	// askedFrom and askedTo are the versions of the whole upgrade, as the call
+	// gave them.
+	askedFrom, askedTo string
 
 	// rules are the project's rules whose every fact is the set.
 	rules    []cncfcheck.ScanRule
@@ -105,11 +108,15 @@ func (r *customResourceRun) evaluate(from, to string) error {
 	r.blocked = map[intake.Source]bool{}
 	r.hops, r.whole = nil, nil
 	r.ran = true
+	r.askedFrom, r.askedTo = from, to
 	r.componentGaps()
 	r.unresolvedSetGap(cncfprepare.KubernetesApplySetReason(r.workspace))
 
 	path := scanreport.Path{Component: r.slug, From: from, To: to}
 	defer func() {
+		if from != "" && to != "" {
+			r.refuseAskedStep(&path, from, to)
+		}
 		r.report.Paths = append(r.report.Paths, path)
 		if len(r.excluded) > 0 {
 			if r.report.TrustPolicy == nil {
@@ -182,7 +189,45 @@ func (r *customResourceRun) evaluate(from, to string) error {
 	if jumping {
 		r.composeJump(&path, plan, decisions)
 	}
+	markUncheckedPath(&path, r.component)
 	return nil
+}
+
+// withheldGap is the gap of a pass withheld with the sentence action.
+func withheldGap(action string) scanreport.GapKey {
+	if constraintengine.PassLimitText(action) {
+		return scanreport.GapUpgradeNotConfirmed
+	}
+	return scanreport.GapUpgradeOrderLimit
+}
+
+// markUncheckedPath marks the family and jump results of a path: they rest on
+// custom-resource versions alone, so where neither a reviewed path policy nor
+// an upstream order limit checks the step they say that the upgrade path was
+// not checked. A policy of minor steps says nothing about a change of major
+// line, so it does not cover a jump over one.
+func markUncheckedPath(path *scanreport.Path, component string) {
+	if path.Policy == "" {
+		for i := range path.Hops {
+			hop := &path.Hops[i]
+			if constraintengine.UpgradeOrderChecked(component, hop.From.String(), hop.To.String()) {
+				continue
+			}
+			for j := range hop.Families {
+				hop.Families[j].Scope = scanreport.MarkPathNotChecked(hop.Families[j].Scope)
+			}
+		}
+	}
+	if path.Jump == nil || (path.Policy != "" && !crossesMajor(path.From, path.To)) {
+		return
+	}
+	for i := range path.Jump.Hops {
+		hop := &path.Jump.Hops[i]
+		hop.OrderChecked = constraintengine.UpgradeOrderChecked(component, hop.From, hop.To)
+	}
+	if !constraintengine.UpgradeOrderChecked(component, path.From, path.To) {
+		path.Jump.Scope = scanreport.MarkPathNotChecked(path.Jump.Scope)
+	}
 }
 
 // wholeUpgradeRules (also used by the chart run) selects the rules the
@@ -219,7 +264,7 @@ func (r *customResourceRun) componentGaps() {
 	counts := omissionCounts(r.workspace.Omissions)
 	for _, key := range []scanreport.GapKey{scanreport.GapDocumentsTemplated, scanreport.GapDocumentsLists, scanreport.GapDocumentsFiles, scanreport.GapDocumentsShape} {
 		if counts[key] > 0 {
-			r.rootGap(key, counts[key])
+			r.rootGap(key, omissionArgs(key, counts[key], r.workspace.Omissions)...)
 		}
 	}
 	if len(r.workspace.Documents) == 0 && len(r.workspace.Omissions) == 0 {
@@ -307,10 +352,14 @@ func (r *customResourceRun) hop(hop upgradepath.Hop, only func(cncfcheck.ScanRul
 	for _, rule := range r.rules {
 		overSet[rule.Scope.ID] = true
 	}
+	// No pass is listed for a step upstream does not allow.
+	refusal, refused := refusedStep(r.component, fromVersion, toVersion)
 	// applicableIDs are the verdict rules that overlap the hop; decided
 	// those that the hop's claim decided (PASS or BLOCKED) while covering
 	// the whole hop under the trust policy; blocks those that blocked.
 	applicableIDs, decided, blocks := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	// named holds the sentences of withheld passes already given as a gap.
+	named := map[string]bool{}
 	for _, rule := range r.rules {
 		if rule.Scope.Component != r.component || !hop.Overlaps(rule.Scope.Transition) {
 			continue
@@ -357,12 +406,25 @@ func (r *customResourceRun) hop(hop upgradepath.Hop, only func(cncfcheck.ScanRul
 			r.finding(rule, claim, prepared, ref)
 		case "PASS":
 			key := rule.Scope.ID + "\x00" + ref.From + "\x00" + ref.To
-			if !r.passes[key] {
+			if !refused && !r.passes[key] {
 				r.passes[key] = true
 				r.report.Passes = append(r.report.Passes, scanreport.Pass{RuleID: rule.Scope.ID, Component: r.slug, Hop: ref})
 			}
 		case "UNKNOWN":
-			result.Reasons = append(result.Reasons, r.unknown(rule, claim, prepared, ref)...)
+			if !constraintengine.OrderLimitWithheld(claim) {
+				result.Reasons = append(result.Reasons, r.unknown(rule, claim, prepared, ref)...)
+				break
+			}
+			// The rule would pass: the limit or open matter is what is said.
+			if !named[claim.NextAction] {
+				named[claim.NextAction] = true
+				action := claim.NextAction
+				// A limit of this hop is worded as the asked step, as below.
+				if why, broken := constraintengine.UpgradeOrderLimit(r.component, fromVersion, toVersion); broken && why == action {
+					action = r.askedStepLimit(why, fromVersion, toVersion)
+				}
+				result.Reasons = append(result.Reasons, r.gap(&ref, withheldGap(claim.NextAction), action))
+			}
 		case constraintengine.StatusNoKnownIssue:
 			result.Reasons = append(result.Reasons, r.gap(&ref, scanreport.GapRuleNoKnownIssue, rule.Scope.ID, rule.Basis))
 		default:
@@ -406,10 +468,20 @@ func (r *customResourceRun) hop(hop upgradepath.Hop, only func(cncfcheck.ScanRul
 	// upstream limit does not allow is not decided by it.
 	// The step is named with its limit, also when no rule matches it.
 	why, outOfOrder := constraintengine.UpgradeOrderLimit(r.component, fromVersion, toVersion)
-	if only == nil && outOfOrder {
-		result.Reasons = append(result.Reasons, r.gap(&ref, scanreport.GapUpgradeOrderLimit, why))
+	if only == nil && outOfOrder && !named[why] {
+		result.Reasons = append(result.Reasons, r.gap(&ref, scanreport.GapUpgradeOrderLimit, r.askedStepLimit(why, fromVersion, toVersion)))
 	}
-	if only == nil && hop.From.Exact() && hop.To.Exact() && !outOfOrder {
+	// So is a step of a project that list does not hold.
+	if only == nil && refused && !outOfOrder {
+		result.Reasons = append(result.Reasons, r.gap(&ref, scanreport.GapUpgradeOrderLimit, refusal.action()))
+	}
+	// Nor does it read what an open matter is about.
+	open, unconfirmed := constraintengine.UpgradePassLimit(r.component, fromVersion, toVersion)
+	if only == nil && unconfirmed && !named[open] {
+		result.Reasons = append(result.Reasons, r.gap(&ref, scanreport.GapUpgradeNotConfirmed, open))
+	}
+	// refused covers every step the order limit list refuses.
+	if only == nil && hop.From.Exact() && hop.To.Exact() && !refused && !unconfirmed {
 		// A patch step (result.PatchStep) is its own answer: no family result,
 		// so nothing below marks the hop or an object as decided.
 		if family := r.lineReview(hop, ref, fromVersion, toVersion, prepared, applicableIDs, decided, blocks, &result); family != nil {
@@ -742,6 +814,31 @@ func (r *customResourceRun) finding(rule cncfcheck.ScanRule, claim constrainteng
 	}
 	r.findings[rule.Scope.ID] = len(r.report.Findings)
 	r.report.Findings = append(r.report.Findings, finding)
+}
+
+// limitSentencePrefix is what every sentence of an upgrade order limit starts
+// with (constraintengine.OrderLimitText asks for it).
+const limitSentencePrefix = "upgrade order limit: "
+
+// askedStepLimit words the limit a planned hop breaks. A hop of the route
+// ends at a version the call did not name, so the sentence of the hop pair
+// would speak of that version. When the step the call asked for breaks a limit
+// too, the sentence is the one of that step, with its versions as given. When
+// it does not, or the sentence does not fit, the sentence of the hop stays: a
+// limit is never dropped.
+func (r *customResourceRun) askedStepLimit(hopWhy, hopFrom, hopTo string) string {
+	if r.askedFrom == "" || r.askedTo == "" || (r.askedFrom == hopFrom && r.askedTo == hopTo) {
+		return hopWhy
+	}
+	why, broken := constraintengine.UpgradeOrderLimit(r.component, r.askedFrom, r.askedTo)
+	if !broken || !constraintengine.OrderLimitText(why) {
+		return hopWhy
+	}
+	named := limitSentencePrefix + r.askedFrom + " to " + r.askedTo + ": " + strings.TrimPrefix(why, limitSentencePrefix)
+	if len(named) > scanreport.MaxText {
+		return why
+	}
+	return named
 }
 
 func (r *customResourceRun) gap(hop *scanreport.HopRef, key scanreport.GapKey, args ...any) string {

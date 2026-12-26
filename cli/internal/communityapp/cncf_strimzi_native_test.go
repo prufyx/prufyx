@@ -25,7 +25,7 @@ func TestStrimziNativeKafkaAPICheck_BoundedOutcomesAndPrivacy(t *testing.T) {
 		want              int
 	}{
 		{"removed v1beta2 blocks", strimziRemovedKafkaResource, "REVIEWED_SOURCE_CONSTRAINT", ExitBlocked},
-		{"target v1 passes", strimziTargetKafkaResource, "REVIEWED_SOURCE_CONSTRAINT", passExit(batchRuleIDs("strimzi"))},
+		{"target v1 is not confirmed", strimziTargetKafkaResource, "upgrade not confirmed: status.storedVersions is not checked", ExitUnknown},
 		{"list keeps the removed witness", `{"apiVersion":"v1","kind":"List","items":[` + strimziTargetKafkaResource + `,` + strimziRemovedKafkaResource + `]}`, "REVIEWED_SOURCE_CONSTRAINT", ExitBlocked},
 		{"other kind stays unknown", `{"apiVersion":"kafka.strimzi.io/v1beta2","kind":"KafkaTopic","metadata":{"name":"private-topic","namespace":"private-ns"}}`, "RULE_APPLICABILITY_NOT_MATCHED", ExitUnknown},
 		{"unreviewed served version stays unknown", `{"apiVersion":"kafka.strimzi.io/v1beta1","kind":"Kafka","metadata":{"name":"private-cluster","namespace":"private-ns"}}`, "RULE_APPLICABILITY_FACT_UNAVAILABLE", ExitUnknown},
@@ -43,13 +43,14 @@ func TestStrimziNativeKafkaAPICheck_BoundedOutcomesAndPrivacy(t *testing.T) {
 	}
 }
 
-// The aggregate gate is unchanged by this route: even a scoped PASS keeps the
-// whole-upgrade assessment UNKNOWN.
+// The aggregate gate is unchanged by this route: the whole-upgrade assessment
+// stays UNKNOWN on the best input. The step into 1.0.0 has no scoped PASS
+// while status.storedVersions is not checked.
 func TestStrimziNativeKafkaAPICheck_KeepsWholeUpgradeAggregateUnknown(t *testing.T) {
 	t.Parallel()
 	path := writeCNCFFile(t, "strimzi.json", []byte(strimziTargetKafkaResource), 0o600)
 	code, stdout, stderr := runCNCFCLI(t, strimziNativeArgs(path)...)
-	if code != passExit(batchRuleIDs("strimzi")) || stderr != "" || !strings.Contains(stdout, `"status":"PASS"`) || !strings.Contains(stdout, `"assessment":"UNKNOWN"`) {
+	if code != ExitUnknown || stderr != "" || strings.Contains(stdout, `"status":"PASS"`) || !strings.Contains(stdout, "status.storedVersions is not checked") || !strings.Contains(stdout, `"assessment":"UNKNOWN"`) {
 		t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 	checkBatchClaims(t, stdout, batchRuleIDs("strimzi"))

@@ -105,6 +105,23 @@ func Markdown(report Report, options MarkdownOptions) []byte {
 		}
 	}
 
+	// A step that is not allowed is answered before anything a part of the way
+	// says.
+	writeJumps := func(refused bool) {
+		for _, path := range report.Paths {
+			if path.Jump == nil || (path.Jump.StepNotAllowed != "") != refused {
+				continue
+			}
+			line("")
+			line("## Jump %s", mdText(path.Component))
+			line("")
+			for _, text := range JumpLines(path.Component, path.From, path.To, *path.Jump) {
+				line("- %s", mdText(strings.TrimSpace(text)))
+			}
+		}
+	}
+	writeJumps(true)
+
 	var scoped []string
 	for _, path := range report.Paths {
 		scoped = append(scoped, familyLines(path)...)
@@ -132,18 +149,7 @@ func Markdown(report Report, options MarkdownOptions) []byte {
 		}
 	}
 
-	for _, path := range report.Paths {
-		if path.Jump == nil {
-			continue
-		}
-		line("")
-		line("## Jump %s", mdText(path.Component))
-		line("")
-		for _, text := range JumpLines(path.Component, path.From, path.To, *path.Jump) {
-			line("- %s", mdText(strings.TrimSpace(text)))
-		}
-	}
-
+	writeJumps(false)
 	if len(report.Gaps) > 0 {
 		line("")
 		line("## "+labelNotChecked, len(report.Gaps))
@@ -152,6 +158,16 @@ func Markdown(report Report, options MarkdownOptions) []byte {
 		line("| --- | --- | --- |")
 		for _, gap := range report.Gaps {
 			line("| %s | %s | %s |", mdText(gapScope(gap)), mdText(gap.Detail), mdText(gap.Action))
+		}
+	}
+	if dropped := droppedDocuments(report); len(dropped) > 0 {
+		line("")
+		line("## "+labelDroppedDocuments, len(dropped))
+		line("")
+		line("| %s | %s | %s |", labelMDWhereHeader, labelMDObjectHeader, labelMDDetailHeader)
+		line("| --- | --- | --- |")
+		for _, d := range dropped {
+			line("| %s | %s | %s |", mdText(d.place), mdText(d.object), mdText(d.status))
 		}
 	}
 	writeCustomResourceTable(line, report.CustomResources)

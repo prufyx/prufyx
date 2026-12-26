@@ -188,6 +188,19 @@
             {
               "level": "warning",
               "message": {
+                "text": "t.yaml#0: not read (TEMPLATED): render it (for example with helm template) and scan the output"
+              },
+              "descriptor": {
+                "id": "TEMPLATED"
+              },
+              "properties": {
+                "kind": "dropped-document",
+                "component": ""
+              }
+            },
+            {
+              "level": "warning",
+              "message": {
                 "text": "etcd is not evaluated by scan yet - verify its upgrade notes by hand; prufyx catalog cncf --project etcd lists the checks that exist for it"
               },
               "descriptor": {
@@ -735,6 +748,7 @@
           "hops": 2,
           "documentsRead": 9,
           "documentsOmitted": 1,
+          "unrenderedDocuments": 1,
           "notices": 2,
           "leads": 1,
           "unsupported": 1

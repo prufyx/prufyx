@@ -190,9 +190,12 @@ the check is the merge commit, the pull request and the invite together.
 You submit the pull request. CI validates the bundle and the history is checked
 for merge commits and a branch from `main`. A Prufyx maintainer reviews the diff
 and merges. Import into the build pipeline runs by itself within about an hour
-after the merge and is then verified as above. Everything after import is
-reviewed by maintainers, and a signed knowledge bundle is still required before
-anything is published.
+after the merge and is then verified as above. After the import, programs check
+what they can against your project's own sources. A new fact is accepted into our
+knowledge only when our [knowledge gate](../cli/docs/knowledge-gate.md) can
+derive it again from those sources, or with a signed statement under the rules on
+that page. A signed knowledge bundle is still required before anything is
+published.
 
 ## How the information is used
 

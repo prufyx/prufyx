@@ -90,8 +90,38 @@ table above.
 | `--fail-on` | verdict `BLOCKED` | verdict `UNKNOWN` (not every area checked) |
 | --- | --- | --- |
 | `unknown` (default) | `10` | `11` |
-| `blocked` | `10` | `0`, except `11` when manifests use an API version the target does not serve or something else it removed |
+| `blocked` | `10` | `0`, except `11` when manifests use an API version the target does not serve or something else it removed, or when nothing of the input was read or checked |
 | `none` | `0`, except `10` when manifests use an API version the target does not serve or something else it removed | `0`, except `11` for the same case |
+
+Nothing read is never a green check. When nothing of the input was read or
+checked, `--fail-on blocked` keeps exit `11`; only `none` reports it as exit
+`0`. A Kubernetes API object of the input counts as checked only on positive
+evidence: the served-API list of the target line names its `apiVersion` and
+`kind`, a reviewed removal matches it, or, for a custom resource, the report
+lists it as evaluated. When there is no usable served list for the target line, the report
+says the manifests cannot be checked against it, and objects no removal matches
+do not count, even though the removal table was compared.
+
+Chart values and custom resources usually count only when you declare them
+complete: `--helm-values-complete` for the values of a declared chart,
+`--resource-scope-complete` for custom resources (or the same declaration in
+`prufyx.yaml`). Without it, a rule or line review that found nothing to block may
+decide nothing, so an input of only those is nothing checked.
+
+Nothing is checked when the files hold only unrendered templates, only files under
+other names, hidden directories or symlinks, only documents that are not
+Kubernetes objects, only files a client or a component reads from disk (a
+kustomization, a kubeconfig, a component configuration), or only custom
+resources that no check covers; and when no targeted component is checked at
+all. A check that runs over no object of the input (a custom-resource target
+with none of its objects) and a chart rule that decides nothing about the
+values do not count. The JSON report then has
+`summary.nothingChecked: true`, and `scan` prints on standard error:
+`prufyx: note: nothing of the input was checked, so --fail-on blocked keeps exit 11; only --fail-on none reports it as exit 0. Custom resources and chart values usually count only when declared complete (--resource-scope-complete, --helm-values-complete, or prufyx.yaml); declare only what is true`.
+An input in which some documents were read and checked and others were not is
+not this case: the others are named under NOT CHECKED (a template document among
+them keeps exit `11` all the same, see below). An input with no document at all
+(an empty directory) is refused with exit `2`, as before.
 
 - Exit `0` with `--fail-on blocked` or `none` can be a blocked or undecided
   scan, so it is **not** a pass. Whenever the flag changes a non-zero verdict
@@ -105,7 +135,32 @@ table above.
 - A report with a gap `REMOVED_IN_TARGET` (the manifests use something else the
   target removed, see [scan.md](scan.md#removed-things-other-than-api-versions))
   keeps its exit code in the same way.
+- `--fail-on blocked` also keeps exit `11` when a template document or file was
+  not read (`summary.unrenderedDocuments`). A partly read one (literal
+  `apiVersion` and `kind`, removed-API check only) is not counted and does not
+  change the exit code; the verdict stays `UNKNOWN`. It is not counted as
+  checked: an input of only partly read documents is nothing checked and keeps
+  exit `11` (see above).
 - Usage (`2`) and integrity (`3`) errors are never changed.
+
+## `compare`
+
+Both forms of `prufyx compare` answer `BLOCKED` or `UNKNOWN`, never a pass.
+
+| Exit | `compare` |
+| --- | --- |
+| `0` | a verdict that `--fail-on` lowered, or (`--before`/`--after` only) a change with no upgrade step and no API version the target does not serve |
+| `10` | `BLOCKED` |
+| `11` | `UNKNOWN`, also when something was not compared |
+| `2` | command line or input not accepted |
+| `3` | knowledge or input integrity failure |
+
+`--fail-on unknown` is the default. `blocked` turns the `UNKNOWN` of a comparison
+into `0`; `none` also turns `BLOCKED` into `0`. When the new side uses an API
+version the target does not serve, the verdict's code stays under every value.
+For `--before`/`--after`, when something was there to compare and was not, or a
+changed file was not covered by the step, only `none` gives `0`. A lowered
+verdict prints a note on standard error: it is not a pass.
 
 ## `--strict-exit`
 

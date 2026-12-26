@@ -83,8 +83,9 @@ func PreparePrometheusScrapeConfig(raw []byte, selectedJob, from, to string, com
 }
 
 // prometheusReviewedTransition admits the retained 2.55.1 -> 3.1.0 route and
-// five exact origins to 3.14.0. The latter are target configuration
-// constraints; they do not claim a newly introduced change on every path.
+// six exact origins to 3.14.0: 2.55.1, which has its own reviewed rules, and
+// five 3.x releases. The latter are target configuration constraints; they do
+// not claim a newly introduced change on every path.
 func prometheusReviewedTransition(from, to string) bool {
 	if from == PrometheusFrom && to == PrometheusTo {
 		return true
@@ -93,7 +94,7 @@ func prometheusReviewedTransition(from, to string) bool {
 		return false
 	}
 	switch from {
-	case "3.9.1", "3.10.0", "3.11.3", "3.12.0", "3.13.3":
+	case PrometheusFrom, "3.9.1", "3.10.0", "3.11.3", "3.12.0", "3.13.3":
 		return true
 	default:
 		return false

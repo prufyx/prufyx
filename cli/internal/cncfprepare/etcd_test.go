@@ -194,13 +194,9 @@ func TestPrepareEtcdLatestAllExactOriginsAndHopPrecedence(t *testing.T) {
 					passed++
 				}
 			}
-			// A source below 3.5.26 cannot get past 3.6 in one step, so the
-			// flag claim beside the block is withheld there, not passed.
-			wantPassed := 0
-			if from == "3.5.33" {
-				wantPassed = 1
-			}
-			if blocked != 1 || passed != wantPassed {
+			// No source below 3.6.11 goes to 3.7 in one step, so the flag claim
+			// beside the block is withheld, not passed.
+			if blocked != 1 || passed != 0 {
 				t.Fatalf("skipped replacement must remain hop-blocked: %+v", report)
 			}
 		})

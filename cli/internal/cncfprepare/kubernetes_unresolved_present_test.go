@@ -126,7 +126,7 @@ func TestPrepareKubernetesFlowControlUnresolvedSetKeepsPresentFact(t *testing.T)
 		"removed beside a values file":    {yamlDocs(removed, unreadableValues), true, ReasonKubernetesUnresolved, true},
 		"served beside a template":        {yamlDocs(served, unreadableTemplated), true, ReasonKubernetesTemplated, false},
 		"removed, scope open":             {yamlDocs(removed, unreadableTemplated), false, ReasonKubernetesTemplated, false},
-		"removed beside unreviewed":       {yamlDocs(removed, unreviewed, unreadableTemplated), true, ReasonKubernetesTemplated, false},
+		"removed beside unreviewed":       {yamlDocs(removed, unreviewed, unreadableTemplated), true, ReasonKubernetesTemplated, true},
 		"removed only in the template":    {yamlDocs(served, "apiVersion: flowcontrol.apiserver.k8s.io/v1beta3\nkind: FlowSchema\nmetadata: {name: '{{ x }}'}\n"), true, ReasonKubernetesTemplated, false},
 		"removed in a paginated list too": {yamlDocs(unreadableTemplated, "apiVersion: v1\nkind: List\nmetadata: {continue: next}\nitems:\n- {apiVersion: flowcontrol.apiserver.k8s.io/v1beta3, kind: FlowSchema, metadata: {name: n}}\n"), true, ReasonKubernetesTemplated, false},
 	} {

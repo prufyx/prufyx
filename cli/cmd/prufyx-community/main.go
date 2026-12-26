@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"os/signal"
@@ -14,6 +15,16 @@ import (
 )
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == "compare" {
+		folders, mixed := communityapp.CompareForm(args[1:])
+		if mixed != "" {
+			fmt.Fprintf(stderr, "prufyx: %s\nRun: prufyx help compare\n", mixed)
+			return communityapp.ExitUsage
+		}
+		if folders {
+			return runCompareFolders(ctx, args[1:], stdout, stderr)
+		}
+	}
 	return communityapp.RunCLI(ctx, args, stdout, stderr, buildidentity.Version)
 }
 

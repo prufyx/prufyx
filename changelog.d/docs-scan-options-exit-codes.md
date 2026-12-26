@@ -1,3 +1,0 @@
-### Documentation
-
-- The `scan` guide lists `--knowledge` and `--max-memory-profile` and no longer names a replay option that `scan` does not have. The exit code guide lists the codes `11` of `prepare` and `db status`, `12` of `db update` and `15` of `db update`, `db import` and `db verify`. The pinned times of the project check examples are inside the knowledge window of the beta.3 build, and the pages state that window instead of a warning the program does not give. The GitHub Action guide no longer says that no release exists and gives the right default of `fail-on`. The README says that `scan` evaluates kubelet version skew from declared kubelet versions.

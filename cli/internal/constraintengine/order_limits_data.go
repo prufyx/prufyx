@@ -2,8 +2,9 @@
 
 package constraintengine
 
-// orderLimitData is the list of upgrade order limits, held equal to the list of
-// the quality oracle by a test.
+// orderLimitData is the list of upgrade order limits. A test holds every limit
+// of the quality oracle's list to be in it, identical or stricter, and names
+// every limit it holds beyond that list.
 var orderLimitData = []byte(`{
   "schema": "prufyx.io/qa-source-floors/v1",
   "ruleSources": {
@@ -52,13 +53,25 @@ var orderLimitData = []byte(`{
   },
   "floors": [
     {
+      "id": "etcd-3.7",
+      "project": "etcd",
+      "component": "pkg:github/etcd-io/etcd",
+      "targetLine": "3.7",
+      "minimumSource": "3.6.11",
+      "basis": "upstream",
+      "note": "All 3.6 members must be at 3.6.11 or later before 3.7; etcd upgrades one minor version at a time.",
+      "citations": [
+        {"url": "https://github.com/etcd-io/website/blob/d9d123fa7a4fb356e453f317f498d17bf22634f5/content/en/docs/v3.7/upgrades/upgrade_3_7.md", "line": 19}
+      ]
+    },
+    {
       "id": "etcd-3.6",
       "project": "etcd",
       "component": "pkg:github/etcd-io/etcd",
       "targetLine": "3.6",
-      "minimumSource": "3.5.26",
+      "minimumSource": "3.5.32",
       "basis": "upstream",
-      "note": "All 3.5 members must be at 3.5.26 or later before 3.6.",
+      "note": "All 3.5 members must be at 3.5.32 or later before 3.6.",
       "probes": [
         {"from": "3.5.17", "to": "3.6.0"},
         {"from": "3.5.25", "to": "3.6.0"}
@@ -67,7 +80,19 @@ var orderLimitData = []byte(`{
         {"side": "proposed", "id": "component.etcd.removed_v2_proxy_flags_present", "boolValue": false}
       ],
       "citations": [
-        {"url": "https://github.com/etcd-io/website/blob/71c99c6729f1bb9f007ef7dca9f3aed484229844/content/en/docs/v3.7/upgrades/upgrade_3_6.md", "line": 19}
+        {"url": "https://github.com/etcd-io/website/blob/d9d123fa7a4fb356e453f317f498d17bf22634f5/content/en/docs/v3.7/upgrades/upgrade_3_6.md", "line": 20}
+      ]
+    },
+    {
+      "id": "harbor-2.16",
+      "project": "harbor",
+      "component": "pkg:github/goharbor/harbor",
+      "targetLine": "2.16",
+      "minimumSource": "2.14.0",
+      "basis": "upstream",
+      "note": "The 2.16 upgrade guide covers migration from 2.14.0 and later only.",
+      "citations": [
+        {"url": "https://github.com/goharbor/website/blob/f592bafad330584e5ddaaf0ba05ab44ac751e73e/docs/administration/upgrade/_index.md", "line": 6}
       ]
     },
     {
@@ -111,6 +136,18 @@ var orderLimitData = []byte(`{
       ]
     },
     {
+      "id": "contour-1.24",
+      "project": "contour",
+      "component": "pkg:github/projectcontour/contour",
+      "targetLine": "1.24",
+      "minimumSource": "1.23.2",
+      "basis": "upstream",
+      "note": "A version older than 1.23.2 must be upgraded to 1.23.2 first.",
+      "citations": [
+        {"url": "https://github.com/projectcontour/contour/blob/bca224743583241c39ab03aa252b03c107477df6/site/content/resources/upgrading.md", "line": 121}
+      ]
+    },
+    {
       "id": "contour-1.20",
       "project": "contour",
       "component": "pkg:github/projectcontour/contour",
@@ -146,6 +183,30 @@ var orderLimitData = []byte(`{
       ],
       "citations": [
         {"url": "https://github.com/ceph/ceph/blob/d9392f5fc28944eec4205762369a2c55cd8cd5c2/doc/releases/tentacle.rst", "line": 1815}
+      ]
+    },
+    {
+      "id": "ceph-19.2",
+      "project": "ceph",
+      "component": "pkg:github/ceph/ceph",
+      "targetLine": "19.2",
+      "minimumSource": "17.2.0",
+      "basis": "upstream",
+      "note": "A release older than Quincy must first be upgraded to Quincy (17.2.z) or Reef (18.2.z) before upgrading to Squid.",
+      "citations": [
+        {"url": "https://github.com/ceph/ceph/blob/d9392f5fc28944eec4205762369a2c55cd8cd5c2/doc/releases/squid.rst", "line": 2219}
+      ]
+    },
+    {
+      "id": "ceph-18.2",
+      "project": "ceph",
+      "component": "pkg:github/ceph/ceph",
+      "targetLine": "18.2",
+      "minimumSource": "17.2.0",
+      "basis": "upstream",
+      "note": "Out of an abundance of caution, upstream no longer recommends upgrading from Pacific to Reef directly.",
+      "citations": [
+        {"url": "https://github.com/ceph/ceph/blob/d9392f5fc28944eec4205762369a2c55cd8cd5c2/doc/releases/reef.rst", "line": 25}
       ]
     },
     {

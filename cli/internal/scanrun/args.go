@@ -33,6 +33,13 @@ type Request struct {
 	// Charts are the --chart PROJECT=NAME[@SOURCE] declarations; nil when
 	// none was given.
 	Charts map[string]string
+	// ProjectImages are the --project-image declarations; nil when none was
+	// given (see project_image.go).
+	ProjectImages ProjectImages
+	// ProjectImagesAlone asks the readers for the answer of the declarations
+	// alone. Only compare sets it, which reads without them too and keeps both;
+	// no command line does.
+	ProjectImagesAlone bool
 	// NewestCovered lists the components whose target is the newest release
 	// line the knowledge has a current reviewed list for (--to C=newest-covered
 	// in prufyx plan); scan itself never sets it.
@@ -83,7 +90,9 @@ const (
 // report that carries an API_VERSION_NOT_SERVED gap (manifests use an API
 // version the target no longer serves) or a REMOVED_IN_TARGET gap (they use
 // something else it removed) always keeps its verdict code: those are the
-// gaps the GitHub Action also fails on, whatever fail-on says.
+// gaps the GitHub Action also fails on, whatever fail-on says. An UNKNOWN report
+// that checked nothing of the input, or that has a template document not read in
+// full, keeps exit 11 under blocked too: only none passes it.
 func (r Request) ExitCode(report scanreport.Report, verdict int) int {
 	if verdict == scanreport.ExitPass || ReportHasNotServedGap(report) {
 		return verdict
@@ -91,18 +100,21 @@ func (r Request) ExitCode(report scanreport.Report, verdict int) int {
 	switch {
 	case r.FailOn == FailOnNone:
 		return scanreport.ExitPass
-	case r.FailOn == FailOnBlocked && verdict == scanreport.ExitUnknown:
+	case r.FailOn == FailOnBlocked && verdict == scanreport.ExitUnknown && !report.Summary.NothingChecked && report.Summary.UnrenderedDocuments == 0:
 		return scanreport.ExitPass
 	}
 	return verdict
 }
 
 // ExitNote returns the one-line standard error note to print when --fail-on
-// changed a non-zero verdict exit code, or "" when the exit code is the
-// verdict's own.
+// changed a non-zero verdict exit code, or kept it under blocked because
+// nothing was checked; "" otherwise.
 func (r Request) ExitNote(report scanreport.Report, verdict int) string {
 	code := r.ExitCode(report, verdict)
 	if code == verdict {
+		if r.FailOn == FailOnBlocked && verdict == scanreport.ExitUnknown && report.Summary.NothingChecked && !ReportHasNotServedGap(report) {
+			return "prufyx: note: nothing of the input was checked, so --fail-on blocked keeps exit 11; only --fail-on none reports it as exit 0. Custom resources and chart values usually count only when declared complete (--resource-scope-complete, --helm-values-complete, or prufyx.yaml); declare only what is true"
+		}
 		return ""
 	}
 	return fmt.Sprintf("prufyx: note: verdict %s (exit %d) reported as exit %d by --fail-on %s; this is not a PASS", report.Verdict, verdict, code, r.FailOn)
@@ -226,6 +238,17 @@ func ParseArgs(args []string) (Request, error) {
 				return Request{}, err
 			}
 			if err := addChart(&request.Charts, v); err != nil {
+				return Request{}, err
+			}
+		case "project-image":
+			v, err := next()
+			if err != nil {
+				return Request{}, err
+			}
+			if err := addProjectImage(&request.ProjectImages, v); err != nil {
+				return Request{}, err
+			}
+			if err := CheckProjectImageOwners(request.ProjectImages); err != nil {
 				return Request{}, err
 			}
 		case "helm-values", "helm-set":

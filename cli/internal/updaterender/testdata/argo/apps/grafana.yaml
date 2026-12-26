@@ -1,0 +1,19 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: grafana
+  namespace: argocd
+spec:
+  destination:
+    namespace: monitoring
+    server: https://kubernetes.default.svc
+  sources:
+    - repoURL: https://charts.example.com/grafana
+      chart: grafana
+      targetRevision: 7.3.0
+      helm:
+        valueFiles:
+          - $values/values/grafana.yaml
+    - repoURL: https://github.com/example-org/gitops.git
+      targetRevision: HEAD
+      ref: values

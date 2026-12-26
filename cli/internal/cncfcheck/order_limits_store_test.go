@@ -77,6 +77,48 @@ func TestOrderLimitStandsInFrontOfMariaDBStoreRules(t *testing.T) {
 	}
 }
 
+// A store can carry a Harbor or Contour rule for a pair the program's own pack
+// does not hold. Below the named release such a rule does not pass; from the
+// named release it does.
+func TestOrderLimitLineFloorsStandInFrontOfStoreRules(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		project, component, rule, fact, from, to, want string
+		edit                                           []string
+	}{
+		{"harbor", "pkg:github/goharbor/harbor", "harbor.installer-with-chartmuseum-flag-removed.2-13-to-2-15", "component.harbor.installer_with_chartmuseum_present", "2.13.5", "2.16.0", "UNKNOWN",
+			[]string{`"to": "2.15.2"`, `"to": "2.16.0"`}},
+		{"harbor", "pkg:github/goharbor/harbor", "harbor.installer-with-chartmuseum-flag-removed.2-14-to-2-15", "component.harbor.installer_with_chartmuseum_present", "2.14.4", "2.16.0", "PASS",
+			[]string{`"to": "2.15.2"`, `"to": "2.16.0"`}},
+		// The pack's only Contour rule is withdrawn, so the store carries it
+		// as an active rule of another id.
+		{"contour", "pkg:github/projectcontour/contour", "contour.test-only-store-rule", "component.contour.gateway_v1alpha1_present", "1.23.1", "1.24.0", "UNKNOWN",
+			[]string{`contour.gateway-v1alpha1-removed.1-19-0-to-1-20-0`, `contour.test-only-store-rule`, `"from": "1.19.0"`, `"from": "1.23.1"`, `"to": "1.20.0"`, `"to": "1.24.0"`, `"state": "withdrawn"`, `"state": "active"`}},
+		{"contour", "pkg:github/projectcontour/contour", "contour.test-only-store-rule", "component.contour.gateway_v1alpha1_present", "1.23.2", "1.24.0", "PASS",
+			[]string{`contour.gateway-v1alpha1-removed.1-19-0-to-1-20-0`, `contour.test-only-store-rule`, `"from": "1.19.0"`, `"from": "1.23.2"`, `"to": "1.20.0"`, `"to": "1.24.0"`, `"state": "withdrawn"`, `"state": "active"`}},
+	} {
+		replacer := strings.NewReplacer(c.edit...)
+		store := storeBundles(t, []string{c.project}, replacer.Replace)[c.project]
+		input := `{"schema":"prufyx.io/operator-declared-constraint-input/v1alpha1","authority":"OPERATOR_DECLARED_MINIMIZED",` +
+			`"current":{"components":[{"component":"` + c.component + `","version":"` + c.from + `","facts":[]}]},` +
+			`"proposed":{"components":[{"component":"` + c.component + `","version":"` + c.to + `","facts":[{"id":"` + c.fact + `","state":"declared","boolValue":false}]}]}}`
+		report, err := store.Evaluate(c.project, []byte(input), now)
+		if err != nil {
+			t.Fatalf("%s %s -> %s: %v", c.project, c.from, c.to, err)
+		}
+		var claims []constraintengine.Claim
+		for _, claim := range report.Check.Claims {
+			if claim.RuleID == c.rule {
+				claims = append(claims, claim)
+			}
+		}
+		if len(claims) != 1 || claims[0].Status != c.want || constraintengine.OrderLimitWithheld(claims[0]) != (c.want == "UNKNOWN") {
+			t.Errorf("%s %s -> %s: %+v", c.project, c.from, c.to, claims)
+		}
+	}
+}
+
 // Ceph is neither a CNCF nor a community project, so no store can carry a
 // rule for it: its rules come from the program's own pack only.
 func TestOrderLimitNoStoreRuleForCeph(t *testing.T) {

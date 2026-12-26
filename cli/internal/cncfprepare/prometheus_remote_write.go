@@ -5,6 +5,7 @@ package cncfprepare
 import (
 	"bytes"
 	"io"
+	"sync/atomic"
 	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
@@ -26,12 +27,41 @@ const (
 // remote_write entry in a full configuration. It never validates the rest of
 // the configuration or resolves substitutions, files, flags, or endpoint use.
 func PreparePrometheusRemoteWriteConfig(raw []byte, name, from, to string, complete, precedence bool, required *bool) (Prepared, error) {
-	if len(raw) == 0 || len(raw) > maxInputBytes || !utf8.Valid(raw) || !validVersionSyntax(from) || !validVersionSyntax(to) || from == to || name != "" && !prometheusLiteralJob(name) {
+	return ReadPrometheusRemoteWrites(raw).Prepare(name, from, to, complete, precedence, required)
+}
+
+// PrometheusRemoteWrites is one configuration file, read once for every entry
+// that is asked about.
+type PrometheusRemoteWrites struct {
+	usable  bool
+	digest  string
+	entries map[string]prometheusRemoteWrite
+}
+
+// prometheusRemoteWrite is what the entries of one name write; ok is false
+// where the name is written twice or with a nested setting.
+type prometheusRemoteWrite struct {
+	value string
+	ok    bool
+}
+
+// ReadPrometheusRemoteWrites parses the file.
+func ReadPrometheusRemoteWrites(raw []byte) PrometheusRemoteWrites {
+	out := PrometheusRemoteWrites{usable: len(raw) > 0 && len(raw) <= maxInputBytes && utf8.Valid(raw)}
+	if out.usable {
+		out.digest, out.entries = digestBytes(raw), prometheusRemoteWriteHTTP2(raw)
+	}
+	return out
+}
+
+// Prepare is PreparePrometheusRemoteWriteConfig over the file that was read.
+func (w PrometheusRemoteWrites) Prepare(name, from, to string, complete, precedence bool, required *bool) (Prepared, error) {
+	if !w.usable || !validVersionSyntax(from) || !validVersionSyntax(to) || from == to || name != "" && !prometheusLiteralJob(name) {
 		return Prepared{}, ErrInvalid
 	}
 	value, ok := "", false
 	if name != "" {
-		value, ok = prometheusRemoteWriteHTTP2(raw, name)
+		value, ok = w.entries[name].value, w.entries[name].ok
 	}
 	setting := inputFact{ID: PrometheusRemoteWriteHTTP2Fact, State: "unsupported"}
 	unsatisfied := inputFact{ID: PrometheusRemoteWriteHTTP2UnsatisfiedFact, State: "unsupported"}
@@ -51,41 +81,47 @@ func PreparePrometheusRemoteWriteConfig(raw []byte, name, from, to string, compl
 	if err != nil {
 		return Prepared{}, ErrInvalid
 	}
-	return Prepared{CanonicalInputJSON: canonical, SourceDigest: digestBytes(raw), InputDigest: digestBytes(canonical), State: state, Reason: reason,
+	return Prepared{CanonicalInputJSON: canonical, SourceDigest: w.digest, InputDigest: digestBytes(canonical), State: state, Reason: reason,
 		Omissions: []string{"CALLER_SELECTED_REMOTE_WRITE_ENTRY_NOT_LIVE_OBSERVATION", "ONLY_DIRECT_ENABLE_HTTP2_IS_OBSERVED", "WHOLE_PROMETHEUS_CONFIGURATION_AND_RUNTIME_NOT_EVALUATED"}}, nil
 }
 
-func prometheusRemoteWriteHTTP2(raw []byte, selected string) (string, bool) {
+// PrometheusRemoteWriteParses counts the parses of a whole configuration file
+// for its remote_write entries: a test holds a caller with many entries to one.
+var PrometheusRemoteWriteParses atomic.Int64
+
+// prometheusRemoteWriteHTTP2 are the named remote_write entries of a file, nil
+// where the file or any entry of the list cannot be read.
+func prometheusRemoteWriteHTTP2(raw []byte) map[string]prometheusRemoteWrite {
+	PrometheusRemoteWriteParses.Add(1)
 	d := yaml.NewDecoder(bytes.NewReader(raw))
 	var doc yaml.Node
 	if d.Decode(&doc) != nil || len(doc.Content) != 1 {
-		return "", false
+		return nil
 	}
 	var trailing yaml.Node
 	if d.Decode(&trailing) != io.EOF {
-		return "", false
+		return nil
 	}
 	root := doc.Content[0]
 	if root.Kind != yaml.MappingNode || root.ShortTag() != yamlMapTag || !prometheusSafeYAMLNode(root) || prometheusAlertmanagerUnresolvedNode(root) {
-		return "", false
+		return nil
 	}
 	var entries *yaml.Node
 	for i := 0; i < len(root.Content); i += 2 {
 		if root.Content[i].Value == "remote_write" {
 			if entries != nil {
-				return "", false
+				return nil
 			}
 			entries = root.Content[i+1]
 		}
 	}
 	if entries == nil || entries.Kind != yaml.SequenceNode || entries.ShortTag() != yamlSeqTag {
-		return "", false
+		return nil
 	}
-	seen := false
-	value := ""
+	out := map[string]prometheusRemoteWrite{}
 	for _, e := range entries.Content {
 		if e.Kind != yaml.MappingNode || e.ShortTag() != yamlMapTag {
-			return "", false
+			return nil
 		}
 		name := ""
 		hasName := false
@@ -96,14 +132,14 @@ func prometheusRemoteWriteHTTP2(raw []byte, selected string) (string, bool) {
 			k, v := e.Content[i], e.Content[i+1]
 			if k.Value == "name" {
 				if hasName || v.Kind != yaml.ScalarNode || v.ShortTag() != yamlStrTag {
-					return "", false
+					return nil
 				}
 				hasName = true
 				name = v.Value
 			}
 			if k.Value == "enable_http2" {
 				if directSeen || !prometheusYAMLBool(v) {
-					return "", false
+					return nil
 				}
 				directSeen = true
 				direct = v.Value
@@ -112,15 +148,15 @@ func prometheusRemoteWriteHTTP2(raw []byte, selected string) (string, bool) {
 				nested = true
 			}
 		}
-		if hasName && name == selected {
-			if seen || nested {
-				return "", false
+		if hasName {
+			if _, twice := out[name]; twice || nested {
+				out[name] = prometheusRemoteWrite{}
+			} else {
+				out[name] = prometheusRemoteWrite{direct, true}
 			}
-			seen = true
-			value = direct
 		}
 	}
-	return value, seen
+	return out
 }
 
 func prometheusContainsHTTP2(n *yaml.Node) bool {

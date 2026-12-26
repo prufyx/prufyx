@@ -86,13 +86,16 @@ The exit code is `10`. The three dots at the end of the output stand for
 the digest of the knowledge built into your program; it changes with that
 knowledge.
 The built-in knowledge attests the removed-API rules of
-every Kubernetes line from 1.20 to 1.37 as complete. Its reviewed lists of
+every Kubernetes line from 1.20 to 1.37 as complete. (Here and below,
+`reviewed` names an evidence basis: the cited source was checked in our own
+process, mostly by automated programs; it does not say that a person read it.)
+Its reviewed lists of
 served API versions name stable (GA) versions only, so the answer also names
 `API_VERSION_NOT_REVIEWED`: it can be `BLOCKED` or "not every area checked",
 but not a pass on that basis. The knowledge built into a binary has a first and
 a last day: the pinned time must lie between the day its lists and rules were
-last reviewed and the day the first of them ends (for the beta.3 build after
-2026-12-24 and before 2027-01-25, see `prufyx db status`). At a pinned time
+last reviewed and the day the first of them ends (for the beta.4 build after
+2026-12-24 and before 2027-01-26, see `prufyx db status`). At a pinned time
 of 2026-12-24T00:00:00Z or earlier the same command answers `UNKNOWN` (exit
 `11`, `PATH_POLICY_NOT_CURRENT` with `clock_before_review`); without `--now` the
 time of the run is used.
@@ -133,13 +136,14 @@ prufyx scan [PATH ...] [-] --to COMPONENT=VERSION [--from COMPONENT=VERSION ...]
 | `--kubelet-version-min X.Y.Z` | Declares the lowest kubelet version of any node as the nodes run now. A version on a newer minor than the `--from` Kubernetes version never passes. It feeds the Kubernetes version-skew rules. The version is declared by you and not observed: see "Declared kubelet versions". Each flag at most once. |
 | `--kubelet-version-max X.Y.Z` | Declares the highest kubelet version, for a mixed fleet. Needs `--kubelet-version-min` and is not below it; without it the highest kubelet is taken to be the lowest. |
 | `--chart P=NAME[@SOURCE]` | Declares that the `--from`/`--to` versions of project `P` are versions of the Helm chart `NAME`, not of the application. The chart is resolved through the reviewed [chart-source table](chart-identity.md): exactly one current row must tie `P` to `NAME` (name the repository as `@SOURCE` when there are several). See "Helm chart values". |
+| `--project-image C=REPOSITORY` | Ties an image repository (no tag, no digest) to component `C`, for a mirror or a renamed build that `scan` cannot recognise by itself. Repeatable; one repository belongs to one component. It is your declaration, not an observation. |
 | `--helm-values FILE` | A values file supplied for the declared chart. Repeatable, in Helm's order: a later file wins. Needs exactly one chart declaration. |
 | `--helm-set KEY=VALUE` | A `--set` assignment applied after the files. Repeatable. `KEY` is a dotted path (`\.`, `\=`, `\,` and `\\` escape); list indexes, several assignments in one flag, a `VALUE` with an unescaped comma or a leading `{` are refused. `VALUE` `null` removes the key. |
 | `--helm-values-complete` | Declares that the files and assignments are every values source of the release. Without it, no required values key is confirmed. |
 | `--format` | `human` (default), `json`, `sarif`, `markdown` or `csv` (a header row, a summary row with the verdict and the headline, then one row per blocking finding location, then one row per gap and, with passes shown, per pass; cells are escaped and guarded against spreadsheet formulas). The format changes only what is printed: the verdict and the exit code are the same. |
 | `--show-passes` | Lists every passed check (human and Markdown output). |
 | `--only-blocked` | Human and Markdown output list only BLOCKED findings and end with one line counting the hidden not-checked gaps and other items (notices, unsupported combinations, leads); the headline, verdict and exit code are unchanged. Gaps for API versions the target does not serve (the removed-API case) stay visible. Comparable to Pluto's `--only-show-removed`. Not applied to `csv`, `json` and `sarif`, which always stay complete. |
-| `--fail-on` | `unknown` (default), `blocked` or `none`: which verdicts give a failing exit code; other than the default, an exit `0` can be a blocked or undecided scan (a note on standard error says so), except when manifests use an API version the target does not serve or something else it removed. See "Answers and exit codes". |
+| `--fail-on` | `unknown` (default), `blocked` or `none`: which verdicts give a failing exit code; other than the default, an exit `0` can be a blocked or undecided scan (a note on standard error says so), except when manifests use an API version the target does not serve or something else it removed, and, under `blocked`, when nothing of the input was read or checked. See "Answers and exit codes". |
 | `--verbose` | Shows the status of every hop and the pinned sources of each finding (human and Markdown output). |
 | `--redact` | Prints `sha256:` digests instead of file paths, object names and namespaces, and in the notes about a detected version also instead of image repositories (the versions stay readable). Human and Markdown output show the first 12 hex characters; SARIF uses a name under `redacted/`. |
 | `--input-permissions` | `refuse-writable` (default) or `strict`. See below. |
@@ -155,8 +159,8 @@ before the real date, `prufyx scan` prints a warning on standard error naming th
 `--now`, today's date and the number of rules that expired. The report then holds an `EVIDENCE_EXPIRED` gap, so it cannot be a PASS (exit 11). A run
 with `--knowledge-db` cannot pin `--now` and gets no warning.
 
-Example commands in these docs pin `--now`. For the beta.3 build they answer as
-printed with a pinned time after 2026-12-24 and before 2027-01-25. Outside that
+Example commands in these docs pin `--now`. For the beta.4 build they answer as
+printed with a pinned time after 2026-12-24 and before 2027-01-26. Outside that
 window an answer may differ or be UNKNOWN. Without `--now` the time of the run
 is used.
 
@@ -177,9 +181,10 @@ covered. Every other component is evaluated exactly as without it, no finding
 and no pass ever comes from the name, and the call is never a PASS as a whole:
 the exit code is 11 unless another component is BLOCKED (10), in every output
 format, with the usual `--fail-on` rules. Such a call used to be refused; it is
-now UNKNOWN (exit 11), so `--fail-on blocked` or `--fail-on none` turns it into
-exit 0 like any other gap, and the standard error note says that this is not a
-PASS (the verdict stays UNKNOWN). A listed name given only with `--from` and no
+now UNKNOWN (exit 11). `--fail-on none` turns it into exit 0 like any other
+gap; `--fail-on blocked` does so only when something else of the input was
+checked (see [exit-codes.md](exit-codes.md#scan---fail-on)). The standard error
+note says which happened, and the verdict stays UNKNOWN. A listed name given only with `--from` and no
 target at all is still refused, because no target was asked for. For a project that also has a
 `prufyx check project` route (for example `loki` or `grafana`), the next step
 names `prufyx check project --project NAME --help` as a separate check; it does
@@ -374,7 +379,9 @@ use `check --strict-exit` to tell them apart).
 
 `--fail-on` changes only the exit code, never the report. `unknown` (default)
 keeps the table above. `blocked` exits `0` for an undecided scan (`11`) and
-still exits `10` for BLOCKED. `none` exits `0` for both. Exit `2` and `3` are
+still exits `10` for BLOCKED, but it keeps `11` when nothing of the input was
+read or checked: nothing read is never a green check. `none` exits `0` for both.
+Exit `2` and `3` are
 never suppressed, and a report with an `API_VERSION_NOT_SERVED` gap (manifests
 use an API version the target does not serve) or a `REMOVED_IN_TARGET` gap keeps
 its `10` or `11` under every value. When the flag changes a non-zero code, `scan` prints a note on standard
@@ -534,6 +541,31 @@ verdict or exit code: a scan with `STEPWISE_PASS` stays `UNKNOWN` (exit 11)
 because the project is never covered; a `BLOCKED` jump is a blocked report
 (exit 10) because its rule is a finding.
 
+When upstream does not allow the asked upgrade in one step (for example
+Longhorn, Crossplane or Velero across two minor releases), the jump is never
+`STEPWISE_PASS`: the answer says first that the direct step is not allowed, the
+report names the source, and the jump carries the sentence in `stepNotAllowed`.
+A `BLOCKED` or `ATTENTION` jump keeps its status. The hops stay listed with
+their own status.
+
+A way to go through is named only where a pinned upstream page supports it.
+Velero goes one minor at a time; a way is named into 1.17, 1.18 and 1.19, from
+1.15 or later. For any other Velero target or source that skips a minor, and
+for a change of major that no pinned page describes, the answer says only that
+the step could not be confirmed and to read the upgrade notes. Into Crossplane
+2 only 1.20 goes.
+
+`scan` also names the upgrade order limit of a project it has no
+custom-resource table for, such as etcd and Harbor.
+
+When no reviewed path policy covers the steps, the jump line ends with
+`custom-resource versions only; the upgrade itself is not decided`, and in JSON the same
+words open `jump.scope`. The family result lines, and the hops of the jump that
+read `PASS`, say the same. A jump across a major line under a policy of minor
+steps says it on the jump line and on those hops, not on the family result
+lines. A step that an upstream limit on the order of versions checks, and that
+meets it, does not say it.
+
 ### Kubernetes routes
 
 A Kubernetes route of several hops carries the same jump, composed by the same
@@ -591,6 +623,27 @@ Every gap has a reason, a detail and an action.
 | `EVIDENCE_EXPIRED` | The review of a rule is stale, withdrawn or not yet valid at `--now`. | Use a release with current knowledge, or check by hand. |
 | `RULE_NOT_DECIDED` | A rule that applies could not reach a verdict, needs evidence `scan` does not collect, rests on consensus evidence that found nothing, or was left out by `--require-basis`; for a chart hop, also a Kubernetes version that was not declared, or values rules that name more keys than a set can hold. | Run the matching `prufyx check cncf` route, or check by hand. |
 
+A document with template syntax (`{{` or `${` in a string) is not read in full.
+Every such document is named in the report with its file and line, and with its
+`apiVersion` and `kind` when both are literal. The answer is never a pass: it
+is `UNKNOWN` unless something blocks. Under `--fail-on blocked`, a partly read
+document does not change the exit code (it stays `0` unless something else
+fails the run), and a document or file that is not read makes it `11`. So exit
+`0` under `--fail-on blocked` does not mean that a partly read document was
+checked: the other checks read documents of every kind at any depth, and none of
+them read it. A partly read document is not counted as checked either: a scan
+that read or checked nothing else of the input keeps exit `11`. Render the
+manifests and scan the output.
+
+- **`partly read: removed-API check only`**: `apiVersion` and `kind` are
+  literal (for a `List`, those of every item), and the Kubernetes upgrade was
+  checked. Only the removed-API check reads it: a removed version in it blocks
+  or is reported like one in any other document. Finding none says nothing
+  about the document.
+- **`not read`**: `apiVersion` or `kind` is not literal, the file does not
+  parse, the document may never be rendered (see below, and any file with a
+  template action in a comment), or no Kubernetes upgrade was checked.
+
 When an input document cannot be read as part of the apply set (for example a
 templated document next to rendered ones), a removed API version used by a
 document that was read is still a blocker, as long as that document is applied
@@ -606,8 +659,8 @@ rendered at all is not used as evidence:
   not list as a dependency without a `condition`, `tags` or an `alias`;
 - a Helm test hook (`helm.sh/hook: test...`), which only `helm test` applies.
 
-Template actions in YAML comments are not seen; pass rendered output to be
-sure. Absence is never concluded from a partial set, so every other
+Template actions in YAML comments are not seen in a document that was read;
+pass rendered output to be sure. Absence is never concluded from a partial set, so every other
 removed-API fact stays undecided, a rule that also depends on what the
 unreadable documents contain stays undecided, the unreadable documents are
 listed as omitted with their gap, and the answer is never a pass. This is the
@@ -748,7 +801,16 @@ it stands.
   no gap does not mean nothing was removed.
 - Projects other than Kubernetes (reported as `COMPONENT_NOT_COVERED`); for
   the 23 CNCF projects of the custom-resource table only custom-resource versions are
-  checked.
+  checked. Prometheus stays `COMPONENT_NOT_COVERED`, but its reviewed
+  configuration-key rules are decided from the `prometheus.yml` of a ConfigMap
+  that the one upstream Prometheus container (image tag equal to the current
+  version) mounts and names with `--config.file`; anything that cannot be
+  followed, or candidates that answer differently, stays `UNKNOWN` with the
+  reason. Anything that may run another Prometheus and is not followed, and any
+  kustomize, Helm release or Argo document, stops a pass. A note names the
+  workloads the answer is about and the containers no known project accounts
+  for. A server with a renamed image and no Prometheus argument, name or label
+  is not recognised.
 - For a declared chart hop, anything but the chart's values rules and the
   Kubernetes version it needs.
 
@@ -840,6 +902,40 @@ and a file that other users can read is accepted with one note:
 owned by another user and a file with several hard links. Standard input has no
 mode, so the policy does not apply to it. `prufyx.yaml` is read under the same
 policy.
+
+## Removed flags in container args (Cortex, Thanos)
+
+For Cortex and Thanos `scan` reads the rules about removed command-line flags
+from your manifests, with the same readers as `prufyx check cncf`. Pass the
+manifests rendered for the target version and declare `--from` and `--to`. A
+container is recognised as the project by its image repository or its name, or
+because you tie its image with `--project-image thanos=REPOSITORY`; the image
+must carry the target version. Every answer is about the recognised workloads,
+which it names, and it counts and names the containers of no known project.
+
+A `--project-image` declaration can be wrong, so it only adds to the answer
+(this holds for the Prometheus configuration rules too). The manifests are read
+without your declarations and with them: a finding of either reading stands,
+and a rule passes only when both readings pass it. No rule passes on an image
+that is the project's on your word alone; a finding read from such an image
+says that it rests on your declaration. A repository that another project is
+known to publish is refused with exit `2`.
+
+A rule passes only when every recognised workload was read and none holds the
+flag, and it blocks when any one holds it. It stays undecided, with the reason,
+when nothing is recognised; when the project also runs in an init container or
+a workload kind that is not read; when the manifests hold a custom resource that
+may create workloads (every one except `cert-manager.io` certificates and
+issuers and the Prometheus operator's monitors, probes, rules and servers);
+when a document could not be read; when the removed flag is written anywhere
+else in the manifests; or when any container has a command or args that cannot
+be followed: a shell or a script, `-c`, a program from a mounted file, an
+argument file, or a variable that may become a whole flag. The rules about flags
+you run now stay undecided: `scan` takes no render of the current installation.
+Nothing else about these upgrades is checked, so the answer is never `PASS`.
+
+As with `prufyx check cncf`, arguments built into an image or generated at run
+time are not read.
 
 ## Helm chart values
 

@@ -135,6 +135,19 @@
             {
               "level": "warning",
               "message": {
+                "text": "sha256:d1f97aec87d2:1 v1 ConfigMap: partly read: removed-API check only; render it (for example with helm template) and scan the output"
+              },
+              "descriptor": {
+                "id": "TEMPLATED"
+              },
+              "properties": {
+                "kind": "dropped-document",
+                "component": ""
+              }
+            },
+            {
+              "level": "warning",
+              "message": {
                 "text": "etcd is not evaluated by scan yet - verify its upgrade notes by hand; prufyx catalog cncf --project etcd lists the checks that exist for it"
               },
               "descriptor": {
@@ -213,7 +226,7 @@
             {
               "level": "warning",
               "message": {
-                "text": "1 document(s) contain unrendered templates - render them (for example with helm template) and scan the output"
+                "text": "1 document(s) may hold unrendered templates or unresolved variables; first: ConfigMap metadata.name (line 1) - render them (for example with helm template, after any variable substitution) and scan the output; if they are already rendered, check those documents by hand"
               },
               "descriptor": {
                 "id": "DOCUMENTS_TEMPLATED"
@@ -528,7 +541,7 @@
           "ruleIndex": 5,
           "level": "warning",
           "message": {
-            "text": "1 document(s) contain unrendered templates - render them (for example with helm template) and scan the output"
+            "text": "1 document(s) may hold unrendered templates or unresolved variables; first: ConfigMap metadata.name (line 1) - render them (for example with helm template, after any variable substitution) and scan the output; if they are already rendered, check those documents by hand"
           },
           "locations": [
             {
