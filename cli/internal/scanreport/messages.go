@@ -216,6 +216,9 @@ const (
 	GapChartCRDApply       GapKey = ReasonComponentNotCovered + "/chart-crd-apply"
 	GapChartCRDTemplates   GapKey = ReasonComponentNotCovered + "/chart-crd-templates"
 	GapChartCRDRemoved     GapKey = ReasonComponentNotCovered + "/chart-crd-removed"
+	// GapChartCRDRemovedTemplates: the old chart shipped them in templates/, so
+	// the upgrade itself may delete them.
+	GapChartCRDRemovedTemplates GapKey = ReasonComponentNotCovered + "/chart-crd-removed-templates"
 	GapChartCRDNotCompared GapKey = ReasonComponentNotCovered + "/chart-crd-not-compared"
 )
 
@@ -428,12 +431,14 @@ var gapMessages = map[GapKey]gapMessage{
 		"after the upgrade, check that they changed: helm installs them only if the chart is set to", 3},
 	GapChartCRDRemoved: {"%[1]s %[2]s no longer ships CustomResourceDefinitions (%[3]s)",
 		"do not delete them; this chart no longer installs or updates them: if you use them, install the version %[1]s asks for yourself", 3},
+	GapChartCRDRemovedTemplates: {"%[1]s %[2]s drops CustomResourceDefinitions its templates shipped (%[3]s)",
+		"check before upgrading: the upgrade may delete each of these definitions and all its objects, unless annotated helm.sh/resource-policy: keep", 3},
 	GapChartCRDNotCompared: {"CustomResourceDefinitions of %[1]s %[2]s were not compared: %[3]s",
 		"helm show crds %[1]s --repo %[4]s --version %[2]s | kubectl diff --server-side -f -", 4},
 	GapChartValuesOnly: {"%[1]s chart %[2]s: only its values and Kubernetes-version rules are checked, not the rest of the upgrade",
 		"verify the rest of the chart's upgrade notes and the %[1]s release notes by hand", 2},
 	GapChartAppVersion: {"%[1]s chart %[2]s: chart versions are not mapped to application versions; results needing those are not given",
-		"scan again without --chart and declarations.helm, giving %[1]s application versions in --from and --to", 2},
+		"also scan without --chart and declarations.helm, giving %[1]s application versions in --from and --to, and keep this result too", 2},
 	GapHelmValuesNotComplete: {"%[1]s chart %[2]s: the supplied values are not declared complete, so no required key is confirmed",
 		"pass --helm-values-complete when the listed files and --helm-set assignments are all the release reads", 2},
 	GapHelmValuesNull: {"%[1]s chart %[2]s: values set %[3]s to null; the keys set are not known completely",

@@ -890,8 +890,10 @@ The declared versions are chart versions. `scan` does not turn them into
 application versions for a chart hop, so results that need the application
 version, such as the custom-resource version checks, are not given, and a
 `COMPONENT_NOT_COVERED` gap says so for each declared chart. For those results,
-scan again without `--chart` and `declarations.helm`, with application versions
-in `--from` and `--to`.
+also scan without `--chart` and `declarations.helm`, with application versions
+in `--from` and `--to`, and keep this result too: the chart's values and
+chart-step rules are checked only with the chart declared, so the second scan
+alone can lose a `BLOCKED`.
 
 The values are merged as Helm merges user values: the files in order, then
 the `--helm-set` assignments. Each file must be one strict YAML document
