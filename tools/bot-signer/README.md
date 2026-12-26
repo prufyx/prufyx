@@ -175,8 +175,11 @@ member, or a name that differs only in letter case, is refused:
 On exit 0 standard output holds the batch file and nothing else. On any other
 code the caller drops whatever standard output holds: a signal or a failed write
 during the output ends as 13 after some or all bytes were written. That can be
-after the audit line, and the batch id is then used. Every other outcome leaves
-standard output empty. Each outcome but 0 is exactly one line on standard error:
+after the audit line, and the batch id is then used. The same holds for the call
+limit and for a signal that arrives after the audit line and before the output:
+standard output is empty, but the batch id and one slot of the counters are
+used, so the caller needs a new batch id. Every other outcome leaves standard
+output empty. Each outcome but 0 is exactly one line on standard error:
 
 | Code | Line |
 |---|---|
@@ -301,8 +304,12 @@ that account must be able to pass through every directory above it, up to `/`
 `/var/lib/prufyx-bot-signer` is root-owned with mode 0711 and `keys` and `state`
 inside it stay 0700.
 
-1. Build with `CGO_ENABLED=0` from a clean clone of a commit that is on main;
-   install the file as `/usr/local/sbin/prufyx-bot-signer`, root, mode 0755.
+1. Build with `CGO_ENABLED=0` from a clean clone of a commit that is on main.
+   Before the install, check the built file: `sha256sum` on the build host and
+   on the signer host must print the same digest, and `go version -m FILE` must
+   show that commit as `vcs.revision` and `vcs.modified=false`. Then install the
+   file as `/usr/local/sbin/prufyx-bot-signer`, root, mode 0755, and compare the
+   digest of the installed file once more.
 2. Create the root-only directories, mode 0700, each under root-owned parents
    that group and others cannot write: the approval and gate paths key
    directories, and the directory of the pause file and the logs. Do not create
@@ -318,8 +325,12 @@ inside it stay 0700.
 4. Create the unprivileged account used only for this: a numeric uid and gid,
    no login, no supplementary group, no other use.
 5. Add a sudoers rule that allows the caller's account to run exactly this
-   command with exactly this argument list and no other argument, with the
-   environment reset:
+   command with exactly this argument list and no other argument. The rule file
+   has two lines. The first resets the environment for this command and does not
+   leave that to the host's default:
+   `Defaults!/usr/local/sbin/prufyx-bot-signer env_reset, !setenv`
+   Check the file with `visudo -c -f FILE` before it takes effect. The second
+   line is the rule:
    `caller ALL=(root) NOPASSWD: /usr/local/sbin/prufyx-bot-signer onboarding --onboarding-key-dir /var/lib/prufyx-bot-signer/keys/onboarding --approval-key-dir /var/lib/prufyx-bot-signer/keys/approval --gatepaths-key-dir /var/lib/prufyx-bot-signer/keys/gatepaths --pause-kinds-file /var/lib/prufyx-bot-signer/state/pause --audit-log /var/lib/prufyx-bot-signer/state/onboarding-audit.log --lock-file /var/lib/prufyx-bot-signer/state/onboarding.lock --spool-root /var/lib/prufyx-bot-signer/spool --keys-pin-file /var/lib/prufyx-bot-signer/state/keys-pin --token-file /var/lib/prufyx-bot-signer/state/token --identity BOT_LOGIN --uid UID --gid GID --request -`
 6. After every change of the signer's source or of the pinned gate files,
    rebuild and install again: the old build is refused by its own check.
