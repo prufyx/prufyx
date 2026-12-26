@@ -264,6 +264,32 @@ func TestScanFlowControlBlockerNotHidden(t *testing.T) {
 	if literal.Exit != scanreport.ExitBlocked || len(literal.Report.Findings) != 1 {
 		t.Fatalf("removed version only in the template, literal: exit %d findings %+v", literal.Exit, literal.Report.Findings)
 	}
+	// A dropped document at an unreviewed version must not hide the removed
+	// version that a read document is at.
+	beside := run(map[string]string{"flow.yaml": flowSchema, "chart.yaml": "apiVersion: flowcontrol.apiserver.k8s.io/v1beta2\nkind: FlowSchema\nmetadata: {name: '{{ x }}'}\n"})
+	if beside.Exit != scanreport.ExitBlocked || !reflect.DeepEqual(beside.Report.Findings, alone.Report.Findings) {
+		t.Fatalf("read removed version beside an unreviewed one in a template: exit %d findings %+v gaps %v", beside.Exit, beside.Report.Findings, gapReasons(beside.Report))
+	}
+}
+
+// TestScanRemovedBlockerBesideUnreviewedTemplate: the same for the removals
+// outside flow control.
+func TestScanRemovedBlockerBesideUnreviewedTemplate(t *testing.T) {
+	knowledge := newKnowledge(t, knowledgeOptions{lines: allLines, policy: "current"})
+	cronJob := "apiVersion: batch/v1beta1\nkind: CronJob\nmetadata: {name: nightly}\n"
+	run := func(contents map[string]string) Result {
+		var result Result
+		dir, _ := files(t, contents)
+		inDir(t, dir, func() {
+			result = mustScan(t, knowledge, args([]string{"."}, "--from", "kubernetes=1.24.0", "--to", "kubernetes=1.25.0")...)
+		})
+		return result
+	}
+	alone := run(map[string]string{"cron.yaml": cronJob})
+	beside := run(map[string]string{"cron.yaml": cronJob, "chart.yaml": "apiVersion: batch/v2alpha1\nkind: CronJob\nmetadata: {name: '{{ x }}'}\n"})
+	if alone.Exit != scanreport.ExitBlocked || beside.Exit != scanreport.ExitBlocked || !reflect.DeepEqual(beside.Report.Findings, alone.Report.Findings) {
+		t.Fatalf("alone: exit %d findings %+v; beside: exit %d findings %+v gaps %v", alone.Exit, alone.Report.Findings, beside.Exit, beside.Report.Findings, gapReasons(beside.Report))
+	}
 }
 
 // TestScanCustomResourceBlockerNotHidden: a removed custom-resource version
