@@ -123,9 +123,10 @@ type Workspace struct {
 	// kept, never the value; the document is still listed as a
 	// NOT_KUBERNETES_SHAPED omission.
 	Encrypted []Source
-	// CommentAction is set when a file holds a template control action in a
-	// comment.
-	CommentAction bool
+	// MayWrite is set when a template action may write YAML that is not read:
+	// one in a comment, in a document that is left out, or in a string of a
+	// read document that is not one of the harmless forms.
+	MayWrite bool
 	// Files, Digest and Notices are filled by Open only.
 	Files []FileRecord
 	// Digest is sha256 over the sorted file digests.
@@ -227,7 +228,7 @@ func decodeFile(display string, raw []byte, bounds decodeOptions) (Workspace, er
 			workspace.Omissions[index].CommentAction = true
 		}
 	}
-	workspace.CommentAction = commentActionRE.Match(raw)
+	workspace.MayWrite = workspace.MayWrite || commentMayWrite(raw)
 	return workspace, nil
 }
 
@@ -235,8 +236,11 @@ func decodeFile(display string, raw []byte, bounds decodeOptions) (Workspace, er
 // itemLines holds the apiVersion line of each item when value is a List.
 func (w *Workspace) add(source Source, value any, listMetadata any, listAPI, itemKind string, itemLines []int) {
 	open := valueHasOpenAction(value)
+	// Judged before any Secret payload is removed; only the boolean is kept.
+	actions := anyString(value, holdsAction)
 	omit := func(reason Reason) {
 		w.Omissions = append(w.Omissions, Omission{Source: source, Reason: reason, OpenAction: open})
+		w.MayWrite = w.MayWrite || actions
 	}
 	object, ok := value.(map[string]any)
 	if !ok {
@@ -337,6 +341,7 @@ func (w *Workspace) add(source Source, value any, listMetadata any, listAPI, ite
 		document.Name, _ = metadata["name"].(string)
 	}
 	w.Documents = append(w.Documents, document)
+	w.MayWrite = w.MayWrite || anyString(value, textMayWrite)
 }
 
 // stripSecret removes every place a Secret's payload can be held: data,
@@ -354,11 +359,6 @@ func stripSecret(object map[string]any) {
 func hasTemplateSyntax(text string) bool {
 	return strings.Contains(text, "{{") || strings.Contains(text, "${")
 }
-
-// commentActionRE matches a template control action inside a comment. A
-// renderer acts on it, but the decoder does not see it, so the file holding it
-// may hold documents that are never rendered.
-var commentActionRE = regexp.MustCompile(`#[^\n]*\{\{-?\s*(if|range|with|define|block|else|end)\b`)
 
 // templateActionRE matches the start of a template control action.
 var templateActionRE = regexp.MustCompile(`\{\{-?\s*(if|range|with|define|block|else|end)\b`)

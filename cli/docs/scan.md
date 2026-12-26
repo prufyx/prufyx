@@ -215,9 +215,13 @@ What is read:
 The objects are read only from `apps/v1` Deployments, StatefulSets and
 DaemonSets (and the `MariaDB` resources), with the ConfigMap in the same
 namespace. Nothing is read when an object is in the input more than once, or
-when a kustomization, a `Chart.yaml`, a raw template, a document with template
-syntax that was not read or a template action in a comment is among the inputs:
-pass rendered manifests. A Secret is never read, and no configuration value is
+when a kustomization, a `Chart.yaml`, a raw template or a document with template
+syntax that was not read is among the inputs, or when a template action may write
+YAML that is not read: pass rendered manifests. That is any `{{` in a document
+that is left out; in a comment, any action but a single word or a `.Release` or
+`.Chart` name; and in a document that is read, any action but a name with its
+fields (not under `.Values` or `.Files`) or a rule variable with functions that
+take no argument. A Secret is never read, and no configuration value is
 written to the report. `airflow`, `ceph`, `fluent-bit`, `kibana`, `mariadb`
 and `opensearch` checks, and the MariaDB Operator prerequisite of 26.6, are not
 read from manifests; the gap names the command.
