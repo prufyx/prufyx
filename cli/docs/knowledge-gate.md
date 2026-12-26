@@ -116,13 +116,20 @@ The renewal is reported as `remediation-text`, derived from the old and new
 text: the rule id, the advice before and after and the extractor transition
 (`extract apply` prints one line per rule; the gate marks the change with the
 kind `remediation-text` next to `modify`). Each rule is one change and counts
-once toward the per-change, daily and weekly caps. A test requires every
-published `crd-version-removal` rule's advice to equal the current extractor
-output for inputs read from the rule's members and subject and from a table
+once toward the per-change, daily and weekly caps. A test requires the advice
+of every published `crd-version-removal` rule that has an entry in that table
+to equal the current extractor output for inputs read from the rule's members
+and subject and from a table
 of the replacement version and storage state read from the cited CRDs
 (`crdversions/testdata/crd-advice-inputs.json`, bound to the cited sources by
 digest), never from the advice text itself, except the rules on the pending list; entries are removed as the
-renewals land. The shared test vectors are in
+renewals land. A rule of a community project without an entry in that table is
+checked differently: its advice must be exactly what the current extractor
+renders for the rule's own kind, group and target, its replacement must not be
+a version the rule removes, and every cited source must carry a revision and a
+sha256 content digest. The replacement version and the storage state are then
+read from the advice text, and nothing compares them with the cited CRD files.
+The shared test vectors are in
 `cli/internal/extract/extractpack/testdata/renewal-remediation-vectors-v1.json`.
 
 #### Publication paths

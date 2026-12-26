@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/prufyx/prufyx/cli/internal/customresources"
 	"github.com/prufyx/prufyx/cli/internal/extract/extractpack"
 )
 
@@ -30,6 +31,8 @@ type citedSource struct{ ID, Revision, ContentDigest string }
 // first filled in by hand from the published advice; they are verified, not
 // derived, by testdata/crd-advice-verification.json, which records what the
 // cited CRD files themselves say (see TestAdviceRowsMatchCRDVerification).
+// The row of a community rule that holds none is generated from the rule by
+// adviceFromRule instead; no record verifies it.
 type adviceRow struct {
 	RuleID                string `json:"ruleId"`
 	Replacement           string `json:"replacement"`
@@ -118,34 +121,137 @@ func sourcesDigest(srcs []citedSource) string {
 	return sum(b.String())
 }
 
-// currentAdvice derives what the current extractor says for the rule. The
-// kind, group and target come from the rule's structured members and subject;
-// the replacement version and the stored-version state come from the advice
-// row, never from the rule's own advice text. It fails when the row is not
-// bound to the rule's cited sources.
-func currentAdvice(r publishedRule, row adviceRow) (string, error) {
-	if row.SourcesDigest != sourcesDigest(r.Sources) {
-		return "", fmt.Errorf("the advice row of %s is not bound to the sources the rule cites now: re-read the cited CRDs and update testdata/crd-advice-inputs.json", r.ID)
-	}
-	var kind, group string
+// kindGroup reads the kind and the group from the rule's structured members.
+// It fails when a member is not group/version/Kind, when the members name
+// more than one kind, or when there are no members.
+func kindGroup(r publishedRule) (kind, group string, err error) {
 	for _, m := range r.Members {
 		parts := strings.Split(m, "/")
 		if len(parts) != 3 {
-			return "", fmt.Errorf("%s: member %q is not group/version/Kind", r.ID, m)
+			return "", "", fmt.Errorf("%s: member %q is not group/version/Kind", r.ID, m)
 		}
 		if kind != "" && (kind != parts[2] || group != parts[0]) {
-			return "", fmt.Errorf("%s: members name more than one kind", r.ID)
+			return "", "", fmt.Errorf("%s: members name more than one kind", r.ID)
 		}
 		group, kind = parts[0], parts[2]
 	}
 	if kind == "" {
-		return "", fmt.Errorf("%s: no members", r.ID)
+		return "", "", fmt.Errorf("%s: no members", r.ID)
+	}
+	return kind, group, nil
+}
+
+// currentAdvice derives what the current extractor says for the rule. The
+// kind, group and target come from the rule's structured members and subject;
+// the replacement version and the stored-version state come from the advice
+// row, never from the rule's own advice text. It fails when the row is not
+// bound to the rule's cited sources. Against a row that adviceFromRule
+// generated those two values were read from the advice text, so for such a
+// row this proves the wording only.
+func currentAdvice(r publishedRule, row adviceRow) (string, error) {
+	if row.SourcesDigest != sourcesDigest(r.Sources) {
+		return "", fmt.Errorf("the advice row of %s is not bound to the sources the rule cites now: re-read the cited CRDs and update testdata/crd-advice-inputs.json", r.ID)
+	}
+	kind, group, err := kindGroup(r)
+	if err != nil {
+		return "", err
 	}
 	var stored []string
 	if row.StoredVersionsPresent {
 		stored = []string{"stored"}
 	}
 	return nextAction(&CRD{Kind: kind, Group: group}, row.Replacement, stored, r.To), nil
+}
+
+// communityRule reports whether the rule belongs to a community project of
+// the table. The project is the id's prefix before ".crd-version-removal.".
+func communityRule(r publishedRule) bool {
+	project, _, _ := strings.Cut(r.ID, ".crd-version-removal.")
+	return customresources.IsCommunity(project)
+}
+
+// generated reports whether a rule's advice row is generated from the rule:
+// only for a rule of a community project that holds neither a hand-written
+// row nor a verification record. A community rule with a record and no row
+// keeps today's failure, so a half-written pair is never waved through.
+func generated(r publishedRule, rows map[string]adviceRow, rec map[string]verifiedRule) bool {
+	_, hasRow := rows[r.ID]
+	_, hasRecord := rec[r.ID]
+	return !hasRow && !hasRecord && communityRule(r)
+}
+
+// adviceFromRule derives the advice row of a rule from the rule alone. It
+// finds the replacement version and the storage state under which the current
+// extractor renders exactly the published advice for the rule's own kind,
+// group and target; the templates come from nextAction itself, so no wording
+// is written here twice. The replacement must not be a version the rule
+// removes, every cited source needs a revision and a sha256 content digest,
+// and the row is bound to the cited sources. What the generated row does not
+// check: the replacement and the storage state are read from the advice text;
+// no test compares them with the cited CRD files.
+func adviceFromRule(r publishedRule) (adviceRow, error) {
+	kind, group, err := kindGroup(r)
+	if err != nil {
+		return adviceRow{}, err
+	}
+	crd := &CRD{Kind: kind, Group: group}
+	const sentinel = "\x00"
+	var found []adviceRow
+	for _, stored := range []bool{false, true} {
+		var storedList []string
+		if stored {
+			storedList = []string{"stored"}
+		}
+		if r.Next == nextAction(crd, "", storedList, r.To) {
+			found = append(found, adviceRow{RuleID: r.ID, StoredVersionsPresent: stored})
+			continue
+		}
+		head, tail, _ := strings.Cut(nextAction(crd, sentinel, storedList, r.To), sentinel)
+		if !strings.HasPrefix(r.Next, head) || !strings.HasSuffix(r.Next, tail) || len(r.Next) <= len(head)+len(tail) {
+			continue
+		}
+		rest := r.Next[len(head):]
+		repl := rest[:len(rest)-len(tail)]
+		found = append(found, adviceRow{RuleID: r.ID, Replacement: repl, StoredVersionsPresent: stored})
+	}
+	if len(found) != 1 {
+		return adviceRow{}, fmt.Errorf("the advice of %s is not the current extractor wording for its own kind, group and target", r.ID)
+	}
+	row := found[0]
+	for _, m := range r.Members {
+		if row.Replacement != "" && strings.Split(m, "/")[1] == row.Replacement {
+			return adviceRow{}, fmt.Errorf("the advice of %s names the removed version %s as the replacement", r.ID, row.Replacement)
+		}
+	}
+	if len(r.Sources) == 0 {
+		return adviceRow{}, fmt.Errorf("%s cites a source without a revision or a sha256 content digest", r.ID)
+	}
+	for _, s := range r.Sources {
+		d, ok := strings.CutPrefix(s.ContentDigest, "sha256:")
+		if s.Revision == "" || !ok || len(d) != 64 || strings.Trim(d, "0123456789abcdef") != "" {
+			return adviceRow{}, fmt.Errorf("%s cites a source without a revision or a sha256 content digest", r.ID)
+		}
+	}
+	row.SourcesDigest = sourcesDigest(r.Sources)
+	return row, nil
+}
+
+// adviceFor returns the row a rule is checked against: its hand-written row
+// when it holds one, whatever its project; else the row adviceFromRule
+// generates for a community rule without a row and without a record; else no
+// row, so the callers keep today's messages.
+func adviceFor(r publishedRule, rows map[string]adviceRow, rec map[string]verifiedRule) (adviceRow, bool, error) {
+	if row, ok := rows[r.ID]; ok {
+		return row, true, nil
+	}
+	if !generated(r, rows, rec) {
+		return adviceRow{}, false, nil
+	}
+	row, err := adviceFromRule(r)
+	if err != nil {
+		return adviceRow{}, true, err
+	}
+	return row, true, nil
 }
 
 // checkPublished is the consistency rule for one published rule: its advice
@@ -199,12 +305,16 @@ func checkPublishedAdvice(t *testing.T, rules []publishedRule) {
 		}
 		pending[p.RuleID] = p
 	}
-	rows := adviceRows(t)
+	rows, rec := adviceRows(t), verifiedRules(t)
 	seen := map[string]bool{}
 	var derived []string
 	for _, r := range rules {
 		seen[r.ID] = true
-		row, ok := rows[r.ID]
+		row, ok, err := adviceFor(r, rows, rec)
+		if err != nil {
+			t.Error(err)
+			continue
+		}
 		if err := checkPublished(r, row, ok, pending); err != nil {
 			t.Error(err)
 		}
@@ -217,7 +327,6 @@ func checkPublishedAdvice(t *testing.T, rules []publishedRule) {
 			t.Errorf("pending entry %s names no published crd-version-removal rule: remove it", id)
 		}
 	}
-	rec := verifiedRules(t)
 	for id, row := range rows {
 		if !seen[id] {
 			if err := checkPreLanded(id, row, rec); err != nil {
@@ -246,7 +355,7 @@ func checkInputMutationsDetected(t *testing.T, rules []publishedRule) {
 	for _, p := range extractpack.RemediationAllowList() {
 		pending[p.RuleID] = p
 	}
-	rows := adviceRows(t)
+	rows, rec := adviceRows(t), verifiedRules(t)
 	var current []publishedRule
 	for _, r := range rules {
 		if _, listed := pending[r.ID]; !listed {
@@ -257,7 +366,10 @@ func checkInputMutationsDetected(t *testing.T, rules []publishedRule) {
 		t.Skip("every published rule is pending")
 	}
 	for _, r := range current {
-		row := rows[r.ID]
+		row, _, err := adviceFor(r, rows, rec)
+		if err != nil {
+			t.Fatalf("baseline: %v", err)
+		}
 		if err := checkPublished(r, row, true, pending); err != nil {
 			t.Fatalf("baseline: %v", err)
 		}
@@ -472,6 +584,14 @@ func checkRowsMatchVerification(t *testing.T, rules []publishedRule) {
 	seen := map[string]bool{}
 	for _, r := range rules {
 		seen[r.ID] = true
+		if generated(r, rows, rec) {
+			// A generated row stands alone: no record verifies it, so the
+			// rule itself must derive one.
+			if _, err := adviceFromRule(r); err != nil {
+				t.Error(err)
+			}
+			continue
+		}
 		row, okRow := rows[r.ID]
 		if !okRow {
 			t.Errorf("%s: no advice row", r.ID)
@@ -507,6 +627,14 @@ func checkVerificationMutationsDetected(t *testing.T, rules []publishedRule) {
 		t.Fatal("no published crd-version-removal rules")
 	}
 	for _, r := range rules {
+		if generated(r, rows, rec) {
+			// A generated row stands alone nowhere: row and record are the
+			// rule itself, so deriving it is the whole check.
+			if _, err := adviceFromRule(r); err != nil {
+				t.Fatalf("baseline: %v", err)
+			}
+			continue
+		}
 		row, v := rows[r.ID], rec[r.ID]
 		if err := checkVerified(r, row, v, true); err != nil {
 			t.Fatalf("baseline: %v", err)

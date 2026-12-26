@@ -47,10 +47,10 @@ func communityRuleFixtures() []publishedRule {
 		}
 		f := &CRD{Name: s.name, Kind: s.kind, Group: group}
 		var members []string
-		sources := []citedSource{pin("crd-versions-" + slug(s.from), 3*i + 1)}
+		sources := []citedSource{pin("crd-versions-"+slug(s.from), 3*i+1)}
 		for j, v := range s.removed {
-			members = append(members, group + "/" + v + "/" + s.kind)
-			sources = append(sources, pin("served-false-" + v + "-" + slug(s.to), 3*i + 2 + j))
+			members = append(members, group+"/"+v+"/"+s.kind)
+			sources = append(sources, pin("served-false-"+v+"-"+slug(s.to), 3*i+2+j))
 		}
 		sort.Strings(members)
 		out = append(out, publishedRule{
@@ -83,7 +83,7 @@ func TestCommunityRuleNeedsNoHandAdviceRow(t *testing.T) {
 	}
 	for _, r := range fixtures {
 		project := strings.SplitN(r.ID, ".crd-version-removal.", 2)[0]
-		if !customresources.IsCommunity(project) {
+		if !communityRule(r) {
 			t.Errorf("%s: %s is not a community project of the table", r.ID, project)
 		}
 		if isPublished[r.ID] {
@@ -102,5 +102,114 @@ func TestCommunityRuleNeedsNoHandAdviceRow(t *testing.T) {
 	}
 	for _, c := range checks {
 		t.Run(c.name, func(t *testing.T) { c.run(t, rules) })
+	}
+}
+
+// TestGeneratedAdviceIsRefusedWhenTheRuleIsNotConsistent holds, on copies of
+// the fixtures, what adviceFromRule refuses: an advice that is not the
+// extractor's wording for the rule's own kind, group and target; a replacement
+// that names a version the rule removes; a cited source without a revision or
+// without a sha256 content digest, or no source at all; members of two kinds
+// or none; an empty advice. The untouched fixtures each derive a row. A
+// generated row checks the wording, the replacement and the cited sources,
+// and reads the replacement version and the storage state from the advice
+// text: no test compares them with the cited CRD files. The last check states
+// that limit: for a copy whose storage prefix is flipped the derived row has
+// the storage state flipped and no error. That a flipped text is refused
+// where the row comes from the unmutated rule is proved by the
+// input_mutations subtest of TestCommunityRuleNeedsNoHandAdviceRow.
+func TestGeneratedAdviceIsRefusedWhenTheRuleIsNotConsistent(t *testing.T) {
+	for _, r := range communityRuleFixtures() {
+		row, err := adviceFromRule(r)
+		if err != nil {
+			t.Fatalf("%s: the fixture itself derives no row: %v", r.ID, err)
+		}
+		kind, group, err := kindGroup(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		removed := strings.Split(r.Members[0], "/")[1]
+		var storedList []string
+		if row.StoredVersionsPresent {
+			storedList = []string{"stored"}
+		}
+		// The advice names the group only when it names a replacement.
+		namesGroup := row.Replacement != ""
+		for _, m := range []struct {
+			name    string
+			applies bool
+			mutate  func(publishedRule) publishedRule
+		}{
+			{"another wording of the advice", true, func(x publishedRule) publishedRule {
+				x.Next = strings.Replace(x.Next, "manifests/clients", "manifests and clients", 1)
+				return x
+			}},
+			{"another kind in the advice", true, func(x publishedRule) publishedRule {
+				x.Next = strings.Replace(x.Next, kind, "Unrelated", 1)
+				return x
+			}},
+			{"another group in the advice", namesGroup, func(x publishedRule) publishedRule {
+				x.Next = strings.Replace(x.Next, group+"/", "other.test/", 1)
+				return x
+			}},
+			{"another target in the advice", true, func(x publishedRule) publishedRule {
+				x.Next = strings.Replace(x.Next, "upgrade to "+x.To, "upgrade to 9.9.9", 1)
+				return x
+			}},
+			{"a removed version as the replacement", true, func(x publishedRule) publishedRule {
+				x.Next = nextAction(&CRD{Kind: kind, Group: group}, removed, storedList, x.To)
+				return x
+			}},
+			{"a cited source without a digest", true, func(x publishedRule) publishedRule {
+				x.Sources = append([]citedSource(nil), x.Sources...)
+				x.Sources[0].ContentDigest = ""
+				return x
+			}},
+			{"a cited source with a short digest", true, func(x publishedRule) publishedRule {
+				x.Sources = append([]citedSource(nil), x.Sources...)
+				x.Sources[0].ContentDigest = "sha256:" + strings.Repeat("0", 32)
+				return x
+			}},
+			{"a cited source without a revision", true, func(x publishedRule) publishedRule {
+				x.Sources = append([]citedSource(nil), x.Sources...)
+				x.Sources[0].Revision = ""
+				return x
+			}},
+			{"no cited sources", true, func(x publishedRule) publishedRule {
+				x.Sources = nil
+				return x
+			}},
+			{"members of two kinds", true, func(x publishedRule) publishedRule {
+				x.Members = append(append([]string(nil), x.Members...), group+"/v9/Unrelated")
+				return x
+			}},
+			{"no members", true, func(x publishedRule) publishedRule {
+				x.Members = nil
+				return x
+			}},
+			{"an empty advice", true, func(x publishedRule) publishedRule {
+				x.Next = ""
+				return x
+			}},
+		} {
+			if !m.applies {
+				continue
+			}
+			if _, err := adviceFromRule(m.mutate(r)); err == nil {
+				t.Errorf("%s: %s derived a row", r.ID, m.name)
+			}
+		}
+		// The limit of a generated row: the storage state follows the text.
+		const prefix = "verify completed storage migration before removing old status.storedVersions; "
+		flipped := r
+		if row.StoredVersionsPresent {
+			flipped.Next = strings.TrimPrefix(flipped.Next, prefix)
+		} else {
+			flipped.Next = prefix + flipped.Next
+		}
+		got, err := adviceFromRule(flipped)
+		if err != nil || got.Replacement != row.Replacement || got.StoredVersionsPresent == row.StoredVersionsPresent {
+			t.Errorf("%s: a flipped storage prefix derived (replacement %q, stored %v), %v; want the replacement %q and the storage state %v read from the text", r.ID, got.Replacement, got.StoredVersionsPresent, err, row.Replacement, !row.StoredVersionsPresent)
+		}
 	}
 }
