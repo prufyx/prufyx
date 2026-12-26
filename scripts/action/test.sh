@@ -296,7 +296,7 @@ new_env; nojq_run PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 FAKE_STDOUT='{"summary"
 # of unread templates does not hide that nothing was checked.
 for run in run_scan nojq_run; do
   new_env; "$run" PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 FAKE_STDOUT='{"summary":{"documentsRead":0,"unrenderedDocuments":1,"nothingChecked":true},"gaps":[]}'
-  [ "$RC" -ne 0 ] && grep -q 'not read in full' "$root/w/log" && ok "$run unread templates are named before nothing-checked" || bad "$run unread and nothing-checked" "rc=$RC $(cat "$root/w/log")"
+  [ "$RC" -ne 0 ] && grep -q 'some template documents were not read' "$root/w/log" && ok "$run unread templates are named before nothing-checked" || bad "$run unread and nothing-checked" "rc=$RC $(cat "$root/w/log")"
   new_env; "$run" PRUFYX_IN_FAIL_ON=blocked FAKE_EXIT=11 FAKE_STDOUT='{"summary":{"documentsRead":1,"unrenderedDocuments":0,"nothingChecked":true},"gaps":[]}'
   [ "$RC" -ne 0 ] && grep -q 'nothing of the input was checked' "$root/w/log" && ok "$run zero unread templates keeps nothing-checked" || bad "$run zero unread nothing-checked" "rc=$RC $(cat "$root/w/log")"
 done
