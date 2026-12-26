@@ -310,7 +310,8 @@ func newObjects(before, after []byte) bool {
 // object of the file. Without --to, or when the check could not be done, it does
 // not.
 func provenServed(ctx context.Context, o Options, raw []byte) (bool, error) {
-	declared := declaredOf(o, updaterender.Plan{})
+	// The flags alone: a configured target makes no file pass here.
+	declared := flagged(o, updaterender.Plan{})
 	if !slices.Contains(declared, "--to") {
 		return false, nil
 	}

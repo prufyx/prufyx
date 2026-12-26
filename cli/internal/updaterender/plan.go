@@ -1421,6 +1421,19 @@ func (p *planner) declarations() (string, string, []string, error) {
 	return to, step[1], extra, nil
 }
 
+// Declarations is what compare is told about the target Kubernetes and the
+// cluster, read from the inputs and from o.Config in o.Root as for a step, for a
+// change that plans none. It is empty without a target. An *Unknown says why
+// there are no declarations.
+func Declarations(o Options) ([]string, error) {
+	p := &planner{o: o, until: time.Now().Add(planTime)}
+	to, _, extra, err := p.declarations()
+	if err != nil || to == "" {
+		return nil, err
+	}
+	return append(versionArgs(to, ""), extra...), nil
+}
+
 // Make makes the plan of one diff. A pull request it cannot plan is an
 // *Unknown and the plan is then empty; other errors are failures to write Out.
 func Make(diff []byte, o Options) (Plan, error) {
