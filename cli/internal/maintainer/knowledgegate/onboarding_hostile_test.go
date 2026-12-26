@@ -367,7 +367,7 @@ func TestHostileKindCapture(t *testing.T) {
 // of a definition in that repository.
 func TestHostileGroupSquat(t *testing.T) {
 	t.Parallel()
-	other :=hostilePicks(t, 2)[1].owner
+	other := hostilePicks(t, 2)[1].owner
 	for name, group := range map[string]func(hostileProject) string{
 		"another owner's name":         func(hostileProject) string { return "widgets." + other + ".io" },
 		"own name one label too early": func(p hostileProject) string { return p.owner + ".widgets.io" },
