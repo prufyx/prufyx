@@ -1,0 +1,18 @@
+{
+  "schema": "prufyx.io/crd-version-target/v1",
+  "target": {
+    "project": "substrate",
+    "catalog": "community",
+    "name": "substrate",
+    "repo": "github.com/agent-substrate/substrate",
+    "component": "pkg:github/agent-substrate/substrate",
+    "factProject": "substrate",
+    "tagPrefixes": ["v"],
+    "minFrom": "0.3",
+    "paths": [
+      {"path": "manifests/ate-install/generated/ate.dev_sandboxconfigs.yaml"},
+      {"path": "manifests/ate-install/generated/ate.dev_workerpools.yaml"}
+    ],
+    "exclude": []
+  }
+}

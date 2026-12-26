@@ -1,0 +1,17 @@
+{
+  "schema": "prufyx.io/crd-version-target/v1",
+  "target": {
+    "project": "cartographer",
+    "catalog": "community",
+    "name": "cartographer",
+    "repo": "github.com/vmware-tanzu/cartographer",
+    "component": "pkg:github/vmware-tanzu/cartographer",
+    "factProject": "cartographer",
+    "tagPrefixes": ["v"],
+    "minFrom": "0.4",
+    "paths": [
+      {"path": "config/crd/bases", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"}
+    ],
+    "exclude": []
+  }
+}
