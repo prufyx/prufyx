@@ -789,6 +789,7 @@ const (
 	labelPassCountOne           = " 1 check passed (--show-passes)."
 	labelNotEvaluated           = "Scope limits: %s."
 	labelEvidence               = "Evidence: every finding cites pinned upstream source (--verbose). No network used."
+	labelBlockerChecksEvaluated = " (partially evaluated: the checks that found a problem in %s)"
 	labelKubeletVersions        = "kubelet versions: declared min %s%s via %s; declared by you, not observed"
 	labelProvenance             = "evaluated at %s; input %s; knowledge %s %s %s"
 	labelKnowledgeStore         = "knowledge database %s; layout %s; target %s; trust receipt %s"
