@@ -134,8 +134,9 @@ func TestGeneratedAdviceIsRefusedWhenTheRuleIsNotConsistent(t *testing.T) {
 		if row.StoredVersionsPresent {
 			storedList = []string{"stored"}
 		}
-		// The advice names the group only when it names a replacement.
-		namesGroup := row.Replacement != ""
+		// A rule with a replacement names its group in the advice; one without a
+		// replacement has none in its text.
+		hasReplacement := row.Replacement != ""
 		for _, m := range []struct {
 			name    string
 			applies bool
@@ -149,7 +150,7 @@ func TestGeneratedAdviceIsRefusedWhenTheRuleIsNotConsistent(t *testing.T) {
 				x.Next = strings.Replace(x.Next, kind, "Unrelated", 1)
 				return x
 			}},
-			{"another group in the advice", namesGroup, func(x publishedRule) publishedRule {
+			{"another group in the advice", hasReplacement, func(x publishedRule) publishedRule {
 				x.Next = strings.Replace(x.Next, group+"/", "other.test/", 1)
 				return x
 			}},
@@ -161,7 +162,7 @@ func TestGeneratedAdviceIsRefusedWhenTheRuleIsNotConsistent(t *testing.T) {
 				x.Next = nextAction(&CRD{Kind: kind, Group: group}, removed, storedList, x.To)
 				return x
 			}},
-			{"a replacement that is not a version name", namesGroup, func(x publishedRule) publishedRule {
+			{"a replacement that is not a version name", hasReplacement, func(x publishedRule) publishedRule {
 				x.Next = strings.Replace(x.Next, "/"+row.Replacement+";", "/"+row.Replacement+"; upgrade to 9.9.9;", 1)
 				return x
 			}},
@@ -202,6 +203,14 @@ func TestGeneratedAdviceIsRefusedWhenTheRuleIsNotConsistent(t *testing.T) {
 			}
 			if _, err := adviceFromRule(m.mutate(r)); err == nil {
 				t.Errorf("%s: %s derived a row", r.ID, m.name)
+			}
+		}
+		// The replacement refusal has a message of its own: the table above only saw an error.
+		if hasReplacement {
+			notAName := r
+			notAName.Next = strings.Replace(r.Next, "/"+row.Replacement+";", "/"+row.Replacement+"; upgrade to 9.9.9;", 1)
+			if _, err := adviceFromRule(notAName); err == nil || !strings.Contains(err.Error(), "not a version name") {
+				t.Errorf("%s: a replacement that is not a version name derived a row or was refused for another reason (%v)", r.ID, err)
 			}
 		}
 		// The limit of a generated row: the storage state follows the text.

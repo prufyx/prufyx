@@ -127,7 +127,8 @@ renewals land. A rule of a community project that has neither an entry in that
 table nor a verification record is checked differently: its advice must be
 exactly what the current extractor renders for the rule's own kind, group and
 target, its replacement must be a version name the rule does not remove, and
-every cited source must carry a revision and a sha256 content digest. The
+it must cite at least one source, each with a revision and a sha256 content
+digest. The
 replacement version and the storage state are then read from the advice text,
 and nothing compares them with the cited CRD files. A rule with a verification
 record and no entry is refused as incomplete.
