@@ -129,10 +129,13 @@ the following.
   `values.yaml`, when nothing the chart deploys takes it up (see below).
   `appVersion` does not count.
 
-With `--to`, the changed manifests of a change with no upgrade step are also
-held against the API versions the target serves. One that uses another, or that
-cannot be held against them, fails the check; no `--fail-on` value lowers an API
-version that is not served.
+With a target version, the changed manifests of a change with no upgrade step are also
+held against the API versions the target serves. The target is the one of `--to`
+or of the configuration file; a configuration file that cannot be read fails such
+a change. One that uses another API version, or that cannot be held against
+them, fails the check; no `--fail-on` value lowers an API version that is not
+served. A kind that the reviewed list of API versions does not decide does not
+fail.
 
 A chart takes up its own version when a template, or another file of the chart,
 uses `.Chart` for anything but `.Chart.Name`, the `helm.sh/chart` label (also

@@ -122,6 +122,26 @@ func stepOnly(name string, sides [2]folder, plan updaterender.Plan) bool {
 // declaredOf are the declarations compare takes for a plain manifest: those of
 // the plan, or else the caller's.
 func declaredOf(o Options, plan updaterender.Plan) []string {
+	// Without a plan the configuration file says what it says for a step. One
+	// that gives nothing leaves the flags; unstepped says so.
+	if plan.File == "" && o.Config != "" {
+		if configured, err := configured(o); err == nil {
+			return configured
+		}
+	}
+	return flagged(o, plan)
+}
+
+// configured are the declarations of the caller and of the configuration file,
+// which is read from the before folder.
+func configured(o Options) ([]string, error) {
+	return updaterender.Declarations(updaterender.Options{
+		Root: o.Before, Config: o.Config, To: o.To, From: o.From, Distribution: o.Distribution, TargetOptional: true,
+	})
+}
+
+// flagged are the declarations of the plan, or else of the flags alone.
+func flagged(o Options, plan updaterender.Plan) []string {
 	var out []string
 	for i := 0; i+1 < len(plan.Compare); i++ {
 		if slices.Contains([]string{"--to", "--from", "--distribution"}, plan.Compare[i]) {
@@ -271,10 +291,19 @@ func unstepped(ctx context.Context, o Options, sides [2]folder, unchecked []stri
 	if err != nil {
 		return Report{}, err
 	}
-	if len(lines) == 0 && len(missed) == 0 {
+	// A configuration file that gives no declarations is no pass of a changed
+	// manifest, as it is none of a step.
+	var unread error
+	if o.Config != "" && len(unchecked) > 0 {
+		_, unread = configured(o)
+	}
+	if len(lines) == 0 && len(missed) == 0 && unread == nil {
 		return noStep(unchecked, o.Redact), nil
 	}
 	reason, next := "a changed manifest cannot be held against the target", "check the change of that file by hand"
+	if unread != nil {
+		reason, next = unread.Error(), updaterender.NextStep(unread.Error())
+	}
 	switch {
 	case len(lines) == 0:
 	case heldNote(lines) == RemovedUsed:
