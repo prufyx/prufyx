@@ -133,6 +133,26 @@ func TestOnboardingUndoNeedsTheOwner(t *testing.T) {
 			requireFail(t, u.gate(t), "bot-tier key")
 		}
 	})
+	t.Run("approval-bot key", func(t *testing.T) {
+		u := newUndoFixture(t)
+		bot := newApprovalKey(t)
+		keys := tieredKeys(u.f.key, bot, "2026-12-01T00:00:00Z")
+		keys.Keys[1].Tier, keys.Keys[1].Kinds, keys.Keys[1].Identity = ApprovalTierApprovalBot, []string{BotKindRule}, botLogin
+		pinKeys(t, keys, u.base, u.head)
+		subject, err := u.subject()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, identity := range []string{botLogin, obOwner} {
+			writeFile(t, u.approvalPath(), bot.sign(t, ApprovalRecord{BaseDigest: subject.BaseDigest(), CandidateDigest: CandidateDigest(subject.Candidate), CandidateID: "pr-2",
+				DecidedAt: rfc(gateNow.Add(-time.Hour)), Decision: ApprovalDecisionApprove, Identity: identity, Pack: subject.Pack, RuleID: subject.RuleID, Scope: subject.Scope, Subject: subject.Kind}))
+			r := u.gate(t)
+			requireFail(t, r, "approval-bot key")
+			if c, ok := check(r, CheckOnboardingUndo); !ok || c.OK {
+				t.Fatalf("undo check %+v", c)
+			}
+		}
+	})
 	t.Run("changed after signing", func(t *testing.T) {
 		u := newUndoFixture(t)
 		u.approve(t)

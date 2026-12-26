@@ -56,22 +56,6 @@ func TestOnboardingRefusals(t *testing.T) {
 			f.sign(t, rec)
 		}
 	}
-	editTarget := func(t *testing.T, f *onboardingFixture, edit func(target map[string]any)) {
-		t.Helper()
-		path := headFile(f, targetPath(ol, obSlug))
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var doc map[string]any
-		if err := json.Unmarshal(raw, &doc); err != nil {
-			t.Fatal(err)
-		}
-		edit(doc["target"].(map[string]any))
-		out, _ := json.MarshalIndent(doc, "", "  ")
-		writeFile(t, path, append(out, '\n'))
-		f.writeDocs(t)
-	}
 	setGroups := func(groups ...string) func(t *testing.T, f *onboardingFixture) {
 		return func(t *testing.T, f *onboardingFixture) {
 			f.editTable(t, func(ps []customresources.Project) []customresources.Project {
