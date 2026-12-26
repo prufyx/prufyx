@@ -112,6 +112,13 @@ func defaultGatePaths() []string {
 		// scope and coverage) and their loader. Every change is owner-signed.
 		"cli/internal/cncfcheck/data/landscape-components.json",
 		"cli/internal/cncfcheck/components.go",
+		// Shipped data the commands report from (the removed Kubernetes APIs
+		// and features, the configuration adapters) and the pinned knowledge
+		// root with its loader. Every change is owner-signed.
+		"cli/internal/scanrun/data/kubernetes-removed.json",
+		"cli/internal/localcollector/assets/component-configuration-adapters.json",
+		"cli/internal/knowledgepin/root.json",
+		"cli/internal/knowledgepin/pin.go",
 	}
 }
 
