@@ -191,8 +191,10 @@ that it holds no upgrade step is named under `These changed files were not
 compared`, and the exit status is 11 under `blocked` and `unknown`.
 
 With a target version, each changed manifest that was not compared is also held
-against the API versions the target serves. One that it does not serve is named,
-and no `--fail-on` value lowers that.
+against the API versions the target serves, and so is each one that changed
+without a version change. One that it does not serve is named, and no
+`--fail-on` value lowers that. One without a version change that cannot be held
+against them is named under `These changed files were not compared`.
 
 **An Argo CD application with more sources.** The chart source that holds the
 version is compared. Every other source, except one that only lends its files to
