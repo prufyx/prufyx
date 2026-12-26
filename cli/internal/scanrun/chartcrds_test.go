@@ -237,8 +237,8 @@ func TestScanChartCRDRemovedFromTemplatesLine(t *testing.T) {
 	const (
 		kept    = "synthetic 2.0.0 no longer ships CustomResourceDefinitions (b.example.com) || do not delete them; "
 		deleted = "synthetic 2.0.0 drops CustomResourceDefinitions its templates shipped (%s) || " +
-			"check before upgrading: the upgrade may delete each of these definitions and all its objects, " +
-			"unless annotated helm.sh/resource-policy: keep"
+			"if you still use them, add the annotation helm.sh/resource-policy: keep to each installed definition " +
+			"before upgrading, or the upgrade may delete them and all their objects; the chart will no longer update them"
 	)
 	for name, tc := range map[string]struct {
 		old           []string
@@ -291,8 +291,8 @@ func TestScanChartCRDRemovedFromTemplatesLine(t *testing.T) {
 func TestScanChartCRDMovedToCRDsLine(t *testing.T) {
 	t.Parallel()
 	const moved = "synthetic 2.0.0 moves CustomResourceDefinitions from its templates to crds/ (%s) || " +
-		"check before upgrading: the upgrade may delete each of these definitions and all its objects, " +
-		"unless annotated helm.sh/resource-policy: keep"
+		"before upgrading, add the annotation helm.sh/resource-policy: keep to each installed definition, " +
+		"or the upgrade may delete it and all its objects; applying the new definition first is not enough"
 	for name, tc := range map[string]struct {
 		old, new []string
 		moved    string

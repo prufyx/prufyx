@@ -238,6 +238,39 @@ func TestUnreadInputIsNotComplete(t *testing.T) {
 	}
 }
 
+// A definition in crds/ and in templates/ is part of the release's manifests,
+// so it ships in templates, whichever copy is read first. Two copies that
+// differ stay a gap.
+func TestTemplatesWinWhereADefinitionShips(t *testing.T) {
+	for name, tc := range map[string]struct {
+		files    map[string]string
+		ships    string
+		complete bool
+	}{
+		"crds only": {map[string]string{"crds/a.yaml": crd("as", "a", "string")}, ShipsCRDs, true},
+		"both": {map[string]string{
+			"crds/a.yaml": crd("as", "a", "string"), "templates/a.yaml": crd("as", "a", "string"),
+		}, ShipsTemplates, true},
+		"template of the chart, crds of a subchart": {map[string]string{
+			"templates/a.yaml": crd("as", "a", "string"), "charts/sub/Chart.yaml": "name: sub\nversion: 0.0.0\n",
+			"charts/sub/crds/a.yaml": crd("as", "a", "string"),
+		}, ShipsTemplates, true},
+		"crds of the chart, template of a subchart": {map[string]string{
+			"crds/a.yaml": crd("as", "a", "string"), "charts/sub/Chart.yaml": "name: sub\nversion: 0.0.0\n",
+			"charts/sub/templates/a.yaml": crd("as", "a", "string"),
+		}, ShipsTemplates, true},
+		"both and different": {map[string]string{
+			"crds/a.yaml": crd("as", "a", "string"), "templates/a.yaml": crd("as", "a", "integer"),
+		}, ShipsTemplates, false},
+	} {
+		tc.files["Chart.yaml"] = meta("1.0.0", "1")
+		r := run(t, tc.files, map[string]string{"Chart.yaml": meta("1.0.1", "1")})
+		if len(r.Removed) != 1 || r.Removed[0].Ships != tc.ships || r.Complete != tc.complete {
+			t.Errorf("%s: %+v %v", name, r.Removed, r.Gaps)
+		}
+	}
+}
+
 func TestPlainTemplateDefinitionIsRead(t *testing.T) {
 	r := run(t, map[string]string{"Chart.yaml": meta("1.0.0", "1")},
 		map[string]string{"Chart.yaml": meta("1.0.1", "1"), "templates/a.yaml": crd("as", "a", "string")})
