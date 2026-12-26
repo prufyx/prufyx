@@ -228,6 +228,35 @@ func TestGatePathsExtraComponentsNeedOwnerApproval(t *testing.T) {
 	})
 }
 
+// The removed-things table, the configuration adapter registry and the pinned
+// knowledge root with its loader decide what a shipped command reports and what
+// it trusts. Changing or deleting any of them needs an owner approval.
+func TestGatePathsShippedDataAndPinNeedOwnerApproval(t *testing.T) {
+	t.Parallel()
+	for _, file := range []string{
+		"cli/internal/scanrun/data/kubernetes-removed.json",
+		"cli/internal/localcollector/assets/component-configuration-adapters.json",
+		"cli/internal/knowledgepin/root.json",
+		"cli/internal/knowledgepin/pin.go",
+	} {
+		t.Run(file+" changed", func(t *testing.T) {
+			f := newGatePathFixture(t, file)
+			requireGatePathFail(t, f.run(t, "pr-42"))
+			f.sign(t, "pr-42")
+			requirePass(t, f.run(t, "pr-42"))
+		})
+		t.Run(file+" deleted", func(t *testing.T) {
+			f := newGatePathFixture(t, file)
+			if err := os.Remove(filepath.Join(f.head.Root, filepath.FromSlash(file))); err != nil {
+				t.Fatal(err)
+			}
+			requireGatePathFail(t, f.run(t, "pr-42"))
+			f.sign(t, "pr-42")
+			requirePass(t, f.run(t, "pr-42"))
+		})
+	}
+}
+
 func TestGatePathsNegative(t *testing.T) {
 	t.Parallel()
 	t.Run("no candidate reference", func(t *testing.T) {
