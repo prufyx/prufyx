@@ -44,6 +44,9 @@ var (
 	obSlug, obRepo, obComp, obFact, obTargetJSON = obPick()
 	// obOwnerRepo is obRepo without its host.
 	obOwnerRepo = strings.TrimPrefix(obRepo, "github.com/")
+	// obBotGroup is a group whose label before the last one is the owner of
+	// the fixture repository, which the bot tier requires.
+	obBotGroup = "storage." + strings.SplitN(obOwnerRepo, "/", 2)[0] + ".example"
 )
 
 // obPick picks the first CNCF landscape project, by slug, with a GitHub
@@ -166,6 +169,13 @@ func writeUpstream(t *testing.T, root, commit, rel, content string) {
 
 func newOnboardingFixture(t *testing.T) *onboardingFixture {
 	t.Helper()
+	return newOnboardingFixtureGroup(t, obGroup)
+}
+
+// newOnboardingFixtureGroup is the fixture with the new project's group named
+// group.
+func newOnboardingFixtureGroup(t *testing.T, group string) *onboardingFixture {
+	t.Helper()
 	base, head := trees(t)
 	onboardingRepoFiles(t, base)
 	onboardingRepoFiles(t, head)
@@ -173,11 +183,11 @@ func newOnboardingFixture(t *testing.T) *onboardingFixture {
 	key.pinBoth(t, base, head, obOwner)
 	up := t.TempDir()
 	writeFile(t, filepath.Join(up, filepath.FromSlash(obRepo), "tags.json"), []byte(`{"v1.0.0": "`+obFrom+`", "v1.1.0": "`+obTo+`"}`))
-	writeUpstream(t, up, obFrom, obCRD, obCRDDoc(obGroup, "v1alpha1", "v1"))
-	writeUpstream(t, up, obTo, obCRD, obCRDDoc(obGroup, "v1"))
+	writeUpstream(t, up, obFrom, obCRD, obCRDDoc(group, "v1alpha1", "v1"))
+	writeUpstream(t, up, obTo, obCRD, obCRDDoc(group, "v1"))
 	f := &onboardingFixture{base: base, head: head, key: key, upstream: up, src: &obSource{FixtureReader: extract.FixtureReader{Root: up}, perList: 1}, signedAt: gateNow.Add(-time.Hour)}
-	f.onboard(t, obSlug, obTargetJSON, obGroup, obCRD)
-	f.draft = onboardingDraft{BatchID: "ob-20261003-1", CandidateID: "pr-1", Projects: []OnboardingProject{f.project(obSlug, OnboardingKindNew, obGroup)}}
+	f.onboard(t, obSlug, obTargetJSON, group, obCRD)
+	f.draft = onboardingDraft{BatchID: "ob-20261003-1", CandidateID: "pr-1", Projects: []OnboardingProject{f.project(obSlug, OnboardingKindNew, group)}}
 	return f
 }
 
