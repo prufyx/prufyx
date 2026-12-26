@@ -30,7 +30,7 @@ func TestCompareReadsAliases(t *testing.T) {
 	// An alias in a folder, and one as the whole selector.
 	old := renderFolder(t, map[string]string{"a.yaml": anchored("web")})
 	next := renderFolder(t, map[string]string{"a.yaml": anchored("web2")})
-	code, report, stdout = compareForm(t, "--old", old, "--new", next, "--plain-files", "--cluster-matches-old", "--to", "kubernetes=1.34.0")
+	code, _, stdout = compareForm(t, "--old", old, "--new", next, "--plain-files", "--cluster-matches-old", "--to", "kubernetes=1.34.0")
 	if code != ExitBlocked {
 		t.Errorf("folder: %d\n%s", code, stdout)
 	}
