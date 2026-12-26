@@ -53,6 +53,76 @@ const (
 	ReasonSpanNotOneStep = "NOT_ONE_STEP"
 )
 
+// RemovedFlagRulePrefix starts the rule id of a finding of a removed option
+// that its component was seen to refuse.
+const RemovedFlagRulePrefix = "kubernetes.removed-flag."
+
+// RemovedFlagText words such a finding: its title, its fix and the line that
+// says what was seen.
+func RemovedFlagText(component, option, release, accepted, refused, date, message, source string) (title, fix, seen string) {
+	return fmt.Sprintf(labelRemovedFlagTitle, component, release, option),
+		fmt.Sprintf(labelRemovedFlagFix, option, component, release, source),
+		fmt.Sprintf(labelRemovedFlagSeen, date, component, accepted, refused, message)
+}
+
+// RemovedGateRulePrefix starts the rule id of a finding of a removed feature
+// gate that its component was seen not to start with.
+const RemovedGateRulePrefix = "kubernetes.removed-feature-gate."
+
+// IsSeenRefusalRule reports whether the rule id is that of a finding of a
+// removed option or feature gate that was seen refused.
+func IsSeenRefusalRule(id string) bool {
+	return strings.HasPrefix(id, RemovedFlagRulePrefix) || strings.HasPrefix(id, RemovedGateRulePrefix)
+}
+
+// RemovedGateText words a finding of a removed feature gate: its title, its
+// fix and the line that says what was seen.
+func RemovedGateText(component, gate, release, accepted, refused, date, message, source string) (title, fix, seen string) {
+	return fmt.Sprintf(labelRemovedGateTitle, component, release, gate),
+		fmt.Sprintf(labelRemovedGateFix, gate, component, release, source),
+		fmt.Sprintf(labelRemovedGateSeen, date, component, accepted, refused, message)
+}
+
+// RemovedDistributionSeenText is the line that says what was seen when the
+// component was run as part of a distribution.
+func RemovedDistributionSeenText(distribution, component, accepted, refused, date, message string, gate bool) string {
+	format := labelRemovedDistributionFlagSeen
+	if gate {
+		format = labelRemovedDistributionGateSeen
+	}
+	return fmt.Sprintf(format, date, distribution, component, accepted, refused, message)
+}
+
+// RemovedSettingFix is the fix of such a finding when the option or gate is
+// written in a configuration file and not on the command line.
+func RemovedSettingFix(component, name, release, source string, gate bool) string {
+	format := labelRemovedSettingFix
+	if gate {
+		format = labelRemovedSettingGateFix
+	}
+	return fmt.Sprintf(format, name, component, release, source)
+}
+
+// RemovedKubeadmKubeletFix is that fix for a kubelet setting of kubeadm
+// extraArgs: a node that already joined keeps it in a file of its own.
+func RemovedKubeadmKubeletFix(name, release, source string, gate bool) string {
+	format := labelRemovedKubeadmKubeletFix
+	if gate {
+		format = labelRemovedKubeadmKubeletGateFix
+	}
+	return fmt.Sprintf(format, name, release, source)
+}
+
+// evidenceFooter is the closing line about the evidence of the findings.
+func evidenceFooter(report Report) string {
+	for _, finding := range report.Findings {
+		if IsSeenRefusalRule(finding.RuleID) {
+			return labelEvidenceWithRemoved
+		}
+	}
+	return labelEvidence
+}
+
 // GapKey selects one gap message: a reason, or a reason and a variant.
 type GapKey string
 
@@ -109,6 +179,8 @@ const (
 	// The removed things of the manifests, one gap for each.
 	GapRemovedThing        GapKey = ReasonRemovedInTarget
 	GapRemovedDockerSocket GapKey = ReasonRemovedInTarget + "/docker-socket"
+	// GapRemovedThingHeld: seen to be refused, and not blocked here.
+	GapRemovedThingHeld GapKey = ReasonRemovedInTarget + "/held"
 	// GapRedirectedDriver: the in-tree driver is gone and a CSI driver the
 	// scan cannot see has to serve the object.
 	GapRedirectedDriver GapKey = ReasonRuleNotDecided + "/redirected-driver"
@@ -340,6 +412,8 @@ var gapMessages = map[GapKey]gapMessage{
 	GapRemovedThing:        {"%[1]s: %[2]s", "change it before upgrading; source: %[3]s", 3},
 	GapRemovedDockerSocket: {"%[1]s: %[2]s", "use the CRI, or check that the nodes still provide that socket; source: %[3]s", 3},
 	GapRedirectedDriver:    {"%[1]s: %[2]s", "check that the replacing CSI driver is installed on the target; source: %[3]s", 3},
+	// The third argument is why it does not block, the fourth the source.
+	GapRemovedThingHeld: {"%[1]s: %[2]s", "not blocked, %[3]s; check by hand; source: %[4]s", 4},
 	// Arguments: the object, the upstream source.
 	GapFeatureGates: {"feature gates of a Kubernetes component, which releases remove: %[1]s",
 		"check each gate for every release crossed: %[2]s", 2},
@@ -753,43 +827,74 @@ func PermissionNote(files int) string {
 
 // Human labels.
 const (
-	labelPath                   = "%s %s -> %s: %s"
-	labelDetectedCurrent        = " (current version detected from the manifests; see notes)"
-	labelChartPath              = "%s chart %s %s -> %s: %s"
-	labelChartHop               = "chart %s %s -> %s"
-	labelKeys                   = "keys: %s"
-	labelHelmValues             = "helm values for %s chart %s: %d file(s), %d assignment(s), digest %s"
-	labelHops                   = "%d hops"
-	labelHopOne                 = "1 hop"
-	labelPolicy                 = "%s (path policy %s)"
-	labelNoPolicy               = "%s (no reviewed path policy)"
-	labelNoPath                 = "no path (%s)"
-	labelWholeUpgrade           = "whole upgrade"
-	labelMore                   = "... and %d more"
-	labelFix                    = "fix: %s"
-	labelEvidenceReviewed       = "evidence: reviewed"
-	labelEvidenceMech           = "evidence: mechanical (%s)"
-	labelSource                 = "source: %s lines %d-%d; revision %s; digest %s"
-	labelSharedSources          = "Sources cited by several findings:"
-	labelNotChecked             = "NOT CHECKED (%d)"
-	labelDroppedDocuments       = "DOCUMENTS NOT READ IN FULL (%d)"
-	labelPartlyRead             = "partly read: removed-API check only; render it (for example with helm template) and scan the output"
-	labelDroppedUnrendered      = "not read (%s): render it (for example with helm template) and scan the output"
-	labelDroppedOther           = "not read (%s)"
-	labelMDObjectHeader         = "Object"
-	labelOnlyBlocked            = "Hidden by --only-blocked: %d not-checked gap(s), %d other item(s) (notices, unsupported, leads). Run without the flag or use --format json to see them."
-	labelPassed                 = "PASSED (%d)"
-	labelAllowlistSkipped       = " %d non-manifest files skipped (allowlisted)."
-	labelChecked                = "Read %s over %s; %s."
-	labelComponentsRulesOne     = "%d of 1 component has rules"
-	labelComponentsRulesMany    = "%d of %d components have rules"
-	labelPartiallyEvaluated     = " (partially evaluated)"
-	labelNothingEvaluated       = " (nothing evaluated)"
-	labelPassCount              = " %d checks passed (--show-passes)."
-	labelPassCountOne           = " 1 check passed (--show-passes)."
-	labelNotEvaluated           = "Scope limits: %s."
-	labelEvidence               = "Evidence: every finding cites pinned upstream source (--verbose). No network used."
+	labelPath                = "%s %s -> %s: %s"
+	labelDetectedCurrent     = " (current version detected from the manifests; see notes)"
+	labelChartPath           = "%s chart %s %s -> %s: %s"
+	labelChartHop            = "chart %s %s -> %s"
+	labelKeys                = "keys: %s"
+	labelHelmValues          = "helm values for %s chart %s: %d file(s), %d assignment(s), digest %s"
+	labelHops                = "%d hops"
+	labelHopOne              = "1 hop"
+	labelPolicy              = "%s (path policy %s)"
+	labelNoPolicy            = "%s (no reviewed path policy)"
+	labelNoPath              = "no path (%s)"
+	labelWholeUpgrade        = "whole upgrade"
+	labelMore                = "... and %d more"
+	labelFix                 = "fix: %s"
+	labelEvidenceReviewed    = "evidence: reviewed"
+	labelEvidenceMech        = "evidence: mechanical (%s)"
+	labelSource              = "source: %s lines %d-%d; revision %s; digest %s"
+	labelSharedSources       = "Sources cited by several findings:"
+	labelNotChecked          = "NOT CHECKED (%d)"
+	labelDroppedDocuments    = "DOCUMENTS NOT READ IN FULL (%d)"
+	labelPartlyRead          = "partly read: removed-API check only; render it (for example with helm template) and scan the output"
+	labelDroppedUnrendered   = "not read (%s): render it (for example with helm template) and scan the output"
+	labelDroppedOther        = "not read (%s)"
+	labelMDObjectHeader      = "Object"
+	labelOnlyBlocked         = "Hidden by --only-blocked: %d not-checked gap(s), %d other item(s) (notices, unsupported, leads). Run without the flag or use --format json to see them."
+	labelPassed              = "PASSED (%d)"
+	labelAllowlistSkipped    = " %d non-manifest files skipped (allowlisted)."
+	labelChecked             = "Read %s over %s; %s."
+	labelComponentsRulesOne  = "%d of 1 component has rules"
+	labelComponentsRulesMany = "%d of %d components have rules"
+	labelPartiallyEvaluated  = " (partially evaluated)"
+	labelNothingEvaluated    = " (nothing evaluated)"
+	labelPassCount           = " %d checks passed (--show-passes)."
+	labelPassCountOne        = " 1 check passed (--show-passes)."
+	labelNotEvaluated        = "Scope limits: %s."
+	labelEvidence            = "Evidence: every finding cites pinned upstream source (--verbose). No network used."
+	// A finding of a removed option or feature gate cites no pinned lines: it
+	// quotes the refusal and links an upstream page.
+	labelEvidenceWithRemoved = "Evidence: a finding of a removed option or feature gate quotes the component's own refusal and links an upstream page; every other finding cites pinned upstream source (--verbose). No network used."
+	labelEvidenceRefusal     = "evidence: empirical (the refusal quoted above was reproduced; no pinned upstream lines)"
+	// Arguments: component, release, option.
+	labelRemovedFlagTitle = "%s of Kubernetes %s refuses the option --%s"
+	// Arguments: option, component, release, upstream source.
+	labelRemovedFlagFix = "remove --%s from the %s command line before upgrading to Kubernetes %s; upstream: %s"
+	// Arguments: date, component, accepting release, refusing release, the
+	// message word for word.
+	labelRemovedFlagSeen = "seen %s: %s %s accepted the option, %s refused it: %s"
+	// Arguments: component, release, gate.
+	labelRemovedGateTitle = "%s of Kubernetes %s does not start with the feature gate %s"
+	// Arguments: gate, component, release, upstream source.
+	labelRemovedGateFix = "remove %s from --feature-gates of %s before upgrading to Kubernetes %s; upstream: %s"
+	// Arguments: date, component, accepting release, refusing release, the
+	// message word for word.
+	labelRemovedGateSeen = "seen %s: %s %s took the gate, %s did not start: %s"
+	// Arguments: date, distribution, component, accepting release, refusing
+	// release, the message word for word.
+	labelRemovedDistributionFlagSeen = "seen %s on %s: %s %s accepted the option, %s refused it: %s"
+	labelRemovedDistributionGateSeen = "seen %s on %s: %s %s took the gate, %s did not start: %s"
+	// Arguments: option or gate, component, release, upstream source.
+	labelRemovedSettingFix     = "remove the option %s from the %s settings in this file before upgrading to Kubernetes %s; upstream: %s"
+	labelRemovedSettingGateFix = "remove the feature gate %s from the %s settings in this file before upgrading to Kubernetes %s; upstream: %s"
+	// Short, so that the longest option name and source still fit MaxText.
+
+	labelRemovedKubeadmKubeletFix     = "remove %s here and from /var/lib/kubelet/kubeadm-flags.env on each node before Kubernetes %s; upstream: %s"
+	labelRemovedKubeadmKubeletGateFix = "remove gate %s here and from /var/lib/kubelet/kubeadm-flags.env on each node before Kubernetes %s; upstream: %s"
+
 	labelBlockerChecksEvaluated = " (partially evaluated: the checks that found a problem in %s)"
+
 	labelKubeletVersions        = "kubelet versions: declared min %s%s via %s; declared by you, not observed"
 	labelProvenance             = "evaluated at %s; input %s; knowledge %s %s %s"
 	labelKnowledgeStore         = "knowledge database %s; layout %s; target %s; trust receipt %s"

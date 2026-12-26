@@ -18,10 +18,11 @@ import (
 )
 
 // This file names the things in the manifests, other than API versions, that a
-// Kubernetes release removed. It decides nothing: each one is a gap, so the
-// answer can never pass over it. No rule, no knowledge revision and no patch
-// version takes part. What was removed, when and where it can stand is data
-// (data/kubernetes-removed.json), with an upstream source for every row.
+// Kubernetes release removed. Each one is a gap, so the answer can never pass
+// over it, except an option a component was seen to refuse (removed_seen.go),
+// which blocks. No rule and no knowledge revision takes part. What was
+// removed, when and where it can stand is data (data/kubernetes-removed.json),
+// with an upstream source for every row.
 //
 // A thing is read only from its carrier: a volume or provisioner field, the
 // command or args of a Kubernetes component, a component configuration of its
@@ -35,8 +36,8 @@ type removedRow struct {
 	// Release is the first release without the thing, "1.N".
 	Release string `json:"release"`
 	// Carrier is where the thing stands: volume, provisioner, host-socket,
-	// flag, flag-value, admission-plugin, config-api, config-field,
-	// scheduler-plugin or annotation.
+	// flag, flag-value, feature-gate, admission-plugin, config-api,
+	// config-field, scheduler-plugin or annotation.
 	Carrier string `json:"carrier"`
 	// Source is the upstream page or changelog that says so.
 	Source string `json:"source"`
@@ -52,6 +53,18 @@ type removedRow struct {
 	Verb string `json:"verb,omitempty"`
 	// Redirected marks an in-tree driver whose operations a CSI driver takes.
 	Redirected bool `json:"redirected,omitempty"`
+	// Seen are the refusals observed for options of a flag row, or for the
+	// gates of a feature-gate row.
+	Seen []seenRefusal `json:"seen,omitempty"`
+	// KubeadmRemoves links the upstream code by which kubeadm takes the option
+	// out of the kubelet's options during an upgrade. Such an option never
+	// blocks from kubeadm extraArgs.
+	KubeadmRemoves string `json:"kubeadmRemoves,omitempty"`
+	// ConfigSeen are the gates of a feature-gate row refused from a component
+	// configuration file; DistributionSeen the refusals seen on a distribution
+	// from its own configuration file.
+	ConfigSeen       []configSighting       `json:"configSeen,omitempty"`
+	DistributionSeen []distributionSighting `json:"distributionSeen,omitempty"`
 
 	minor uint64
 }
@@ -91,6 +104,20 @@ type removedUse struct {
 	// that crosses the release asks about it. Otherwise any target at or past
 	// the release does.
 	crossingOnly bool
+	// seen is set when the manifests give the option to the component that was
+	// seen to refuse it; imageMinor is then the minor version of its image.
+	seen       *seenRefusal
+	imageMinor uint64
+	// isGate marks a use of one feature gate. blockOnly marks one that only
+	// ever blocks: where it does not, the gap for feature gates stands for it.
+	isGate, blockOnly bool
+	// route is how the setting reaches the component; distribution is the
+	// declared one a routeNode sighting is of.
+	route        removedRoute
+	distribution string
+	// kubeadmRemoves is that of the row, for the kubelet. held says why a use
+	// that was seen does not block, and goes into its gap.
+	kubeadmRemoves, held string
 }
 
 // featureGatesSource is the upstream list of removed feature gates.
@@ -98,9 +125,10 @@ const featureGatesSource = "https://kubernetes.io/docs/reference/command-line-to
 
 // removedThingGaps adds one gap for each removed thing the manifests use and
 // the target release no longer has. It names the first object that uses it and
-// counts the others. It never removes or changes anything else in the report.
-// A table that cannot be read is an integrity failure, never an empty one.
-func (r *kubernetesRun) removedThingGaps(from, to string, redact bool) error {
+// counts the others. A use that blocks (blocksSeen) is a finding on the path
+// instead. A table that cannot be read is an integrity failure, never an empty
+// one.
+func (r *kubernetesRun) removedThingGaps(path *scanreport.Path, from, to string, redact bool) error {
 	rows, err := removedTable()
 	if err != nil {
 		return ErrIntegrity
@@ -123,7 +151,124 @@ func (r *kubernetesRun) removedThingGaps(from, to string, redact bool) error {
 		}
 		return !use.crossingOnly || !fromOK || fromMajor < 1 || fromMajor == 1 && fromMinor < use.minor
 	}
-	r.report.Gaps = append(r.report.Gaps, useGaps(kubernetesSlug, rows, r.workspace.Documents, applies, redact)...)
+	type found struct {
+		use    removedUse
+		source intake.Source
+		kind   string
+		count  int
+	}
+	seen := map[string]*found{}
+	var order []string
+	add := func(use removedUse, source intake.Source, kind string) {
+		id := string(use.key) + "\x00" + use.what + "\x00" + use.held
+		if existing := seen[id]; existing != nil {
+			existing.count++
+			return
+		}
+		seen[id] = &found{use: use, source: source, kind: kind, count: 1}
+		order = append(order, id)
+	}
+	// blocking are the uses that block, by component and option; held keeps
+	// each of them for the gap it becomes if no hop reaches its release.
+	blocking := map[string]*seenBlock{}
+	held := map[string][]func(){}
+	// What the cluster configurations say about the images holds for every
+	// document, so all are read before any use is judged.
+	type read struct {
+		source intake.Source
+		kind   string
+		uses   []removedUse
+	}
+	var reads []read
+	var images kubeadmImages
+	for _, document := range r.workspace.Documents {
+		uses, said := removedUses(rows, document.Value)
+		images.add(said)
+		reads = append(reads, read{document.Source, document.Kind, uses})
+	}
+	var nodes []map[string]any
+	for _, document := range r.workspace.NodeConfigs {
+		nodes = append(nodes, document.Value)
+		distribution := ""
+		if r.declarations.distributionSet {
+			distribution = r.declarations.distribution
+		}
+		reads = append(reads, read{document.Source, "k3s/RKE2 config", nodeUses(rows, document.Value, distribution)})
+	}
+	upstream := fromOK && fromMajor == 1 && images.upstream(fromMinor)
+	unread := unreadNodeHeld(r.workspace.UnreadNodes, redact)
+	for _, document := range reads {
+		counted := map[string]bool{}
+		for _, use := range document.uses {
+			if !applies(use) {
+				continue
+			}
+			blocks := r.blocksSeen(use, from, to, upstream)
+			if blocks {
+				switch {
+				case use.route == routeKubeadm && use.kubeadmRemoves != "":
+					blocks, use.held, use.source = false, "kubeadm removes it on upgrade", use.kubeadmRemoves
+				case use.route == routeNode:
+					use.held = nodeHeld(nodes, use)
+					if use.held == "" {
+						use.held = unread
+					}
+					blocks = use.held == "" && !nodeReplaced(nodes, use)
+				}
+			}
+			if use.blockOnly && !blocks {
+				continue
+			}
+			if blocks {
+				id := use.seen.Component + "\x00" + use.seen.Name
+				if use.isGate {
+					id = "gate\x00" + id
+				}
+				block := blocking[id]
+				if block == nil {
+					block = &seenBlock{use: use}
+					blocking[id] = block
+				}
+				block.indirect = block.indirect || use.route != routeCommand
+				block.kubeadmKubelet = block.kubeadmKubelet || use.route == routeKubeadm && use.seen.Component == "kubelet"
+				if !slices.Contains(block.sources, document.source) {
+					block.sources = append(block.sources, document.source)
+					source, kind := document.source, document.kind
+					if !use.blockOnly {
+						held[id] = append(held[id], func() { add(use, source, kind) })
+					}
+				}
+				continue
+			}
+			id := string(use.key) + "\x00" + use.what + "\x00" + use.held
+			if counted[id] {
+				continue
+			}
+			counted[id] = true
+			add(use, document.source, document.kind)
+		}
+	}
+	ids := make([]string, 0, len(blocking))
+	for id := range blocking {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	for _, id := range ids {
+		if !r.addSeenFinding(path, *blocking[id]) {
+			for _, gap := range held[id] {
+				gap()
+			}
+		}
+	}
+	slices.Sort(order)
+	for _, id := range order {
+		f := seen[id]
+		more := ""
+		if f.count > 1 {
+			more = " (+" + strconv.Itoa(f.count-1) + " more)"
+		}
+		r.report.Gaps = append(r.report.Gaps, removedGap(kubernetesSlug, f.use, f.kind, f.source, more, redact))
+	}
 	return nil
 }
 
@@ -140,7 +285,8 @@ func unreadEtcdGaps(documents []intake.Document, redact bool) []scanreport.Gap {
 }
 
 // useGaps is one gap of component slug for each use that applies, naming the
-// first object that has it and counting the others.
+// first object that has it and counting the others. It never blocks:
+// removedThingGaps does that for a Kubernetes run.
 func useGaps(slug string, rows []removedRow, documents []intake.Document, applies func(removedUse) bool, redact bool) []scanreport.Gap {
 	type found struct {
 		use    removedUse
@@ -152,7 +298,8 @@ func useGaps(slug string, rows []removedRow, documents []intake.Document, applie
 	var order []string
 	for _, document := range documents {
 		counted := map[string]bool{}
-		for _, use := range removedUses(rows, document.Value) {
+		uses, _ := removedUses(rows, document.Value)
+		for _, use := range uses {
 			id := string(use.key) + "\x00" + use.what
 			if !applies(use) || counted[id] {
 				continue
@@ -179,20 +326,34 @@ func useGaps(slug string, rows []removedRow, documents []intake.Document, applie
 	return gaps
 }
 
-// removedGap words one gap. A kind or a path too long for the text is cut, the
-// path from the left, so the file name survives.
-func removedGap(slug string, use removedUse, kind string, source intake.Source, more string, redact bool) scanreport.Gap {
-	if len(kind) > 40 {
-		kind = kind[:40]
-	}
-	file := source.Display
+// quotedFile is a file name as a gap writes it: redacted on request, and cut
+// from the left when long, so the file name survives.
+func quotedFile(file string, redact bool) string {
 	if redact {
 		file = scanreport.RedactShort(file)
 	}
 	if runes := []rune(file); len(runes) > 48 {
 		file = "..." + string(runes[len(runes)-45:])
 	}
-	place := strconv.Quote(file)
+	return strconv.Quote(file)
+}
+
+// unreadNodeHeld says why a k3s or RKE2 setting does not block when some input
+// may be such a configuration file and was not read, or "". It names the first.
+func unreadNodeHeld(unread []intake.Source, redact bool) string {
+	if len(unread) == 0 {
+		return ""
+	}
+	return "it is not known what " + quotedFile(unread[0].Display, redact) + " sets"
+}
+
+// removedGap words one gap. A kind or a path too long for the text is cut, the
+// path from the left, so the file name survives.
+func removedGap(slug string, use removedUse, kind string, source intake.Source, more string, redact bool) scanreport.Gap {
+	if len(kind) > 40 {
+		kind = kind[:40]
+	}
+	place := quotedFile(source.Display, redact)
 	if source.Line > 0 {
 		place += " line " + strconv.Itoa(source.Line)
 	}
@@ -212,6 +373,9 @@ func removedGap(slug string, use removedUse, kind string, source intake.Source, 
 		fact = use.what + "; dockershim was " + use.verb + " " + release
 	case scanreport.GapRedirectedDriver:
 		fact = use.what + ", in-tree driver " + use.verb + " " + release
+	}
+	if use.held != "" && use.key == scanreport.GapRemovedThing {
+		return scanreport.NewGap(slug, nil, scanreport.GapRemovedThingHeld, fact, found, use.held, use.source)
 	}
 	return scanreport.NewGap(slug, nil, use.key, fact, found, use.source)
 }
@@ -244,8 +408,9 @@ var clusterAPIKinds = []string{"KubeadmControlPlane", "KubeadmControlPlaneTempla
 
 // removedUses finds every use in one document, at any depth, so that every pod
 // template, List item and embedded specification is read, whatever kind holds
-// it. Configuration held as text in a ConfigMap is decoded and read too.
-func removedUses(rows []removedRow, document map[string]any) []removedUse {
+// it. Configuration held as text in a ConfigMap is decoded and read too. It
+// also returns what the document says about the kubeadm images.
+func removedUses(rows []removedRow, document map[string]any) ([]removedUse, kubeadmImages) {
 	c := &collector{rows: rows}
 	c.object(document)
 	if kind, _ := document["kind"].(string); kind == "ConfigMap" {
@@ -254,22 +419,40 @@ func removedUses(rows []removedRow, document map[string]any) []removedUse {
 			c.configText(value)
 		}
 	}
-	// Map order must not reach the report.
-	slices.SortFunc(c.uses, func(a, b removedUse) int {
+	sortUses(c.uses)
+	return c.uses, c.images
+}
+
+// sortUses keeps map order out of the report.
+func sortUses(uses []removedUse) {
+	slices.SortFunc(uses, func(a, b removedUse) int {
 		if n := strings.Compare(a.what, b.what); n != 0 {
 			return n
 		}
 		if n := strings.Compare(a.field, b.field); n != 0 {
 			return n
 		}
-		return int(a.minor) - int(b.minor)
+		if n := int(a.minor) - int(b.minor); n != 0 {
+			return n
+		}
+		// One gate with two values: the message differs.
+		if a.seen != nil && b.seen != nil {
+			return strings.Compare(a.seen.Message, b.seen.Message)
+		}
+		return 0
 	})
-	return c.uses
 }
 
 type collector struct {
 	rows []removedRow
 	uses []removedUse
+	// direct is the command of the container being read, when it runs a
+	// component by name from its own image.
+	direct *directCommand
+	// route is that of the options being read.
+	route        removedRoute
+	distribution string
+	images       kubeadmImages
 }
 
 func (c *collector) add(row removedRow, what, field string) {
@@ -299,6 +482,8 @@ func (c *collector) configText(value any) {
 	}
 	documents, err := intake.DecodeDocuments([]byte(text))
 	if err != nil {
+		// It may name another image registry.
+		c.images.other = c.images.other || strings.Contains(text, "ClusterConfiguration")
 		c.uses = append(c.uses, removedUse{what: "unread configuration", field: "data", key: scanreport.GapConfigUnread})
 		return
 	}
@@ -363,10 +548,20 @@ func (c *collector) object(document map[string]any) {
 		}
 	}
 	if isConfig {
-		if gates, _ := document["featureGates"].(map[string]any); len(gates) > 0 {
-			c.featureGates("featureGates")
+		switch gates := document["featureGates"].(type) {
+		case nil:
+		case map[string]any:
+			if len(gates) > 0 {
+				c.featureGates("featureGates")
+			}
+		default:
+			// Gates that cannot be read are still set.
+			if gates != "" {
+				c.featureGates("featureGates")
+			}
 		}
-		c.kubeadm(kind, document)
+		c.configGates(kind, document["featureGates"])
+		c.kubeadm(kind, apiVersion, document)
 	}
 	if strings.HasSuffix(group, ".cluster.x-k8s.io") && slices.Contains(clusterAPIKinds, kind) {
 		c.clusterAPI(document)
@@ -459,25 +654,26 @@ func (c *collector) clusterAPI(document map[string]any) {
 			if gates, _ := section["featureGates"].(map[string]any); len(gates) > 0 {
 				c.featureGates(key + ".featureGates")
 			}
-			c.kubeadm(kind, section)
+			c.kubeadm(kind, "", section)
 		}
 	})
 }
 
 // kubeadm reads the component options a kubeadm configuration passes on.
-func (c *collector) kubeadm(kind string, document map[string]any) {
+func (c *collector) kubeadm(kind, apiVersion string, document map[string]any) {
 	switch kind {
 	case "ClusterConfiguration":
+		c.images.add(clusterImages(document))
 		for _, setting := range cncfprepare.KubeadmUnreadSettings(document) {
 			c.uses = append(c.uses, removedUse{what: setting.Field, field: setting.Field, component: setting.Component, key: scanreport.GapKubeadmSettingUnread})
 		}
 		for key, component := range map[string]string{"apiServer": "kube-apiserver", "controllerManager": "kube-controller-manager", "scheduler": "kube-scheduler"} {
 			section, _ := document[key].(map[string]any)
-			c.arguments(component, extraArgTokens(section["extraArgs"]), key+".extraArgs")
+			c.kubeadmSection(component, apiVersion, section["extraArgs"], key+".extraArgs")
 		}
 	case "InitConfiguration", "JoinConfiguration":
 		registration, _ := document["nodeRegistration"].(map[string]any)
-		c.arguments("kubelet", extraArgTokens(registration["kubeletExtraArgs"]), "nodeRegistration.kubeletExtraArgs")
+		c.kubeadmSection("kubelet", apiVersion, registration["kubeletExtraArgs"], "nodeRegistration.kubeletExtraArgs")
 	}
 }
 
@@ -488,7 +684,27 @@ func (c *collector) container(object map[string]any) {
 	if len(tokens) == 0 {
 		return
 	}
+	c.direct = directCommandOf(object)
 	c.arguments(componentOf(object, command, args), tokens, "command/args")
+	c.seenGates("command/args")
+	c.direct = nil
+}
+
+// seenGates adds a use for each gate of the direct command that its component
+// was seen to refuse.
+func (c *collector) seenGates(field string) {
+	d := c.direct
+	if d == nil {
+		return
+	}
+	for _, gate := range d.gates {
+		for _, row := range c.rows {
+			if seen := row.seenForGate(d.component, gate.name, gate.value); seen != nil {
+				c.uses = append(c.uses, removedUse{what: "feature gate " + gate.name, field: field, key: scanreport.GapRemovedThing,
+					source: row.Source, verb: "removed in", minor: row.minor, seen: seen, imageMinor: d.minor, isGate: true, blockOnly: true, route: c.route})
+			}
+		}
+	}
 }
 
 // componentOf names the Kubernetes component a container runs, or "". The
@@ -569,6 +785,18 @@ func (c *collector) arguments(component string, tokens []string, field string) {
 			case "flag":
 				if ofComponent && slices.Contains(row.Names, name) {
 					c.add(row, "--"+name, field)
+					if d := c.direct; d != nil && d.component == component && d.options[name] {
+						use := &c.uses[len(c.uses)-1]
+						use.route, use.distribution, use.imageMinor = c.route, d.distribution, d.minor
+						if component == "kubelet" {
+							use.kubeadmRemoves = row.KubeadmRemoves
+						}
+						if c.route == routeNode {
+							use.seen = row.seenForDistribution(d.distribution, component, name, "")
+						} else {
+							use.seen = row.seenFor(component, name)
+						}
+					}
 				}
 			case "flag-value":
 				if !ofComponent || !slices.Contains(row.Names, name) {

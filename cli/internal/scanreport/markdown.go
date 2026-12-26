@@ -255,7 +255,7 @@ func Markdown(report Report, options MarkdownOptions) []byte {
 		line("%s", mdText(note))
 	}
 	line("")
-	line("%s", mdText(labelEvidence))
+	line("%s", mdText(evidenceFooter(report)))
 
 	p := report.Provenance
 	network := labelMDNoNetwork

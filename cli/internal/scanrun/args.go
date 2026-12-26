@@ -90,11 +90,16 @@ const (
 // report that carries an API_VERSION_NOT_SERVED gap (manifests use an API
 // version the target no longer serves) or a REMOVED_IN_TARGET gap (they use
 // something else it removed) always keeps its verdict code: those are the
-// gaps the GitHub Action also fails on, whatever fail-on says. An UNKNOWN report
-// that checked nothing of the input, or that has a template document not read in
-// full, keeps exit 11 under blocked too: only none passes it.
+// gaps the GitHub Action also fails on, whatever fail-on says. A finding of a
+// removed option or feature gate keeps it too: no --fail-on value hides a
+// component that will not start. An UNKNOWN report that checked nothing of the
+// input, or that has a template document not read in full, keeps exit 11 under
+// blocked too: only none passes it.
 func (r Request) ExitCode(report scanreport.Report, verdict int) int {
-	if verdict == scanreport.ExitPass || ReportHasNotServedGap(report) {
+	removedOption := slices.ContainsFunc(report.Findings, func(f scanreport.Finding) bool {
+		return scanreport.IsSeenRefusalRule(f.RuleID)
+	})
+	if verdict == scanreport.ExitPass || removedOption || ReportHasNotServedGap(report) {
 		return verdict
 	}
 	switch {

@@ -61,8 +61,9 @@ func TestBreakingUpgradeCases(t *testing.T) {
 		{"k8s-storageos-volume", "1.24.0", "1.25.0", scanreport.ExitUnknown, "storageos"},
 		{"k8s-apiserver-psp-plugin", "1.24.0", "1.25.0", scanreport.ExitUnknown, "PodSecurityPolicy"},
 		{"k8s-apiserver-psp-plugin", "1.24.17", "1.25.0", scanreport.ExitUnknown, "PodSecurityPolicy"},
-		{"k8s-apiserver-insecure-port", "1.23.0", "1.24.0", scanreport.ExitUnknown, "--insecure-port"},
-		{"k8s-apiserver-insecure-port", "1.23.17", "1.24.0", scanreport.ExitUnknown, "--insecure-port"},
+		// The apiserver was seen to refuse the option its command gives it.
+		{"k8s-apiserver-insecure-port", "1.23.0", "1.24.0", scanreport.ExitBlocked, ""},
+		{"k8s-apiserver-insecure-port", "1.23.17", "1.24.0", scanreport.ExitBlocked, ""},
 		{"k8s-docker-socket", "1.23.0", "1.24.0", scanreport.ExitUnknown, "Docker socket"},
 		{"k8s-docker-socket", "1.23.16", "1.24.0", scanreport.ExitUnknown, "Docker socket"},
 		{"k8s-docker-socket", "1.23.17", "1.24.0", scanreport.ExitUnknown, "Docker socket"},

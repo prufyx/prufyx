@@ -135,6 +135,9 @@ them keeps exit `11` all the same, see below). An input with no document at all
 - A report with a gap `REMOVED_IN_TARGET` (the manifests use something else the
   target removed, see [scan.md](scan.md#removed-things-other-than-api-versions))
   keeps its exit code in the same way.
+- So does a report that blocks on a removed option or feature gate that the
+  component was seen to refuse (rule ids `kubernetes.removed-flag.*` and
+  `kubernetes.removed-feature-gate.*`): it exits `10` under every value.
 - `--fail-on blocked` also keeps exit `11` when a template document or file was
   not read (`summary.unrenderedDocuments`). A partly read one (literal
   `apiVersion` and `kind`, removed-API check only) is not counted and does not

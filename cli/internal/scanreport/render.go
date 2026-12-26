@@ -226,7 +226,7 @@ func Human(report Report, options HumanOptions) []byte {
 	for _, note := range report.Notes {
 		line("%s", note)
 	}
-	line("%s", labelEvidence)
+	line("%s", evidenceFooter(report))
 	p := report.Provenance
 	line(labelProvenance, p.EvaluatedAt, p.InputDigest, p.KnowledgeOrigin, p.KnowledgeRevision, p.KnowledgeDigest)
 	for _, text := range knowledgeStoreLines(p.KnowledgeStore) {
@@ -454,6 +454,8 @@ func writeFinding(out *bytes.Buffer, finding Finding, options HumanOptions, shar
 	}
 	if finding.Basis == "mechanical" {
 		fmt.Fprintf(out, "%s"+labelEvidenceMech+"\n", sanitizeArgs([]any{indent, finding.Extractor})...)
+	} else if IsSeenRefusalRule(finding.RuleID) {
+		fmt.Fprintf(out, "%s%s\n", sanitizeArgs([]any{indent, labelEvidenceRefusal})...)
 	} else {
 		fmt.Fprintf(out, "%s%s\n", sanitizeArgs([]any{indent, labelEvidenceReviewed})...)
 	}
