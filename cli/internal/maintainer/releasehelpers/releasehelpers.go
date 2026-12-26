@@ -40,7 +40,7 @@ func reject(f string, a ...any) error { return &HelperError{fmt.Sprintf(f, a...)
 // for every Go release the SBOM may name, so a toolchain bump cannot leave a
 // stale digest behind: an unlisted version is refused.
 var goSourceSHA256ByVersion = map[string]string{
-	"go1.26.10": "fd63e883ba2f2bfca93c1646b31ebef63e2b1e4d2b317c9789d976a68d81f36f",
+	"go1.26.12": "7ba849c2d7d0c485c79be44670a3693106e6c16adb373d8d50f92f5bd1003c01",
 }
 
 type MetadataOptions struct{ Output, Version, Revision, SourceTreeDigest, ManifestDigest, Target, BuildEpoch, GoVersion string }

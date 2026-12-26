@@ -262,7 +262,7 @@
     }
   ],
   "moduleRoot": "cli",
-  "requiredGoVersion": "go1.26.10",
+  "requiredGoVersion": "go1.26.12",
   "requiredPaths": [
     {
       "path": "LICENSE",
@@ -657,9 +657,9 @@
     ]
   },
   "toolchainArchives": {
-    "darwin/arm64": "0b5183492292ada170f9b561a834863808dd02edba599e4ad0e89899330020b3",
-    "linux/amd64": "ccfe7ae822d2c2f41f4fe7c956199967a4dac22d0ee0d2b2bfdb440aab3b20c5",
-    "linux/arm64": "3f4227ce7b206a513e794f1393adb473a07b46e94d18bd15d1c684bbb7319797"
+    "darwin/arm64": "8b4ad658d0e26c675a8ea1577dd19720e0abaa71d1b74745fb780e271889674d",
+    "linux/amd64": "625e6b3f7170876645a980a9c5813c1bba8b3182ba2d06f002b8dcbb599b9f1f",
+    "linux/arm64": "f9d17b1a3568a74cf5ff519f43de64dd6b90460fb0fc875324b3df8aba991428"
   },
   "vendorRoot": "cli/vendor",
   "vendorTreeDigest": "sha256:922d659b4214449da9e5ef7085a3f56ac04bde891262edded88a15ef122280e8"
