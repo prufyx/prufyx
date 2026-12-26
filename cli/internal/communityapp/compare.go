@@ -217,6 +217,9 @@ func (r runtime) compare(args []string) int {
 			fmt.Fprintln(r.stderr, "prufyx: "+note)
 		}
 	}
+	if result.Report.FixedFields != "" {
+		fmt.Fprintln(r.stderr, "prufyx: "+result.Report.FixedFields)
+	}
 	verdict := ExitUnknown
 	if result.Report.Blocked() {
 		verdict = ExitBlocked
