@@ -91,6 +91,15 @@ func TestK3sSkippedEntriesHoldTheBlock(t *testing.T) {
 		"tpl":                     {"a.yaml": unreadPort, "b.tpl": other},
 		"gotmpl":                  {"a.yaml": unreadPort, "b.gotmpl": other},
 		"a hidden directory":      {"a.yaml": unreadPort, ".k3s/b.yaml": other},
+		"tftpl":                   {"a.yaml": unreadPort, "b.tftpl": other},
+		"erb":                     {"a.yaml": unreadPort, "b.erb": other},
+		"ctmpl":                   {"a.yaml": unreadPort, "b.ctmpl": other},
+		"envsubst":                {"a.yaml": unreadPort, "b.envsubst": other},
+		"mustache":                {"a.yaml": unreadPort, "b.mustache": other},
+		"a condition in comments": {"a.yaml": "# {{ if .Old }}\n" + unreadPort + "# {{ end }}\n"},
+		"a jinja comment":         {"a.yaml": "# {% if old %}\n" + unreadPort + "# {% endif %}\n"},
+		"a variable in a comment": {"a.yaml": unreadPort, "b.yaml": "token: x # ${ARGS}\n"},
+		"comments only":           {"a.yaml": unreadPort, "b.yaml": "# {{ .Config }}\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -104,6 +113,8 @@ func TestK3sSkippedEntriesHoldTheBlock(t *testing.T) {
 	for name, files := range map[string]map[string]string{
 		"repository directories": {"a.yaml": unreadPort, ".git/b.yaml": other, ".github/workflows/b.yml": other},
 		"one start marker":       {"a.yaml": "---\n" + unreadPort},
+		"a plain comment":        {"a.yaml": "# the {old} port\n" + unreadPort},
+		"a commented manifest":   {"a.yaml": unreadPort, "b.yaml": "# {{ .X }}\napiVersion: v1\nkind: ConfigMap\nmetadata: {name: a}\n"},
 		"other names":            {"a.yaml": unreadPort, "Makefile": "x\n", "main.tf": "x\n"},
 	} {
 		t.Run(name, func(t *testing.T) {

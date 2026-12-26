@@ -39,6 +39,25 @@ func TestUnreadNodes(t *testing.T) {
 		"o.TMPL":   "x\n",
 		"p.tpl":    "x\n",
 		"q.gotmpl": "x\n",
+		"r.tftpl":    "x\n",
+		"r.erb":      "x\n",
+		"r.ctmpl":    "x\n",
+		"r.envsubst": "x\n",
+		"r.mustache": "x\n",
+		"r.template": "x\n",
+		"r.hbs":      "x\n",
+		"r.liquid":   "x\n",
+		"r.njk":      "x\n",
+		// Template marks in comments of a file that may be a node file.
+		"s1.yaml": "# {{ if .X }}\nkubelet-arg: [v=2]\n# {{ end }}\n",
+		"s2.yaml": "kubelet-arg: [v=2] # {% if x %}\n",
+		"s3.yaml": "# ${ARGS}\ntoken: x\n",
+		"s4.yaml": "# {{ .Config }}\n",
+		"s5.yaml": "#<% if x %>\nkubelet-arg: [v=2]\n",
+		"s6.yaml": "{# x #}: y\n",
+		// The same in Kubernetes objects only, and a plain comment.
+		"t1.yaml": "# {{ if .X }}\napiVersion: v1\nkind: ConfigMap\nmetadata: {name: a}\n",
+		"t2.yaml": "# set {name} here\nkubelet-arg: [v=2]\n",
 		// Hidden directories: a tool's own, and any other.
 		".git/x.yaml":    "kubelet-arg: [v=2]\n",
 		".github/x.yaml": "kubelet-arg: [v=2]\n",
@@ -64,7 +83,11 @@ func TestUnreadNodes(t *testing.T) {
 		got = append(got, filepath.Base(source.Display))
 	}
 	want := []string{".k3s", "b.yaml", "c.yaml", "d.yaml", "e.yaml", "f.yaml.j2", "g.yml.enc",
-		"j.yaml", "l.j2", "link", "m.jinja", "n.jinja2", "o.TMPL", "p.tpl", "q.gotmpl"}
+		"j.yaml", "l.j2", "link", "m.jinja", "n.jinja2", "o.TMPL", "p.tpl", "q.gotmpl",
+		"r.ctmpl", "r.envsubst", "r.erb", "r.hbs", "r.liquid", "r.mustache", "r.njk", "r.template", "r.tftpl",
+		"s1.yaml", "s2.yaml", "s3.yaml", "s4.yaml", "s5.yaml", "s6.yaml"}
+	slices.Sort(got)
+	slices.Sort(want)
 	if !slices.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}
