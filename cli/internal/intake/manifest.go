@@ -132,8 +132,10 @@ type Workspace struct {
 	// UnreadNodes holds the source of every input that may be, or change, such
 	// a file and was not read as one: it does not parse, is encrypted, is not a
 	// mapping, names an apiVersion or kind beside those keys, has a templated
-	// key, holds more than one document, or (Open only) is a link, a special
-	// file or a YAML file under another name. Only the source is kept.
+	// key, holds more than one document or an empty one first, or (Open only)
+	// is a link, a special file, a YAML file under another name, a template by
+	// its name, or a hidden directory that is not a tool's own. Only the source
+	// is kept.
 	UnreadNodes []Source
 	// Files, Digest and Notices are filled by Open only.
 	Files []FileRecord
@@ -202,6 +204,8 @@ func decodeFile(display string, raw []byte, bounds decodeOptions) (Workspace, er
 	bounds.maxDepth = MaxManifestDepth
 	var lines []documentLines
 	bounds.lines = &lines
+	var leadingEmpty bool
+	bounds.leadingEmpty = &leadingEmpty
 	values, err := decodeDocuments(raw, bounds)
 	if err != nil {
 		var limit limitReached
@@ -233,7 +237,7 @@ func decodeFile(display string, raw []byte, bounds decodeOptions) (Workspace, er
 		workspace.keepText = false
 	}
 	// k3s reads one document of its file; which keys apply is not known here.
-	if len(values) > 1 && len(workspace.NodeConfigs) > 0 {
+	if (len(values) > 1 || leadingEmpty) && len(workspace.NodeConfigs) > 0 {
 		workspace.UnreadNodes = append(workspace.UnreadNodes, Source{Display: display, Digest: digest, Item: -1})
 	}
 	if commentActionRE.Match(raw) {
