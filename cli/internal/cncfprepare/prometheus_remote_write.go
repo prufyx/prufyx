@@ -5,6 +5,7 @@ package cncfprepare
 import (
 	"bytes"
 	"io"
+	"sync/atomic"
 	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
@@ -55,7 +56,12 @@ func PreparePrometheusRemoteWriteConfig(raw []byte, name, from, to string, compl
 		Omissions: []string{"CALLER_SELECTED_REMOTE_WRITE_ENTRY_NOT_LIVE_OBSERVATION", "ONLY_DIRECT_ENABLE_HTTP2_IS_OBSERVED", "WHOLE_PROMETHEUS_CONFIGURATION_AND_RUNTIME_NOT_EVALUATED"}}, nil
 }
 
+// PrometheusRemoteWriteParses counts the parses of a whole configuration file
+// for its remote_write entries: a test holds a caller with many entries to one.
+var PrometheusRemoteWriteParses atomic.Int64
+
 func prometheusRemoteWriteHTTP2(raw []byte, selected string) (string, bool) {
+	PrometheusRemoteWriteParses.Add(1)
 	d := yaml.NewDecoder(bytes.NewReader(raw))
 	var doc yaml.Node
 	if d.Decode(&doc) != nil || len(doc.Content) != 1 {
