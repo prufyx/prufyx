@@ -12,6 +12,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -118,9 +119,78 @@ func (w stuckWriter) Write([]byte) (int, error) {
 	select {}
 }
 
+// gitProcesses lists the processes whose home is inside a request directory of
+// the spool root: the git commands of a fetch and their transfer helpers.
+func gitProcesses(spoolRoot string) []int {
+	ents, err := os.ReadDir("/proc")
+	if err != nil {
+		return nil
+	}
+	want := "HOME=" + filepath.Join(spoolRoot, "req-")
+	var pids []int
+	for _, ent := range ents {
+		pid, err := strconv.Atoi(ent.Name())
+		if err != nil {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join("/proc", ent.Name(), "environ"))
+		if err != nil {
+			continue
+		}
+		for _, v := range strings.Split(string(raw), "\x00") {
+			if strings.HasPrefix(v, want) {
+				pids = append(pids, pid)
+				break
+			}
+		}
+	}
+	return pids
+}
+
+// stalledFetch is the real git source against a server on this host that accepts
+// the connection and never answers. reached is called once the fetch waits on it,
+// with the request directory and the git processes there. The kill step of the
+// sweep stands for the kernel's: it kills those processes.
+func stalledFetch(t *testing.T, spoolRoot string, reached func()) *GitRefSource {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		var held []net.Conn
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			if held = append(held, c); len(held) != 1 {
+				continue
+			}
+			// Without a live git and its directory the test would prove nothing.
+			if ents, err := os.ReadDir(spoolRoot); err != nil || len(ents) == 0 || len(gitProcesses(spoolRoot)) == 0 {
+				os.Exit(98)
+			}
+			reached()
+		}
+	}()
+	sweepKillAll = func(*uidKiller) error {
+		for _, p := range gitProcesses(spoolRoot) {
+			if err := killPID(p); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	return NewGitRefSource(GitRefConfig{
+		URL: "https://" + l.Addr().String() + "/r.git", Git: "git", SpoolRoot: spoolRoot,
+		KeysPath: approvalKeysPath, OnboardingDir: onboardingBatchDir,
+	})
+}
+
 // runSignalChild is one production call in its own process. In mode "child" the
 // work holds a spool and a real process of the dropped uid; in mode "output" the
-// write of the result blocks. ready is written when the signal may be sent.
+// write of the result blocks; in mode "fetch" a real git fetch hangs. ready is
+// written when the signal may be sent.
 func runSignalChild(t *testing.T, mode, ready string) {
 	w := newWired(t)
 	var pid atomic.Int64
@@ -140,6 +210,10 @@ func runSignalChild(t *testing.T, mode, ready string) {
 	}
 	spoolRoot := filepath.Join(w.root, "spool")
 	mk := makeProduction(w.env)
+	var fetching *GitRefSource
+	if mode == "fetch" {
+		fetching = stalledFetch(t, spoolRoot, func() { say("0\n" + spoolRoot) })
+	}
 	rt := OnboardingRuntime{Env: w.env, Limit: time.Minute, Make: func(f OnboardingFlags) (OnboardingConfig, OnboardingDeps, func(), error) {
 		cfg, deps, cleanup, err := mk(f)
 		if err != nil {
@@ -147,6 +221,9 @@ func runSignalChild(t *testing.T, mode, ready string) {
 		}
 		prod := deps.Sup.(*SupervisorImpl)
 		deps.Git, deps.Build = w.git, w.deps.Build
+		if fetching != nil {
+			deps.Git = fetching
+		}
 		deps.Sup = funcSup(func() ([]byte, error) {
 			if mode == "output" {
 				return w.sup.out, nil
@@ -196,8 +273,12 @@ func TestOnboardingMainEndedBySignalCleansUp(t *testing.T) {
 		"hangup":             {"child", syscall.SIGHUP},
 		"quit":               {"child", syscall.SIGQUIT},
 		"term during output": {"output", syscall.SIGTERM},
+		"term in a fetch":    {"fetch", syscall.SIGTERM},
 	} {
 		t.Run(name, func(t *testing.T) {
+			if _, err := exec.LookPath("git"); err != nil && c.mode == "fetch" {
+				t.Skip("git is not installed")
+			}
 			dir := t.TempDir()
 			ready := filepath.Join(dir, "ready")
 			var errb bytes.Buffer
@@ -251,6 +332,9 @@ func TestOnboardingMainEndedBySignalCleansUp(t *testing.T) {
 			}
 			if ents, err := os.ReadDir(spool); err != nil || len(ents) != 0 {
 				t.Fatalf("spool: %v, %d entries", err, len(ents))
+			}
+			if left := gitProcesses(spool); len(left) != 0 {
+				t.Fatalf("git processes are left: %v", left)
 			}
 			if _, err := os.Stat(ready + ".cleaned"); err != nil {
 				t.Fatal("the cleanup did not run")
