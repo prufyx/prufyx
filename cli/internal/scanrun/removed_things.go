@@ -196,6 +196,7 @@ func (r *kubernetesRun) removedThingGaps(path *scanreport.Path, from, to string,
 		reads = append(reads, read{document.Source, "k3s/RKE2 config", nodeUses(rows, document.Value, distribution)})
 	}
 	upstream := fromOK && fromMajor == 1 && images.upstream(fromMinor)
+	unread := unreadNodeHeld(r.workspace.UnreadNodes, redact)
 	for _, document := range reads {
 		counted := map[string]bool{}
 		for _, use := range document.uses {
@@ -209,6 +210,9 @@ func (r *kubernetesRun) removedThingGaps(path *scanreport.Path, from, to string,
 					blocks, use.held, use.source = false, "kubeadm removes it on upgrade", use.kubeadmRemoves
 				case use.route == routeNode:
 					use.held = nodeHeld(nodes, use)
+					if use.held == "" {
+						use.held = unread
+					}
 					blocks = use.held == "" && !nodeReplaced(nodes, use)
 				}
 			}
@@ -322,20 +326,34 @@ func useGaps(slug string, rows []removedRow, documents []intake.Document, applie
 	return gaps
 }
 
-// removedGap words one gap. A kind or a path too long for the text is cut, the
-// path from the left, so the file name survives.
-func removedGap(slug string, use removedUse, kind string, source intake.Source, more string, redact bool) scanreport.Gap {
-	if len(kind) > 40 {
-		kind = kind[:40]
-	}
-	file := source.Display
+// quotedFile is a file name as a gap writes it: redacted on request, and cut
+// from the left when long, so the file name survives.
+func quotedFile(file string, redact bool) string {
 	if redact {
 		file = scanreport.RedactShort(file)
 	}
 	if runes := []rune(file); len(runes) > 48 {
 		file = "..." + string(runes[len(runes)-45:])
 	}
-	place := strconv.Quote(file)
+	return strconv.Quote(file)
+}
+
+// unreadNodeHeld says why a k3s or RKE2 setting does not block when some input
+// may be such a configuration file and was not read, or "". It names the first.
+func unreadNodeHeld(unread []intake.Source, redact bool) string {
+	if len(unread) == 0 {
+		return ""
+	}
+	return "it is not known what " + quotedFile(unread[0].Display, redact) + " sets"
+}
+
+// removedGap words one gap. A kind or a path too long for the text is cut, the
+// path from the left, so the file name survives.
+func removedGap(slug string, use removedUse, kind string, source intake.Source, more string, redact bool) scanreport.Gap {
+	if len(kind) > 40 {
+		kind = kind[:40]
+	}
+	place := quotedFile(source.Display, redact)
 	if source.Line > 0 {
 		place += " line " + strconv.Itoa(source.Line)
 	}

@@ -288,7 +288,25 @@ func (o *opener) walk(dir *os.File, display string) error {
 
 // omit records an entry that was seen and deliberately not read.
 func (o *opener) omit(display string, reason Reason) {
-	o.out.Omissions = append(o.out.Omissions, Omission{Source: Source{Display: display, Item: -1}, Reason: reason})
+	source := Source{Display: display, Item: -1}
+	o.out.Omissions = append(o.out.Omissions, Omission{Source: source, Reason: reason})
+	if mayBeNodeConfig(display, reason) {
+		o.out.UnreadNodes = append(o.out.UnreadNodes, source)
+	}
+}
+
+// mayBeNodeConfig reports an entry left unread that may be a k3s or RKE2
+// configuration file: a link (what it names is not looked at), a special file,
+// or a file with .yaml or .yml inside its name (config.yaml.j2).
+func mayBeNodeConfig(display string, reason Reason) bool {
+	switch reason {
+	case ReasonSymlinkNotFollowed, ReasonNotRegularFile:
+		return true
+	case ReasonNotManifestName:
+		name := strings.ToLower(filepath.Base(display))
+		return strings.Contains(name, ".yaml") || strings.Contains(name, ".yml")
+	}
+	return false
 }
 
 // allowlistedName says whether a regular file without a manifest name is a
@@ -402,6 +420,11 @@ func (o *opener) rename(oldDisplay, newDisplay string) {
 			o.out.NodeConfigs[i].Source.Display = newDisplay
 		}
 	}
+	for i := range o.out.UnreadNodes {
+		if o.out.UnreadNodes[i].Display == oldDisplay {
+			o.out.UnreadNodes[i].Display = newDisplay
+		}
+	}
 	for i := range o.out.Encrypted {
 		if o.out.Encrypted[i].Display == oldDisplay {
 			o.out.Encrypted[i].Display = newDisplay
@@ -475,6 +498,7 @@ func (o *opener) consume(key, display string, reader io.Reader, size int64, perm
 	o.out.Auxiliary = append(o.out.Auxiliary, decoded.Auxiliary...)
 	o.out.Encrypted = append(o.out.Encrypted, decoded.Encrypted...)
 	o.out.NodeConfigs = append(o.out.NodeConfigs, decoded.NodeConfigs...)
+	o.out.UnreadNodes = append(o.out.UnreadNodes, decoded.UnreadNodes...)
 	return nil
 }
 
@@ -499,6 +523,7 @@ func (o *opener) finish() Workspace {
 	sort.SliceStable(w.Auxiliary, func(i, j int) bool { return sourceLess(w.Auxiliary[i].Source, w.Auxiliary[j].Source) })
 	sort.SliceStable(w.Encrypted, func(i, j int) bool { return sourceLess(w.Encrypted[i], w.Encrypted[j]) })
 	sort.SliceStable(w.NodeConfigs, func(i, j int) bool { return sourceLess(w.NodeConfigs[i].Source, w.NodeConfigs[j].Source) })
+	sort.SliceStable(w.UnreadNodes, func(i, j int) bool { return sourceLess(w.UnreadNodes[i], w.UnreadNodes[j]) })
 	digest := sha256.New()
 	readable := 0
 	digests := make([]string, 0, len(w.Files))

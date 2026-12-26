@@ -874,8 +874,18 @@ next refused to start with it. Nothing of a component's list blocks, and the gap
 says why, when any file of the input disables that component
 (`disable-agent` disables the kubelet and kube-proxy), because k3s then does not
 pass the list to it; or when a list of that component has template syntax and so
-cannot be read. RKE2 cannot be declared as a distribution, so an RKE2 file
-never blocks. Talos machine configuration and Kubespray variables are not read.
+cannot be read. No setting of any component blocks, and the gap names the file,
+when an input may be a k3s configuration file and is not read as one: a file that
+does not parse because of template syntax, a file encrypted with SOPS that names
+no `apiVersion` or `kind`, a document that is not a mapping, a mapping with a
+templated key, or one that holds these keys beside an `apiVersion` or `kind`, a
+file of several documents one of which holds these keys, a symlink, a special
+file, or a file with `.yaml` or `.yml` inside another name. Such a file need not
+belong to k3s: a chart template in the same input does this too. Hidden
+directories and files with other names are not looked at for this. A file that
+cannot be decoded otherwise, or exceeds a bound, refuses the whole scan. RKE2
+cannot be declared as a distribution, so an RKE2 file never blocks. Talos machine
+configuration and Kubespray variables are not read.
 
 ## One-way changes
 

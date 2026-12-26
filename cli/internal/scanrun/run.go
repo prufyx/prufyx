@@ -969,7 +969,7 @@ const omittedConfigDocument = "CONFIG_DOCUMENT"
 func splitConfigDocuments(workspace intake.Workspace, report *scanreport.Report, configDigest string, redact bool) intake.Workspace {
 	// Auxiliary documents (a chart's Chart.yaml) say which documents of a raw
 	// chart may not be rendered.
-	manifests := intake.Workspace{Omissions: workspace.Omissions, Auxiliary: workspace.Auxiliary, NodeConfigs: workspace.NodeConfigs, Digest: workspace.Digest}
+	manifests := intake.Workspace{Omissions: workspace.Omissions, Auxiliary: workspace.Auxiliary, NodeConfigs: workspace.NodeConfigs, UnreadNodes: workspace.UnreadNodes, Digest: workspace.Digest}
 	for _, document := range workspace.Documents {
 		config := scanconfig.IsConfigDocument(document.APIVersion, document.Kind)
 		omit := config && document.Source.Item < 0 && scanconfig.HasOnlyConfigKeys(document.Value)
