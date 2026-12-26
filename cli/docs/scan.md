@@ -948,8 +948,9 @@ new definition first is not enough. For a dropped definition you still use, add
 it before upgrading too; the chart will no longer update that definition.
 Definitions an application needs and its chart does not carry are not part of
 this. Where it cannot compare the two (a release it has not recorded, another
-repository, a downgrade, or a part of a chart it could not read) it says so. These are gaps only: they never pass or
-block anything, and no line about definitions does not mean the step is safe.
+repository, a downgrade, or a part of a chart it could not read) it says so.
+These are gaps only: they never pass or block anything, and no line about
+definitions does not mean the step is safe.
 
 The comparison uses no network. It reads a generated file built into the
 program, which names each chart archive with its digest; a test
