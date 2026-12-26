@@ -937,10 +937,10 @@ declared step of the chart `traefik` (from 30.0.0) or `kube-prometheus-stack`
 what has to be done: apply them, check the ones the chart's templates install,
 or keep the ones no longer shipped. The chart no longer installs or updates
 those: if you use them, install the version the project asks for yourself, and
-keep it updated yourself. Definitions an application needs and its chart does not carry
-are not part of this. Where it cannot compare the two (a
-release it has not recorded, another repository, a downgrade, or a part of a
-chart it could not read) it says so. These are gaps only: they never pass or
+keep it updated yourself. Definitions an application needs and its chart does
+not carry are not part of this. Where it cannot compare the two (a release it
+has not recorded, another repository, a downgrade, or a part of a chart it could
+not read) it says so. These are gaps only: they never pass or
 block anything, and no line about definitions does not mean the step is safe.
 
 The comparison uses no network. It reads a generated file built into the
