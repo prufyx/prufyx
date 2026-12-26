@@ -113,6 +113,10 @@ func TestK3sSkippedEntriesHoldTheBlock(t *testing.T) {
 		"a mustache section end":        {"a.yaml": unreadPort, "b.yaml": "token: a\n  {{/old}}\n"},
 		"a mustache comment":            {"a.yaml": "token: a\n  {{! off\n" + unreadPort + "node-name: b\n  }}\n"},
 		"a handlebars block comment":    {"a.yaml": "token: a\n  {{!-- off\n" + unreadPort + "node-name: b\n  --}}\n"},
+		"a trimmed handlebars comment":  {"a.yaml": "token: a\n  {{~! off\n" + unreadPort + "node-name: b\n  ~}}\n"},
+		"a trimmed handlebars section":  {"a.yaml": "token: a\n  {{~#old}}\n" + unreadPort + "node-name: b\n  {{~/old}}\n"},
+		"a trimmed inverted section":    {"a.yaml": "token: a\n  {{~^new}}\n" + unreadPort},
+		"a trimmed section end":         {"a.yaml": unreadPort, "b.yaml": "token: a\n  {{~/old}}\n"},
 		"a jinja comment end":           {"a.yaml": unreadPort, "b.yaml": "token: \"x#}\"\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
