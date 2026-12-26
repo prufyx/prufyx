@@ -152,6 +152,11 @@ func TestScanRunsTheGrafanaCheckOnTheMountedConfig(t *testing.T) {
 	}
 }
 
+// crdDescribing is a definition that is read, with text in a schema description.
+func crdDescribing(text string) string {
+	return "apiVersion: apiextensions.k8s.io/v1\nkind: CustomResourceDefinition\nmetadata: {name: things.example.com}\nspec:\n  group: example.com\n  names: {kind: Thing, plural: things}\n  scope: Namespaced\n  versions:\n  - name: v1\n    served: true\n    storage: true\n    schema:\n      openAPIV3Schema:\n        type: object\n        description: |\n          " + text + "\n"
+}
+
 // A document dropped for template syntax, or a template action in a comment,
 // may change what is applied: the setting that was read decides nothing.
 func TestScanProjectCheckDoesNotBlockBesideTemplateSyntax(t *testing.T) {
@@ -211,6 +216,9 @@ func TestScanProjectCheckDoesNotBlockBesideTemplateSyntax(t *testing.T) {
 		"a Secret value":     "apiVersion: v1\nkind: Secret\nmetadata: {name: extra}\nstringData: {a: '{{ include \"x\" . }}'}\n",
 		"a List item":        "apiVersion: v1\nkind: List\nitems:\n- {apiVersion: v1, kind: ConfigMap, metadata: {name: other}, data: {a: '{{ tpl .x . }}'}}\n",
 		"a real comment":     "kind: ConfigMap # {{ include \"x\" . }}\napiVersion: v1\nmetadata: {name: other}\n",
+		"a file that declares no object": "extra: |\n  {{- \"\\n---\\nkind: ConfigMap\" | nindent 0 }}\n",
+		"a description of a kept CRD":    crdDescribing(`{{- include "x" . | nindent 0 }}`),
+		"a newline in a CRD description": crdDescribing(`{{ print "a\n---\n" }}`),
 	} {
 		t.Run("emits "+name, func(t *testing.T) {
 			result := projectScan(t, map[string]string{"a.yaml": bundle, "b.yaml": beside}, grafanaUpgrade...)
@@ -226,6 +234,7 @@ func TestScanProjectCheckDoesNotBlockBesideTemplateSyntax(t *testing.T) {
 		"another program":         workloadYAML("Deployment", "proxy", "monitoring", "image: nginx:1.27\nargs: [\"${PORT}\"]\n", ""),
 		"List of others":          "apiVersion: v1\nkind: List\nitems:\n- {apiVersion: v1, kind: ConfigMap, metadata: {name: other}, data: {a: \"{{x}}\"}}\n",
 		"values file":             "legend: \"{{pod}}\"\n",
+		"CRD with literal braces": crdDescribing(`Written as {{ .Name }} or {{workflow.name}}, to include a value.`),
 		"rule with a mark":        "apiVersion: monitoring.coreos.com/v1\nkind: PrometheusRule\nmetadata: {name: queues, namespace: monitoring}\nspec:\n  groups:\n  - name: q\n    rules:\n    - alert: Full\n      expr: up\n      annotations:\n        summary: \"queue #{{ $labels.queue }} full\"\n",
 		"alert channel":           "apiVersion: monitoring.coreos.com/v1alpha1\nkind: AlertmanagerConfig\nmetadata: {name: slack, namespace: monitoring}\nspec:\n  receivers:\n  - name: s\n    slackConfigs:\n    - channel: '#{{ .CommonLabels.channel }}'\n",
 		"alert channel in a file": "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: alertmanager, namespace: monitoring}\ndata:\n  am.yaml: |\n    # channel\n    channel: '#{{ .CommonLabels.channel }}'\n    title: '{{ $labels.alertname }} {{ $value | humanize }} {{ .Status }}'\n",
