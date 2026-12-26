@@ -260,6 +260,9 @@ type Report struct {
 	// onboarding is the decision on the onboarding batch the change adds
 	// (nil: none).
 	onboarding *onboardingResult
+	// undo is the decision on the undo of an onboarding batch the change
+	// carries (nil: none).
+	undo *undoResult
 	// OnboardingAdmission is the admission decision, set only for a change
 	// that adds an onboarding batch. It never touches AutoMerge.
 	OnboardingAdmission *OnboardingAdmission `json:"onboardingAdmission,omitempty"`
@@ -534,6 +537,10 @@ func Verify(ctx context.Context, opts Options) (*Report, error) {
 	// alone admits the pack members it moves (onboarding_gate.go).
 	onboarding := runOnboarding(ctx, opts, cls, r.ChangedPaths, loadKeys)
 	r.onboarding = onboarding
+	// An undo of a batch likewise admits the pack member it moves
+	// (onboarding_undo.go).
+	undo := runUndo(opts, cls, r.ChangedPaths, loadKeys, onboarding != nil)
+	r.undo = undo
 
 	var mechanical, removals, schemaChanges, registryChanges, distChanges []*Change
 	consensusChecks := &consensusRun{}
@@ -556,9 +563,13 @@ func Verify(ctx context.Context, opts Options) (*Report, error) {
 			c.OK, c.Proof = true, ProofOnboarding
 			continue
 		}
+		if undo.admitsMember(opts.Layout, c) {
+			c.OK, c.Proof = true, ProofApproval
+			continue
+		}
 		if c.Member == registryMember && registrySpec(opts.Layout, c.Pack) {
-			if onboarding != nil {
-				// An onboarding batch and a registry-member change are two
+			if onboarding != nil || undo != nil {
+				// An onboarding batch or its undo and a registry-member change are two
 				// registry-change paths; they are never combined.
 				c.fail(RegistryPathsConflict)
 				continue
@@ -651,6 +662,10 @@ func Verify(ctx context.Context, opts Options) (*Report, error) {
 	if onboarding != nil {
 		r.add(CheckOnboarding, onboarding.ok, "%s", onboarding.detail)
 		r.alarm(AlarmOnboarding, "the change carries an onboarding batch (%s): %s", map[bool]string{true: "admitted", false: "refused"}[onboarding.ok], onboarding.detail)
+	}
+	if undo != nil {
+		r.add(CheckOnboardingUndo, undo.ok, "%s", undo.detail)
+		r.alarm(AlarmOnboardingUndo, "the change carries an undo of an onboarding batch (%s): %s", map[bool]string{true: "admitted", false: "refused"}[undo.ok], undo.detail)
 	}
 	rederive(ctx, opts.Source, opts.Catalog, opts.Concurrency, opts.Layout, mechanical)
 	for _, c := range cls.Changes {
@@ -941,6 +956,9 @@ func (r *Report) packOpts(spec PackSpec, opts Options) (AdmitOpts, bool) {
 	if r.onboarding != nil && r.onboarding.ok && spec.Name == opts.Layout.Onboarding.Pack {
 		return onboardingOpts(r.onboarding), true
 	}
+	if r.undo != nil && r.undo.ok && spec.Name == opts.Layout.Onboarding.Pack {
+		return AdmitOpts{TableRaw: r.undo.headTable}, true
+	}
 	if definitions, ok := r.registryDefinitions[spec.Name]; ok {
 		return AdmitOpts{Definitions: definitions}, true
 	}
@@ -1092,6 +1110,9 @@ func (r *Report) autoMerge(opts Options) {
 	}
 	if r.onboarding != nil {
 		reasons = append(reasons, "the change carries an onboarding batch; onboarding batches are merged by the owner, never automatically")
+	}
+	if r.undo != nil {
+		reasons = append(reasons, "the change carries an undo of an onboarding batch; an undo is merged by the owner, never automatically")
 	}
 	for _, c := range r.Changes {
 		if c.isSupersede() {

@@ -63,6 +63,12 @@ const approvalUsage = `usage: prufyx-maintainer approval <sign|verify|public-key
               --keys FILE --keys-digest sha256:... [--now RFC3339]
   verify      --approval FILE --subject repinBaseline --repository OWNER/REPO --head-baselines FILE
               [--base-baselines FILE] --base-root DIR --keys FILE --keys-digest sha256:... [--now RFC3339]
+  sign        --subject onboardingUndo --record BATCH-ID --base-root DIR --head-root DIR
+              --keys FILE --keys-digest sha256:... --identity LOGIN --candidate-id ID
+              (--key FILE | --key-stdin) --output FILE (the owner's undo of one onboarding batch;
+              --output ends in onboarding-undo/BATCH-ID.json)
+  verify      --approval FILE --subject onboardingUndo --record BATCH-ID --base-root DIR --head-root DIR
+              --keys FILE --keys-digest sha256:... [--now RFC3339]
   sign        --batch --base DIR --head DIR --batch-id b-YYYYMMDD-N --candidate-id ID
               --keys FILE --keys-digest sha256:... --identity LOGIN (--key FILE | --key-stdin)
               [--output FILE] [--summary-out FILE] [--valid-for DURATION (at most 72h)]
@@ -240,7 +246,7 @@ type subjectFlags struct {
 }
 
 func (s *subjectFlags) register(f *flag.FlagSet) {
-	f.StringVar(&s.subject, "subject", ApprovalSubjectRule, "what the approval is for: rule, lineAttestation, pathPolicy, repinBaseline, registryDigest, servedAPIs or distributions")
+	f.StringVar(&s.subject, "subject", ApprovalSubjectRule, "what the approval is for: rule, lineAttestation, pathPolicy, repinBaseline, registryDigest, servedAPIs, distributions or onboardingUndo")
 	f.StringVar(&s.headRoot, "head-root", "", "registryDigest, servedAPIs, distributions: the head checkout (the change as proposed)")
 	f.StringVar(&s.record, "record", "", "lineAttestation, pathPolicy: the record ID (in place of --rule)")
 	f.StringVar(&s.repository, "repository", "", "repinBaseline: the repository (owner/repo), spelled as its entry spells it")
@@ -292,6 +298,9 @@ func (s *subjectFlags) load(layout Layout) (ApprovalSubject, ApprovalKeys, error
 	}
 	if s.subject == ApprovalSubjectGatePaths {
 		return s.loadGatePaths(layout)
+	}
+	if s.subject == ApprovalSubjectOnboardingUndo {
+		return s.loadUndo(layout)
 	}
 	if memberSubject(s.subject) {
 		return s.loadRegistry(layout)
@@ -347,6 +356,30 @@ func (s *subjectFlags) load(layout Layout) (ApprovalSubject, ApprovalKeys, error
 	} else {
 		subject, err = RuleApprovalSubject(*spec, base, head, s.rule)
 	}
+	if err != nil {
+		return ApprovalSubject{}, ApprovalKeys{}, err
+	}
+	return subject, keys, nil
+}
+
+// loadUndo reads the subject of the undo of an onboarding batch from the base
+// and head checkouts exactly as the gate reads it.
+func (s *subjectFlags) loadUndo(layout Layout) (ApprovalSubject, ApprovalKeys, error) {
+	if s.record == "" || s.baseRoot == "" || s.headRoot == "" || s.keys == "" || s.keysDigest == "" {
+		return ApprovalSubject{}, ApprovalKeys{}, usageError{"--record (the batch id), --base-root, --head-root, --keys and --keys-digest are required"}
+	}
+	if s.pack != "" || s.rule != "" || s.basePack != "" || s.headPack != "" || s.repository != "" || s.baseBaselines != "" || s.headBaselines != "" {
+		return ApprovalSubject{}, ApprovalKeys{}, usageError{"--subject onboardingUndo takes --record, --base-root and --head-root only"}
+	}
+	keysRaw, err := readBoundedFile(s.keys, maxApprovalBytes*4)
+	if err != nil {
+		return ApprovalSubject{}, ApprovalKeys{}, err
+	}
+	keys, err := LoadApprovalKeys(keysRaw, s.keysDigest)
+	if err != nil {
+		return ApprovalSubject{}, ApprovalKeys{}, err
+	}
+	subject, err := OnboardingUndoApprovalSubject(layout, Tree{Root: s.baseRoot}, Tree{Root: s.headRoot}, s.record)
 	if err != nil {
 		return ApprovalSubject{}, ApprovalKeys{}, err
 	}
@@ -557,6 +590,8 @@ func printApproval(w io.Writer, rec ApprovalRecord, key ApprovalKey) {
 		fmt.Fprintf(w, "  subject    served-API lists introduction %s/%s\n", rec.Pack, rec.RuleID)
 	case ApprovalSubjectDistributions:
 		fmt.Fprintf(w, "  subject    distribution records introduction %s/%s\n", rec.Pack, rec.RuleID)
+	case ApprovalSubjectOnboardingUndo:
+		fmt.Fprintf(w, "  subject    undo of onboarding batch %s\n", rec.RuleID)
 	default:
 		fmt.Fprintf(w, "  subject    rule %s/%s\n", rec.Pack, rec.RuleID)
 	}
@@ -693,5 +728,5 @@ func cmdApprovalKeysDigest(args []string, stdout io.Writer) (int, error) {
 // members the gate introduces or changes as a whole: it is read from a base
 // and a head checkout, never from one record.
 func memberSubject(subject string) bool {
-	return subject == ApprovalSubjectRegistry || subject == ApprovalSubjectServed || subject == ApprovalSubjectDistributions || subject == ApprovalSubjectGatePaths
+	return subject == ApprovalSubjectRegistry || subject == ApprovalSubjectServed || subject == ApprovalSubjectDistributions || subject == ApprovalSubjectGatePaths || subject == ApprovalSubjectOnboardingUndo
 }

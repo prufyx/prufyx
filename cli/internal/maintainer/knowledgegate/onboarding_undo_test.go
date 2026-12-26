@@ -253,8 +253,7 @@ func TestOnboardingUndoDependencies(t *testing.T) {
 func TestOnboardingUndoRefusesAReferencedRow(t *testing.T) {
 	t.Parallel()
 	u := newUndoFixture(t)
-	path := filepath.Join(u.base.Root, filepath.FromSlash(DefaultLayout().ApprovalDir), "..", "..", "internal", "projectcheck", "data", "rules.json")
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(filepath.Join(u.base.Root, filepath.FromSlash(commRulesPath)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -262,9 +261,9 @@ func TestOnboardingUndoRefusesAReferencedRow(t *testing.T) {
 	// trees so that the reference itself is not part of the change.
 	edited := []byte(strings.Replace(string(raw), "{", `{"note":"`+obComp+`",`, 1))
 	for _, tr := range []Tree{u.base, u.head} {
-		writeFile(t, filepath.Join(tr.Root, "cli", "internal", "projectcheck", "data", "rules.json"), edited)
+		writeFile(t, filepath.Join(tr.Root, filepath.FromSlash(commRulesPath)), edited)
 	}
-	if _, err := u.subject(); err == nil {
-		t.Fatal("referenced row removed")
+	if _, err := u.subject(); err == nil || !strings.Contains(err.Error(), "depends on a removed row") {
+		t.Fatalf("got %v", err)
 	}
 }
