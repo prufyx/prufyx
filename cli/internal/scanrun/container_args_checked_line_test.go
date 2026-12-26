@@ -19,7 +19,7 @@ func TestScanContainerArgsBlockerIsNotCalledNothingEvaluated(t *testing.T) {
 	surfaces := func(report scanreport.Report) []string {
 		return []string{
 			string(scanreport.Human(report, scanreport.HumanOptions{})),
-			string(scanreport.Markdown(report, scanreport.HumanOptions{})),
+			string(scanreport.Markdown(report, scanreport.MarkdownOptions{})),
 		}
 	}
 
