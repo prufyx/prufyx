@@ -31,7 +31,8 @@ const (
 )
 
 // botRowProblems is the bot tier's rule for the custom-resource table: whole
-// new groups only, named after the owner of the project's repository. Every
+// new groups of CNCF projects only, named after the owner of the project's
+// repository. Every
 // row of the base stays as it is and the reserved list does not change; a new
 // row lists no kinds, no group another row or record holds and no group of a
 // reserved namespace, and the label before the last one of each of its groups
@@ -64,6 +65,12 @@ func botRowProblems(base, head onboardingSide) []string {
 	for _, row := range head.projects {
 		if _, ok := baseRows[row.Slug]; ok {
 			continue
+		}
+		// A community row's repository is only the batch's own claim, so an
+		// owner match proves nothing there; a CNCF row's is checked against
+		// the landscape catalog (check, O4).
+		if row.Catalog != customresources.CatalogCNCF {
+			fail("bot tier: %s is not in the cncf catalog; only CNCF landscape projects are admitted", row.Slug)
 		}
 		owner := owners[row.Slug]
 		for _, g := range row.Groups {

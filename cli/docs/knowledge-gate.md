@@ -1537,6 +1537,9 @@ rules. None of them applies to a batch signed with an owner key.
   reserved group list does not change. A new row names no kinds, lists no group
   another row or reserved record holds, and no group of a reserved Kubernetes
   namespace.
+- **CNCF landscape projects only.** A community row is refused: its repository
+  is only the batch's own claim.
+- **The base is the tip.** A run without `--base-is-tip` admits no bot batch.
 - **The group names the repository owner.** For every group of a new row, the
   label before the last one equals the GitHub owner of the target's repository
   (`tempo.grafana.com` for `github.com/grafana/tempo`). A project whose groups
