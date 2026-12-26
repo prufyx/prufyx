@@ -131,7 +131,7 @@ func TestOrderLimitNoStoreRuleForCeph(t *testing.T) {
 		t.Fatal("ceph can now own store knowledge: test its store route against the limit")
 	}
 	entry := storeRemovalEntry("ceph", "pkg:github/ceph/ceph", "15.2.17", "20.2.4")
-	if _, err := assembleWith(communityPack(t, packSchemaCommunity, communityEntry(), entry), compiledDefinitions()); !errors.Is(err, ErrIntegrity) {
+	if _, err := assembleWith(communityFreePack(t, packSchemaCommunity, communityEntry(), entry), compiledDefinitions()); !errors.Is(err, ErrIntegrity) {
 		t.Fatalf("a pack with a ceph rule was admitted: %v", err)
 	}
 }

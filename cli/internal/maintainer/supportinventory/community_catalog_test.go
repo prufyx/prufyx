@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/prufyx/prufyx/cli/internal/customresources"
+	"github.com/prufyx/prufyx/cli/internal/extract/crdbatchfixture"
 )
 
 const communityCatalogSchema = "prufyx.io/cncf-source-rule-pack/v1alpha12"
@@ -118,8 +119,17 @@ func TestSupportInventory_CommunityCatalogMarkdown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The base is the shipped pack without its own community rules.
+	free, err := crdbatchfixture.WithoutCommunity(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
 	var pack map[string]any
-	if err := json.Unmarshal(raw, &pack); err != nil {
+	if err := json.Unmarshal(free, &pack); err != nil {
+		t.Fatal(err)
+	}
+	cfg.Rules = filepath.Join(t.TempDir(), "base-rules.json")
+	if err := os.WriteFile(cfg.Rules, free, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	_, baseMarkdown, err := Generate(cfg)

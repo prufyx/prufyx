@@ -28,18 +28,13 @@ func extServedSection(line string, apis ...string) json.RawMessage {
 	return json.RawMessage(`[{"component":"` + k8sComponent + `","line":"` + line + `","completeness":"COMPLETE_SERVED_API_LIST_FOR_LINE","apis":` + string(encoded) + `,"evidence":` + extServedEvidence + `}]`)
 }
 
-// recordsPack is the embedded pack with the given record sections (nil for
-// none) at the schema level they need.
+// recordsPack is the embedded pack without community data and with the given
+// record sections (nil for none) at the schema level they need.
 func recordsPack(t *testing.T, sections recordSections) []byte {
 	t.Helper()
-	raw, err := packagedFiles.ReadFile("data/rules.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var pack rulePack
-	if err := strictJSON(raw, &pack); err != nil {
-		t.Fatal(err)
-	}
+	var err error
+	pack := shippedPack(t)
+	dropCommunity(t, &pack)
 	pack.LineAttestations, pack.PathPolicies, pack.ServedAPIs = sections.LineAttestations, sections.PathPolicies, sections.ServedAPIs
 	if pack.Schema, err = requiredPackSchema(pack); err != nil {
 		t.Fatal(err)
