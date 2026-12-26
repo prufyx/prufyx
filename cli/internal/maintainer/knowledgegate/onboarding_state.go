@@ -39,6 +39,9 @@ type OnboardingLayout struct {
 	// CountsPath is the generated coverage counts file; a batch may change it
 	// only to its regeneration from the head. Empty admits no change of it.
 	CountsPath string
+	// GuardPath is the reviewed removals list an undo of a batch appends to
+	// (onboarding_undo.go); a batch may not change it. Empty admits no undo.
+	GuardPath string
 	// LandscapePath and PriorityPath are the CNCF catalog files the pack is
 	// admitted with.
 	LandscapePath, PriorityPath string
@@ -52,6 +55,7 @@ func defaultOnboardingLayout() OnboardingLayout {
 		TablePath:     defaultTablePath,
 		DocsDir:       "cli",
 		CountsPath:    "cli/docs/generated/coverage-counts.json",
+		GuardPath:     "cli/internal/customresources/guard.json",
 		LandscapePath: "cli/internal/cncfcheck/data/landscape-projects.json",
 		PriorityPath:  "cli/internal/cncfcheck/data/priority-portfolio.json",
 	}
