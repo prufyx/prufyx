@@ -2,7 +2,7 @@
 """Measure a list of programs one after another, one job at a time.
 
     run_all.py --programs a,b --releases releases.tsv --runner own_flags.py --out DIR
-               [--slot pf-slot] [--hub-ledger FILE ...]
+               [--slot COMMAND] [--hub-ledger FILE ...]
 
 Each job is measure.py under a time limit; releases that did not fit are
 observed by a further job. After a program its counts are written to

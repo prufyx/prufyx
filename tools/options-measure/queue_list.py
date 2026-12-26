@@ -27,9 +27,13 @@ PLAIN = re.compile(r"[\x21-\x7e]{1,200}")
 
 
 def documents(roots):
-    """Every observation under the roots, by program and release; all of them."""
-    found = {}
+    """Every observation under the roots, by program and release; all of them.
+
+    Refused: a root without any observation, and observations of two platforms.
+    """
+    found, loaded = {}, []
     for root in roots:
+        before = len(loaded)
         for directory, _, entries in sorted(os.walk(root)):
             for entry in sorted(entries):
                 if "@" not in entry or not entry.endswith(".json"):
@@ -37,7 +41,11 @@ def documents(roots):
                 with open(os.path.join(directory, entry), "rb") as handle:
                     document = json.loads(handle.read(64 * 1024 * 1024).decode("ascii"))
                 if document.get("schema") == m.SCHEMA:
+                    loaded.append(document)
                     found.setdefault(document["program"], {}).setdefault(document["release"], []).append(document)
+        if len(loaded) == before:
+            raise m.Refuse("a root with no observation: %s" % root)
+    c.one_platform(loaded)
     return found
 
 

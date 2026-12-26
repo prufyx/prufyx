@@ -157,6 +157,18 @@ def pairs(releases, listed):
             if old in releases and new in releases]
 
 
+def listed_of(expected, program):
+    """The listed releases of one program, or None without a releases file.
+
+    A program the file does not name has no known gaps, so it gets no pairs.
+    """
+    if expected is None:
+        return None
+    if program not in expected:
+        raise m.Refuse("a program the releases file does not list: %s" % program)
+    return expected[program]
+
+
 def missing(documents, expected):
     """[(program, release)] listed and not observed."""
     found = by_release(documents)
@@ -175,7 +187,7 @@ def hints(runner, groups, expected=None):
     for documents in groups:
         for program, releases in sorted(by_release(documents).items()):
             typed = m.PROGRAMS[program]["typed"]
-            for old, new in pairs(releases, (expected or {}).get(program)):
+            for old, new in pairs(releases, listed_of(expected, program)):
                 for sub in sorted(set(old["subcommands"]) & set(new["subcommands"])):
                     before = read(runner, old["subcommands"][sub], typed)
                     after = read(runner, new["subcommands"][sub], typed)
@@ -196,7 +208,7 @@ def steps(runner, documents, expected=None):
     out = []
     for program, releases in sorted(by_release(documents).items()):
         typed = m.PROGRAMS[program]["typed"]
-        for old, new in pairs(releases, (expected or {}).get(program)):
+        for old, new in pairs(releases, listed_of(expected, program)):
             for sub in sorted(set(old["subcommands"]) & set(new["subcommands"])):
                 before = read(runner, old["subcommands"][sub], typed)
                 after = read(runner, new["subcommands"][sub], typed)

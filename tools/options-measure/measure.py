@@ -725,7 +725,10 @@ def main(argv=None):
         if args.start_seconds:
             # Only ever stricter than the runner's own limit.
             runner.START_TIMEOUT = max(1, min(runner.START_TIMEOUT, args.start_seconds))
-        rows = read_releases(args.releases, set(args.only.split(",")) if args.only else None)
+        only = None if args.only is None else set(filter(None, args.only.split(",")))
+        if only is not None and not only:
+            raise Refuse("an empty --only")
+        rows = read_releases(args.releases, only)
         # An empty client directory: no login, and no proxy settings put into containers.
         with tempfile.TemporaryDirectory() as client:
             os.environ["DOCKER_CONFIG"] = client

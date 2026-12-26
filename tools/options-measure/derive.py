@@ -13,6 +13,7 @@ archives are read in memory.
 
 import argparse
 import hashlib
+import http.client
 import io
 import json
 import os
@@ -22,6 +23,7 @@ import tarfile
 import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 
 import yaml
 
@@ -185,6 +187,8 @@ def tag_forms(path, templates):
                 if kind is None or not (rest in ("", '"', "'") or digest):
                     raise CannotDerive("the template changes the tag in a form that is not read")
                 forms.add(kind)
+    if not forms:
+        raise CannotDerive("no template line that writes the image with this tag was read")
     return forms
 
 
@@ -216,9 +220,16 @@ def version_key(text):
 
 def index_versions(index, name, repository_url):
     """The released versions of one chart, newest first."""
-    entries = (index.get("entries") or {}).get(name)
+    charts = index.get("entries") if isinstance(index, dict) else None
+    if not isinstance(charts, dict):
+        raise CannotDerive("not a chart index")
+    entries = charts.get(name)
     if not entries:
         raise CannotDerive("the index has no chart %r" % name)
+    if not isinstance(entries, list) or not all(
+            isinstance(entry, dict) and isinstance(entry.get("urls") or [], list)
+            and all(isinstance(url, str) for url in entry.get("urls") or []) for entry in entries):
+        raise CannotDerive("the index entries of %r are not of the chart index shape" % name)
     out = []
     for entry in entries:
         version = str(entry.get("version", ""))
@@ -281,10 +292,13 @@ def start_path(config):
     entry = list(config.get("Entrypoint") or [])
     if entry and os.path.basename(entry[0]) in INITS:
         entry = entry[1:]
-        while entry and entry[0].startswith("-"):
-            entry = entry[1:]
+        # An option may take a value: after options only "--" shows where the program starts.
+        if entry and entry[0].startswith("-"):
+            if "--" not in entry:
+                raise CannotDerive("init options without --")
+            entry = entry[entry.index("--") + 1:]
     # A command without an entrypoint is only a default, which a chart may replace.
-    if not entry:
+    if not entry or entry[0].startswith("-"):
         raise CannotDerive("the entrypoint names no program")
     words = entry + list(config.get("Cmd") or [])
     base = os.path.basename(words[0])
@@ -414,8 +428,63 @@ def chart_side(program, url, name, indexes):
             indexes[url] = yaml.load(fetch(url.rstrip("/") + "/index.yaml", limit=MAX_INDEX), Loader=LOADER)
         versions = index_versions(indexes[url], name, url)
         return release_line(versions, lambda address: read_chart(fetch(address)), (program, name))
-    except (CannotDerive, OSError, ValueError, yaml.YAMLError, tarfile.TarError) as error:
-        return [], str(error)[:200]
+    except (CannotDerive, OSError, ValueError, yaml.YAMLError, tarfile.TarError,
+            EOFError, zlib.error, http.client.HTTPException) as error:
+        return [], str(error)[:200] or type(error).__name__
+
+
+def unread(program, why):
+    """The result of a program nothing could be derived or compared for."""
+    return {"program": program, "chart": "-", "hand_image": "", "image": "cannot derive", "derived_image": "",
+            "rule": "", "tag_from": "", "releases": "cannot derive", "overlap": 0, "hand_releases": [],
+            "derived_releases": [], "stopped": why, "steps": [], "starts": []}
+
+
+def one_program(program, url, name, hand, indexes, tokens, reads, hub_reads):
+    """The result of one chart row."""
+    parts = [row for row in sorted({row[0] for row in hand})
+             if row == program or (program == "argo-cd" and row.startswith("argocd-"))]
+    theirs = list(dict.fromkeys(row[1] for row in hand if row[0] in parts))
+    if parts:
+        repository = m.PROGRAMS[parts[0]]["repository"]
+    elif program in UNSTARTED:
+        repository, theirs = UNSTARTED[program]
+    else:
+        return unread(program, "no hand-chosen image or releases for this program")
+    found, stopped = chart_side(program, url, name, indexes)
+    releases, overlap = same_releases([item["tag"] for item in found], theirs)
+    result = {"program": program, "chart": name if url != "-" else "-", "hand_image": repository,
+              "image": "cannot derive", "derived_image": "", "rule": "", "tag_from": "",
+              "releases": releases, "overlap": overlap, "hand_releases": theirs,
+              "derived_releases": [item["tag"] for item in found], "stopped": stopped,
+              "steps": steps(found), "starts": []}
+    if found:
+        newest = found[-1]
+        result.update(derived_image=newest["repository"], rule=newest["rule"], tag_from=newest["tag_from"],
+                      image="equal" if newest["repository"] == repository else "differ")
+    config, path, words, why = None, "", [], ""
+    if parts:
+        digest = [row[2] for row in hand if row[0] == parts[0]][-1]
+        try:
+            if not m.DIGEST.fullmatch(digest):
+                raise CannotDerive("the hand release is a tag, not a digest")
+            config = image_config(repository, digest, tokens, reads, hub_reads)
+            path, words = start_path(config)
+        except (CannotDerive, OSError, ValueError, KeyError, http.client.HTTPException) as error:
+            why = str(error)[:200] or type(error).__name__
+    # One image per program; several hand programs may start from it.
+    for part in parts:
+        spec = m.PROGRAMS[part]
+        entry = {"program": part, "hand_path": spec["path"], "hand_subs": list(spec["subs"])}
+        if why:
+            entry.update(path="cannot derive", why=why, entrypoint=(config or {}).get("Entrypoint"),
+                         cmd=(config or {}).get("Cmd"))
+        else:
+            entry.update(path=same_path(spec["path"], path), derived_path=path, derived_words=words,
+                         words="equal" if " ".join(words) in spec["subs"] else "differ",
+                         entrypoint=config.get("Entrypoint"), cmd=config.get("Cmd"))
+        result["starts"].append(entry)
+    return result
 
 
 def main(argv=None):
@@ -427,54 +496,20 @@ def main(argv=None):
     args = parser.parse_args(argv)
     os.makedirs(args.out, exist_ok=True)
     hand = m.read_releases(args.releases, None)
-    indexes, tokens, reads, results = {}, {}, [], []
+    indexes, tokens, reads, results, failed = {}, {}, [], [], 0
     for program, url, name in read_charts(args.charts):
-        parts = [row for row in sorted({row[0] for row in hand})
-                 if row == program or (program == "argo-cd" and row.startswith("argocd-"))]
-        theirs = list(dict.fromkeys(row[1] for row in hand if row[0] in parts))
-        if parts:
-            repository = m.PROGRAMS[parts[0]]["repository"]
-        else:
-            repository, theirs = UNSTARTED[program]
-        found, stopped = chart_side(program, url, name, indexes)
-        releases, overlap = same_releases([item["tag"] for item in found], theirs)
-        result = {"program": program, "chart": name if url != "-" else "-", "hand_image": repository,
-                  "image": "cannot derive", "derived_image": "", "rule": "", "tag_from": "",
-                  "releases": releases, "overlap": overlap, "hand_releases": theirs,
-                  "derived_releases": [item["tag"] for item in found], "stopped": stopped,
-                  "steps": steps(found), "starts": []}
-        if found:
-            newest = found[-1]
-            result.update(derived_image=newest["repository"], rule=newest["rule"], tag_from=newest["tag_from"],
-                          image="equal" if newest["repository"] == repository else "differ")
-        config, path, words, why = None, "", [], ""
-        if parts:
-            digest = [row[2] for row in hand if row[0] == parts[0]][-1]
-            try:
-                if not m.DIGEST.fullmatch(digest):
-                    raise CannotDerive("the hand release is a tag, not a digest")
-                config = image_config(repository, digest, tokens, reads, min(args.hub_reads, HUB_READS))
-                path, words = start_path(config)
-            except (CannotDerive, OSError, ValueError, KeyError) as error:
-                why = str(error)[:200]
-        # One image per program; several hand programs may start from it.
-        for part in parts:
-            spec = m.PROGRAMS[part]
-            entry = {"program": part, "hand_path": spec["path"], "hand_subs": list(spec["subs"])}
-            if why:
-                entry.update(path="cannot derive", why=why, entrypoint=(config or {}).get("Entrypoint"),
-                             cmd=(config or {}).get("Cmd"))
-            else:
-                entry.update(path=same_path(spec["path"], path), derived_path=path, derived_words=words,
-                             words="equal" if " ".join(words) in spec["subs"] else "differ",
-                             entrypoint=config.get("Entrypoint"), cmd=config.get("Cmd"))
-            result["starts"].append(entry)
+        try:
+            result = one_program(program, url, name, hand, indexes, tokens, reads, min(args.hub_reads, HUB_READS))
+        except Exception as error:  # one program must not end the others; the run still fails
+            failed += 1
+            result = unread(program, ("%s: %s" % (type(error).__name__, error))[:200])
         results.append(result)
-        print("%s: image %s, releases %s, start %s" % (program, result["image"], releases,
-                                                        result["starts"][0]["path"] if parts else "-"), flush=True)
+        print("%s: image %s, releases %s, start %s" % (program, result["image"], result["releases"],
+                                                       result["starts"][0]["path"] if result["starts"] else "-"),
+              flush=True)
     with open(os.path.join(args.out, "result.json"), "w", encoding="utf-8") as handle:
         json.dump({"results": results, "hub_reads": len(reads)}, handle, indent=1, sort_keys=True)
-    return 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
