@@ -203,6 +203,31 @@ func TestGatePathsDeleteAndAddNeedApproval(t *testing.T) {
 	requireGatePathFail(t, g.run(t, "pr-42"))
 }
 
+// The extra components file grants a project its published scope and coverage,
+// and its loader decides what of it is admitted. Changing or deleting either
+// needs an owner approval.
+func TestGatePathsExtraComponentsNeedOwnerApproval(t *testing.T) {
+	t.Parallel()
+	const data = "cli/internal/cncfcheck/data/landscape-components.json"
+	for _, file := range []string{data, "cli/internal/cncfcheck/components.go"} {
+		t.Run(file, func(t *testing.T) {
+			f := newGatePathFixture(t, file)
+			requireGatePathFail(t, f.run(t, "pr-42"))
+			f.sign(t, "pr-42")
+			requirePass(t, f.run(t, "pr-42"))
+		})
+	}
+	t.Run("data file deleted", func(t *testing.T) {
+		f := newGatePathFixture(t, data)
+		if err := os.Remove(filepath.Join(f.head.Root, filepath.FromSlash(data))); err != nil {
+			t.Fatal(err)
+		}
+		requireGatePathFail(t, f.run(t, "pr-42"))
+		f.sign(t, "pr-42")
+		requirePass(t, f.run(t, "pr-42"))
+	})
+}
+
 func TestGatePathsNegative(t *testing.T) {
 	t.Parallel()
 	t.Run("no candidate reference", func(t *testing.T) {
