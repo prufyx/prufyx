@@ -257,7 +257,7 @@ class Summary(unittest.TestCase):
         st = json.load(open(s + "/status.json"))
         self.assertEqual((st["unowned_removal_unknown_baseline"], st["oracle_digest"]), (5, "0" * 64))
         r, summ = self.run_summary(s, self.cases(2))  # 10 == 5 + 5: inside the margin
-        self.assertEqual((summ["unowned_removal_unknown_cap_breach"], summ["state"]), (False, "GREEN"))
+        self.assertEqual((summ["unowned_removal_unknown_cap_breach"], summ["state"], r.returncode), (False, "GREEN", 0))
 
     def test_error_case_not_counted(self):
         c = qalib.case("crd", "e", error=True, status=S, unownedRemoved=["g/v/k"])
