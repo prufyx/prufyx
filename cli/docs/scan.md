@@ -877,14 +877,18 @@ pass the list to it; or when a list of that component has template syntax and so
 cannot be read. No setting of any component blocks, and the gap names the file,
 when an input may be a k3s configuration file and is not read as one: a file that
 does not parse because of template syntax, a file encrypted with SOPS that names
-no `apiVersion` or `kind`, a document that is not a mapping, a mapping with a
-templated key, or one that holds these keys beside an `apiVersion` or `kind`, a
-file of several documents one of which holds these keys, a symlink, a special
-file, or a file with `.yaml` or `.yml` inside another name. Such a file need not
-belong to k3s: a chart template in the same input does this too. Hidden
-directories and files with other names are not looked at for this. A file that
-cannot be decoded otherwise, or exceeds a bound, refuses the whole scan. RKE2
-cannot be declared as a distribution, so an RKE2 file never blocks. Talos machine
+no `apiVersion` or `kind`, a document that is not a mapping, a mapping that names
+no `apiVersion` or `kind` and has a templated key, a mapping that holds these
+keys beside an `apiVersion` or `kind`, a file that holds these keys and has
+several documents or an empty document first (k3s reads one document), a
+symlink, a special file, a file with `.yaml` or `.yml` inside another name, a
+file whose name ends in `.j2`, `.jinja`, `.jinja2`, `.tmpl`, `.tpl` or
+`.gotmpl`, or a hidden directory. Such an entry need not belong to k3s: a chart
+template in the same input does this too. The hidden directories `.git`,
+`.github`, `.gitlab`, `.circleci`, `.vscode` and `.idea` belong to other tools
+and do not do this; files with other names do not either. A file that cannot be
+decoded otherwise, or exceeds a bound, refuses the whole scan. RKE2 cannot be
+declared as a distribution, so an RKE2 file never blocks. Talos machine
 configuration and Kubespray variables are not read.
 
 ## One-way changes

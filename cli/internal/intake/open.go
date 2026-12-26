@@ -297,14 +297,32 @@ func (o *opener) omit(display string, reason Reason) {
 
 // mayBeNodeConfig reports an entry left unread that may be a k3s or RKE2
 // configuration file: a link (what it names is not looked at), a special file,
-// or a file with .yaml or .yml inside its name (config.yaml.j2).
+// a file with .yaml or .yml inside its name (config.yaml.j2), a template by its
+// extension, or a hidden directory that is not a tool's own.
 func mayBeNodeConfig(display string, reason Reason) bool {
+	name := strings.ToLower(filepath.Base(display))
 	switch reason {
 	case ReasonSymlinkNotFollowed, ReasonNotRegularFile:
 		return true
+	case ReasonHiddenDirectorySkipped:
+		return !toolDirectory(name)
 	case ReasonNotManifestName:
-		name := strings.ToLower(filepath.Base(display))
+		switch filepath.Ext(name) {
+		case ".j2", ".jinja", ".jinja2", ".tmpl", ".tpl", ".gotmpl":
+			return true
+		}
 		return strings.Contains(name, ".yaml") || strings.Contains(name, ".yml")
+	}
+	return false
+}
+
+// toolDirectory reports a hidden directory whose files are read by one tool
+// (a forge, a CI service or an editor), not by a node. Without this, a scan of
+// a repository root could never block. .git is not listed: it is never omitted.
+func toolDirectory(name string) bool {
+	switch name {
+	case ".github", ".gitlab", ".circleci", ".vscode", ".idea":
+		return true
 	}
 	return false
 }
