@@ -70,13 +70,15 @@ func TestDecodeRendered(t *testing.T) {
 			t.Errorf("%s: %s, want %s", name, got, tc.want)
 		}
 		// The default reader leaves out every one of these but the two
-		// descriptions of a definition.
+		// descriptions of a definition and three ConfigMap values in which no
+		// line starts with the variable: those it reads as literal text.
 		strict, err := Decode("t.yaml", []byte(tc.in))
 		if err != nil {
 			t.Errorf("%s: %v", name, err)
 			continue
 		}
-		if wantStrict := strings.HasPrefix(name, "definition text") || name == "definition plain"; wantStrict != (len(strict.Omissions) == 0) {
+		literal := name == "folded script" || name == "dashboard block" || name == "plain mid variable"
+		if wantStrict := literal || strings.HasPrefix(name, "definition text") || name == "definition plain"; wantStrict != (len(strict.Omissions) == 0) {
 			t.Errorf("%s: default reader: %q", name, summary(strict))
 		}
 	}
