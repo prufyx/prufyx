@@ -101,10 +101,10 @@ func TestK3sSkippedEntriesHoldTheBlock(t *testing.T) {
 		"a variable in a comment": {"a.yaml": unreadPort, "b.yaml": "token: x # ${ARGS}\n"},
 		"comments only":           {"a.yaml": unreadPort, "b.yaml": "# {{ .Config }}\n"},
 		// Folded by YAML into the value before them.
-		"a jinja condition": {"a.yaml": "kube-apiserver-arg:\n- v=2\n    {% if old %}\n- insecure-port=0\n    {% endif %}\n"},
-		"a go condition":    {"a.yaml": "token: a\n  {{ if .Old }}\n" + unreadPort + "node-name: b\n  {{- end }}\n"},
-		"a go range":        {"a.yaml": unreadPort, "b.yaml": "token: a\n  {{- range .All }}\n"},
-		"an erb condition":  {"a.yaml": "token: a\n  <% if old %>\n" + unreadPort},
+		"a jinja condition":             {"a.yaml": "kube-apiserver-arg:\n- v=2\n    {% if old %}\n- insecure-port=0\n    {% endif %}\n"},
+		"a go condition":                {"a.yaml": "token: a\n  {{ if .Old }}\n" + unreadPort + "node-name: b\n  {{- end }}\n"},
+		"a go range":                    {"a.yaml": unreadPort, "b.yaml": "token: a\n  {{- range .All }}\n"},
+		"an erb condition":              {"a.yaml": "token: a\n  <% if old %>\n" + unreadPort},
 		"a jinja comment off the lines": {"a.yaml": "token: a\n  {# off\n" + unreadPort + "node-name: b\n  #}\n"},
 		"a jinja comment end":           {"a.yaml": unreadPort, "b.yaml": "token: \"x#}\"\n"},
 	} {
