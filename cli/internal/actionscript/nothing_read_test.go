@@ -68,6 +68,9 @@ func TestNothingReadIsNeverGreen(t *testing.T) {
 		widget    = "apiVersion: example.com/v1\nkind: Widget\nmetadata:\n  name: a\n"
 		holder    = "apiVersion: example.com/v1\nkind: Bundle\nmetadata:\n  name: a\nitems: []\n"
 		kustomize = "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources: [../base]\n"
+		// partly has a literal apiVersion and kind: the removed-API check
+		// reads it and nothing else does.
+		partly = "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: a\nspec:\n  template:\n    spec:\n      containers:\n      - name: a\n        image: nginx:1\n        args: [\"${PORT}\"]\n"
 	)
 	// cert-manager 1.20.5 to 1.21.0 has a reviewed line in the knowledge.
 	reviewedLine := []string{"cert-manager=1.20.5", "cert-manager=1.21.0"}
@@ -134,6 +137,11 @@ func TestNothingReadIsNeverGreen(t *testing.T) {
 		{name: "Certificate on a reviewed line", files: files{"a.yaml": cert}, versions: reviewedLine, scope: true, blocked: 0},
 		// Something was checked, but the unread template keeps exit 11.
 		{name: "ConfigMap beside templated", files: files{"a.yaml": cm, "b.yaml": templated}, versions: kube, blocked: 11, checked: true},
+		// A partly read document is not checked: alone it fails as nothing
+		// checked, beside a checked object it does not change the exit code.
+		{name: "partly read only", files: files{"a.yaml": partly}, versions: kube, blocked: 11},
+		{name: "ConfigMap beside partly read", files: files{"a.yaml": cm, "b.yaml": partly}, versions: kube, blocked: 0},
+		{name: "partly read beside templated", files: files{"a.yaml": partly, "b.yaml": templated}, versions: kube, blocked: 11},
 		{name: "same version, ConfigMap", files: files{"a.yaml": cm}, versions: sameKube, blocked: 0},
 		{name: "ConfigMap beside a component without rules", files: files{"a.yaml": cm}, versions: kube, extra: []string{"--from", "falco=0.40.0", "--to", "falco=0.41.0"}, blocked: 0},
 	}
@@ -188,7 +196,7 @@ func TestNothingReadIsNeverGreen(t *testing.T) {
 		why := "nothing of the input was checked"
 		for _, text := range tc.files {
 			if text == templated {
-				why = "some template documents were not read in full"
+				why = "some template documents were not read"
 			}
 		}
 		if tc.blocked != 2 {
