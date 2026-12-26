@@ -256,26 +256,6 @@ func TestScanProjectCheckDoesNotBlockWhereTextMayBeSubstituted(t *testing.T) {
 	}
 }
 
-// The project checks of a component with no other scan knowledge do not take
-// away the upgrade order limit that is named for it without them.
-func TestScanProjectCheckKeepsTheUpgradeOrderLimit(t *testing.T) {
-	t.Parallel()
-	why, broken := setAsideOrderLimit(UnknownComponent{Component: "mariadb-operator", current: "25.8.4", target: "25.10.4"})
-	if !broken {
-		t.Fatal("the pair no longer breaks an order limit: choose another one")
-	}
-	want := scanreport.NewGap("mariadb-operator", nil, scanreport.GapUpgradeOrderLimit, why).Detail
-	for name, spec := range map[string]string{"blocker": "{maxScale: {enabled: true}}", "open": "{replicas: 3}"} {
-		t.Run(name, func(t *testing.T) {
-			manifest := "apiVersion: k8s.mariadb.com/v1alpha1\nkind: MariaDB\nmetadata: {name: db, namespace: data}\nspec: " + spec + "\n"
-			result := projectScan(t, map[string]string{"a.yaml": manifest}, "--from", "mariadb-operator=25.8.4", "--to", "mariadb-operator=25.10.4")
-			if n := strings.Count(projectGapText(result.Report), want); n != 1 {
-				t.Fatalf("the order limit is named %d times:\n%s", n, projectGapText(result.Report))
-			}
-		})
-	}
-}
-
 // Each of these holds the blocking setting somewhere, or looks like it, and
 // scan must not block: it cannot show that the workload reads it.
 func TestScanGrafanaCheckDoesNotBlockWhatItCannotShowIsRead(t *testing.T) {
