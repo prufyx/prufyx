@@ -228,6 +228,54 @@ func TestScanProjectCheckDoesNotBlockWhereYAMLMayBeWritten(t *testing.T) {
 	}
 }
 
+// Scan reads a ConfigMap or a PrometheusRule whose data still holds variable or
+// placeholder syntax. Something may still substitute it, so no project check
+// blocks beside it or on it.
+func TestScanProjectCheckDoesNotBlockWhereTextMayBeSubstituted(t *testing.T) {
+	t.Parallel()
+	bundle := grafanaBundle(grafanaLegacyINI)
+	for name, manifests := range map[string]map[string]string{
+		"a variable in the read file":       {"a.yaml": grafanaBundle(grafanaLegacyINI + "[smtp]\npassword = ${SMTP}\n")},
+		"a placeholder in the read file":    {"a.yaml": grafanaBundle(grafanaLegacyINI + "[smtp]\nfrom_name = {{name}}\n")},
+		"a variable in another ConfigMap":   {"a.yaml": bundle, "b.yaml": configMapYAML("dashboard", "monitoring", "a.json", "{\"ds\": \"${datasource}\"}\n")},
+		"a placeholder in another one":      {"a.yaml": bundle, "b.yaml": configMapYAML("dashboard", "monitoring", "a.json", "{\"legend\": \"{{pod}}\"}\n")},
+		"a variable in a rule expression":   {"a.yaml": bundle, "b.yaml": "apiVersion: monitoring.coreos.com/v1\nkind: PrometheusRule\nmetadata: {name: q, namespace: monitoring}\nspec:\n  groups:\n  - name: q\n    rules:\n    - alert: Full\n      expr: up{namespace=\"${namespace}\"}\n"},
+		"a variable in a ConfigMap in list": {"a.yaml": bundle, "b.yaml": "apiVersion: v1\nkind: List\nitems:\n- apiVersion: v1\n  kind: ConfigMap\n  metadata: {name: other, namespace: monitoring}\n  data: {a: \"b ${c}\"}\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			requireUnread(t, projectScan(t, manifests, grafanaUpgrade...), "not rendered", "prufyx check project --project grafana --effective-config FILE")
+		})
+	}
+	// The schema version is a variable: it may well be substituted by the one
+	// the rule asks for.
+	schema := strings.Replace(lokiConfig("", "true"), "schema: v11", "schema: ${SCHEMA}", 1)
+	for name, args := range map[string]string{"as written": lokiArgs, "expanded by loki": "args: [\"-config.file=/etc/loki/config/config.yaml\", \"-config.expand-env=true\"]\n"} {
+		t.Run("loki schema "+name, func(t *testing.T) {
+			requireUnread(t, projectScan(t, map[string]string{"a.yaml": lokiBundle(args, schema)}, lokiUpgrade...), "not rendered")
+		})
+	}
+}
+
+// The project checks of a component with no other scan knowledge do not take
+// away the upgrade order limit that is named for it without them.
+func TestScanProjectCheckKeepsTheUpgradeOrderLimit(t *testing.T) {
+	t.Parallel()
+	why, broken := setAsideOrderLimit(UnknownComponent{Component: "mariadb-operator", current: "25.8.4", target: "25.10.4"})
+	if !broken {
+		t.Fatal("the pair no longer breaks an order limit: choose another one")
+	}
+	want := scanreport.NewGap("mariadb-operator", nil, scanreport.GapUpgradeOrderLimit, why).Detail
+	for name, spec := range map[string]string{"blocker": "{maxScale: {enabled: true}}", "open": "{replicas: 3}"} {
+		t.Run(name, func(t *testing.T) {
+			manifest := "apiVersion: k8s.mariadb.com/v1alpha1\nkind: MariaDB\nmetadata: {name: db, namespace: data}\nspec: " + spec + "\n"
+			result := projectScan(t, map[string]string{"a.yaml": manifest}, "--from", "mariadb-operator=25.8.4", "--to", "mariadb-operator=25.10.4")
+			if n := strings.Count(projectGapText(result.Report), want); n != 1 {
+				t.Fatalf("the order limit is named %d times:\n%s", n, projectGapText(result.Report))
+			}
+		})
+	}
+}
+
 // Each of these holds the blocking setting somewhere, or looks like it, and
 // scan must not block: it cannot show that the workload reads it.
 func TestScanGrafanaCheckDoesNotBlockWhatItCannotShowIsRead(t *testing.T) {
