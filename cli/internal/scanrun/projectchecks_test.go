@@ -172,6 +172,48 @@ func TestScanProjectCheckDoesNotBlockBesideTemplateSyntax(t *testing.T) {
 	requireBlocked(t, projectScan(t, map[string]string{"a.yaml": "# {{ .Release.Name }}\n" + bundle}, grafanaUpgrade...), grafanaBlockRule)
 }
 
+// Whatever may write YAML that is not read holds the blocker back: template
+// syntax in a dropped document of any kind, an action in a comment, or a
+// writing action in a document that is read.
+func TestScanProjectCheckDoesNotBlockWhereYAMLMayBeWritten(t *testing.T) {
+	t.Parallel()
+	bundle := grafanaBundle(grafanaLegacyINI)
+	writes := `{{- "\n---\napiVersion: v1\nkind: ConfigMap\nmetadata: {name: grafana, namespace: monitoring}\ndata: {grafana.ini: \"[alerting]\\nenabled = false\\n\"}" | nindent 0 }}`
+	crd := func(text string) string {
+		return "apiVersion: apiextensions.k8s.io/v1\nkind: CustomResourceDefinition\nmetadata: {name: things.example.com}\nspec:\n  group: example.com\n  names: {kind: Thing, plural: things}\n  scope: Namespaced\n  versions:\n  - name: v1\n    served: true\n    storage: true\n    schema:\n      openAPIV3Schema:\n        type: object\n        description: |\n          " + text + "\n"
+	}
+	rule := func(summary string) string {
+		return "apiVersion: monitoring.coreos.com/v1\nkind: PrometheusRule\nmetadata: {name: queues, namespace: monitoring}\nspec:\n  groups:\n  - name: q\n    rules:\n    - alert: Full\n      expr: up\n      annotations:\n        summary: '" + summary + "'\n"
+	}
+	for name, beside := range map[string]string{
+		"a file that declares no object": "extra: |\n  " + writes + "\n",
+		"a description of a read CRD":    crd(writes),
+		"a comment after a quote":        "a: \"b\"# {{ include \"x\" . }}\n",
+		"a comment after a value":        "a: b # {{ include \"x\" . }}\n",
+		"a comment after a mapping":      "a: {}# {{ toYaml .x }}\n",
+		"a value in a comment":           "# {{ .Values.extra }}\na: b\n",
+		"an unclosed comment action":     "# {{ toYaml\na: b\n",
+		"a printed text in a rule":       rule(`{{ $value | printf "%.2f" }}`),
+		"a values file with a legend":    "legend: \"{{pod}}\"\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			result := projectScan(t, map[string]string{"a.yaml": bundle, "b.yaml": beside}, grafanaUpgrade...)
+			requireUnread(t, result, "prufyx check project --project grafana --effective-config FILE")
+		})
+	}
+	for name, beside := range map[string]string{
+		"rule variables":              rule(`{{ $labels.instance }} at {{ $value | humanize }}`),
+		"literal braces in a CRD":     crd("Use {{ .CommonLabels.channel }} or {{ .Name }}."),
+		"a release name in a comment": "# {{ .Release.Name }} {{ .Chart.Version }}\na: b\n",
+		"a legend in a comment":       "a: b # {{ pod }}\n",
+		"plain ConfigMap":             configMapYAML("other", "monitoring", "a", "b\n"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			requireBlocked(t, projectScan(t, map[string]string{"a.yaml": bundle, "b.yaml": beside}, grafanaUpgrade...), grafanaBlockRule)
+		})
+	}
+}
+
 // Each of these holds the blocking setting somewhere, or looks like it, and
 // scan must not block: it cannot show that the workload reads it.
 func TestScanGrafanaCheckDoesNotBlockWhatItCannotShowIsRead(t *testing.T) {
