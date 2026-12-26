@@ -16,7 +16,7 @@ import (
 )
 
 func narrowRow(slug string, groups ...customresources.Group) customresources.Project {
-	return customresources.Project{Slug: slug, Groups: groups}
+	return customresources.Project{Slug: slug, Catalog: customresources.CatalogCNCF, Groups: groups}
 }
 
 // The bot tier admits whole new groups named after the repository owner only.
@@ -33,6 +33,12 @@ func TestBotRowProblems(t *testing.T) {
 		}}
 	}
 	base := side(nil, old)
+	// A community row's repository is only the batch's own claim: an owner
+	// match proves nothing.
+	community := narrowRow("tempo", group("tempo.grafana.com"))
+	community.Catalog = customresources.CatalogCommunity
+	uncatalogued := narrowRow("tempo", group("tempo.grafana.com"))
+	uncatalogued.Catalog = ""
 	for name, tc := range map[string]struct {
 		head onboardingSide
 		want string
@@ -53,6 +59,8 @@ func TestBotRowProblems(t *testing.T) {
 			narrowRow("tempo", group("tempo.grafana.com"))), "reserved group list changes"},
 		"reserved namespace":     {side(nil, old, narrowRow("tempo", group("tempo.grafana.k8s.io"))), "reserved namespace"},
 		"row without its target": {side(nil, old, narrowRow("mimir", group("mimir.grafana.com"))), "does not name the owner"},
+		"community row":          {side(nil, old, community), "only CNCF landscape projects"},
+		"row without a catalog":  {side(nil, old, uncatalogued), "only CNCF landscape projects"},
 	} {
 		got := strings.Join(botRowProblems(base, tc.head), "; ")
 		if tc.want == "" && got != "" || tc.want != "" && !strings.Contains(got, tc.want) {
@@ -144,6 +152,18 @@ func TestBotDailyCaps(t *testing.T) {
 			t.Fatalf("%s: got %q, want %q", label, got, tc.want)
 		}
 	}
+}
+
+// A bot batch is admitted only while the run states that its base is the tip,
+// so that a check counted from an older base cannot admit a second batch.
+func TestBotGateNeedsBaseIsTip(t *testing.T) {
+	t.Parallel()
+	a := newAdmissionFixture(t, nil)
+	a.commitApproval(t)
+	requirePass(t, runGate(t, a.opts))
+	stale := a.opts
+	stale.BotBaseIsTip = false
+	requireFail(t, runGate(t, stale), "tip of the base branch")
 }
 
 // Six projects reach the cap through the admission the gate runs.
