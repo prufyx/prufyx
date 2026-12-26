@@ -882,8 +882,11 @@ no `apiVersion` or `kind` and has a templated key, a mapping that holds these
 keys beside an `apiVersion` or `kind`, a file that holds these keys and has
 several documents or an empty document first (k3s reads one document), a
 symlink, a special file, a file with `.yaml` or `.yml` inside another name, a
-file whose name ends in `.j2`, `.jinja`, `.jinja2`, `.tmpl`, `.tpl` or
-`.gotmpl`, or a hidden directory. Such an entry need not belong to k3s: a chart
+file whose name ends in `.j2`, `.jinja`, `.jinja2`, `.tmpl`, `.tpl`, `.gotmpl`,
+`.tftpl`, `.erb`, `.ctmpl`, `.envsubst`, `.mustache`, `.template`, `.hbs`,
+`.liquid` or `.njk`, a file with `{{`, `}}`, `{%`, `%}`, `${`, `<%` or `%>`
+after a `#` on a line (unless every document of the file names an `apiVersion`
+or `kind`), or a hidden directory. Such an entry need not belong to k3s: a chart
 template in the same input does this too. The hidden directories `.git`,
 `.github`, `.gitlab`, `.circleci`, `.vscode` and `.idea` belong to other tools
 and do not do this; files with other names do not either. A file that cannot be
