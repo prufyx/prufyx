@@ -14,13 +14,13 @@ A PASS means only that the named rules and inputs passed. It never means that a 
     --to kubernetes=1.34.0 --cluster-matches-old
   ```
 
-  For Helm, leave `--plain-files` out and use the command in the [guide](https://github.com/prufyx/prufyx/blob/v0.1.0-beta.4/cli/docs/render-compare.md). It names the images that change, fields that Kubernetes does not let you change, and removed options and settings of Cortex, Prometheus and Thanos. Say what you run now with `--from` and `--distribution`, and it can also block on API versions that are gone. The answer is BLOCKED or UNKNOWN.
+  For Helm, leave `--plain-files` out and use the command in the [guide](https://github.com/prufyx/prufyx/blob/v0.1.0-beta.4/cli/docs/render-compare.md). It names the images that change, fields that Kubernetes does not let you change, and removed options and settings of Cortex, Prometheus and Thanos, for a few exact version pairs only. Say what you run now with `--from` and `--distribution`, and it can also block on API versions that are gone. The answer is BLOCKED or UNKNOWN.
 
 - **Compare a repository before and after a change.** `prufyx compare --before DIR --after DIR` reads two folders. It runs your own `helm` and `kustomize` on your machine, and `helm` downloads the chart named in your repository.
 
 - **Check a pull request.** The GitHub Action has a new input, `compare`. It writes the report into the job summary and needs no write permission. A GitLab component exists. Neither has run on a real server yet.
 
-- **Scan files that hold `${NAME}` on purpose.** Such text in a ConfigMap or a PrometheusRule no longer makes the answer UNKNOWN by itself. Elsewhere it still does, and the answer names the field.
+- **Scan files that hold `${NAME}` on purpose.** Such text in a value directly under `data` of a ConfigMap, or in `expr`, `annotations` or `labels` of a PrometheusRule, no longer makes the answer UNKNOWN by itself, with the exceptions under "Better answers from `scan`". Elsewhere it still does, and the answer names the field.
 
 - **See when an upgrade skips a version you need.** `scan` names such a step for some versions of etcd, Harbor, Contour, Ceph, Longhorn, Crossplane and Velero.
 
@@ -42,7 +42,7 @@ An exit code zero in the last two columns is not a PASS. Some findings end with 
 
 - **Only `${NAME}` text stood in the way:** now zero when all else passed, before eleven. It is less strict. Scan the files after the variables are filled in.
 
-- **A skipped version:** only the text of `scan` changes, not its exit codes. In `check cncf`, a PASS for etcd into v3.6 from below v3.5.32, or into v3.7 from below v3.6.11, becomes UNKNOWN.
+- **A skipped version:** only the text of `scan` changes, not its exit codes. In `check cncf`, a PASS for etcd into v3.6 from below v3.5.32, or into v3.7 from below v3.6.11, becomes UNKNOWN. In `check`, the same holds for Harbor into v2.16 from below v2.14.0, Contour into v1.24 from below v1.23.2, and Ceph into v18.2 or v19.2 from below v17.2.0.
 
 - **Volcano into v1.14 or v1.15, KubeMod into v0.19, KEDA into v2.18, Strimzi into v1.0:** `scan` shows no pass for the step and, where a rule covers it, names what can stop it. In `check cncf`, Strimzi results can turn from PASS to UNKNOWN.
 
@@ -56,8 +56,9 @@ An exit code zero in the last two columns is not a PASS. Some findings end with 
 
 ## Known limits
 
-- `compare` does not fetch a chart when you give it two files, and has rules for the options of Cortex, Prometheus and Thanos only.
+- `compare` does not fetch a chart when you give it two files, and has rules for the options of Cortex, Prometheus and Thanos only, each for a few exact version pairs. For every other pair a removed option is not reported: read the release notes of the program.
 - For many projects `scan` checks only the versions of the custom resources, not whether you may go from one version to the other. The line then says "custom-resource versions only; the upgrade itself is not decided". Read the upgrade notes of the project.
+- Volcano into v1.11, v1.12 or v1.13: `scan` can print `PASS within` for the custom-resource versions of the step. It does not see that `kubectl apply` of the new release manifests can fail, because the finished Job `volcano-admission-init` of the old version is still there and a Job cannot be changed. Delete that Job first. The verdict of the scan is UNKNOWN.
 - Built-in rules end by date, the first on 2027-01-26. After that an answer can become UNKNOWN until you run `prufyx db update`.
 
 ## Install
