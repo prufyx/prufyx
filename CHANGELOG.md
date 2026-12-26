@@ -13,8 +13,9 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ### Fixed
 
-- `scan` and `check` give no pass for Volcano into v1.13: applying the release
-  manifests over an older install can fail on Job `volcano-admission-init`.
+- `scan` and `check` give no pass for Volcano into any minor release up to
+  v1.16: applying the release manifests with `kubectl` over an older install can
+  fail on Job `volcano-admission-init`; delete the finished Job first.
 
 ## [0.1.0-beta.4] - 2026-12-26
 

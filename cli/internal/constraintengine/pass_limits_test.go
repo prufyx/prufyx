@@ -33,7 +33,19 @@ func TestUpgradePassLimit(t *testing.T) {
 		{volcano, "1.13.0", "1.13.5", ""},
 		{kubemod, "0.17.0", "0.18.0", ""},
 		{volcano, "1.14.0", "1.14.6", ""},
-		{volcano, "1.15.0", "1.16.0", ""},
+		{volcano, "0.4.2", "1.0.0", "v1.0.0"},
+		{volcano, "1.9.0", "1.10.0", "c601aed1f0bb"},
+		{volcano, "1.10.2", "1.11.0", "f1141171980b"},
+		{volcano, "1.11.0", "1.12.0", "d24c04ca1a28"},
+		{volcano, "1.11.2", "1.12.4", "d24c04ca1a28"},
+		// installer/volcano-development.yaml of v1.15.4, lines 231-255: Job
+		// volcano-admission-init has no ttlSecondsAfterFinished, so it stays. In
+		// v1.16.0, lines 234-259, the Job of that name has another image. The
+		// time to live at line 246 is on the new Job only.
+		{volcano, "1.15.0", "1.16.0", "blob/v1.16.0/"},
+		{volcano, "1.15.4", "1.16.1", "blob/v1.16.0/"},
+		{volcano, "1.16.0", "1.16.1", ""},
+		{volcano, "1.16.0", "1.17.0", ""},
 		{kubemod, "0.18.1", "0.19.1", "kubemod-crt-job"},
 		{kubemod, "0.19.0", "0.19.1", ""},
 		{kubemod, "0.19.1", "0.20.0", ""},

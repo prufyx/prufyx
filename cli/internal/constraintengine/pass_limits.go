@@ -25,17 +25,35 @@ type passLimit struct {
 }
 
 const (
-	volcanoOpen   = "applying the release manifests over an older install can fail on Job volcano-admission-init (immutable); delete it first"
+	volcanoOpen   = "with kubectl apply over an older install, Job volcano-admission-init can fail (immutable); delete the finished Job first"
 	volcanoSource = "https://github.com/volcano-sh/volcano/blob/"
 )
 
 var passLimits = []passLimit{
-	// The Job keeps its name and its image follows the release, so the manifests
-	// of a later release change its pod template. The annotations that delete it
-	// are read by Helm, not by kubectl.
+	// The Job keeps its name. The annotations that delete it are read by Helm,
+	// not by kubectl, and no release before 1.16.0 lets it expire, so the Job of
+	// an older install is still there. From 1.7.0, and in 1.2.0 and 1.5.0, its
+	// image is tagged with the release, so the next release changes its pod
+	// template. In the manifests of the other .0 releases the image is `latest`,
+	// which does not show that the template is unchanged. 1.16.0 gives the Job a
+	// time to live, which removes only a Job that 1.16 itself made.
+	{"pkg:github/volcano-sh/volcano", [3]int{1, 0, 0}, volcanoOpen, volcanoSource + "v1.0.0/installer/volcano-development.yaml#L253"},
+	{"pkg:github/volcano-sh/volcano", [3]int{1, 1, 0}, volcanoOpen, volcanoSource + "v1.1.0/installer/volcano-development.yaml#L275"},
+	{"pkg:github/volcano-sh/volcano", [3]int{1, 2, 0}, volcanoOpen, volcanoSource + "v1.2.0/installer/volcano-development.yaml#L275"},
+	{"pkg:github/volcano-sh/volcano", [3]int{1, 3, 0}, volcanoOpen, volcanoSource + "v1.3.0/installer/volcano-development.yaml#L126"},
+	{"pkg:github/volcano-sh/volcano", [3]int{1, 4, 0}, volcanoOpen, volcanoSource + "v1.4.0/installer/volcano-development.yaml#L166"},
+	{"pkg:github/volcano-sh/volcano", [3]int{1, 5, 0}, volcanoOpen, volcanoSource + "v1.5.0/installer/volcano-development.yaml#L166"},
+	{"pkg:github/volcano-sh/volcano", [3]int{1, 6, 0}, volcanoOpen, volcanoSource + "v1.6.0/installer/volcano-development.yaml#L167"},
+	{"pkg:github/volcano-sh/volcano", [3]int{1, 7, 0}, volcanoOpen, volcanoSource + "v1.7.0/installer/volcano-development.yaml#L168"},
+	{"pkg:github/volcano-sh/volcano", [3]int{1, 8, 0}, volcanoOpen, volcanoSource + "v1.8.0/installer/volcano-development.yaml#L173"},
+	{"pkg:github/volcano-sh/volcano", [3]int{1, 9, 0}, volcanoOpen, volcanoSource + "v1.9.0/installer/volcano-development.yaml#L173"},
+	{"pkg:github/volcano-sh/volcano", [3]int{1, 10, 0}, volcanoOpen, volcanoSource + "c601aed1f0bb/installer/volcano-development.yaml#L215"},
+	{"pkg:github/volcano-sh/volcano", [3]int{1, 11, 0}, volcanoOpen, volcanoSource + "f1141171980b/installer/volcano-development.yaml#L215"},
+	{"pkg:github/volcano-sh/volcano", [3]int{1, 12, 0}, volcanoOpen, volcanoSource + "d24c04ca1a28/installer/volcano-development.yaml#L229"},
 	{"pkg:github/volcano-sh/volcano", [3]int{1, 13, 0}, volcanoOpen, volcanoSource + "943b8c23d402/installer/volcano-development.yaml#L231"},
 	{"pkg:github/volcano-sh/volcano", [3]int{1, 14, 0}, volcanoOpen, volcanoSource + "55da8dc0c54b/installer/volcano-development.yaml#L231"},
 	{"pkg:github/volcano-sh/volcano", [3]int{1, 15, 0}, volcanoOpen, volcanoSource + "d2dd7024f4af/installer/volcano-development.yaml#L231"},
+	{"pkg:github/volcano-sh/volcano", [3]int{1, 16, 0}, volcanoOpen, volcanoSource + "v1.16.0/installer/volcano-development.yaml#L234"},
 	// Upstream's upgrade steps delete the Job before every upgrade. Its pod
 	// template is the same in the bundles of 0.17.0 to 0.18.1, and in those of
 	// 0.19.0 to 0.20.0, so of these steps only the one into 0.19 changes it.
