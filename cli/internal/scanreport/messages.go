@@ -219,7 +219,10 @@ const (
 	// GapChartCRDRemovedTemplates: the old chart shipped them in templates/, so
 	// the upgrade itself may delete them.
 	GapChartCRDRemovedTemplates GapKey = ReasonComponentNotCovered + "/chart-crd-removed-templates"
-	GapChartCRDNotCompared      GapKey = ReasonComponentNotCovered + "/chart-crd-not-compared"
+	// GapChartCRDMovedToCRDs: from templates/ to crds/, so the definition
+	// leaves the release's manifests and the upgrade may delete it.
+	GapChartCRDMovedToCRDs GapKey = ReasonComponentNotCovered + "/chart-crd-moved-to-crds"
+	GapChartCRDNotCompared GapKey = ReasonComponentNotCovered + "/chart-crd-not-compared"
 )
 
 // Reason is the gap reason of the key.
@@ -432,6 +435,8 @@ var gapMessages = map[GapKey]gapMessage{
 	GapChartCRDRemoved: {"%[1]s %[2]s no longer ships CustomResourceDefinitions (%[3]s)",
 		"do not delete them; this chart no longer installs or updates them: if you use them, install the version %[1]s asks for yourself", 3},
 	GapChartCRDRemovedTemplates: {"%[1]s %[2]s drops CustomResourceDefinitions its templates shipped (%[3]s)",
+		"check before upgrading: the upgrade may delete each of these definitions and all its objects, unless annotated helm.sh/resource-policy: keep", 3},
+	GapChartCRDMovedToCRDs: {"%[1]s %[2]s moves CustomResourceDefinitions from its templates to crds/ (%[3]s)",
 		"check before upgrading: the upgrade may delete each of these definitions and all its objects, unless annotated helm.sh/resource-policy: keep", 3},
 	GapChartCRDNotCompared: {"CustomResourceDefinitions of %[1]s %[2]s were not compared: %[3]s",
 		"helm show crds %[1]s --repo %[4]s --version %[2]s | kubectl diff --server-side -f -", 4},

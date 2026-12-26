@@ -76,7 +76,7 @@ func chartCRDSteps(report *scanreport.Report, declared map[string]*chartDeclarat
 			notCompared("this is a downgrade", chart.Repo)
 			continue
 		}
-		var apply, templated, removed, dropped []string
+		var apply, templated, removed, dropped, moved []string
 		added, changed := 0, 0
 		for _, d := range diff.Added {
 			if d.Ships == chartcrds.ShipsCRDs {
@@ -88,6 +88,10 @@ func chartCRDSteps(report *scanreport.Report, declared map[string]*chartDeclarat
 		for _, c := range diff.Changed {
 			if c.To.Ships == chartcrds.ShipsCRDs {
 				apply, changed = append(apply, c.Name), changed+1
+				// It leaves the release's manifests, so the upgrade may delete it.
+				if c.From.Ships != chartcrds.ShipsCRDs {
+					moved = append(moved, c.Name)
+				}
 			} else {
 				templated = append(templated, c.Name)
 			}
@@ -102,6 +106,9 @@ func chartCRDSteps(report *scanreport.Report, declared map[string]*chartDeclarat
 		}
 		if len(apply) > 0 {
 			add(scanreport.GapChartCRDApply, name, to, fmt.Sprintf("%d added, %d changed: %s", added, changed, firstOf(apply)), chart.Repo)
+		}
+		if len(moved) > 0 {
+			add(scanreport.GapChartCRDMovedToCRDs, name, to, firstOf(moved))
 		}
 		if len(templated) > 0 {
 			add(scanreport.GapChartCRDTemplates, name, to, firstOf(templated))
