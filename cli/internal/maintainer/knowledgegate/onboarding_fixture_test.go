@@ -46,7 +46,7 @@ var (
 	obOwnerRepo = strings.TrimPrefix(obRepo, "github.com/")
 	// obBotGroup is a group whose label before the last one is the owner of
 	// the fixture repository, which the bot tier requires.
-	obBotGroup = "storage." + strings.SplitN(obOwnerRepo, "/", 2)[0] + ".example"
+	obBotGroup = "synthetic-storage." + strings.SplitN(obOwnerRepo, "/", 2)[0] + ".io"
 )
 
 // obPick picks the first CNCF landscape project, by slug, with a GitHub

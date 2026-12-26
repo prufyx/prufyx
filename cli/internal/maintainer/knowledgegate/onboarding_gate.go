@@ -144,7 +144,11 @@ func runOnboarding(ctx context.Context, opts Options, cls *Classification, chang
 			return fail("O1: %s", err)
 		}
 		opts.Base, opts.Head = base, head
-		if err := checkBotAdmission(ctx, env, *keys, opts, false); err != nil {
+		fixed, err := admissionV2Settings(ctx, opts)
+		if err != nil {
+			return fail("O1: %s", logSafe(err.Error()))
+		}
+		if err := checkBotAdmission(ctx, env, *keys, fixed, false); err != nil {
 			return fail("O1: %s", err)
 		}
 	}
@@ -159,7 +163,12 @@ func runOnboarding(ctx context.Context, opts Options, cls *Classification, chang
 	res.recipeFiles = len(st.recipeFiles)
 	res.summary = st.envelopeSummary(env)
 	res.adm.state(st, rec)
-	if problems := st.check(rec, res.path); len(problems) > 0 {
+	problems := st.check(rec, res.path)
+	// Anything but an owner key gets the bot tier's narrower row rule.
+	if k := keys.keyByID(env.KeyID); k == nil || !k.ownerTier() {
+		problems = append(problems, botRowProblems(st.base, st.head)...)
+	}
+	if len(problems) > 0 {
 		return fail("%d problems%s", len(problems), listDetail(problems))
 	}
 	if why := onboardingModes(opts, changedPaths); why != "" {
