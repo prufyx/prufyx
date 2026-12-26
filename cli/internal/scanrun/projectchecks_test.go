@@ -195,6 +195,18 @@ func TestScanProjectCheckDoesNotBlockWhereYAMLMayBeWritten(t *testing.T) {
 		"an unclosed comment action":     "# {{ toYaml\na: b\n",
 		"a printed text in a rule":       rule(`{{ $value | printf "%.2f" }}`),
 		"a values file with a legend":    "legend: \"{{pod}}\"\n",
+		"a scalar tagged null":           "extra: !!null |\n  " + writes + "\n",
+		"a document tagged null":         "--- !!null |\n  " + writes + "\n",
+		"a scalar tagged int":            "extra: !!int |\n  " + writes + "\n",
+		"a scalar tagged float":          "extra: !!float |\n  " + writes + "\n",
+		"a null in a read ConfigMap":     "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: other, namespace: monitoring}\ndata:\n  a: !!null |\n    " + writes + "\n",
+		"a comment trimmed after":        "# {{ .Release.Name -}}\na: b\n",
+		"a comment trimmed before":       "a: b # {{- .Release.Name }}\n",
+		"a trimmed action in a CRD":      crd("{{ .Name -}}"),
+		"chart annotations in a CRD":     crd("{{ .Chart.Annotations.x }}"),
+		"chart description in a CRD":     crd("{{ .Chart.Description }}"),
+		"the chart object in a CRD":      crd("{{ .Chart }}"),
+		"chart annotations in a comment": "# {{ .Chart.Annotations.x }}\na: b\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			result := projectScan(t, map[string]string{"a.yaml": bundle, "b.yaml": beside}, grafanaUpgrade...)
@@ -206,6 +218,8 @@ func TestScanProjectCheckDoesNotBlockWhereYAMLMayBeWritten(t *testing.T) {
 		"literal braces in a CRD":     crd("Use {{ .CommonLabels.channel }} or {{ .Name }}."),
 		"a release name in a comment": "# {{ .Release.Name }} {{ .Chart.Version }}\na: b\n",
 		"a legend in a comment":       "a: b # {{ pod }}\n",
+		"release fields in a CRD":     crd("{{ .Release.Namespace }} {{ .Chart.Name }}"),
+		"a tagged null without one":   "a: !!null |\n  text\n",
 		"plain ConfigMap":             configMapYAML("other", "monitoring", "a", "b\n"),
 	} {
 		t.Run(name, func(t *testing.T) {
