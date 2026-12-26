@@ -100,6 +100,13 @@ func TestK3sSkippedEntriesHoldTheBlock(t *testing.T) {
 		"a jinja comment":         {"a.yaml": "# {% if old %}\n" + unreadPort + "# {% endif %}\n"},
 		"a variable in a comment": {"a.yaml": unreadPort, "b.yaml": "token: x # ${ARGS}\n"},
 		"comments only":           {"a.yaml": unreadPort, "b.yaml": "# {{ .Config }}\n"},
+		// Folded by YAML into the value before them.
+		"a jinja condition": {"a.yaml": "kube-apiserver-arg:\n- v=2\n    {% if old %}\n- insecure-port=0\n    {% endif %}\n"},
+		"a go condition":    {"a.yaml": "token: a\n  {{ if .Old }}\n" + unreadPort + "node-name: b\n  {{- end }}\n"},
+		"a go range":        {"a.yaml": unreadPort, "b.yaml": "token: a\n  {{- range .All }}\n"},
+		"an erb condition":  {"a.yaml": "token: a\n  <% if old %>\n" + unreadPort},
+		"a jinja comment off the lines": {"a.yaml": "token: a\n  {# off\n" + unreadPort + "node-name: b\n  #}\n"},
+		"a jinja comment end":           {"a.yaml": unreadPort, "b.yaml": "token: \"x#}\"\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -114,6 +121,8 @@ func TestK3sSkippedEntriesHoldTheBlock(t *testing.T) {
 		"repository directories": {"a.yaml": unreadPort, ".git/b.yaml": other, ".github/workflows/b.yml": other},
 		"one start marker":       {"a.yaml": "---\n" + unreadPort},
 		"a plain comment":        {"a.yaml": "# the {old} port\n" + unreadPort},
+		"a variable in a value":  {"a.yaml": unreadPort, "b.yaml": "token: \"{{ .Token }}\"\n"},
+		"marks in a manifest":    {"a.yaml": unreadPort, "b.yaml": "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: a}\ndata: {t: \"{% if x %}{# y #}\"}\n"},
 		"a commented manifest":   {"a.yaml": unreadPort, "b.yaml": "# {{ .X }}\napiVersion: v1\nkind: ConfigMap\nmetadata: {name: a}\n"},
 		"other names":            {"a.yaml": unreadPort, "Makefile": "x\n", "main.tf": "x\n"},
 	} {
