@@ -34,6 +34,9 @@ const (
 	OnboardingUndoSchema          = "prufyx.io/onboarding-undo/v1"
 	CheckOnboardingUndo           = "onboarding-undo"
 	AlarmOnboardingUndo           = "onboarding-undo"
+	// ProofOnboardingUndo is the proof of the pack member change of an undo.
+	// It is its own, so that it admits no approval file of another kind.
+	ProofOnboardingUndo = "onboarding-undo"
 
 	// The schema and reason bounds of guard.json (package targetguard, which
 	// the gate does not depend on).
