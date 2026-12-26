@@ -4,6 +4,8 @@ package rendercompare
 
 import (
 	"fmt"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/prufyx/prufyx/cli/internal/customresources"
@@ -13,6 +15,57 @@ import (
 )
 
 const kubernetes = "kubernetes"
+
+// The field of a finding of the check of API versions. Only FieldAPIVersion is
+// about an API version the API server does not serve.
+const (
+	FieldAPIVersion  = "apiVersion"
+	FieldOption      = "option of a Kubernetes component"
+	FieldFeatureGate = "feature gate of a Kubernetes component"
+	FieldRemoved     = "something the target removed"
+)
+
+func findingField(ruleID string) string {
+	switch {
+	case strings.HasPrefix(ruleID, scanreport.RemovedFlagRulePrefix):
+		return FieldOption
+	case strings.HasPrefix(ruleID, scanreport.RemovedGateRulePrefix):
+		return FieldFeatureGate
+	}
+	return FieldAPIVersion
+}
+
+// gapPlace is where the scan's text of a removed thing says it stands.
+var gapPlace = regexp.MustCompile(` in "(?:[^"\\]|\\.)*" line ([0-9]+)`)
+
+// removedThing is a thing other than an API version that the target removed,
+// which the scan counts as a gap. It is never BLOCKED, and it is printed
+// because it holds the exit code. The line the scan names is one of the stream:
+// the object that starts there is named, with its place in its own file.
+func (c *comparison) removedThing(gap scanreport.Gap) Finding {
+	finding := Finding{Field: FieldRemoved, Message: plainText(gap.Detail), Action: scanStep(gap.Action), readFrom: "new"}
+	match := gapPlace.FindStringSubmatchIndex(finding.Message)
+	if match == nil {
+		return finding
+	}
+	line, err := strconv.Atoi(finding.Message[match[2]:match[3]])
+	if err != nil {
+		return finding
+	}
+	var at []intake.Document
+	for _, d := range c.next.documents {
+		if d.Source.Line == line {
+			at = append(at, d)
+		}
+	}
+	if len(at) != 1 {
+		return finding
+	}
+	finding.Object, finding.New = c.objectOf(at[0]), placeOf(at[0])
+	finding.Message = finding.Message[:match[0]] + finding.Message[match[1]:]
+	finding.Action = "NEW " + where(c.in.New.place(finding.New, c.private)) + ": " + finding.Action
+	return finding
+}
 
 func groupOf(apiVersion string) string { return customresources.GroupOf(apiVersion) }
 
@@ -73,7 +126,7 @@ func apiVersions(c *comparison) (Check, error) {
 		for _, citation := range f.Citations {
 			source += fmt.Sprintf("; %s lines %d-%d", citation.URL, citation.StartLine, citation.EndLine)
 		}
-		base := Finding{Blocked: renderedForTarget, readFrom: "new", Field: "apiVersion", Message: forCompare.Replace(f.Title), Source: source, Action: forCompare.Replace(f.Fix)}
+		base := Finding{Blocked: renderedForTarget, readFrom: "new", Field: findingField(f.RuleID), Message: forCompare.Replace(f.Title), Source: source, Action: forCompare.Replace(f.Fix)}
 		if len(f.Locations) == 0 {
 			check.Findings = append(check.Findings, base)
 			continue
@@ -112,9 +165,14 @@ func apiVersions(c *comparison) (Check, error) {
 			action += "; with --from kubernetes=X.Y.Z and --distribution official_upstream a rule can decide it"
 		}
 		check.Findings = append(check.Findings, Finding{
-			Object: c.objectOf(d), Field: "apiVersion", New: placeOf(d), readFrom: "new", Action: action,
+			Object: c.objectOf(d), Field: FieldAPIVersion, New: placeOf(d), readFrom: "new", Action: action,
 			Message: fmt.Sprintf("Kubernetes %s does not serve %s %s (removed in %s)", c.in.Target, clean(d.APIVersion), clean(d.Kind), line),
 		})
+	}
+	for _, gap := range result.Report.Gaps {
+		if gap.Reason == scanreport.ReasonRemovedInTarget {
+			check.Findings = append(check.Findings, c.removedThing(gap))
+		}
 	}
 	c.notServed = scanrun.ReportHasNotServedGap(result.Report)
 	for _, finding := range check.Findings {

@@ -144,8 +144,31 @@ func declaredOf(o Options, plan updaterender.Plan) []string {
 	return out
 }
 
+// The words before a line about one finding of unserved.
+const (
+	notServedBy = "not served by the target, "
+	removedBy   = "removed by the target, "
+)
+
+// heldNote is the line on standard error for what lines name: RemovedUsed only
+// where none of them is about an API version.
+func heldNote(lines []string) string {
+	if len(lines) > 0 && !slices.ContainsFunc(lines, func(line string) bool { return strings.HasPrefix(line, notServedBy) }) {
+		return RemovedUsed
+	}
+	return NotServed
+}
+
+func heldBy(finding rendercompare.Finding) string {
+	if finding.Field == rendercompare.FieldAPIVersion {
+		return notServedBy
+	}
+	return removedBy
+}
+
 // unserved are the findings of a comparison about API versions the target does
-// not serve. A rule that blocks one makes it no less so.
+// not serve and other things it removed. A rule that blocks one makes it no
+// less so.
 func unserved(compared rendercompare.Report) []rendercompare.Finding {
 	var out []rendercompare.Finding
 	for _, check := range compared.Checks {
@@ -217,14 +240,24 @@ func served(ctx context.Context, o Options, sides [2]folder, files, declared []s
 		}
 		findings := unserved(compared)
 		for _, finding := range findings {
-			lines = append(lines, "not served by the target, "+file+": "+finding.Message)
+			lines = append(lines, heldBy(finding)+file+": "+finding.Message)
 			blocked = blocked || finding.Blocked
 		}
 		// Under --fail-on none any other exit than 0 says the same.
 		if len(findings) == 0 && code != communityapp.ExitOK {
-			lines = append(lines, "not served by the target, "+file+": an API version of it")
+			lines = append(lines, notServedBy+file+": an API version of it")
 		}
 	}
+	// The lines about API versions come first, so that a cut list keeps them.
+	slices.SortStableFunc(lines, func(a, b string) int {
+		rank := func(line string) int {
+			if strings.HasPrefix(line, notServedBy) {
+				return 0
+			}
+			return 1
+		}
+		return rank(a) - rank(b)
+	})
 	if len(lines) > maxUnchecked {
 		lines = lines[:maxUnchecked]
 	}
@@ -242,7 +275,11 @@ func unstepped(ctx context.Context, o Options, sides [2]folder, unchecked []stri
 		return noStep(unchecked, o.Redact), nil
 	}
 	reason, next := "a changed manifest cannot be held against the target", "check the change of that file by hand"
-	if len(lines) > 0 {
+	switch {
+	case len(lines) == 0:
+	case heldNote(lines) == RemovedUsed:
+		reason, next = "the new side uses something the target removed", "change what each line names and run again"
+	default:
 		reason, next = "the new side uses an API version the target does not serve", "move those objects to a served API version and run again"
 	}
 	report, err := none(stderr, reason, next)
@@ -250,7 +287,7 @@ func unstepped(ctx context.Context, o Options, sides [2]folder, unchecked []stri
 		report.Step = append(report.Step, "not compared: "+strings.Join(listed(missed, o.Redact), ", "))
 	}
 	if len(lines) > 0 {
-		fmt.Fprintln(stderr, NotServed)
+		fmt.Fprintln(stderr, heldNote(lines))
 		report.notServed = true
 		report.Step = append(report.Step, lines...)
 		if blocked {
@@ -336,7 +373,7 @@ func beside(ctx context.Context, o Options, sides [2]folder, plan updaterender.P
 		return Report{}, err
 	}
 	if len(lines) > 0 {
-		fmt.Fprintln(stderr, NotServed)
+		fmt.Fprintln(stderr, heldNote(lines))
 		report.notServed = true
 		report.Step = append(report.Step, lines...)
 		if blocked {

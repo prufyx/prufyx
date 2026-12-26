@@ -65,6 +65,7 @@ type Options struct {
 const (
 	NothingCompared = "prufyx: nothing was compared"
 	NotServed       = "prufyx: the new side uses an API version the target does not serve"
+	RemovedUsed     = "prufyx: the new side uses something the target removed"
 )
 
 // notComparedText is what the report says when nothing was compared.
@@ -432,9 +433,14 @@ func stepOf(ctx context.Context, o Options, sides [2]folder, aside map[string]bo
 		}
 	}
 	// Exit 0 under --fail-on none also lowers a finding a rule blocks.
-	notServed := code != communityapp.ExitOK || len(unserved(compared)) > 0
+	findings := unserved(compared)
+	notServed := code != communityapp.ExitOK || len(findings) > 0
 	if notServed {
-		fmt.Fprintln(stderr, NotServed)
+		var held []string
+		for _, finding := range findings {
+			held = append(held, heldBy(finding))
+		}
+		fmt.Fprintln(stderr, heldNote(held))
 	}
 	inOwnWords(&compared)
 	// The digests are of files of this run, which nobody has.
