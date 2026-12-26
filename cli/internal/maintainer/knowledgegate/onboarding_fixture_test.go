@@ -335,6 +335,25 @@ func (f *onboardingFixture) refresh() {
 	}
 }
 
+// editTarget edits the new project's target file in the head and renders the
+// documentation tables again.
+func editTarget(t *testing.T, f *onboardingFixture, edit func(target map[string]any)) {
+	t.Helper()
+	path := filepath.Join(f.head.Root, filepath.FromSlash(targetPath(DefaultLayout().Onboarding, obSlug)))
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	edit(doc["target"].(map[string]any))
+	out, _ := json.MarshalIndent(doc, "", "  ")
+	writeFile(t, path, append(out, '\n'))
+	f.writeDocs(t)
+}
+
 const obNonce = "0123456789abcdef0123456789abcdef"
 
 // record prepares and completes the record as the signing tool does; it
