@@ -260,7 +260,7 @@ var commentTemplateRE = regexp.MustCompile(`#[^\n]*(\{\{|\}\}|\{%|%\}|\$\{|<%|%>
 // renderMarkRE matches a Jinja statement or comment mark, an ERB mark, a Go
 // template comment or a Mustache or Handlebars section or comment tag anywhere
 // in a file. templateActionRE covers the Go template actions.
-var renderMarkRE = regexp.MustCompile(`\{%|<%|\{#|#\}|\{\{-?\s*(/\*|[#^/!])`)
+var renderMarkRE = regexp.MustCompile(`\{%|<%|\{#|#\}|\{\{[-~]?\s*(/\*|[#^/!])`)
 
 // allIdentified reports that there is at least one document and each is a
 // mapping that names an apiVersion or a kind.
