@@ -4,18 +4,19 @@ package knowledgegate
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"reflect"
 	"sort"
 	"strings"
 	"testing"
 
 	"github.com/prufyx/prufyx/cli/internal/customresources"
+	"github.com/prufyx/prufyx/cli/internal/maintainer/targetguard"
 )
 
 // (F) Undo of a merged batch. An undo removes the rows and targets of one
 // batch and keeps its file. It must be refused when a rule, a record or a
-// later row depends on a removed row. The gate has no undo path yet: these are
-// the trees and the outcomes such a path is held to.
+// later row depends on a removed row.
 
 // wantUndoDepends is the reason a dependent undo is expected to be refused for.
 const wantUndoDepends = "depends on"
@@ -219,11 +220,48 @@ func TestHostileUndoFixtures(t *testing.T) {
 	}
 }
 
-// The expected outcomes. The undo is the owner's own change; the path that
-// signs it does not exist yet and is added here with it.
+// ownerUndo completes the undo as its author does: the guard.json entries of
+// both removed projects and the owner's approval file. An undo something
+// depends on cannot be signed, so its approval is an empty document; the gate
+// must refuse it for the dependency before it reads the approval.
+func ownerUndo(t *testing.T, u undoCase, clean bool) {
+	t.Helper()
+	batch := strings.TrimSuffix(filepath.Base(u.batch), ".json")
+	var removals []targetguard.Removal
+	for _, p := range hostilePicks(t, 2) {
+		for _, kind := range []string{targetguard.KindProject, targetguard.KindTarget} {
+			removals = append(removals, targetguard.Removal{Kind: kind, Project: p.slug, Reason: "Withdraws the onboarding batch of this project."})
+		}
+	}
+	writeGuard(t, u.merged)
+	writeGuard(t, u.undone, removals...)
+	path := filepath.Join(u.undone.Root, filepath.FromSlash(DefaultLayout().ApprovalDir), OnboardingUndoPack, batch+".json")
+	if !clean {
+		writeFile(t, path, []byte("{}\n"))
+		return
+	}
+	subject, err := OnboardingUndoApprovalSubject(DefaultLayout(), u.merged, u.undone, batch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyRaw, err := u.merged.Read(DefaultLayout().ApprovalKeysPath, MaxFileBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys, err := ParseApprovalKeys(keyRaw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _, err := SignApproval(SignApprovalOptions{Subject: subject, CandidateID: "pr-2", Identity: obOwner, Keys: keys, Key: u.f.key.private, Now: gateNow})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, path, raw)
+}
+
+// The expected outcomes. The undo is the owner's own change.
 func TestHostileUndo(t *testing.T) {
 	t.Parallel()
-	t.Skip(pendingGateConditions)
 	for name, tc := range map[string]struct{ dependency, want string }{
 		"nothing depends on the batch":   {"", ""},
 		"a rule depends on a row":        {"rule", wantUndoDepends},
@@ -232,6 +270,7 @@ func TestHostileUndo(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			u := newUndoCase(t, tc.dependency)
+			ownerUndo(t, u, tc.want == "")
 			r := runGate(t, Options{Base: u.merged, Head: u.undone, Source: u.f.src, Author: obOwner, Sender: obOwner})
 			if tc.want == "" {
 				requirePass(t, r)

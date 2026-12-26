@@ -209,7 +209,7 @@ func planUndo(layout Layout, base, head Tree, cls *Classification, changedPaths 
 		}
 	}
 	for _, slug := range dependentRows(remaining, gone) {
-		bad("the row of %s depends on a removed row", slug)
+		bad("the row of %s depends on a removed row (%s)", slug, strings.Join(slugs, ", "))
 	}
 	names := make([]string, 0, len(baseBatches))
 	for n := range baseBatches {
