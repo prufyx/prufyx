@@ -21,7 +21,8 @@ type set struct {
 func (s *set) gap(format string, a ...any) { s.gaps = append(s.gaps, fmt.Sprintf(format, a...)) }
 
 // add keeps one definition. The same name twice is fine only when both say the
-// same thing.
+// same thing. A copy in templates/ is the one kept: it is in the release
+// manifest, whichever copy is read first.
 func (s *set) add(d Definition) error {
 	old, ok := s.defs[d.Name]
 	if !ok {
@@ -33,6 +34,9 @@ func (s *set) add(d Definition) error {
 	}
 	if !same(old, d) {
 		s.gap("%s is defined differently in %s%s and %s%s", d.Name, old.Chart, old.File, d.Chart, d.File)
+	}
+	if d.Ships == ShipsTemplates && old.Ships != ShipsTemplates {
+		s.defs[d.Name] = d
 	}
 	return nil
 }

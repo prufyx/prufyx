@@ -434,10 +434,12 @@ var gapMessages = map[GapKey]gapMessage{
 		"after the upgrade, check that they changed: helm installs them only if the chart is set to", 3},
 	GapChartCRDRemoved: {"%[1]s %[2]s no longer ships CustomResourceDefinitions (%[3]s)",
 		"do not delete them; this chart no longer installs or updates them: if you use them, install the version %[1]s asks for yourself", 3},
+	// Helm keeps a definition only when the installed object carries the
+	// annotation; what the new chart or an apply beforehand says does not.
 	GapChartCRDRemovedTemplates: {"%[1]s %[2]s drops CustomResourceDefinitions its templates shipped (%[3]s)",
-		"check before upgrading: the upgrade may delete each of these definitions and all its objects, unless annotated helm.sh/resource-policy: keep", 3},
+		"if you still use them, add the annotation helm.sh/resource-policy: keep to each installed definition before upgrading, or the upgrade may delete them and all their objects; the chart will no longer update them", 3},
 	GapChartCRDMovedToCRDs: {"%[1]s %[2]s moves CustomResourceDefinitions from its templates to crds/ (%[3]s)",
-		"check before upgrading: the upgrade may delete each of these definitions and all its objects, unless annotated helm.sh/resource-policy: keep", 3},
+		"before upgrading, add the annotation helm.sh/resource-policy: keep to each installed definition, or the upgrade may delete it and all its objects; applying the new definition first is not enough", 3},
 	GapChartCRDNotCompared: {"CustomResourceDefinitions of %[1]s %[2]s were not compared: %[3]s",
 		"helm show crds %[1]s --repo %[4]s --version %[2]s | kubectl diff --server-side -f -", 4},
 	GapChartValuesOnly: {"%[1]s chart %[2]s: only its values and Kubernetes-version rules are checked, not the rest of the upgrade",

@@ -941,11 +941,14 @@ or keep the ones no longer shipped from `crds/`. The chart no longer installs or
 updates those: if you use them, install the version the project asks for
 yourself, and keep it updated yourself. A definition the old chart shipped in
 `templates/`, which the new one drops or moves to `crds/`, may be deleted by the
-upgrade with all its objects, unless it is annotated
-`helm.sh/resource-policy: keep`: check before you upgrade. Definitions an
-application needs and its chart does not carry are not part of this. Where it
-cannot compare the two (a release it has not recorded, another repository, a
-downgrade, or a part of a chart it could not read) it says so. These are gaps only: they never pass or
+upgrade with all its objects. Helm skips the delete only when the installed
+definition carries the annotation `helm.sh/resource-policy: keep`. For a moved
+definition, add it to each installed definition before upgrading; applying the
+new definition first is not enough. For a dropped definition you still use, add
+it before upgrading too; the chart will no longer update that definition.
+Definitions an application needs and its chart does not carry are not part of
+this. Where it cannot compare the two (a release it has not recorded, another
+repository, a downgrade, or a part of a chart it could not read) it says so. These are gaps only: they never pass or
 block anything, and no line about definitions does not mean the step is safe.
 
 The comparison uses no network. It reads a generated file built into the
