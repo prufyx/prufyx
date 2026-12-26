@@ -564,7 +564,7 @@ func Verify(ctx context.Context, opts Options) (*Report, error) {
 			continue
 		}
 		if undo.admitsMember(opts.Layout, c) {
-			c.OK, c.Proof = true, ProofApproval
+			c.OK, c.Proof = true, ProofOnboardingUndo
 			continue
 		}
 		if c.Member == registryMember && registrySpec(opts.Layout, c.Pack) {

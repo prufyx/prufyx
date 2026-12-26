@@ -1528,6 +1528,62 @@ introduced here. Package layout and oldest-client compatibility still require
 their own release verification. Onboarding remains ineligible for automatic
 merge regardless of a passing gate report.
 
+### The narrow bot tier
+
+A batch signed with a bot-tier key is admitted only inside these further
+rules. None of them applies to a batch signed with an owner key.
+
+- **Whole new groups only.** Every table row of the base stays as it is and the
+  reserved group list does not change. A new row names no kinds, lists no group
+  another row or reserved record holds, and no group of a reserved Kubernetes
+  namespace.
+- **The group names the repository owner.** For every group of a new row, the
+  label before the last one equals the GitHub owner of the target's repository
+  (`tempo.grafana.com` for `github.com/grafana/tempo`). A project whose groups
+  do not say so needs an owner-signed batch.
+- **No attestation, exclusions, remote source or install channels**, as for
+  every new project of any batch.
+- **One batch and five projects in 24 hours**, this one included. The time of
+  an earlier batch is the committer time of the commit that added its file to
+  the base branch's first-parent history; no date in the batch is read for it.
+  A batch file of that day that cannot be read counts as a full day, one whose
+  time is unknown counts as inside it, and a shallow history is refused. The
+  weekly limits above stay.
+- **The daily loosening cap and the automation login of a v2 admission are the
+  gate's own**: a configured cap above 50 is taken as 50, a lower one still
+  refuses v2, and the daily count is taken for `prufyx-factory[bot]`. The
+  configured values keep steering every other check. Loosening changes merged
+  under another automation login are not part of this count.
+
+### Undoing an onboarding batch
+
+One change may take back one batch. It removes exactly the table rows and
+target files of the batch's projects, appends to
+`cli/internal/customresources/guard.json` one `project` and one `target` entry
+per removed project (each with a reason of 12 to 300 characters), regenerates
+what follows from the table and the targets, moves the `cncf` pack's
+`registryDigest`, and changes nothing else. The batch file stays, so the batch
+cannot be replayed.
+
+It needs an owner approval, `cli/knowledge/approvals/onboarding-undo/<batch
+id>.json`, that binds the batch file and every changed file:
+
+```
+prufyx-maintainer approval sign --subject onboardingUndo --record ob-YYYYMMDD-N \
+  --base-root BASE --head-root HEAD --keys BASE/cli/knowledge/trust/web-approval-keys.json \
+  --keys-digest sha256:... --identity LOGIN --candidate-id pr-NUMBER --key FILE \
+  --output HEAD/cli/knowledge/approvals/onboarding-undo/ob-YYYYMMDD-N.json
+```
+
+The gate reports it as `onboarding-undo` and never merges it automatically. It
+refuses the undo when a rule or record of a pack names a removed project's
+fact, component or slug, when a remaining row shares a group, fact project or
+component with a removed one, when a reserved group record belongs to one, when
+a later batch decided about one, when a row or target changed since the batch,
+when another batch file of the base cannot be read, and while the kill switch
+is set. Such a case is decided by hand. A batch file may be removed 14 days
+after it expired; after that the batch cannot be undone this way.
+
 ## Commands
 
 `classify`, `limits` and `verify` take `--base DIR` and `--head DIR`
