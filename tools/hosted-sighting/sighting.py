@@ -129,8 +129,9 @@ def listed(measure, path, program):
 def images(measure, runner, program, releases):
     """Per release, the manifest of each platform behind the listed index.
 
-    Both are read on both machines, so that the reader can see the two jobs
+    Both are taken on both machines, so that the reader can see the two jobs
     took their images from one index. A digest that is no index is refused.
+    The index is read once for both: a registry counts every read.
     """
     repository = measure.PROGRAMS[program]["repository"]
     out = []
@@ -139,8 +140,7 @@ def images(measure, runner, program, releases):
         if not isinstance(document.get("manifests"), list):
             raise Refused("%s: the listed digest is not an index" % release)
         out.append({"release": release, "index": index,
-                    "manifests": {name: measure.platform_digest(runner, repository, index, name)
-                                  for name in sorted(MACHINES)}})
+                    "manifests": {name: measure.platform_entry(document, name) for name in sorted(MACHINES)}})
     return out
 
 
