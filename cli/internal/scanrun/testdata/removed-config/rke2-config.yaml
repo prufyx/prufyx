@@ -1,0 +1,7 @@
+cni: canal
+profile: cis
+kube-apiserver-arg+:
+  - insecure-port=0
+kube-controller-manager-arg: port=0
+kube-scheduler-arg:
+  - address=0.0.0.0

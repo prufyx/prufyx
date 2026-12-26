@@ -793,7 +793,9 @@ not covered, with the `prufyx check cncf` command that does cover them (for
 Cortex and Thanos it also reads the
 [removed flags in container args](cli/docs/scan.md#removed-flags-in-container-args-cortex-thanos)). It also
 names other things a release removed that it finds in the manifests, such as
-volume types or component options; it never decides them (see
+volume types, component options or feature gates; it blocks only an option or a
+feature gate that its component was seen to refuse, and decides nothing about
+the rest (see
 [removed things](cli/docs/scan.md#removed-things-other-than-api-versions)). It
 does not look at a live cluster, stored versions or admission behaviour. Of
 component configuration it reads only the places that guide lists, those flags
