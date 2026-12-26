@@ -250,6 +250,11 @@ func (r ApprovalRecord) validate() error {
 		if r.Scope != GatePathsScope || r.Pack != GatePathsPack || !gateCandidateRE.MatchString(r.RuleID) || r.CandidateID != r.RuleID || r.BaseDigest != ApprovalBaseAbsent {
 			return errors.New("approval record field out of range")
 		}
+	case ApprovalSubjectOnboardingUndo:
+		// The rule id is the batch to undo; the base is that batch's file.
+		if r.Scope != OnboardingUndoScope || r.Pack != OnboardingUndoPack || !onboardingIDRE.MatchString(r.RuleID) || r.BaseDigest == ApprovalBaseAbsent {
+			return errors.New("approval record field out of range")
+		}
 	default:
 		return errors.New("approval record field out of range")
 	}
@@ -408,6 +413,9 @@ func verifyApproval(raw []byte, keys ApprovalKeys, pack, subject, ruleID, scope 
 	renewal := subject == ApprovalSubjectPathPolicy && baseEntry != nil
 	if renewal && !key.ownerTier() {
 		return errors.New("approval: the renewal of a path policy is approved by an owner key only")
+	}
+	if subject == ApprovalSubjectOnboardingUndo && !key.ownerTier() {
+		return errBotTierKey("approval", *key)
 	}
 	now = now.UTC()
 	notAfter, err := time.Parse(time.RFC3339, key.NotAfter)
