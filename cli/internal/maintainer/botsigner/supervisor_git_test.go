@@ -3,8 +3,8 @@
 package botsigner
 
 // Tests of the real RefSource: every call works on the one fresh object store
-// the fetch made, and a pinned path that is missing is a refusal. The remote is
-// a local repository; nothing here reaches a network.
+// the fetch made, and a pinned file that differs, appears or disappears is a
+// refusal. The remote is a local repository; nothing here reaches a network.
 
 import (
 	"os"
@@ -16,13 +16,10 @@ import (
 
 const kgDir = "cli/internal/maintainer/knowledgegate/"
 
-// allPinned is a ten-file list for the fixture and the calls, so that the
-// RefSource is tested apart from the pinned list of the signer (which is six).
-var allPinned = []string{
-	kgDir + "onboarding_binding.go", kgDir + "onboarding_ready.go", kgDir + "onboarding_bot.go", kgDir + "onboarding_supervised.go",
-	kgDir + "onboarding_supervised_linux.go", kgDir + "onboarding_supervised_unix.go",
-	kgDir + "onboarding_ready_unix.go", kgDir + "onboarding_ready_other.go", kgDir + "onboarding_supervised_nonunix.go", kgDir + "onboarding_supervised_other.go",
-}
+// allPinned is the pinned files of the fixture: the required ones, another gate
+// file, a workflow, a module file of the repository and one outside cli.
+var allPinned = append(append([]string(nil), pinnedRequired...),
+	kgDir+"onboarding_state.go", ".github/workflows/knowledge-gate.yml", "cli/go.mod", "tools/x/go.mod")
 
 const (
 	gitKeysPath = "cli/knowledge/trust/web-approval-keys.json"
@@ -179,8 +176,8 @@ func TestSupervisorRefSourceCallsUseTheFetchStoreOnly(t *testing.T) {
 	if ok, err := s.IsAncestor(r.build, r.base); err == nil || ok {
 		t.Fatalf("IsAncestor before Fetch: ok=%v err=%v, want an error", ok, err)
 	}
-	if ok, err := s.BlobsEqual(r.build, r.base, allPinned); err == nil || ok {
-		t.Fatalf("BlobsEqual before Fetch: ok=%v err=%v, want an error", ok, err)
+	if ok, err := s.PinnedEqual(r.build, r.base); err == nil || ok {
+		t.Fatalf("PinnedEqual before Fetch: ok=%v err=%v, want an error", ok, err)
 	}
 
 	// The caller's own repository holds a commit the fetched store does not.
@@ -209,45 +206,49 @@ func TestSupervisorRefSourceCallsUseTheFetchStoreOnly(t *testing.T) {
 	if ok, err := s.IsAncestor(foreign, f.Base); err == nil && ok {
 		t.Fatal("a commit of the caller's repository was found as an ancestor")
 	}
-	if ok, err := s.BlobsEqual(foreign, f.Base, allPinned); err == nil && ok {
-		t.Fatal("blobs of the caller's repository were compared")
+	if ok, err := s.PinnedEqual(foreign, f.Base); err == nil && ok {
+		t.Fatal("files of the caller's repository were compared")
 	}
-	if ok, err := s.BlobsEqual(r.build, f.Base, allPinned); err != nil || !ok {
-		t.Fatalf("identical pinned blobs: ok=%v err=%v", ok, err)
+	if ok, err := s.PinnedEqual(r.build, f.Base); err != nil || !ok {
+		t.Fatalf("identical pinned files: ok=%v err=%v", ok, err)
 	}
 
-	// Revisions and paths are never taken as options or as refs.
+	// Revisions are never taken as options or as refs.
 	for _, bad := range []string{"main", "--upload-pack=x", "HEAD", "", strings.Repeat("A", 40), r.build + "\n"} {
 		if ok, err := s.IsAncestor(bad, f.Base); err == nil || ok {
 			t.Fatalf("IsAncestor(%q): ok=%v err=%v, want an error", bad, ok, err)
 		}
-	}
-	for _, bad := range []string{"-x", "../x", "/etc/passwd", "a/../b", "", "a\nb"} {
-		if ok, err := s.BlobsEqual(r.build, f.Base, []string{bad}); err == nil || ok {
-			t.Fatalf("BlobsEqual path %q: ok=%v err=%v, want an error", bad, ok, err)
+		if ok, err := s.PinnedEqual(bad, f.Base); err == nil || ok {
+			t.Fatalf("PinnedEqual(%q): ok=%v err=%v, want an error", bad, ok, err)
 		}
 	}
 }
 
-func TestSupervisorRefSourceBlobsEqualRefusesMissingAndChangedPaths(t *testing.T) {
-	const reader = "cli/internal/maintainer/knowledgegate/onboarding_ready_unix.go"
+func TestSupervisorRefSourcePinnedEqualRefusesMissingAndChangedFiles(t *testing.T) {
+	const gateFile = kgDir + "onboarding_state.go"
+	const newGateFile = kgDir + "new_rule.go"
+	const required = kgDir + "onboarding_narrow.go"
 	cases := []struct {
 		name string
 		opts gitRemoteOpts
 	}{
-		{"changed on main", gitRemoteOpts{modifyInMain: reader}},
-		{"deleted on main", gitRemoteOpts{deleteInMain: reader}},
-		{"missing at the build revision, added on main", gitRemoteOpts{omitAtBuild: reader, addInMain: reader}},
-		{"missing at both", gitRemoteOpts{omitAtBuild: reader}},
+		{"changed on main", gitRemoteOpts{modifyInMain: gateFile}},
+		{"deleted on main", gitRemoteOpts{deleteInMain: gateFile}},
+		{"missing at the build revision, added on main", gitRemoteOpts{omitAtBuild: gateFile, addInMain: gateFile}},
+		{"a new gate file on main", gitRemoteOpts{addInMain: newGateFile}},
+		{"a new workflow on main", gitRemoteOpts{addInMain: ".github/workflows/new.yml"}},
+		{"a new module file on main", gitRemoteOpts{addInMain: "tools/y/go.mod"}},
+		{"a required file missing at both", gitRemoteOpts{omitAtBuild: required}},
 	}
-	// Control: identical trees are equal, so each refusal below comes from the path.
+	// Control: the same pinned files are equal, although main has moved, so each
+	// refusal below comes from the one file.
 	rc := newGitRemote(t, gitRemoteOpts{})
 	sc := rc.source(t)
 	fc, err := sc.Fetch(gitBranch)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ok, err := sc.BlobsEqual(rc.build, fc.Base, allPinned); err != nil || !ok {
+	if ok, err := sc.PinnedEqual(rc.build, fc.Base); err != nil || !ok {
 		t.Fatalf("control: ok=%v err=%v", ok, err)
 	}
 	for _, c := range cases {
@@ -258,8 +259,8 @@ func TestSupervisorRefSourceBlobsEqualRefusesMissingAndChangedPaths(t *testing.T
 			if err != nil {
 				t.Fatal(err)
 			}
-			if ok, err := s.BlobsEqual(r.build, f.Base, allPinned); err == nil && ok {
-				t.Fatal("equal reported although a pinned path differs or is missing")
+			if ok, err := s.PinnedEqual(r.build, f.Base); err == nil && ok {
+				t.Fatal("equal reported although a pinned file differs or is missing")
 			}
 		})
 	}
