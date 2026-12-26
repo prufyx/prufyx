@@ -577,6 +577,13 @@ func checkBotAdmission(ctx context.Context, e OnboardingEnvelope, keys ApprovalK
 	if why := botOnboardingLimits(e, keys, baseFiles, opts.Now, false); why != "" {
 		return errors.New(why)
 	}
+	addedAt, err := onboardingAddTimes(ctx, g, opts.Layout.Onboarding.Dir)
+	if err != nil {
+		return err
+	}
+	if why := botDailyCaps(e, keys, baseFiles, addedAt, opts.Now); why != "" {
+		return errors.New(why)
+	}
 	if why := refuseOnboarding(e, baseFiles); why != "" {
 		return errors.New(why)
 	}
