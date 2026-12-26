@@ -1,0 +1,17 @@
+{
+  "schema": "prufyx.io/crd-version-target/v1",
+  "target": {
+    "project": "tilt",
+    "catalog": "community",
+    "name": "tilt",
+    "repo": "github.com/tilt-dev/tilt",
+    "component": "pkg:github/tilt-dev/tilt",
+    "factProject": "tilt",
+    "tagPrefixes": ["v"],
+    "minFrom": "0.33",
+    "paths": [
+      {"path": "integration/crd/crd.yaml"}
+    ],
+    "exclude": []
+  }
+}

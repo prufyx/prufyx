@@ -1,0 +1,16 @@
+{
+  "schema": "prufyx.io/crd-version-target/v1",
+  "target": {
+    "project": "kairos",
+    "name": "Kairos",
+    "repo": "github.com/kairos-io/kairos",
+    "component": "pkg:github/kairos-io/kairos",
+    "factProject": "kairos",
+    "tagPrefixes": ["v"],
+    "minFrom": "4.4",
+    "paths": [
+      {"path": "kcrypt/config/crd/bases", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"}
+    ],
+    "exclude": []
+  }
+}
