@@ -188,8 +188,8 @@ func TestOnboardingUndoRefusals(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, "the batch file stays"},
-		"no guard entries":  {func(t *testing.T, u undoFixture) { writeGuard(t, u.head) }, "guard.json"},
-		"one guard entry":   {func(t *testing.T, u undoFixture) { writeGuard(t, u.head, undoRemovals()[0]) }, "guard.json"},
+		"no guard entries": {func(t *testing.T, u undoFixture) { writeGuard(t, u.head) }, "guard.json"},
+		"one guard entry":  {func(t *testing.T, u undoFixture) { writeGuard(t, u.head, undoRemovals()[0]) }, "guard.json"},
 		"extra guard entry": {func(t *testing.T, u undoFixture) {
 			writeGuard(t, u.head, append(undoRemovals(), targetguard.Removal{Kind: targetguard.KindProject, Project: otherSlug(), Reason: "Not part of the named batch."})...)
 		}, "guard.json"},
