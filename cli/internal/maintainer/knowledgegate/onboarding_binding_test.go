@@ -26,15 +26,24 @@ import (
 
 func admissionCommit(t *testing.T, repo string, tr Tree, parent string) string {
 	t.Helper()
+	if parent == "" {
+		return admissionCommitAt(t, repo, tr, gateNow.Add(-48*time.Hour))
+	}
+	return admissionCommitAt(t, repo, tr, gateNow.Add(-48*time.Hour), parent)
+}
+
+// admissionCommitAt commits tr with the given committer time and parents.
+func admissionCommitAt(t *testing.T, repo string, tr Tree, at time.Time, parents ...string) string {
+	t.Helper()
 	gitIn(t, repo, "--work-tree="+tr.Root, "read-tree", "--empty")
 	gitIn(t, repo, "--work-tree="+tr.Root, "add", "--all")
 	tree := gitIn(t, repo, "write-tree")
 	args := []string{"--git-dir=" + repo, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", "commit-tree", tree, "-m", "test snapshot"}
-	if parent != "" {
-		args = append(args, "-p", parent)
+	for _, p := range parents {
+		args = append(args, "-p", p)
 	}
 	cmd := exec.Command("git", args...)
-	old := gateNow.Add(-48 * time.Hour).Format(time.RFC3339)
+	old := at.UTC().Format(time.RFC3339)
 	cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_AUTHOR_DATE="+old, "GIT_COMMITTER_DATE="+old)
 	raw, err := cmd.CombinedOutput()
 	if err != nil {
@@ -53,14 +62,52 @@ type admissionFixture struct {
 
 func newAdmissionFixture(t *testing.T, history func(*onboardingFixture, testApprovalKey)) admissionFixture {
 	t.Helper()
-	f := newOnboardingFixture(t)
-	bot := f.pinBot(t, "2027-01-01T00:00:00Z")
-	if history != nil {
-		history(f, bot)
+	a, err := newAdmissionFixtureWith(t, admissionSetup{history: history})
+	if err != nil {
+		t.Fatal(err)
 	}
+	return a
+}
+
+type admissionSetup struct {
+	// group is the new project's group; empty means obBotGroup.
+	group   string
+	history func(*onboardingFixture, testApprovalKey)
+	// baseAt, when set, commits the history on top of a root commit with this
+	// committer time, and reports that commit in the daily observations when
+	// it is inside 24 hours.
+	baseAt time.Time
+}
+
+// newAdmissionFixtureWith returns the error of the pre-key admission.
+func newAdmissionFixtureWith(t *testing.T, s admissionSetup) (admissionFixture, error) {
+	t.Helper()
+	group := s.group
+	if group == "" {
+		group = obBotGroup
+	}
+	f := newOnboardingFixtureGroup(t, group)
+	bot := f.pinBot(t, "2027-01-01T00:00:00Z")
 	repo := t.TempDir()
 	gitIn(t, repo, "init", "--bare", "-q")
-	base := admissionCommit(t, repo, f.base, "")
+	root := ""
+	if !s.baseAt.IsZero() {
+		root = admissionCommit(t, repo, f.base, "")
+	}
+	if s.history != nil {
+		s.history(f, bot)
+	}
+	daily := []DailyCommit{}
+	var base string
+	if root == "" {
+		base = admissionCommit(t, repo, f.base, "")
+	} else {
+		base = admissionCommitAt(t, repo, f.base, s.baseAt, root)
+		if s.baseAt.After(gateNow.Add(-24 * time.Hour)) {
+			author := "someone-else"
+			daily = []DailyCommit{{SHA: base, Parent: &root, Author: &author}}
+		}
+	}
 	head := admissionCommit(t, repo, f.head, base)
 	gitIn(t, repo, "update-ref", admissionBaseRef, base)
 	gitIn(t, repo, "update-ref", admissionHeadRef, head)
@@ -74,7 +121,7 @@ func newAdmissionFixture(t *testing.T, history func(*onboardingFixture, testAppr
 	if err != nil {
 		t.Fatal(err)
 	}
-	g := &OnboardingGitContext{GitDir: repo, BaseCommit: base, HeadCommit: head, DailyCommits: []DailyCommit{}, Paused: &paused, ObservedAt: gateNow}
+	g := &OnboardingGitContext{GitDir: repo, BaseCommit: base, HeadCommit: head, DailyCommits: daily, Paused: &paused, ObservedAt: gateNow}
 	opts := Options{Layout: DefaultLayout(), Base: f.base, Head: f.head, Source: f.src, Now: gateNow, OnboardingGit: g, ApprovalKeysDigest: pinnedDigest(keyRaw), BotLogin: DefaultBotLogin, MaxLoosening: 200, MaxWithdrawPercent: 5, MaxWithdrawProject: 20, MaxDailyLoosening: 50, DailyLoosening: &zero, AdmissionRESTBudget: 900, Author: botLogin, Sender: botLogin}
 	rec, _, err := prepareOnboarding(opts.Layout, f.base, f.head, f.draft, obNonce, opts.Layout.Onboarding.Dir+"/"+f.draft.BatchID+".json")
 	if err != nil {
@@ -89,9 +136,9 @@ func newAdmissionFixture(t *testing.T, history func(*onboardingFixture, testAppr
 	export := OnboardingExportBinding{PlanDigest: CandidateDigest([]byte("plan fixture")), ManifestDigest: CandidateDigest([]byte("manifest fixture")), DraftDigest: CandidateDigest([]byte("draft fixture")), FactsDigest: CandidateDigest([]byte("facts fixture")), BundleDigest: CandidateDigest([]byte("bundle fixture")), ExportLineHash: onboardingLineHash(patch), PublicLineHash: onboardingLineHash(patch)}
 	e, err := prepareBotAdmission(context.Background(), opts, keys, rec, export, ApprovalKeyID(bot.public))
 	if err != nil {
-		t.Fatal(err)
+		return admissionFixture{}, err
 	}
-	return admissionFixture{f: f, bot: bot, keys: keys, opts: opts, env: e}
+	return admissionFixture{f: f, bot: bot, keys: keys, opts: opts, env: e}, nil
 }
 
 func signAdmission(t *testing.T, e OnboardingEnvelope, key testApprovalKey) OnboardingEnvelope {
