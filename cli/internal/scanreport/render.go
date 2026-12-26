@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -309,6 +310,16 @@ func checkedLine(report Report) string {
 	case report.Verdict == VerdictPass:
 	case somethingRan(report):
 		components += labelPartiallyEvaluated
+	case len(report.Findings) > 0:
+		// A check found a problem, so something was evaluated.
+		var names []string
+		for _, finding := range report.Findings {
+			if !slices.Contains(names, finding.Component) {
+				names = append(names, finding.Component)
+			}
+		}
+		slices.Sort(names)
+		components += fmt.Sprintf(labelBlockerChecksEvaluated, strings.Join(names, ", "))
 	default:
 		components += labelNothingEvaluated
 	}

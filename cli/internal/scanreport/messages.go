@@ -893,6 +893,8 @@ const (
 	labelRemovedKubeadmKubeletFix     = "remove %s here and from /var/lib/kubelet/kubeadm-flags.env on each node before Kubernetes %s; upstream: %s"
 	labelRemovedKubeadmKubeletGateFix = "remove gate %s here and from /var/lib/kubelet/kubeadm-flags.env on each node before Kubernetes %s; upstream: %s"
 
+	labelBlockerChecksEvaluated = " (partially evaluated: the checks that found a problem in %s)"
+
 	labelKubeletVersions        = "kubelet versions: declared min %s%s via %s; declared by you, not observed"
 	labelProvenance             = "evaluated at %s; input %s; knowledge %s %s %s"
 	labelKnowledgeStore         = "knowledge database %s; layout %s; target %s; trust receipt %s"
