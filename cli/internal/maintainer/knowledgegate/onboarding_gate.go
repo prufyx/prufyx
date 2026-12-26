@@ -135,6 +135,11 @@ func runOnboarding(ctx context.Context, opts Options, cls *Classification, chang
 		return fail("O1: %s", err)
 	}
 	if env.binding != nil {
+		// The bot tier counts its batches from the base: an older base would
+		// not hold the batch merged, or undone, since.
+		if !opts.BotBaseIsTip {
+			return fail("O8d: a bot-tier batch is admitted only when the run states that its base is the tip of the base branch (--base-is-tip)")
+		}
 		base, head, cleanup, err := exportAdmissionTrees(ctx, opts.OnboardingGit)
 		if err != nil {
 			return fail("O1: %s", err)
