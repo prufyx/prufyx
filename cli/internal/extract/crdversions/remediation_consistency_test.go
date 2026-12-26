@@ -182,8 +182,16 @@ func checkPublished(r publishedRule, row adviceRow, hasRow bool, pending map[str
 // rule's own inputs, except the rules on the explicit pending-migration list
 // (extractpack.RemediationAllowList). A wording change in nextAction therefore
 // fails here until the rules are renewed or listed; the list shrinks as
-// renewals land.
+// renewals land. The same check (checkPublishedAdvice) also runs, from
+// TestCommunityRuleNeedsNoHandAdviceRow, over a pack that holds community
+// rules without a hand-written row.
 func TestPublishedRemediationAdviceMatchesExtractor(t *testing.T) {
+	checkPublishedAdvice(t, publishedCRDRules(t))
+}
+
+// checkPublishedAdvice is TestPublishedRemediationAdviceMatchesExtractor over
+// the given rules.
+func checkPublishedAdvice(t *testing.T, rules []publishedRule) {
 	pending := map[string]extractpack.RemediationPair{}
 	for _, p := range extractpack.RemediationAllowList() {
 		if _, dup := pending[p.RuleID]; dup {
@@ -194,7 +202,7 @@ func TestPublishedRemediationAdviceMatchesExtractor(t *testing.T) {
 	rows := adviceRows(t)
 	seen := map[string]bool{}
 	var derived []string
-	for _, r := range publishedCRDRules(t) {
+	for _, r := range rules {
 		seen[r.ID] = true
 		row, ok := rows[r.ID]
 		if err := checkPublished(r, row, ok, pending); err != nil {
@@ -224,15 +232,23 @@ func TestPublishedRemediationAdviceMatchesExtractor(t *testing.T) {
 
 // Mutating the advice inputs of a rule that is current (not pending) fails:
 // the replacement version and the storage prefix are not taken from the text
-// being checked.
+// being checked. The same check (checkInputMutationsDetected) also runs, from
+// TestCommunityRuleNeedsNoHandAdviceRow, over a pack that holds community
+// rules without a hand-written row.
 func TestRemediationConsistencyDetectsMutatedInputs(t *testing.T) {
+	checkInputMutationsDetected(t, publishedCRDRules(t))
+}
+
+// checkInputMutationsDetected is TestRemediationConsistencyDetectsMutatedInputs
+// over the given rules.
+func checkInputMutationsDetected(t *testing.T, rules []publishedRule) {
 	pending := map[string]extractpack.RemediationPair{}
 	for _, p := range extractpack.RemediationAllowList() {
 		pending[p.RuleID] = p
 	}
 	rows := adviceRows(t)
 	var current []publishedRule
-	for _, r := range publishedCRDRules(t) {
+	for _, r := range rules {
 		if _, listed := pending[r.ID]; !listed {
 			current = append(current, r)
 		}
@@ -441,11 +457,20 @@ func checkPreLanded(id string, row adviceRow, rec map[string]verifiedRule) error
 // Every advice row equals the inputs derived from the cited CRD files'
 // spec.versions, as recorded with their revision and sha256 by
 // testdata/verify-crd-advice.py (which fetched the files and checked the
-// digests against the rule's cited contentDigest).
+// digests against the rule's cited contentDigest). The same check
+// (checkRowsMatchVerification) also runs, from
+// TestCommunityRuleNeedsNoHandAdviceRow, over a pack that holds community
+// rules without a hand-written row.
 func TestAdviceRowsMatchCRDVerification(t *testing.T) {
+	checkRowsMatchVerification(t, publishedCRDRules(t))
+}
+
+// checkRowsMatchVerification is TestAdviceRowsMatchCRDVerification over the
+// given rules.
+func checkRowsMatchVerification(t *testing.T, rules []publishedRule) {
 	rows, rec := adviceRows(t), verifiedRules(t)
 	seen := map[string]bool{}
-	for _, r := range publishedCRDRules(t) {
+	for _, r := range rules {
 		seen[r.ID] = true
 		row, okRow := rows[r.ID]
 		if !okRow {
@@ -466,10 +491,18 @@ func TestAdviceRowsMatchCRDVerification(t *testing.T) {
 	}
 }
 
-// A changed row, record, flag or cited digest fails the verification.
+// A changed row, record, flag or cited digest fails the verification. The same
+// check (checkVerificationMutationsDetected) also runs, from
+// TestCommunityRuleNeedsNoHandAdviceRow, over a pack that holds community
+// rules without a hand-written row.
 func TestAdviceVerificationDetectsMutations(t *testing.T) {
+	checkVerificationMutationsDetected(t, publishedCRDRules(t))
+}
+
+// checkVerificationMutationsDetected is TestAdviceVerificationDetectsMutations
+// over the given rules.
+func checkVerificationMutationsDetected(t *testing.T, rules []publishedRule) {
 	rows, rec := adviceRows(t), verifiedRules(t)
-	rules := publishedCRDRules(t)
 	if len(rules) == 0 {
 		t.Fatal("no published crd-version-removal rules")
 	}
