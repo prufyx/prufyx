@@ -311,17 +311,38 @@ func runVerify(t *testing.T, client, tarPath string, o Options, revision string)
 	return run
 }
 
-// namePublicationMinimum makes the index of the family package fixture name the
-// oldest supported client as its minimum, the way every publication does (the
-// fixture builder is not a publication and names only the family floor).
-func namePublicationMinimum(t *testing.T, version string) func(cncfcheck.ExternalTarget) cncfcheck.ExternalTarget {
+// publicationBaseMark is the base capability member the real publisher writes
+// into the index of a publication for version, read from its own output over
+// the embedded knowledge.
+func publicationBaseMark(t *testing.T, version string) []byte {
 	t.Helper()
+	index, _, _, err := cncfcheck.BuildEmbeddedExternalTargetsForClient("1", nil, version)
+	if err != nil {
+		t.Fatalf("the publisher builds no index for %s: %v", version, err)
+	}
+	mark := regexp.MustCompile(`,"baseCapabilityDigest":"sha256:[0-9a-f]{64}"`).Find(index.Bytes)
+	if mark == nil {
+		t.Fatal("the publisher's index carries no base capability mark")
+	}
+	return mark
+}
+
+// asPublication gives the index of the family package fixture what every
+// publication has and the fixture builder, which is not a publication, does
+// not: the base capability mark after the engine capability, and the oldest
+// supported client as the minimum in place of the family floor. A client of
+// another engine capability reads the package through the mark.
+func asPublication(t *testing.T, version string) func(cncfcheck.ExternalTarget) cncfcheck.ExternalTarget {
+	t.Helper()
+	mark := publicationBaseMark(t, version)
 	return func(index cncfcheck.ExternalTarget) cncfcheck.ExternalTarget {
 		was := []byte(`,"minClientVersion":"` + cncfcheck.ListedFamilyFloor + `"`)
-		if !bytes.Contains(index.Bytes, was) {
-			t.Error("the index does not carry the family floor")
+		entries := []byte(`,"projects":`)
+		if !bytes.Contains(index.Bytes, was) || !bytes.Contains(index.Bytes, entries) || bytes.Contains(index.Bytes, []byte(`"baseCapabilityDigest"`)) {
+			t.Error("the fixture index is not the expected one: the family floor, a project list and no mark")
 			return index
 		}
+		index.Bytes = bytes.Replace(index.Bytes, entries, append(bytes.Clone(mark), entries...), 1)
 		index.Bytes = bytes.Replace(index.Bytes, was, []byte(`,"minClientVersion":"`+version+`"`), 1)
 		return index
 	}
@@ -332,8 +353,8 @@ func namePublicationMinimum(t *testing.T, version string) func(cncfcheck.Externa
 // the oldest supported client (cli/knowledge/oldest-supported-client.txt),
 // built from PRUFYX_PINNED_CLIENT_SRC; the releases below it are built from
 // their own commits out of the history of the checkout. A package of this tree
-// carries the listed family and, like every publication, names the oldest
-// supported client as its minimum:
+// carries the listed family and, like every publication, carries the base
+// capability mark and names the oldest supported client as its minimum:
 //   - the pinned client reads it: exit 0 with VERIFIED (a pinned client that
 //     turns the publication away would stop the feed for every supported
 //     client);
@@ -345,10 +366,10 @@ func namePublicationMinimum(t *testing.T, version string) func(cncfcheck.Externa
 //     by that client (exit 0 with VERIFIED), so the refusals above are caused by
 //     the content of the package and not by the root, the keys, the revision
 //     or the layout of the harness. It is built by that client's own code and
-//     not this tree's: a package of this tree is read by a released client
-//     through the base capability mark in its index, which
-//     TestOldestClientRefusesListedFamilyTooNewCommunityTargets proves for the
-//     pinned client.
+//     not this tree's. A package of this tree is read by a released client of
+//     another engine capability through the base capability mark in its index
+//     (TestOldestClientRefusesListedFamilyTooNewCommunityTargets proves the
+//     same for the publisher's own package).
 //
 // The controls and the family packages use evidence times moved to the test
 // clock (shiftEvidence), so none of them expires with the wall clock.
@@ -379,9 +400,9 @@ func TestOldestClientRefusesListedFamilyTooNew(t *testing.T) {
 	// test clock is the wall clock; every evidence window follows it.
 	now := time.Now().UTC().Truncate(time.Second)
 
-	// The family package: signed by this tree's release for the pin, naming
-	// the pin as its minimum client.
-	withListedPackAt(t, now, namePublicationMinimum(t, pinVersion))
+	// The family package: signed by this tree's release for the pin, marked
+	// and naming the pin as its minimum client, as a publication is.
+	withListedPackAt(t, now, asPublication(t, pinVersion))
 	o := projectsFixture(t)
 	o.Now = now
 	o.OldestClient = pinVersion
