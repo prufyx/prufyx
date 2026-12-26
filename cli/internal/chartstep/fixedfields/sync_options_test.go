@@ -20,14 +20,14 @@ func TestArgoSyncOptions(t *testing.T) {
 		old, next string
 		leftOut   bool
 	}{
-		"replace on both":    {marked("2", "Replace=true"), marked("3", "Replace=true"), false},
-		"replace on new":     {plain("2"), marked("3", "Replace=true"), false},
-		"replace on old":     {marked("2", "Replace=true"), plain("3"), false},
-		"force on old only":  {marked("2", "Force=true"), plain("3"), false},
-		"both on old only":   {marked("2", "\"Force=true,Replace=true\""), plain("3"), false},
-		"force on new":       {plain("2"), marked("3", "Force=true"), true},
-		"both on new":        {plain("2"), marked("3", "\"Replace=true, Force=true\""), true},
-		"force on both":      {marked("2", "Force=true"), marked("3", "Force=true"), true},
+		"replace on both":   {marked("2", "Replace=true"), marked("3", "Replace=true"), false},
+		"replace on new":    {plain("2"), marked("3", "Replace=true"), false},
+		"replace on old":    {marked("2", "Replace=true"), plain("3"), false},
+		"force on old only": {marked("2", "Force=true"), plain("3"), false},
+		"both on old only":  {marked("2", "\"Force=true,Replace=true\""), plain("3"), false},
+		"force on new":      {plain("2"), marked("3", "Force=true"), true},
+		"both on new":       {plain("2"), marked("3", "\"Replace=true, Force=true\""), true},
+		"force on both":     {marked("2", "Force=true"), marked("3", "Force=true"), true},
 	} {
 		r := run(t, compareCase{old: tc.old, new: tc.next})
 		if tc.leftOut != (len(r.LeftOut) == 1) || tc.leftOut != (len(r.Findings) == 0) {
