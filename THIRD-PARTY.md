@@ -8,7 +8,7 @@ trademarks.
 
 | Material | Distribution treatment |
 | --- | --- |
-| Go runtime and standard library | Compiled into release binaries using Go 1.26.10 with CGO disabled. The Go Authors' BSD license is included at [LICENSES/Go-BSD-3-Clause.txt](LICENSES/Go-BSD-3-Clause.txt). |
+| Go runtime and standard library | Compiled into release binaries using Go 1.26.12 with CGO disabled. The Go Authors' BSD license is included at [LICENSES/Go-BSD-3-Clause.txt](LICENSES/Go-BSD-3-Clause.txt). |
 | External Go modules | The offline knowledge-database implementation uses the exact vendored module profile below. Release builds use `-mod=vendor` with network access disabled. |
 | Official upstream release and source references | Public URLs, identities, digests, short factual summaries, and narrowly scoped predicates. The TiKV target-preflight contribution example also retains three complete upstream files for local digest and span verification under the source licenses listed below. Upstream names identify the subject of a check; they imply no endorsement. |
 | Synthetic fixtures and checkpoint source | Prufyx-authored examples and recorded first-party source checkpoints, except the modified upstream test fixtures listed under [Modified upstream test fixtures](#modified-upstream-test-fixtures). Recorded source paths describe checkpoint provenance, not independent origin attestations. |

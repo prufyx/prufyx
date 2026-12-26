@@ -26,7 +26,7 @@
         }
       ]
     },
-    "toolchain": "Go 1.26.10 with vendored modules; offline build and local file evaluation"
+    "toolchain": "Go 1.26.12 with vendored modules; offline build and local file evaluation"
   },
   "scenarios": [
     {

@@ -85,7 +85,7 @@ partial and growing, and an `UNKNOWN` answer is useful feedback.
 
 ## Quickstart
 
-Requires Go 1.26 (release builds use 1.26.10; see CONTRIBUTING.md).
+Requires Go 1.26 (release builds use 1.26.12; see CONTRIBUTING.md).
 
 **1. Build.**
 
