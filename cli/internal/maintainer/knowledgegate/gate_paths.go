@@ -111,6 +111,10 @@ func defaultGatePaths() []string {
 	}
 }
 
+// IsGatePath reports whether rel is a gate file of the default layout. The bot
+// signer takes the files it pins from this rule.
+func IsGatePath(rel string) bool { return DefaultLayout().gatePath(rel) }
+
 // gatePath reports whether rel is a gate file.
 func (l Layout) gatePath(rel string) bool {
 	// Module and action files of any directory (the repository holds more

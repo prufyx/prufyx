@@ -3,7 +3,7 @@
 package botsigner
 
 // The real RefSource. Every Fetch makes one fresh bare object store in a
-// directory made for that request; IsAncestor and BlobsEqual read that store
+// directory made for that request; IsAncestor and PinnedEqual read that store
 // and nothing else. Git runs with a fixed environment and no configuration
 // of the host, the user or the caller's repository.
 
@@ -11,6 +11,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -27,6 +28,8 @@ const (
 	gitTimeout   = 2 * time.Minute
 	maxGitOutput = 4 << 20
 	maxKeysBlob  = 1 << 20
+	// maxTreeListing bounds the listing of every file of one commit.
+	maxTreeListing = 32 << 20
 
 	// DefaultFetchLimit bounds one whole Fetch: the store, the fetch and every
 	// read after it.
@@ -355,36 +358,54 @@ func (g *GitRefSource) IsAncestor(rev, of string) (bool, error) {
 	return false, errGit
 }
 
-// BlobsEqual reports whether every path is the same regular file (mode and
-// content) at both commits. A path missing at either commit is an error.
-func (g *GitRefSource) BlobsEqual(revA, revB string, paths []string) (bool, error) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	if g.root == "" || len(paths) == 0 || !hash40RE.MatchString(revA) || !hash40RE.MatchString(revB) {
-		return false, errGit
+// pinnedFiles is every pinned file of a commit, "mode sha" by path, read from
+// the listing of the whole tree. A pinned entry that is not a regular file, a
+// listing over its bound and a missing required file are errors.
+func (g *GitRefSource) pinnedFiles(root, rev string) (map[string]string, error) {
+	out, err := g.store(root, maxTreeListing, "ls-tree", "-r", "-z", "--full-tree", rev)
+	if err != nil {
+		return nil, errGit
 	}
-	for _, p := range paths {
-		if !literalPath(p) {
-			return false, errGit
+	files := map[string]string{}
+	for _, rec := range strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00") {
+		meta, name, ok := strings.Cut(rec, "\t")
+		f := strings.Fields(meta)
+		if !ok || len(f) != 3 || !hash40RE.MatchString(f[2]) {
+			return nil, errGit
+		}
+		if !Pinned(name) {
+			continue
+		}
+		if f[1] != "blob" || (f[0] != "100644" && f[0] != "100755") {
+			return nil, errGit
+		}
+		files[name] = f[0] + " " + f[2]
+	}
+	for _, p := range pinnedRequired {
+		if _, ok := files[p]; !ok {
+			return nil, errGit
 		}
 	}
-	for _, r := range []string{revA, revB} {
+	return files, nil
+}
+
+// PinnedEqual reports whether both commits hold the same set of pinned files,
+// each with the same mode and content.
+func (g *GitRefSource) PinnedEqual(revA, revB string) (bool, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.root == "" || !hash40RE.MatchString(revA) || !hash40RE.MatchString(revB) {
+		return false, errGit
+	}
+	var files [2]map[string]string
+	for i, r := range []string{revA, revB} {
 		if id, err := g.commitOf(g.root, r); err != nil || id != r {
 			return false, errGit
 		}
-	}
-	for _, p := range paths {
-		a, err := g.regularBlob(g.root, revA, p)
-		if err != nil {
+		var err error
+		if files[i], err = g.pinnedFiles(g.root, r); err != nil {
 			return false, err
 		}
-		b, err := g.regularBlob(g.root, revB, p)
-		if err != nil {
-			return false, err
-		}
-		if a != b {
-			return false, nil
-		}
 	}
-	return true, nil
+	return maps.Equal(files[0], files[1]), nil
 }
