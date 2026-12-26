@@ -108,6 +108,10 @@ func defaultGatePaths() []string {
 		"cli/cmd/prufyx-maintainer/subprojects.go",
 		"cli/internal/maintainer/knowledgepacket/classify.go",
 		"cli/internal/maintainer/knowledgepacket/classify_overlay_test.go",
+		// The extra components of a catalog project (they grant published
+		// scope and coverage) and their loader. Every change is owner-signed.
+		"cli/internal/cncfcheck/data/landscape-components.json",
+		"cli/internal/cncfcheck/components.go",
 	}
 }
 
