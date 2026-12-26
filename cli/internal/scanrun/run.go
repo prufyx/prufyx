@@ -491,6 +491,7 @@ func Run(request Request, options Options) (Result, error) {
 			// A declared chart hop: its versions are chart versions, so no
 			// application rule (custom-resource, Kubernetes) is run on them.
 			report.Inventory = append(report.Inventory, *component)
+			report.Gaps = append(report.Gaps, scanreport.NewGap(slug, nil, scanreport.GapChartAppVersion, slug, decl.chart.Name))
 			if gap, unavailable := storeGap(store, slug); unavailable {
 				report.Gaps = append(report.Gaps, gap)
 				if store.Absent[slug] {

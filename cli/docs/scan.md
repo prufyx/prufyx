@@ -886,6 +886,13 @@ on its own. A rule about the Kubernetes version needs `--to kubernetes=X.Y.Z`
 (and `--from kubernetes=` for the current side); without it the rule is
 undecided (`RULE_NOT_DECIDED`) and the gap says which flag to add.
 
+The declared versions are chart versions. `scan` does not turn them into
+application versions for a chart hop, so results that need the application
+version, such as the custom-resource version checks, are not given, and a
+`COMPONENT_NOT_COVERED` gap says so for each declared chart. For those results,
+scan again without `--chart` and `declarations.helm`, with application versions
+in `--from` and `--to`.
+
 The values are merged as Helm merges user values: the files in order, then
 the `--helm-set` assignments. Each file must be one strict YAML document
 whose top level is a mapping, with text keys, no anchors, aliases, merge keys
@@ -928,8 +935,10 @@ refuses it.
 declared step of the chart `traefik` (from 30.0.0) or `kube-prometheus-stack`
 (from 70.0.0), `scan` compares the definitions of the two releases and names
 what has to be done: apply them, check the ones the chart's templates install,
-or keep the ones no longer shipped. Definitions an application needs and its
-chart does not carry are not part of this. Where it cannot compare the two (a
+or keep the ones no longer shipped. The chart no longer installs or updates
+those: if you use them, install and update them yourself, at the version the
+project asks for. Definitions an application needs and its chart does not carry
+are not part of this. Where it cannot compare the two (a
 release it has not recorded, another repository, a downgrade, or a part of a
 chart it could not read) it says so. These are gaps only: they never pass or
 block anything, and no line about definitions does not mean the step is safe.
