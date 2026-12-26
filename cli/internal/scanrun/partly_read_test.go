@@ -106,16 +106,20 @@ func wantPartly(t *testing.T, name string, manifests map[string]string) Result {
 	return result
 }
 
-// A rendered chart whose dropped documents hold shell or alert template text
-// keeps the exit code it has under blocked without this change: 0.
+// A rendered chart keeps exit 0 under blocked. Its shell text in ConfigMap
+// data and its alert template text are literal, so those documents are read in
+// full; only the Deployment with a variable argument is dropped, partly read.
 func TestPartlyReadRenderStaysExitZero(t *testing.T) {
 	render := "---\n# Source: stack/templates/cm.yaml\n" + partlyConfigMap +
 		"---\napiVersion: v1\nkind: ConfigMap\nmetadata: {name: scripts}\ndata:\n  run.sh: 'echo ${HOME}'\n" +
 		"---\napiVersion: monitoring.coreos.com/v1\nkind: PrometheusRule\nmetadata: {name: rules}\nspec:\n  groups: [{name: g, rules: [{alert: A, expr: 'up{job=\"${JOB}\"} == 0', annotations: {summary: '{{ $labels.instance }} down'}}]}]\n" +
 		"---\n" + partlyDeployment
 	result := wantPartly(t, "render", map[string]string{"render.yaml": render})
-	if len(result.Report.Omitted) != 3 || len(result.Report.Findings) != 0 {
-		t.Fatalf("omitted %+v findings %+v", result.Report.Omitted, result.Report.Findings)
+	if len(result.Report.Omitted) != 1 || result.Report.Summary.DocumentsRead != 3 || len(result.Report.Findings) != 0 {
+		t.Fatalf("summary %+v omitted %+v findings %+v", result.Report.Summary, result.Report.Omitted, result.Report.Findings)
+	}
+	if entry := result.Report.Omitted[0]; entry.APIVersion != "apps/v1" || entry.Kind != "Deployment" {
+		t.Fatalf("omitted %+v", entry)
 	}
 }
 
