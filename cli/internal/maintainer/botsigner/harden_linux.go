@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+//go:build linux
+
+package botsigner
+
+import (
+	"errors"
+	"syscall"
+)
+
+// prSetDumpable is PR_SET_DUMPABLE of prctl(2).
+const prSetDumpable = 4
+
+// Harden keeps key material out of core files and out of other processes'
+// reach: no core dump (RLIMIT_CORE 0) and not dumpable (so no ptrace attach or
+// /proc memory read by an unprivileged user). It must run before any key is
+// read; a failure is fatal for the caller.
+func Harden() error {
+	if err := syscall.Setrlimit(syscall.RLIMIT_CORE, &syscall.Rlimit{Cur: 0, Max: 0}); err != nil {
+		return errors.New("cannot disable core files")
+	}
+	if _, _, errno := syscall.Syscall(syscall.SYS_PRCTL, prSetDumpable, 0, 0); errno != 0 {
+		return errors.New("cannot clear the dumpable flag")
+	}
+	return nil
+}
