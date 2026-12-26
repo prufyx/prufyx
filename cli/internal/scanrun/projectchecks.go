@@ -37,7 +37,7 @@ import (
 // or a value of the input.
 const (
 	unreadNotFed          = "scan does not read the facts of this check from manifests"
-	unreadNotRendered     = "the input is not rendered, or holds template syntax that was not read or a template action that may write YAML (kustomization, Chart.yaml, raw templates, a templated document or such an action), so what is applied is not known"
+	unreadNotRendered     = "the input is not rendered (kustomization, Chart.yaml, raw templates, a templated document, a template action that may write YAML, or a variable in a ConfigMap or rule), so what is applied is not known"
 	unreadRepeated        = "an object is in the input more than once, so which one is applied is not known"
 	unreadNoWorkload      = "no workload in the input runs the reviewed image at the current or the target version"
 	unreadCommand         = "the container sets its own command or arguments, so what it reads is not known"
@@ -108,6 +108,7 @@ func runProjectChecks(report *scanreport.Report, manifests intake.Workspace, u U
 	if !listed {
 		addProjectComponent(report, u)
 		report.Gaps = append(report.Gaps, scanreport.NewGap(u.Component, nil, scanreport.GapProjectChecksOnly, u.Component, spanOf(u)))
+		addSetAsideOrderLimit(report, u)
 	}
 
 	// open collects the rules left open, by reason and command, so that one
@@ -302,8 +303,9 @@ func readProjectFacts(manifests intake.Workspace, u UnknownComponent, rule strin
 
 // rendered reports that nothing in the input says the manifests are not what
 // is applied: no kustomization, no chart, no document left unread for its
-// template syntax and no template action that may write YAML. A document that
-// was not read may override what was read.
+// template syntax, no template action that may write YAML and no read document
+// whose text may still be substituted. A document that was not read may
+// override what was read.
 func rendered(manifests intake.Workspace) bool {
 	if len(manifests.Auxiliary) > 0 || manifests.MayWrite {
 		return false
@@ -314,11 +316,46 @@ func rendered(manifests intake.Workspace) bool {
 		}
 	}
 	for _, document := range manifests.Documents {
-		if strings.HasPrefix(document.APIVersion, "kustomize.config.k8s.io/") {
+		if strings.HasPrefix(document.APIVersion, "kustomize.config.k8s.io/") || maySubstitute(document) {
 			return false
 		}
 	}
 	return true
+}
+
+// maySubstitute reports a read document that still holds syntax something may
+// substitute before it is applied: a variable or a placeholder in the data of a
+// ConfigMap, or a variable in a PrometheusRule. Alert templates in braces are
+// Prometheus's own.
+func maySubstitute(document intake.Document) bool {
+	switch {
+	case document.APIVersion == "v1" && document.Kind == "ConfigMap":
+		return holdsText(document.Value["data"], "${", "{{")
+	case document.Kind == "PrometheusRule" && strings.HasPrefix(document.APIVersion, "monitoring.coreos.com/"):
+		return holdsText(document.Value, "${")
+	}
+	return false
+}
+
+// holdsText reports whether a string value holds one of the marks.
+func holdsText(value any, marks ...string) bool {
+	switch typed := value.(type) {
+	case string:
+		return slices.ContainsFunc(marks, func(mark string) bool { return strings.Contains(typed, mark) })
+	case map[string]any:
+		for _, child := range typed {
+			if holdsText(child, marks...) {
+				return true
+			}
+		}
+	case []any:
+		for _, child := range typed {
+			if holdsText(child, marks...) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // repeated reports that another document may be the same object: same group,

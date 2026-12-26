@@ -41,9 +41,14 @@ func addSetAside(report *scanreport.Report, u UnknownComponent) {
 		key = scanreport.GapNoScanKnowledgeProjectCheck
 	}
 	report.Gaps = append(report.Gaps, scanreport.NewGap(u.Component, nil, key, u.Component, spanOf(u)))
-	// The missing knowledge says nothing about the order of versions. When
-	// the project has an upgrade order limit that the asked step does not
-	// keep, the limit is named too, as check project names it.
+	addSetAsideOrderLimit(report, u)
+}
+
+// addSetAsideOrderLimit names an upgrade order limit of a component set aside.
+// The missing knowledge says nothing about the order of versions. When the
+// project has an upgrade order limit that the asked step does not keep, the
+// limit is named too, as check project names it.
+func addSetAsideOrderLimit(report *scanreport.Report, u UnknownComponent) {
 	if why, broken := setAsideOrderLimit(u); broken {
 		report.Gaps = append(report.Gaps, scanreport.NewGap(u.Component, nil, scanreport.GapUpgradeOrderLimit, why))
 	}

@@ -569,23 +569,29 @@ func Run(request Request, options Options) (Result, error) {
 			if path, ok := notCoveredPath(slug, component.Component, component.Current, component.Target); ok && !changeListed {
 				report.Paths = append(report.Paths, path)
 			}
+			generic := scanreport.NewGap(slug, nil, scanreport.GapComponentNotCovered, slug)
+			report.Gaps = append(report.Gaps, generic)
 			if err := containerArgs(knowledge, now, &report, manifests, *component, changeListed, request.TrustPolicy, request.ProjectImages, request.ProjectImagesAlone, request.Redact); err != nil {
 				return Result{}, err
 			}
 			// A database can list a component and hold nothing for it: the
 			// compiled-in project checks still run.
-			at := len(report.Gaps)
 			declared := declaredOfComponent(slug, *component)
 			named, err := runProjectChecks(&report, manifests, declared, true, now, request.TrustPolicy)
 			if err != nil {
 				return Result{}, err
 			}
-			gap := scanreport.NewGap(slug, nil, scanreport.GapComponentNotCovered, slug)
-			// Without a current version a check is named but not run.
+			// Where a check ran, the line "not evaluated" says instead that
+			// only the project checks ran. Without a current version a check
+			// is named but not run.
 			if named && declared.current != "" {
-				gap = scanreport.NewGap(slug, nil, scanreport.GapProjectChecksOnly, slug, spanOf(declared))
+				at := slices.IndexFunc(report.Gaps, func(g scanreport.Gap) bool {
+					return g.Component == slug && g.Hop == nil && g.Detail == generic.Detail
+				})
+				if at >= 0 {
+					report.Gaps[at] = scanreport.NewGap(slug, nil, scanreport.GapProjectChecksOnly, slug, spanOf(declared))
+				}
 			}
-			report.Gaps = slices.Insert(report.Gaps, at, gap)
 			continue
 		}
 		if gap, unavailable := storeGap(store, slug); unavailable {

@@ -223,7 +223,10 @@ action but a single word, `.Release.Name`, `.Release.Namespace`, `.Chart.Name`
 or `.Chart.Version`; and in a document that is read, any action but a name with
 its fields (not under `.Values` or `.Files`, and under `.Chart` or `.Release`
 only those four) or a rule variable with functions that take no argument. An
-action with a `-` trim marker is never one of these. A Secret is never read, and no configuration value is
+action with a `-` trim marker is never one of these. No project check blocks
+either when the data of a ConfigMap holds `${` or `{{`, or a `PrometheusRule`
+holds `${`: such a document is read, but the text may still be substituted
+before it is applied. A Secret is never read, and no configuration value is
 written to the report. `airflow`, `ceph`, `fluent-bit`, `kibana`, `mariadb`
 and `opensearch` checks, and the MariaDB Operator prerequisite of 26.6, are not
 read from manifests; the gap names the command.
