@@ -430,6 +430,8 @@ func TestBotGatePathsAllowListIsDataOnly(t *testing.T) {
 		"cli/internal/maintainer/releasenotes/report.go", "cli/internal/maintainer/coveragereport/render.go",
 		"cli/internal/cncfcheck/subprojects.go", "cli/internal/maintainer/knowledgepacket/classify.go",
 		"cli/internal/cncfcheck/components.go", "cli/internal/cncfcheck/data/landscape-components.json",
+		"cli/internal/scanrun/data/kubernetes-removed.json", "cli/internal/localcollector/assets/component-configuration-adapters.json",
+		"cli/internal/knowledgepin/root.json", "cli/internal/knowledgepin/pin.go",
 		"cli/internal/cncfcheck/data/", "cli/internal/cncfcheck/data/another.json", "cli/internal/cncfcheck/data/../subprojects.go",
 		"cli/internal/cncfcheck/data/cncf-subprojects.json/", "cli/internal/cncfcheck/data/./cncf-subprojects.json", "",
 	}
