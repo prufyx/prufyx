@@ -132,7 +132,8 @@ type Workspace struct {
 	// UnreadNodes holds the source of every input that may be, or change, such
 	// a file and was not read as one: it does not parse, is encrypted, is not a
 	// mapping, names an apiVersion or kind beside those keys, has a templated
-	// key, holds more than one document or an empty one first, or (Open only)
+	// key, holds more than one document or an empty one first, has template
+	// marks in comments, or (Open only)
 	// is a link, a special file, a YAML file under another name, a template by
 	// its name, or a hidden directory that is not a tool's own. Only the source
 	// is kept.
@@ -237,7 +238,10 @@ func decodeFile(display string, raw []byte, bounds decodeOptions) (Workspace, er
 		workspace.keepText = false
 	}
 	// k3s reads one document of its file; which keys apply is not known here.
-	if (len(values) > 1 || leadingEmpty) && len(workspace.NodeConfigs) > 0 {
+	// A template in a comment can add or remove lines when it is rendered, so
+	// what such a file sets is not known, unless it holds Kubernetes objects only.
+	severalNode := (len(values) > 1 || leadingEmpty) && len(workspace.NodeConfigs) > 0
+	if severalNode || commentTemplateRE.Match(raw) && !allIdentified(values) {
 		workspace.UnreadNodes = append(workspace.UnreadNodes, Source{Display: display, Digest: digest, Item: -1})
 	}
 	if commentActionRE.Match(raw) {
@@ -246,6 +250,24 @@ func decodeFile(display string, raw []byte, bounds decodeOptions) (Workspace, er
 		}
 	}
 	return workspace, nil
+}
+
+// commentTemplateRE matches a template mark after a "#" on its line: {{ }},
+// {% %}, ${ or <% %>. A "#" inside a quoted string counts too.
+var commentTemplateRE = regexp.MustCompile(`#[^\n]*(\{\{|\}\}|\{%|%\}|\$\{|<%|%>)`)
+
+// allIdentified reports that there is at least one document and each is a
+// mapping that names an apiVersion or a kind.
+func allIdentified(values []any) bool {
+	for _, value := range values {
+		object, _ := value.(map[string]any)
+		_, api := object["apiVersion"]
+		_, kind := object["kind"]
+		if !api && !kind {
+			return false
+		}
+	}
+	return len(values) > 0
 }
 
 // add classifies one decoded top-level value.

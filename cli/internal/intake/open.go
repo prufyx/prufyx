@@ -308,7 +308,8 @@ func mayBeNodeConfig(display string, reason Reason) bool {
 		return !toolDirectory(name)
 	case ReasonNotManifestName:
 		switch filepath.Ext(name) {
-		case ".j2", ".jinja", ".jinja2", ".tmpl", ".tpl", ".gotmpl":
+		case ".j2", ".jinja", ".jinja2", ".tmpl", ".tpl", ".gotmpl", ".tftpl", ".erb", ".ctmpl",
+			".envsubst", ".mustache", ".template", ".hbs", ".liquid", ".njk":
 			return true
 		}
 		return strings.Contains(name, ".yaml") || strings.Contains(name, ".yml")
