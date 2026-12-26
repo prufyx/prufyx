@@ -213,13 +213,13 @@ const (
 	GapNoScanKnowledgeProjectCheck GapKey = ReasonComponentNotCovered + "/no-scan-knowledge-project-check"
 	// The CustomResourceDefinition step of a chart step, from the recorded
 	// chart releases. None of these says a step is safe.
-	GapChartCRDApply       GapKey = ReasonComponentNotCovered + "/chart-crd-apply"
-	GapChartCRDTemplates   GapKey = ReasonComponentNotCovered + "/chart-crd-templates"
-	GapChartCRDRemoved     GapKey = ReasonComponentNotCovered + "/chart-crd-removed"
+	GapChartCRDApply     GapKey = ReasonComponentNotCovered + "/chart-crd-apply"
+	GapChartCRDTemplates GapKey = ReasonComponentNotCovered + "/chart-crd-templates"
+	GapChartCRDRemoved   GapKey = ReasonComponentNotCovered + "/chart-crd-removed"
 	// GapChartCRDRemovedTemplates: the old chart shipped them in templates/, so
 	// the upgrade itself may delete them.
 	GapChartCRDRemovedTemplates GapKey = ReasonComponentNotCovered + "/chart-crd-removed-templates"
-	GapChartCRDNotCompared GapKey = ReasonComponentNotCovered + "/chart-crd-not-compared"
+	GapChartCRDNotCompared      GapKey = ReasonComponentNotCovered + "/chart-crd-not-compared"
 )
 
 // Reason is the gap reason of the key.
