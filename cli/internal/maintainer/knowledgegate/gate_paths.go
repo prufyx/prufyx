@@ -141,6 +141,9 @@ func defaultGatePaths() []string {
 		"cli/internal/spiffex509svid/data/profile.json",
 		"cli/internal/tikvgcpv2/data/capability.json",
 		"cli/internal/tikvgcpv2/data/profile.json",
+		// The loader of the extra components of a catalog project (they grant
+		// published scope and coverage).
+		"cli/internal/cncfcheck/components.go",
 	}
 }
 
