@@ -129,6 +129,12 @@ type Workspace struct {
 	// and nothing else: such a file also holds tokens and keys. The document
 	// is still listed as a NOT_KUBERNETES_SHAPED omission.
 	NodeConfigs []Document
+	// UnreadNodes holds the source of every input that may be, or change, such
+	// a file and was not read as one: it does not parse, is encrypted, is not a
+	// mapping, names an apiVersion or kind beside those keys, has a templated
+	// key, holds more than one document, or (Open only) is a link, a special
+	// file or a YAML file under another name. Only the source is kept.
+	UnreadNodes []Source
 	// Files, Digest and Notices are filled by Open only.
 	Files []FileRecord
 	// Digest is sha256 over the sorted file digests.
@@ -206,7 +212,8 @@ func decodeFile(display string, raw []byte, bounds decodeOptions) (Workspace, er
 		// duplicate key) is never blamed on template syntax: it is reported
 		// as undecodable.
 		if !errors.Is(err, errStructure) && hasTemplateSyntax(string(raw)) {
-			return Workspace{Omissions: []Omission{{Source: Source{Display: display, Digest: digest, Item: -1}, Reason: ReasonUnparseable, Where: "a file that does not parse as YAML"}}}, nil
+			source := Source{Display: display, Digest: digest, Item: -1}
+			return Workspace{Omissions: []Omission{{Source: source, Reason: ReasonUnparseable, Where: "a file that does not parse as YAML"}}, UnreadNodes: []Source{source}}, nil
 		}
 		var named refusal
 		if errors.As(err, &named) {
@@ -225,6 +232,10 @@ func decodeFile(display string, raw []byte, bounds decodeOptions) (Workspace, er
 		workspace.add(source, value, nil, "", "", itemLines)
 		workspace.keepText = false
 	}
+	// k3s reads one document of its file; which keys apply is not known here.
+	if len(values) > 1 && len(workspace.NodeConfigs) > 0 {
+		workspace.UnreadNodes = append(workspace.UnreadNodes, Source{Display: display, Digest: digest, Item: -1})
+	}
 	if commentActionRE.Match(raw) {
 		for index := range workspace.Omissions {
 			workspace.Omissions[index].CommentAction = true
@@ -242,6 +253,9 @@ func (w *Workspace) add(source Source, value any, listMetadata any, listAPI, ite
 	}
 	object, ok := value.(map[string]any)
 	if !ok {
+		if source.Item < 0 {
+			w.UnreadNodes = append(w.UnreadNodes, source)
+		}
 		// A document that is only template text may render to any object.
 		if valueHasTemplateSyntax(value) {
 			omit(ReasonTemplated)
@@ -269,6 +283,9 @@ func (w *Workspace) add(source Source, value any, listMetadata any, listAPI, ite
 	}
 	if kind == "Secret" {
 		stripSecret(object)
+	}
+	if source.Item < 0 && nodeUnread(object, apiOK || kindOK) {
+		w.UnreadNodes = append(w.UnreadNodes, source)
 	}
 	if !apiOK || !kindOK || api == "" || kind == "" {
 		// Template syntax in a document that declares apiVersion or kind, or
@@ -589,6 +606,25 @@ func (w *Workspace) retainNodeConfig(source Source, object map[string]any) {
 	if len(kept) > 0 {
 		w.NodeConfigs = append(w.NodeConfigs, Document{Source: source, Value: kept})
 	}
+}
+
+// nodeUnread reports a top-level mapping whose keys, as they apply to a k3s or
+// RKE2 node, are not read: it names an apiVersion or kind and holds such keys,
+// or names neither and is encrypted or has a templated key.
+func nodeUnread(object map[string]any, identified bool) bool {
+	if !identified {
+		return HasSOPSMetadata(object) || templatedKey(object)
+	}
+	for _, keys := range [][]string{nodeConfigKeys, nodeDisableKeys} {
+		for _, key := range keys {
+			_, plain := object[key]
+			_, added := object[key+"+"]
+			if plain || added {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // HasSOPSMetadata reports the metadata block SOPS adds to a file it encrypts:
