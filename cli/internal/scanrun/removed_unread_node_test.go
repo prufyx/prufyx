@@ -106,6 +106,11 @@ func TestK3sSkippedEntriesHoldTheBlock(t *testing.T) {
 		"a go range":                    {"a.yaml": unreadPort, "b.yaml": "token: a\n  {{- range .All }}\n"},
 		"an erb condition":              {"a.yaml": "token: a\n  <% if old %>\n" + unreadPort},
 		"a jinja comment off the lines": {"a.yaml": "token: a\n  {# off\n" + unreadPort + "node-name: b\n  #}\n"},
+		"a go comment off the lines":    {"a.yaml": "token: a\n  {{/* off\n" + unreadPort + "node-name: b\n  */}}\n"},
+		"a go comment with dashes":      {"a.yaml": "token: a\n  {{- /* off\n" + unreadPort + "node-name: b\n  */ -}}\n"},
+		"a mustache section":            {"a.yaml": "token: a\n  {{#old}}\n" + unreadPort + "node-name: b\n  {{/old}}\n"},
+		"a mustache inverted section":   {"a.yaml": "token: a\n  {{^new}}\n" + unreadPort},
+		"a mustache section end":        {"a.yaml": unreadPort, "b.yaml": "token: a\n  {{/old}}\n"},
 		"a jinja comment end":           {"a.yaml": unreadPort, "b.yaml": "token: \"x#}\"\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
