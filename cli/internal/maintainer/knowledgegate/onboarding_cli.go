@@ -261,6 +261,12 @@ func cmdOnboardingSign(args []string, env approvalEnv, layout Layout, stdout io.
 	if err != nil {
 		return 2, err
 	}
+	// The bot signs nothing the gate's row rules of its tier would refuse.
+	if keys.isBot(identity) {
+		if problems := botRowProblems(st.base, st.head); len(problems) > 0 {
+			return 2, errors.New(strings.Join(problems, "; "))
+		}
+	}
 	if paths, err := ChangedPaths(base, head); err != nil {
 		return 2, err
 	} else if why := onboardingModes(Options{Base: base, Head: head}, paths); why != "" {
