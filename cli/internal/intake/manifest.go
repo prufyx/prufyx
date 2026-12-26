@@ -133,7 +133,7 @@ type Workspace struct {
 	// a file and was not read as one: it does not parse, is encrypted, is not a
 	// mapping, names an apiVersion or kind beside those keys, has a templated
 	// key, holds more than one document or an empty one first, has template
-	// marks in comments, or (Open only)
+	// marks in comments, a template condition or a Jinja comment, or (Open only)
 	// is a link, a special file, a YAML file under another name, a template by
 	// its name, or a hidden directory that is not a tool's own. Only the source
 	// is kept.
@@ -238,10 +238,11 @@ func decodeFile(display string, raw []byte, bounds decodeOptions) (Workspace, er
 		workspace.keepText = false
 	}
 	// k3s reads one document of its file; which keys apply is not known here.
-	// A template in a comment can add or remove lines when it is rendered, so
-	// what such a file sets is not known, unless it holds Kubernetes objects only.
+	// A template in a comment, or a condition that YAML folds into the value
+	// before it, can add or remove lines when it is rendered, so what such a
+	// file sets is not known, unless it holds Kubernetes objects only.
 	severalNode := (len(values) > 1 || leadingEmpty) && len(workspace.NodeConfigs) > 0
-	if severalNode || commentTemplateRE.Match(raw) && !allIdentified(values) {
+	if severalNode || !allIdentified(values) && (commentTemplateRE.Match(raw) || renderMarkRE.Match(raw) || templateActionRE.Match(raw)) {
 		workspace.UnreadNodes = append(workspace.UnreadNodes, Source{Display: display, Digest: digest, Item: -1})
 	}
 	if commentActionRE.Match(raw) {
@@ -255,6 +256,10 @@ func decodeFile(display string, raw []byte, bounds decodeOptions) (Workspace, er
 // commentTemplateRE matches a template mark after a "#" on its line: {{ }},
 // {% %}, ${ or <% %>. A "#" inside a quoted string counts too.
 var commentTemplateRE = regexp.MustCompile(`#[^\n]*(\{\{|\}\}|\{%|%\}|\$\{|<%|%>)`)
+
+// renderMarkRE matches a Jinja statement or comment mark, or an ERB mark,
+// anywhere in a file. templateActionRE covers the Go template actions.
+var renderMarkRE = regexp.MustCompile(`\{%|<%|\{#|#\}`)
 
 // allIdentified reports that there is at least one document and each is a
 // mapping that names an apiVersion or a kind.
