@@ -367,11 +367,29 @@ func beside(ctx context.Context, o Options, sides [2]folder, plan updaterender.P
 	rest = append(rest, touched...)
 	slices.Sort(rest)
 	rest = slices.Compact(rest)
+	declared := declaredOf(o, plan)
 	// A file of rest already fails, also one the target could not be asked about.
-	lines, blocked, _, err := served(ctx, o, sides, rest, declaredOf(o, plan))
+	lines, blocked, _, err := served(ctx, o, sides, rest, declared)
 	if err != nil {
 		return Report{}, err
 	}
+	// A file that changed without a version change is held against the target as
+	// when it is the whole change. It has its own maxServed, so that neither list
+	// takes the other one's.
+	unchecked = slices.DeleteFunc(unchecked, func(name string) bool { return name == plan.File || slices.Contains(touched, name) })
+	more, blockedToo, missed, err := served(ctx, o, sides, unchecked, declared)
+	if err != nil {
+		return Report{}, err
+	}
+	lines, blocked = append(lines, more...), blocked || blockedToo
+	if len(lines) > maxUnchecked {
+		lines = lines[:maxUnchecked]
+	}
+	// What the target could not be asked about is not compared.
+	unchecked = slices.DeleteFunc(unchecked, func(name string) bool { return slices.Contains(missed, name) })
+	rest = append(rest, missed...)
+	slices.Sort(rest)
+	rest = slices.Compact(rest)
 	if len(lines) > 0 {
 		fmt.Fprintln(stderr, heldNote(lines))
 		report.notServed = true
@@ -386,7 +404,7 @@ func beside(ctx context.Context, o Options, sides [2]folder, plan updaterender.P
 		}
 		return report, nil
 	}
-	if unchecked = slices.DeleteFunc(unchecked, func(name string) bool { return name == plan.File || slices.Contains(touched, name) }); len(unchecked) > 0 {
+	if len(unchecked) > 0 {
 		report.Unchecked = listed(unchecked, o.Redact)
 	}
 	if len(rest) > 0 {
