@@ -885,8 +885,10 @@ symlink, a special file, a file with `.yaml` or `.yml` inside another name, a
 file whose name ends in `.j2`, `.jinja`, `.jinja2`, `.tmpl`, `.tpl`, `.gotmpl`,
 `.tftpl`, `.erb`, `.ctmpl`, `.envsubst`, `.mustache`, `.template`, `.hbs`,
 `.liquid` or `.njk`, a file with `{{`, `}}`, `{%`, `%}`, `${`, `<%` or `%>`
-after a `#` on a line (unless every document of the file names an `apiVersion`
-or `kind`), or a hidden directory. Such an entry need not belong to k3s: a chart
+after a `#` on a line, a file with `{%`, `<%`, `{#`, `#}` or a `{{` `if`,
+`range`, `with`, `define`, `block`, `else` or `end` action anywhere (neither
+when every document of the file names an `apiVersion` or `kind`), or a hidden
+directory. Such an entry need not belong to k3s: a chart
 template in the same input does this too. The hidden directories `.git`,
 `.github`, `.gitlab`, `.circleci`, `.vscode` and `.idea` belong to other tools
 and do not do this; files with other names do not either. A file that cannot be
