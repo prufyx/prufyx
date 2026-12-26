@@ -1,3 +1,0 @@
-### Fixed
-
-- `scan` no longer answers `STEPWISE_PASS` for an upgrade that the project does not allow in one step, such as Longhorn, Crossplane or Velero across two minor releases, or Crossplane 2 from below 1.20. It says first that the direct step is not allowed and names the source. A way to go through is named only where a pinned upstream page supports it (Velero: into 1.17, 1.18 or 1.19); otherwise it says the step could not be confirmed. It also names the upgrade order limit for etcd (into 3.6) and for Harbor (into 2.15). The JSON report has a new optional field, `stepNotAllowed`, on a jump; a reader that validates against the older schema strictly may refuse it. No finding and no exit code changes.
