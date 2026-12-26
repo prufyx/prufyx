@@ -22,9 +22,9 @@ func TestCompareSyncOptions(t *testing.T) {
 		want      int
 		words     bool
 	}{
-		"replace":           {set("one", option("Replace=true")), set("two", option("Replace=true")), ExitBlocked, false},
-		"force that goes":   {set("one", option("Force=true")), set("two", ""), ExitBlocked, false},
-		"force on the new":  {set("one", ""), set("two", option("Force=true")), ExitUnknown, true},
+		"replace":          {set("one", option("Replace=true")), set("two", option("Replace=true")), ExitBlocked, false},
+		"force that goes":  {set("one", option("Force=true")), set("two", ""), ExitBlocked, false},
+		"force on the new": {set("one", ""), set("two", option("Force=true")), ExitUnknown, true},
 	} {
 		code, out := countedRun(t, tc.old, tc.old, tc.next)
 		if code != tc.want || strings.Contains(out, "fixed fields not checked") != tc.words {
