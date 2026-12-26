@@ -144,6 +144,13 @@ func defaultGatePaths() []string {
 		// The loader of the extra components of a catalog project (they grant
 		// published scope and coverage).
 		"cli/internal/cncfcheck/components.go",
+		// Shipped data the commands report from (the removed Kubernetes APIs
+		// and features, the configuration adapters) and the pinned knowledge
+		// root with its loader. Every change is owner-signed.
+		"cli/internal/scanrun/data/kubernetes-removed.json",
+		"cli/internal/localcollector/assets/component-configuration-adapters.json",
+		"cli/internal/knowledgepin/root.json",
+		"cli/internal/knowledgepin/pin.go",
 	}
 }
 
