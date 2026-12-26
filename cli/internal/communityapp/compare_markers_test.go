@@ -117,9 +117,12 @@ func TestCompareTemplateTextInFixedField(t *testing.T) {
 	}
 }
 
-// The rendered mode is of compare alone: scan leaves out what it left out.
+// The rendered mode is of compare alone: scan leaves out a value of a chart
+// template, which compare reads as text of a render. What scan itself reads as
+// literal text (compareOrdinaryText) says nothing about that.
 func TestCompareMarkersLeaveScanAlone(t *testing.T) {
-	path := renderFile(t, "render.yaml", compareDeployment+compareOrdinaryText)
+	const chartText = "---\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: chart-text\ndata:\n  a: |\n    {{ .Values.x }}\n"
+	path := renderFile(t, "render.yaml", compareDeployment+compareOrdinaryText+chartText)
 	_, stdout, stderr := bytesOfScan(t, path)
 	if !strings.Contains(stdout, `"reason":"TEMPLATED"`) {
 		t.Fatalf("scan read a document it used to leave out:\n%s\n%s", stdout, stderr)
