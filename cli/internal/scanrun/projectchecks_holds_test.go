@@ -148,6 +148,15 @@ func TestScanSaysNoProjectCheckWasRun(t *testing.T) {
 	t.Run("grafana beside a kustomization", func(t *testing.T) {
 		check(t, projectScan(t, unrendered, grafanaUpgrade...), "grafana")
 	})
+	// The custom-resource versions are checked, so the line does not say that
+	// nothing was.
+	t.Run("a component whose custom resources are checked", func(t *testing.T) {
+		result := projectScan(t, map[string]string{
+			"a.yaml":             "apiVersion: k8s.mariadb.com/v1alpha1\nkind: MariaDB\nmetadata: {name: db, namespace: data}\nspec: {maxScale: {enabled: true}}\n",
+			"kustomization.yaml": "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources: [a.yaml]\n",
+		}, "--from", "mariadb-operator=25.8.4", "--to", "mariadb-operator=25.10.4")
+		requireUnread(t, result, "scan ran no project check of mariadb-operator on this upgrade from 25.8.4 to 25.10.4 |")
+	})
 	t.Run("a listed component", func(t *testing.T) {
 		_, paths := files(t, unrendered)
 		result, err := scan(t, knownKnowledge{embeddedKnowledge(t)}, append(append(append([]string{}, paths...), "--now", projectCheckNow), grafanaUpgrade...)...)
