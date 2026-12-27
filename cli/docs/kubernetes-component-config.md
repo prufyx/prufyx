@@ -23,11 +23,11 @@ prufyx check cncf --project kubernetes --component-config selection.yaml \
 
 Exit codes follow every other check: `10` when a reviewed rule is `BLOCKED`,
 `0` when every evaluated rule is `PASS`, `11` when anything stays `UNKNOWN`
-(including when no rule exists for the transition, and when a kubeadm
-`ClusterConfiguration` sets a field that no rule reads, such as
-`etcd.local.extraArgs` or an `extraEnvs` field), `2` for invalid input and
-`3` for an integrity failure. The aggregate whole-upgrade assessment is always
-`UNKNOWN`.
+(including when no rule exists for the transition, and, when the result would
+otherwise be 0, when a kubeadm `ClusterConfiguration` sets a field that no
+rule reads, such as `etcd.local.extraArgs` or an `extraEnvs` field), `2` for
+invalid input and `3` for an integrity failure. The aggregate whole-upgrade
+assessment is always `UNKNOWN`.
 
 ## Selection document
 
