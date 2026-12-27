@@ -50,12 +50,12 @@ func TestDefaultStoreTemplateFollowsTheRulePack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer restore()
 	useDefaultStoreHome(t)
 	first := selectedBundleDigest(t, installDefaultStore(t).root)
 	if got := selectedBundleDigest(t, referenceStore(t)); got != first {
 		t.Fatalf("the default store under the first pack was not built from it: %s, want %s", first, got)
 	}
-	restore()
 
 	restoreSecond, err := cncfcheck.UseSyntheticKnowledge(nil, []cncfcheck.Entry{pass, support})
 	if err != nil {
