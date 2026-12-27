@@ -51,7 +51,24 @@ func addUnfinishedDirectory(t *testing.T, f *projectsFixture, pkg string, at tim
 
 func unfinishedDirectory(t *testing.T, f *projectsFixture, pkg string, at time.Time, runCut bool, keep ...string) string {
 	t.Helper()
-	copied := filepath.Join(t.TempDir(), "copy")
+	copied, first := completedImport(t, f, pkg, at, filepath.Join(t.TempDir(), "copy"))
+	if runCut {
+		cutStoppedImport(t, f, pkg, at)
+	}
+	dir := writeUnfinished(t, f.store, copied, first, keep...)
+	if runCut && !pendingExists(t, f.store) {
+		t.Fatal("the cut import left no mark")
+	}
+	return dir
+}
+
+// completedImport copies f.store to copied, keeps of the copy only what a
+// finished import writes (no unfinished directory, no mark), completes an
+// import of pkg there at clock at, and names the first trust state directory
+// the import wrote: the one a stop in the middle of its write leaves
+// unfinished. It returns the copy and that directory's name.
+func completedImport(t *testing.T, f *projectsFixture, pkg string, at time.Time, copied string) (string, string) {
+	t.Helper()
 	copyTree(t, f.store, copied)
 	original := stateNames(t, f.store)
 	// The copy only shows what a finished import writes: directories that an
@@ -87,6 +104,13 @@ func unfinishedDirectory(t *testing.T, f *projectsFixture, pkg string, at time.T
 	if first == "" {
 		t.Fatal("no first state directory")
 	}
+	return copied, first
+}
+
+// cutStoppedImport stops an import of pkg into f.store the moment the pending
+// mark is published: the mark stays, no trust state is written.
+func cutStoppedImport(t *testing.T, f *projectsFixture, pkg string, at time.Time) {
+	t.Helper()
 	cut := errors.New("cut")
 	hook := func(stage string, _ *storeFS) error {
 		if stage == "pending-published" {
@@ -94,16 +118,22 @@ func unfinishedDirectory(t *testing.T, f *projectsFixture, pkg string, at time.T
 		}
 		return nil
 	}
-	if runCut {
-		if _, err := importAtClock(t, f.store, pkg, at, hook); !errors.Is(err, cut) {
-			t.Fatalf("cut: %v", err)
-		}
+	if _, err := importAtClock(t, f.store, pkg, at, hook); !errors.Is(err, cut) {
+		t.Fatalf("cut: %v", err)
 	}
-	raw, err := os.ReadFile(filepath.Join(copied, "trust", "states", first, "state.json"))
+}
+
+// writeUnfinished puts into store the first trust state directory of the
+// completed import (completed) as a stop in the middle of the write leaves it:
+// state.json and the named files of the finished directory. It returns the
+// directory.
+func writeUnfinished(t *testing.T, store, completed, first string, keep ...string) string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(completed, "trust", "states", first, "state.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := filepath.Join(f.store, "trust", "states", first)
+	dir := filepath.Join(store, "trust", "states", first)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +142,7 @@ func unfinishedDirectory(t *testing.T, f *projectsFixture, pkg string, at time.T
 	}
 	// Files of the finished directory that the stop had already written.
 	for _, name := range keep {
-		raw, err := os.ReadFile(filepath.Join(copied, "trust", "states", first, name))
+		raw, err := os.ReadFile(filepath.Join(completed, "trust", "states", first, name))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -122,9 +152,6 @@ func unfinishedDirectory(t *testing.T, f *projectsFixture, pkg string, at time.T
 		if err := os.WriteFile(filepath.Join(dir, name), raw, 0o600); err != nil {
 			t.Fatal(err)
 		}
-	}
-	if runCut && !pendingExists(t, f.store) {
-		t.Fatal("the cut import left no mark")
 	}
 	return dir
 }
