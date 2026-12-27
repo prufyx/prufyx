@@ -137,28 +137,6 @@ func promSuspects(document intake.Document, contents promContents, ties ProjectI
 	return out
 }
 
-// promUnrendered reports whether a document says what is applied without being
-// it: scan renders none of these.
-func promUnrendered(documents []intake.Document) bool {
-	for _, document := range documents {
-		switch document.Kind {
-		case "Kustomization", "Component", "HelmRelease":
-			if document.Kind != "Component" || strings.HasPrefix(document.APIVersion, "kustomize.") {
-				return true
-			}
-		case "HelmChart":
-			if strings.HasPrefix(document.APIVersion, "helm.cattle.io/") {
-				return true
-			}
-		case "Application", "ApplicationSet":
-			if strings.HasPrefix(document.APIVersion, "argoproj.io/") {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 // promWorkloadName is "Kind namespace/name" of a document, as digests under
 // redact.
 func promWorkloadName(document intake.Document, redact bool) string {

@@ -96,6 +96,9 @@ const (
 	// GapDocumentsOtherConfig: a scan configuration document among the
 	// inputs is not the one the scan reads, so its settings are not applied.
 	GapDocumentsOtherConfig GapKey = ReasonDocumentsNotEvaluated + "/other-config"
+	// GapDocumentsUnrendered: the input holds an object of a deployer
+	// (kustomize, Flux, k3s, Argo CD), so what it deploys was not read.
+	GapDocumentsUnrendered GapKey = ReasonDocumentsNotEvaluated + "/unrendered"
 	// GapNoKubernetesObjects: a Kubernetes upgrade whose input holds no
 	// object of the Kubernetes API groups, so nothing was evaluated for it.
 	GapNoKubernetesObjects  GapKey = ReasonDocumentsNotEvaluated + "/no-kubernetes-objects"
@@ -321,6 +324,8 @@ var gapMessages = map[GapKey]gapMessage{
 		"fetch the complete list and scan it", 0},
 	GapDocumentsOtherConfig: {"a ScanConfig in the input is not this scan's configuration, so its settings were not applied: %[1]s",
 		"remove it from the inputs, or make it a valid configuration file and pass it with --config", 1},
+	GapDocumentsUnrendered: {"not rendered, so what it deploys was not checked: %[1]s",
+		"render it (with helm template, kustomize build or the like) and scan the output", 1},
 	GapNoKubernetesObjects: {"no Kubernetes object was evaluated, so nothing was checked for the Kubernetes upgrade",
 		"no object of the Kubernetes API groups in the input; add the manifests of your workloads", 0},
 	GapEvidenceExpired: {"the review of rule %[1]s is not current (%[2]s)",
