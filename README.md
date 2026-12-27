@@ -277,7 +277,8 @@ cat rendered.yaml | prufyx scan - \
 A markdown report for a pull request comment or ticket (`--format` also takes
 `json`, `sarif` and `csv`). It carries the file paths and the object names
 unless `--redact` is passed, and the GitHub Action writes it to the job summary
-with `redact` false by default:
+with `redact` false by default; the job summary is visible to whoever can read
+the workflow run:
 
 ```sh
 prufyx scan rendered.yaml --from kubernetes=1.24.0 --to kubernetes=1.25.0 \
@@ -918,9 +919,11 @@ knowledge feed is published; `prufyx db update` fetches it.
   content. Of the `prufyx` commands only `assess` reads a cluster (the separate
   program `prufyx-collector` does too): read-only, through kubectl, and only with
   an explicit kubeconfig, context and `--acknowledge-kubeconfig-exec-risk`. The
-  collected bundle is written to a new directory `prufyx-assess-*` of the
-  temporary directory (or under `--output DIR`) and stays there: `assess` does not
-  remove it; its path is printed on standard error.
+  collected bundle, what was collected from the cluster, is written to a new
+  directory `prufyx-assess-*` of the temporary directory (or under `--output
+  DIR`, in which case no `prufyx-assess-*` directory is made) and stays
+  there: `assess` does not remove it, and its path is printed on standard
+  error; delete the directory when you no longer need it.
 - Most `check` inputs are accepted only as private files (owner-only, for
   example mode `0600`), and anything group- or world-accessible is refused.
   Two inputs are read with no test of the mode: `check prometheus-mode
