@@ -108,7 +108,10 @@ const (
 	// GapAPIVersionNotServedCrossed: the removal is on a release line the
 	// upgrade enters, and no reviewed rule decided the object.
 	GapAPIVersionNotServedCrossed GapKey = ReasonAPIVersionNotServed + "/crossed-undecided"
-	GapSpanNotOneStep             GapKey = ReasonSpanNotOneStep
+	// GapAPIVersionPatched: an object at a version the target does not serve
+	// is a patch or is touched by one, so what is applied is not known.
+	GapAPIVersionPatched GapKey = ReasonAPIVersionNotServed + "/patched"
+	GapSpanNotOneStep    GapKey = ReasonSpanNotOneStep
 	// The removed things of the manifests, one gap for each.
 	GapRemovedThing        GapKey = ReasonRemovedInTarget
 	GapRemovedDockerSocket GapKey = ReasonRemovedInTarget + "/docker-socket"
@@ -336,6 +339,8 @@ var gapMessages = map[GapKey]gapMessage{
 		"check that API version against the release notes by hand", 0},
 	GapAPIVersionNotServed: {"%[1]d manifest(s) use API versions that Kubernetes %[2]s does not serve (removed at or before that release)",
 		"migrate them to a served API version before upgrading, then scan again", 2},
+	GapAPIVersionPatched: {"%[1]d object(s) at API versions not served are a patch or a patched object: %[2]s",
+		"render them (kustomize build or the like) and scan the output", 2},
 	// The argument is the list of minor versions to go through. The headline
 	// quotes this detail.
 	GapSpanNotOneStep: {"not one step, go through %[1]s",

@@ -636,6 +636,31 @@ the output. An output that still holds such an object, for example a
 versions in the other manifests still block. As with any `UNKNOWN`, `--fail-on
 blocked` exits `0` here unless something else fails the run.
 
+A patch is not an applied object. A document with a `$patch` directive, or a
+file that a kustomization lists as a patch and no kustomization lists as a
+resource, is not judged for removed API versions. Neither is an object at such a
+version that a patch or a patch target reaches: the answer is `UNKNOWN` with an
+`API_VERSION_NOT_SERVED` gap that names both files, and it keeps exit `11` under
+`--fail-on blocked`. This holds whatever the patch changes, so render the
+manifests to get a verdict. Other objects at such versions still block.
+
+What a patch reaches:
+
+- A patch of a kustomization reaches what that kustomization includes among the
+  input files, through `resources`, `components` and `bases`. A component's
+  patches reach what includes the component. A patch file outside the directory
+  of its kustomization is not taken as a patch.
+- A Flux `Kustomization` reaches the directory its `spec.path` names, read from
+  where `scan` runs.
+- A `$patch` document that no kustomization lists reaches the files beside it.
+- A patch selects by kind and name. A target that gives neither selects nothing
+  here. A namespace or API group that differs from the object's, or a label
+  equality the object's labels do not meet, selects nothing.
+
+Where inclusion cannot be told (a remote resource, a path that is not in the
+input, a Flux `Kustomization` with no `spec.path` or one at the root of its
+source), the patch reaches nothing there and the object still blocks.
+
 A document with template syntax (`{{` or `${` in a string) is not read in full.
 Every such document is named in the report with its file and line, and with its
 `apiVersion` and `kind` when both are literal. The answer is never a pass: it

@@ -60,6 +60,9 @@ type kubernetesRun struct {
 	// blocked are the objects a BLOCKED finding names: a reviewed rule
 	// decided them.
 	blocked map[intake.Source]bool
+	// patched are the objects at versions the target does not serve that are
+	// patches or that a patch touches: they decide no rule.
+	patched map[intake.Source]bool
 	// stepReasons are, per entered line, why its step did not decide an object.
 	stepReasons map[string][]stepReason
 	// hopDigests are, per hop index, the digest of the object content and
@@ -102,6 +105,7 @@ func (r *kubernetesRun) evaluate(from, to string) (err error) {
 	r.addPartlyRead()
 	r.rootGaps = r.componentGaps()
 	r.kubeletAheadGap(from)
+	r.patchedGap(to)
 	// Map order must not reach the report: the jump takes the first gap's
 	// action and the open reasons in this order. Declarations come first in
 	// their declared order, then the rest by key.
@@ -411,6 +415,8 @@ func (r *kubernetesRun) apiVersionGaps(to string, entered map[string]bool) *scan
 			}
 			matched = true
 			switch {
+			case r.patched[document.Source]:
+				// Named by the gap of patched objects.
 			case r.blocked[document.Source]:
 			case entered[removal.Line]:
 				notServedEntered++
@@ -797,6 +803,9 @@ func (r *kubernetesRun) judge(rule cncfcheck.ScanRule, eval evaluation, ref scan
 	}
 	switch claim.Status {
 	case "BLOCKED":
+		if r.onlyPatched(claim, eval.scan) {
+			return judgement{reasons: []string{scanreport.ReasonAPIVersionNotServed}}
+		}
 		r.finding(rule, claim, eval, ref, viaCrossing)
 		return judgement{decided: true, blocked: true, facts: claimFacts(claim)}
 	case "PASS":
@@ -1184,6 +1193,9 @@ func (r *kubernetesRun) enteredLineBlockers(hop upgradepath.Hop, ref scanreport.
 				}
 				continue
 			}
+			if r.onlyPatched(claim, eval.scan) {
+				continue
+			}
 			viaCrossing := false
 			if !step.CoveredBy(rule.Scope.Transition) {
 				if !step.CrossingCovers(rule.Scope.Transition) {
@@ -1481,7 +1493,7 @@ func (r *kubernetesRun) finding(rule cncfcheck.ScanRule, claim constraintengine.
 	seen := map[intake.Source]bool{}
 	for _, fact := range claim.RequiredFacts {
 		for _, source := range eval.scan.Sources[fact.FactID] {
-			if seen[source] {
+			if seen[source] || r.patched[source] {
 				continue
 			}
 			seen[source] = true
