@@ -51,20 +51,26 @@ func selectorMatches(selector, value string) bool {
 	return err == nil && expression.MatchString(value)
 }
 
-// statedMatch differs only when both sides state a value.
+// statedMatch is kustomize's comparison of a namespace or a group: a stated
+// selector selects only an equal value, an object without one included; an
+// empty selector selects everything.
 func statedMatch(selector, value string) bool {
-	return value == "" || selectorMatches(selector, value)
+	return selector == "" || selector == value
 }
 
 // labelsMayMatch is false when an equality of the label selector does not hold
-// on the labels the object states.
+// on the labels the object states, and when the selector holds a requirement
+// that is not one equality: it is not read, so it selects nothing here.
 func labelsMayMatch(selector string, value map[string]any) bool {
 	metadata, _ := value["metadata"].(map[string]any)
 	labels, _ := metadata["labels"].(map[string]any)
 	for _, requirement := range strings.Split(selector, ",") {
+		if strings.TrimSpace(requirement) == "" {
+			continue
+		}
 		key, wanted, found := strings.Cut(requirement, "=")
 		if !found || strings.HasSuffix(key, "!") {
-			continue
+			return false
 		}
 		if labels[strings.TrimSpace(key)] != strings.TrimSpace(strings.TrimPrefix(wanted, "=")) {
 			return false
@@ -197,7 +203,7 @@ func (s *patchSet) read(kustomization intake.Document, spec map[string]any, reac
 			case string:
 				// A file, or the patch itself.
 				if !s.inline(typed, by, reaches) {
-					s.listedFile(by, typed, true, reaches)
+					s.listedFile(kustomization, typed, true, reaches)
 				}
 			case map[string]any:
 				// A target, when stated, replaces the identity in the patch.
@@ -211,7 +217,7 @@ func (s *patchSet) read(kustomization intake.Document, spec map[string]any, reac
 					}
 				}
 				if relative, ok := typed["path"].(string); ok {
-					s.listedFile(by, relative, !targeted, reaches)
+					s.listedFile(kustomization, relative, !targeted, reaches)
 				}
 				if text, ok := typed["patch"].(string); ok && !targeted {
 					s.inline(text, by, reaches)
@@ -235,8 +241,8 @@ func (s *patchSet) identity(patch intake.Document, by string, reaches func(strin
 		return
 	}
 	s.targets = append(s.targets, patchTarget{
-		kind: patch.Kind, name: regexp.QuoteMeta(patch.Name), namespace: regexp.QuoteMeta(patch.Namespace),
-		group: regexp.QuoteMeta(customresources.GroupOf(patch.APIVersion)), by: by, reaches: reaches,
+		kind: patch.Kind, name: regexp.QuoteMeta(patch.Name), namespace: patch.Namespace,
+		group: customresources.GroupOf(patch.APIVersion), by: by, reaches: reaches,
 	})
 }
 
@@ -254,19 +260,40 @@ func (s *patchSet) inline(text, by string, reaches func(string) bool) bool {
 
 // listedFile notes a patch file. One outside the directory of its
 // kustomization is not loaded by kustomize, so it is left as it is.
-func (s *patchSet) listedFile(kustomization, relative string, named bool, reaches func(string) bool) {
+func (s *patchSet) listedFile(kustomization intake.Document, relative string, named bool, reaches func(string) bool) {
 	clean := path.Clean(relative)
 	if clean == ".." || strings.HasPrefix(clean, "../") || path.IsAbs(clean) {
 		return
 	}
-	file := path.Join(path.Dir(inputFile(kustomization)), clean)
+	file := path.Join(path.Dir(inputFile(kustomization.Source.Display)), clean)
 	s.listed[file] = true
 	if !named {
+		return
+	}
+	// A file the kustomization also lists as a resource is merged onto itself:
+	// the object stays as written, so its own identity is no target.
+	if listsAsResource(kustomization, file) {
 		return
 	}
 	for _, patch := range s.files[file] {
 		s.identity(patch, patch.Source.Display, reaches)
 	}
+}
+
+// listsAsResource reports whether a kustomization names the file among its
+// resources or bases.
+func listsAsResource(kustomization intake.Document, file string) bool {
+	dir := path.Dir(inputFile(kustomization.Source.Display))
+	for _, field := range []string{"resources", "bases"} {
+		entries, _ := kustomization.Value[field].([]any)
+		for _, entry := range entries {
+			relative, _ := entry.(string)
+			if relative != "" && path.Join(dir, relative) == file {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // isPatch reports a document that is not read as an applied object.
