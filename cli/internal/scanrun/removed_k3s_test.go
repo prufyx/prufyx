@@ -83,10 +83,17 @@ func k3sRows() []k3sRow {
 	}
 }
 
+// k3sCase is one input of node configuration files: the first is the
+// configuration file of a node by its name, the others are files of its
+// directory config.yaml.d.
 func k3sCase(from, to string, manifests ...string) pathCase {
 	named := map[string]string{}
 	for i, manifest := range manifests {
-		named[string(rune('a'+i))+".yaml"] = manifest
+		name := "config.yaml"
+		if i > 0 {
+			name = "config.yaml.d/" + string(rune('a'+i)) + ".yaml"
+		}
+		named[name] = manifest
 	}
 	return pathCase{manifests: named, from: from, to: to, distribution: "k3s"}
 }

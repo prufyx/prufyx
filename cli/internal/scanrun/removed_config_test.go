@@ -12,15 +12,23 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/scanreport"
 )
 
-// configCase are the paths of one file of testdata/removed-config. The files
-// follow the examples of the upstream documentation.
+// configCase are the paths of one file of testdata/removed-config, written
+// under its own name. The files follow the examples of the upstream
+// documentation.
 func configCase(t *testing.T, name string) []string {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join("testdata", "removed-config", name))
+	return configCaseAs(t, name, name)
+}
+
+// configCaseAs is configCase with the file written under another name: a
+// configuration file of a node is known by its name.
+func configCaseAs(t *testing.T, file, as string) []string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("testdata", "removed-config", file))
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, paths := files(t, map[string]string{name: string(data)})
+	_, paths := files(t, map[string]string{as: string(data)})
 	return paths
 }
 
@@ -88,7 +96,8 @@ func TestConfigFileGateIsNamed(t *testing.T) {
 
 // TestNodeConfigFileIsNamed: the options of a k3s or RKE2 configuration file
 // are read; one the declared distribution was seen to refuse blocks, the others
-// are named, and nothing else of the file is shown.
+// are named, and nothing else of the file is shown. The file is config.yaml: a
+// node file is known by its name.
 func TestNodeConfigFileIsNamed(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
@@ -106,7 +115,7 @@ func TestNodeConfigFileIsNamed(t *testing.T) {
 			if name == "k3s" {
 				to = "1.28.0"
 			}
-			scanArgs := append(configCase(t, c.file), "--from", "kubernetes=1.23.17", "--to", "kubernetes="+to,
+			scanArgs := append(configCaseAs(t, c.file, "config.yaml"), "--from", "kubernetes=1.23.17", "--to", "kubernetes="+to,
 				"--distribution", c.distribution, "--resource-scope-complete", "--target-api-apply-required",
 				"--kubelet-version-min", "1.23.17", "--now", embeddedNow)
 			result := mustScan(t, nil, scanArgs...)
