@@ -15,6 +15,10 @@ import (
 	"time"
 )
 
+// gateRunWait bounds one run of the gate below: the walk takes about one minute
+// under the race detector, and a real block on a FIFO never ends and still fails the test.
+const gateRunWait = 5 * time.Minute
+
 // Head files are read only through the no-follow, non-blocking, bounded
 // reader: a link to a file outside the tree is never read (its content
 // cannot leak into the report), a FIFO never blocks the gate, and the tree
@@ -61,7 +65,7 @@ func TestHeadSpecialFilesAreNeverRead(t *testing.T) {
 				t.Fatal(err)
 			}
 			tc.make(t, full)
-			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			ctx, cancel := context.WithTimeout(context.Background(), gateRunWait)
 			defer cancel()
 			done := make(chan struct{})
 			var r *Report
@@ -72,7 +76,7 @@ func TestHeadSpecialFilesAreNeverRead(t *testing.T) {
 			}()
 			select {
 			case <-done:
-			case <-time.After(time.Minute):
+			case <-time.After(gateRunWait):
 				t.Fatal("the gate blocked on a head file")
 			}
 			if err != nil {
