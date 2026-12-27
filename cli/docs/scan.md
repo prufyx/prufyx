@@ -899,9 +899,12 @@ file of a `config.yaml.d` directory), `scan` reads the keys
 nothing else. Any other document without `apiVersion` and `kind` that carries
 these keys, a file of values of a chart for example, is not read as one: it is
 named as configuration that is not read and holds a block, as an unread file
-does. Removed options and feature gates in a configuration file are named in
-`REMOVED_IN_TARGET` gaps; the document is still reported as not a Kubernetes
-object, or as templated when a value of it holds template syntax. They block
+does. A configuration read from the standard input (`-`) is never one for
+certain, because an input without a name has no known name and place: the
+answer is `UNKNOWN` and the gap names the input. Removed options and feature
+gates in a configuration file are named in `REMOVED_IN_TARGET` gaps; the
+document is still reported as not a Kubernetes object, or as templated when a
+value of it holds template syntax. They block
 (exit `10`) only when the table records, in `distributionSeen`, that the declared
 distribution refused that option or gate of that component. The other conditions
 of a block stay: the upgrade crosses the release, neither end is a pre-release,
