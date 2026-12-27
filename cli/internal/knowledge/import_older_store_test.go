@@ -143,29 +143,12 @@ func installForeignCapability(t *testing.T, f *projectsFixture, revision, skewPr
 	}
 }
 
-var (
-	cachedTargetsMu sync.Mutex
-	cachedTargetsBy = map[string]map[string][]byte{}
-)
-
 // cachedTargets is projectsTargets, built once per revision and project
-// revisions for the whole run (building the pack is the slow step) and handed
-// out as a fresh map, so a caller may replace entries.
+// revisions for the whole run and handed out as a fresh map, so a caller may
+// replace entries.
 func cachedTargets(t *testing.T, revision string, projectRevisions map[string]string) map[string][]byte {
 	t.Helper()
-	key := fmt.Sprintf("%s|%v|%t", revision, projectRevisions, projectRevisions == nil)
-	cachedTargetsMu.Lock()
-	defer cachedTargetsMu.Unlock()
-	built, ok := cachedTargetsBy[key]
-	if !ok {
-		built = projectsTargets(t, revision, projectRevisions)
-		cachedTargetsBy[key] = built
-	}
-	out := make(map[string][]byte, len(built))
-	for name, raw := range built {
-		out[name] = append([]byte(nil), raw...)
-	}
-	return out
+	return projectsTargets(t, revision, projectRevisions)
 }
 
 // olderStores are the two ways a store is intact but unreadable here.
