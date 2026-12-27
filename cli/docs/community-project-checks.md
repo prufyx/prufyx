@@ -375,9 +375,12 @@ and values do not enter reports.
 
 `prepare project` exposes the same minimizer and can emit the canonical
 operator-declared input with `--format input`. `check project` evaluates that
-input in memory. Both commands use packaged reviewed references only. External
-updates, signed bundles, historical replay, network access, runtime checks,
-and whole-upgrade conclusions are unavailable in this first neutral profile.
+input in memory. Both commands use packaged reviewed references, except that
+`check project` reads the verified signed local store for the MariaDB Operator
+canary when `--knowledge-db DIR` is passed (see the start of this page).
+External updates, signed bundles, historical replay, network access, runtime
+checks, and whole-upgrade conclusions are otherwise unavailable in this first
+neutral profile.
 Unsupported project identities and conflicting knowledge/replay selectors are
 rejected instead of falling back to CNCF behavior.
 
