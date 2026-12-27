@@ -159,9 +159,13 @@ A value is printed only if it is an image reference in the image field of a cont
 No option switches other values on, and `--redact` leaves changed values out.
 The fields on the list are written in the program: a field that is not there is
 only said to have changed. A text that a Secret of any of the renders holds
-(`stringData`, or `data` decoded or not) is not written anywhere in the report:
-a value equal to it, or holding one of six bytes or more; elsewhere such a text
-reads `[withheld]`. A part of a longer value of a Secret is not known as one.
+(`stringData`, or `data` decoded or not) is not written in the report when it
+has four bytes or more: a value equal to it, or holding one of six bytes or
+more; elsewhere such a text reads `[withheld]`. A shorter text is not withheld,
+nor is a value in a field that is left as it is: the schema, the verdict, the
+id and the state of a check, the apiVersion and the kind, the target, the input
+files and what was declared. A part of a longer value of a Secret is not known
+as one.
 The names of objects, keys, variables and containers are written as they are,
 so read the report before you pass it on. What is added or removed is named
 without its value; an entry of a list without names, such as a rule of a role,
