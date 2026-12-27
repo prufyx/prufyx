@@ -547,8 +547,8 @@ explicit `autoUpdateDataPlane: false` case and exits 10, `fixed.json` is the
 explicit `true` case and exits 0, and `unknown.json` omits the setting and exits
 11. The aggregate compatibility assessment remains UNKNOWN for all three
 scoped results. Each command must include `--resource-complete`,
-`--pre-operator-update`, `--from 26.3.0`, `--to 26.6.0`, and `--now` (or
-`--knowledge-db`, see the top of this page).
+`--pre-operator-update`, `--from 26.3.0`, `--to 26.6.0`, and `--now`, or
+`--knowledge-db` instead of it (see the top of this page).
 
 ## Removed-key checks (airflow, opensearch)
 
