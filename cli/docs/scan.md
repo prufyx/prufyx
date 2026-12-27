@@ -898,8 +898,8 @@ symlink, a special file, a file with `.yaml` or `.yml` inside another name, a
 file whose name ends in `.j2`, `.jinja`, `.jinja2`, `.tmpl`, `.tpl`, `.gotmpl`,
 `.tftpl`, `.erb`, `.ctmpl`, `.envsubst`, `.mustache`, `.template`, `.hbs`,
 `.liquid` or `.njk`, a file with `{{`, `}}`, `{%`, `%}`, `${`, `<%` or `%>`
-after a `#` on a line, a file with `{%`, `<%`, `{#`, `#}`, a Go template comment
-(`{{/*`), a Mustache section tag (`{{#`, `{{^`, `{{/`), a Mustache or
+after a `#` on a line, a file with `{%`, `<%`, `%{`, `{#`, `#}`, a Go template
+comment (`{{/*`), a Mustache section tag (`{{#`, `{{^`, `{{/`), a Mustache or
 Handlebars comment (`{{!`), any of these tags with Handlebars whitespace
 control (`{{~#`, `{{~^`, `{{~/`, `{{~!`) or a `{{` `if`,
 `range`, `with`, `define`, `block`, `else` or `end` action anywhere (neither

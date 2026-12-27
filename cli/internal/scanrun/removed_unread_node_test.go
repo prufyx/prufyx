@@ -100,6 +100,7 @@ func TestK3sSkippedEntriesHoldTheBlock(t *testing.T) {
 		"a jinja comment":         {"a.yaml": "# {% if old %}\n" + unreadPort + "# {% endif %}\n"},
 		"a variable in a comment": {"a.yaml": unreadPort, "b.yaml": "token: x # ${ARGS}\n"},
 		"comments only":           {"a.yaml": unreadPort, "b.yaml": "# {{ .Config }}\n"},
+		"a terraform comment":     {"a.yaml": "# %{ if before_124 }\n" + unreadPort + "# %{ endif }\n"},
 		// Folded by YAML into the value before them.
 		"a jinja condition":             {"a.yaml": "kube-apiserver-arg:\n- v=2\n    {% if old %}\n- insecure-port=0\n    {% endif %}\n"},
 		"a go condition":                {"a.yaml": "token: a\n  {{ if .Old }}\n" + unreadPort + "node-name: b\n  {{- end }}\n"},
@@ -118,6 +119,7 @@ func TestK3sSkippedEntriesHoldTheBlock(t *testing.T) {
 		"a trimmed inverted section":    {"a.yaml": "token: a\n  {{~^new}}\n" + unreadPort},
 		"a trimmed section end":         {"a.yaml": unreadPort, "b.yaml": "token: a\n  {{~/old}}\n"},
 		"a jinja comment end":           {"a.yaml": unreadPort, "b.yaml": "token: \"x#}\"\n"},
+		"a terraform condition":         {"a.yaml": "kube-apiserver-arg:\n- v=2\n    %{ if old }\n- insecure-port=0\n    %{ endif }\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

@@ -257,10 +257,11 @@ func decodeFile(display string, raw []byte, bounds decodeOptions) (Workspace, er
 // {% %}, ${ or <% %>. A "#" inside a quoted string counts too.
 var commentTemplateRE = regexp.MustCompile(`#[^\n]*(\{\{|\}\}|\{%|%\}|\$\{|<%|%>)`)
 
-// renderMarkRE matches a Jinja statement or comment mark, an ERB mark, a Go
-// template comment or a Mustache or Handlebars section or comment tag anywhere
-// in a file. templateActionRE covers the Go template actions.
-var renderMarkRE = regexp.MustCompile(`\{%|<%|\{#|#\}|\{\{[-~]?\s*(/\*|[#^/!])`)
+// renderMarkRE matches a Jinja statement or comment mark, an ERB mark, a
+// Terraform template directive mark, a Go template comment or a Mustache or
+// Handlebars section or comment tag anywhere in a file. templateActionRE covers
+// the Go template actions.
+var renderMarkRE = regexp.MustCompile(`\{%|<%|%\{|\{#|#\}|\{\{[-~]?\s*(/\*|[#^/!])`)
 
 // allIdentified reports that there is at least one document and each is a
 // mapping that names an apiVersion or a kind.
