@@ -93,7 +93,7 @@ context, exactly one outcome is assigned:
 | `APPLICABLE_NEEDS_DECLARATION` | The observed component version matches the check's declared origin, but the route needs operator declarations the collector cannot supply. The report names exactly which flags are missing and why each one can't be inferred. |
 | `NOT_APPLICABLE_VERSION_MISMATCH` | The component was observed, but at a version that doesn't match this check's declared origin. |
 | `NOT_APPLICABLE_COMPONENT_ABSENT` | The component was not observed running in this cluster context at all. |
-| `INDETERMINATE_NOT_OBSERVABLE` | The check's project is not one of the handful of components the collector's already-reviewed component-configuration adapter registry can identify from container images. Presence, absence, and version are all unknown from collected state. This is *not* folded into "not applicable" — asserting non-applicability would be a claim collected state cannot support. |
+| `INDETERMINATE_NOT_OBSERVABLE` | The check's project is not one of the components the collector's already-reviewed component-configuration adapter registry or the reviewed image registry can identify from container images. Presence, absence, and version are all unknown from collected state. This is *not* folded into "not applicable" — asserting non-applicability would be a claim collected state cannot support. |
 | `INDETERMINATE_PARTIAL_COLLECTION` | An absence conclusion (component or Kubernetes version) was about to be drawn, but this context's collection was partial (a declared API read failed). Absence is not confirmed, so the check is reported as indeterminate rather than not-applicable. A *positive* observation elsewhere in the same partial context is not weakened by this: an unrelated failed read (e.g. `storageclasses`) does not cast doubt on a component that genuinely was found. |
 | `INDETERMINATE_VERSION_UNPARSEABLE` | The observed version is not a strict `X.Y.Z` release version, so it cannot be compared with the check's reviewed versions; no applicability conclusion is drawn, and the report says to declare the version explicitly with the native check. |
 | `INDETERMINATE_HOP_OUTSIDE_REVIEWED_RANGE` | The declared hop (`--to`) crosses the rule's change version but is wider than the rule's reviewed range, so nothing reviewed covers it. The check is not reported as not applicable; the report says to step through intermediate minor versions or request coverage. |
@@ -123,7 +123,8 @@ four-entry, hardcoded table correlating the catalog's project slug
 (`prometheus`, `cilium`, `argo-cd`, `argo-workflows`) with the matching
 `pkg:oci/...` id. This is not a new compatibility claim — it only says two
 already-reviewed sources are naming the same upstream project — and it is
-the *entire* observation surface this command has. Kubernetes itself is a
+not the *entire* observation surface this command has: the reviewed image
+registry extends it (next paragraph). Kubernetes itself is a
 fifth, special-cased "component": its version is read from the collector's
 always-attempted `/version` query, independent of the adapter registry.
 
