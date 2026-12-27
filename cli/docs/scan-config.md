@@ -42,8 +42,12 @@ is never ignored. The file holds exactly one YAML document.
 | `declarations.helm.<project>.complete` | no | `true` or `false`: the values files and assignments are every values source of the release. Same as `--helm-values-complete`. |
 
 Versions are plain `X.Y.Z` numbers written as text, with no leading zeros, no
-`v` prefix and no suffix. `1.27`, `v1.27.16`, `01.2.3` and `1.29.3-eks-adc7111`
-are all rejected. Project names are the names shown by
+`v` prefix and no suffix, with two exceptions: `kubernetes` also takes a
+pre-release `X.Y.0-alpha.N`, `X.Y.0-beta.N` or `X.Y.0-rc.N`, and a project
+other than `kubernetes` also takes a token of another scheme that starts with
+a letter (for example linkerd `edge-24.11.8`), which the scan reports as
+`VERSION_SCHEME_UNSUPPORTED` and never compares. `1.27`, `v1.27.16`, `01.2.3`
+and `1.29.3-eks-adc7111` are all rejected. Project names are the names shown by
 `prufyx catalog cncf`; an unknown name is an error that names the key.
 `declarations` holds `kubernetes` and `helm` only; another key under
 `declarations` is an error. A project under `declarations.helm` must be a
