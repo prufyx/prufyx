@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/prufyx/prufyx/cli/internal/extract"
+	"github.com/prufyx/prufyx/cli/internal/extract/crdbatchfixture"
 	"github.com/prufyx/prufyx/cli/internal/extract/extractpack"
 	"github.com/prufyx/prufyx/cli/internal/extract/supersedefixture"
 	"github.com/prufyx/prufyx/cli/internal/maintainer/factorymirror"
@@ -714,6 +715,10 @@ func shippedFile(t *testing.T, name string) []byte {
 	}
 	out, err := supersedefixture.Reviewed(raw)
 	if err != nil {
+		t.Fatal(err)
+	}
+	// Community rules need a higher level than the one this test models.
+	if out, err = crdbatchfixture.WithoutCommunity(out); err != nil {
 		t.Fatal(err)
 	}
 	return withoutCrossingRules(t, out)

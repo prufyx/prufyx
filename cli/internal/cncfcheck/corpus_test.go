@@ -813,8 +813,9 @@ func TestUnfilteredCorpusCoversEveryPackEntry(t *testing.T) {
 }
 
 // TestAttestationCoversEveryUnroutedRule: the attestation is over the pack, not
-// over the routed subset of it. Every component that owns an unrouted rule is
-// attested, and the unfiltered document carries all 167 rules.
+// over the routed subset of it. It counts every rule of the pack, every CNCF
+// component that owns a rule is attested, and no component of a community
+// project is.
 func TestAttestationCoversEveryUnroutedRule(t *testing.T) {
 	t.Parallel()
 	attestation, err := ParseAttestation(embeddedAttestation(t))
@@ -832,10 +833,48 @@ func TestAttestationCoversEveryUnroutedRule(t *testing.T) {
 	if len(identities) != attestation.RuleCount {
 		t.Fatalf("attestation covers %d rules, the pack exposes %d identities", attestation.RuleCount, len(identities))
 	}
+	slugs, owned := communityTable()
 	for _, identity := range identities {
+		if (identity.Catalog == CatalogCommunity) != slugs[identity.Project] {
+			t.Fatalf("rule %s: catalog %q", identity.RuleID, identity.Catalog)
+		}
+		if slugs[identity.Project] {
+			continue
+		}
 		if _, ok := attested[identity.Component]; !ok {
 			t.Fatalf("rule %s has a subject component the attestation omits: %s", identity.RuleID, identity.Component)
 		}
+	}
+	for component := range attested {
+		if owned[component] {
+			t.Fatalf("the attestation lists the community component %s", component)
+		}
+	}
+}
+
+// An attestation that lists a community component is refused, and one that
+// leaves it out is admitted, over a pack that holds a community rule.
+func TestAttestationRefusesACommunityComponent(t *testing.T) {
+	t.Parallel()
+	b := communityBundle(t)
+	inventory, err := b.unfilteredCorpus()
+	if err != nil {
+		t.Fatal(err)
+	}
+	encode := func(components []string) []byte {
+		return mustMarshal(t, Attestation{
+			Schema: CorpusAttestationSchema, Attestation: constraintengine.CorpusAttestation,
+			Revision: inventory.Revision, PackDigest: inventory.PackDigest, RuleSetDigest: inventory.RuleSetDigest,
+			RuleCount: inventory.RuleCount, Components: components, Limitations: AttestationLimitations(),
+		})
+	}
+	if _, _, err := b.attestedRuleSet(encode(inventory.Components)); err != nil {
+		t.Fatalf("control refused: %v", err)
+	}
+	listed := append(append([]string(nil), inventory.Components...), communityComponent)
+	sort.Strings(listed)
+	if _, _, err := b.attestedRuleSet(encode(listed)); !errors.Is(err, ErrIntegrity) {
+		t.Fatalf("a community component was attested: %v", err)
 	}
 }
 

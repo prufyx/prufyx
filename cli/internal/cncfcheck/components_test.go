@@ -306,17 +306,26 @@ func TestComponentsCommunityCollision(t *testing.T) {
 	if one.Slug == "" {
 		t.Fatal("no community project")
 	}
-	if _, err := assembleComponents(t, fixtureComponents(t), []customresources.Project{one}); err != nil {
+	// A one-project table is read over the pack without other projects' data.
+	landscape, priority, _ := componentsInputs(t)
+	plain := shippedPack(t)
+	dropCommunity(t, &plain)
+	pack := mustMarshal(t, plain)
+	assemble := func(listed []byte, project customresources.Project) error {
+		_, err := assembleWithComponents(landscape, listed, priority, pack, compiledDefinitions(), []customresources.Project{project})
+		return err
+	}
+	if err := assemble(fixtureComponents(t), one); err != nil {
 		t.Fatalf("control refused: %v", err)
 	}
 	clash := one
 	clash.Component = alertmanager
 	clash.Upstream.Repository = "https://github.com/prometheus/alertmanager"
-	if _, err := assembleComponents(t, fixtureComponents(t), []customresources.Project{clash}); !errors.Is(err, ErrIntegrity) {
+	if err := assemble(fixtureComponents(t), clash); !errors.Is(err, ErrIntegrity) {
 		t.Fatalf("community duplicate of a listed component accepted: %v", err)
 	}
 	// Without the listing the same community project is the only claimant.
-	if _, err := assembleComponents(t, nil, []customresources.Project{clash}); err != nil {
+	if err := assemble(nil, clash); err != nil {
 		t.Fatalf("community project alone refused: %v", err)
 	}
 }

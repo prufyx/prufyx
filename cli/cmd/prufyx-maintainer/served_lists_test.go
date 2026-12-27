@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/prufyx/prufyx/cli/internal/extract"
+	"github.com/prufyx/prufyx/cli/internal/extract/crdbatchfixture"
 	"github.com/prufyx/prufyx/cli/internal/extract/extractpack"
 	"github.com/prufyx/prufyx/cli/internal/servedapis"
 	"github.com/prufyx/prufyx/cli/internal/servedlists"
@@ -91,6 +92,11 @@ func servedPackDir(t *testing.T) string {
 // the build raises it from.
 func servedFreePack(t *testing.T, raw []byte) []byte {
 	t.Helper()
+	// Community and crossing rules need a higher level than the one below.
+	raw, err := crdbatchfixture.WithoutCommunity(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
 	pk, err := extractpack.ParsePack(withoutCrossingRules(t, raw))
 	if err != nil {
 		t.Fatal(err)

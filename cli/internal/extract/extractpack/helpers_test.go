@@ -17,6 +17,7 @@ import (
 
 	"github.com/prufyx/prufyx/cli/internal/customresources"
 	"github.com/prufyx/prufyx/cli/internal/extract"
+	"github.com/prufyx/prufyx/cli/internal/extract/crdbatchfixture"
 	"github.com/prufyx/prufyx/cli/internal/extract/crdversions"
 	"github.com/prufyx/prufyx/cli/internal/extract/extractcli"
 	"github.com/prufyx/prufyx/cli/internal/extract/extractpack"
@@ -136,6 +137,10 @@ func packDir(t *testing.T, family string) string {
 			// The pack as it was before the served-API supersede, so that
 			// the reviewed Kubernetes rules exist to be replaced.
 			if b, err = supersedefixture.Reviewed(b); err != nil {
+				t.Fatal(err)
+			}
+			// Community rules need a higher level than the one below.
+			if b, err = crdbatchfixture.WithoutCommunity(b); err != nil {
 				t.Fatal(err)
 			}
 			b = withoutCrossingRules(t, b)

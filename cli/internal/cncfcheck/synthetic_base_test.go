@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/prufyx/prufyx/cli/internal/constraintengine"
+	"github.com/prufyx/prufyx/cli/internal/customresources"
 )
 
 // The synthetic-pack tests add one pack feature (a set rule, line
@@ -83,6 +84,80 @@ func shippedPack(t *testing.T) rulePack {
 	return pack
 }
 
+// communityTable is the set of slugs and the set of components of the
+// community projects of the reviewed table.
+func communityTable() (slugs, components map[string]bool) {
+	slugs, components = map[string]bool{}, map[string]bool{}
+	for _, p := range customresources.CommunityProjects() {
+		slugs[p.Slug], components[p.Component] = true, true
+	}
+	return slugs, components
+}
+
+// communityEntryCount counts the entries of pack that belong to a community
+// project, read from the reviewed table and not through the code under test.
+func communityEntryCount(pack rulePack) int {
+	slugs, _ := communityTable()
+	n := 0
+	for _, entry := range pack.Entries {
+		if slugs[entry.Project] {
+			n++
+		}
+	}
+	return n
+}
+
+// dropCommunity removes every record of a community project from pack (its
+// entries and its line, path and served-API records). When that leaves a
+// pack at the community level without a community entry, the pack takes the
+// level of what remains; any other schema stays as it was, so the loader
+// still judges it.
+func dropCommunity(t *testing.T, pack *rulePack) {
+	t.Helper()
+	slugs, owned := communityTable()
+	kept := make([]Entry, 0, len(pack.Entries))
+	for _, entry := range pack.Entries {
+		if !slugs[entry.Project] {
+			kept = append(kept, entry)
+		}
+	}
+	removed := len(kept) != len(pack.Entries)
+	pack.Entries = kept
+	strip := func(section json.RawMessage) json.RawMessage {
+		if len(section) == 0 {
+			return section
+		}
+		var items []json.RawMessage
+		if err := json.Unmarshal(section, &items); err != nil {
+			t.Fatal(err)
+		}
+		components, err := sectionComponents(section)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []json.RawMessage
+		for i, item := range items {
+			if !owned[components[i]] {
+				out = append(out, item)
+			}
+		}
+		if len(out) == 0 {
+			return nil
+		}
+		encoded, err := json.Marshal(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return encoded
+	}
+	pack.LineAttestations = strip(pack.LineAttestations)
+	pack.PathPolicies = strip(pack.PathPolicies)
+	pack.ServedAPIs = strip(pack.ServedAPIs)
+	if removed && pack.Schema == packSchemaCommunity {
+		pack.Schema = statedSchemaLevel(t, *pack)
+	}
+}
+
 // isSetRule reports whether the entry's rule is a set rule, read from the
 // rule's operator by the test itself (not through the pack's feature
 // table).
@@ -128,17 +203,27 @@ func syntheticBaseExternalBundle(t *testing.T, revision string) []byte {
 }
 
 // shippedSchemaLevel is the pack schema the shipped pack must carry, stated
-// by the test from what the shipped bytes hold: the served-API level when it
-// carries served-API lists, else the line attestation level when it carries
-// line attestations, else the set level when it holds a set
-// rule, else the ranged level (its Kubernetes removal rules carry ranges).
-// Any other section fails the test, so a new shipped feature is stated here
-// on purpose.
+// by the test from what the shipped bytes hold (statedSchemaLevel).
 func shippedSchemaLevel(t *testing.T) string {
 	t.Helper()
-	pack := shippedPack(t)
+	return statedSchemaLevel(t, shippedPack(t))
+}
+
+// statedSchemaLevel is the pack schema of pack, stated by the test: the
+// community level when an entry belongs to a community project of the
+// reviewed table, else the crossing level when it holds a crossing rule, else
+// the served-API level when it carries served-API lists, else the line
+// attestation level when it carries line attestations, else the set level
+// when it holds a set rule, else the ranged level (its Kubernetes removal
+// rules carry ranges). Any other section fails the test, so a new shipped
+// feature is stated here on purpose.
+func statedSchemaLevel(t *testing.T, pack rulePack) string {
+	t.Helper()
 	if len(pack.Distributions) != 0 {
 		t.Fatal("the shipped pack carries a section shippedSchemaLevel does not state")
+	}
+	if communityEntryCount(pack) != 0 {
+		return packSchemaCommunity
 	}
 	for _, entry := range pack.Entries {
 		if crossing, err := constraintengine.AnyCrossingRule([]json.RawMessage{entry.Rule}); err != nil {
