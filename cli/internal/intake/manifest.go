@@ -527,6 +527,10 @@ func valueHasTemplateSyntax(value any) bool {
 	return false
 }
 
+// AuxiliaryName reports whether the base name of a path is that of a chart or
+// kustomization file.
+func AuxiliaryName(display string) bool { return auxiliaryName(display) }
+
 // auxiliaryName reports whether a file base name is on the closed list of
 // files whose non-Kubernetes-shaped content is retained.
 func auxiliaryName(display string) bool {

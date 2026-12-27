@@ -490,6 +490,7 @@ func Run(request Request, options Options) (Result, error) {
 		}
 	}
 	crRuns := map[string]*customResourceRun{}
+	var projectRuns []projectRun
 	for _, slug := range slugs {
 		component := inventory[slug]
 		if component.Target == "" {
@@ -531,9 +532,13 @@ func Run(request Request, options Options) (Result, error) {
 			report.Inventory = append(report.Inventory, *component)
 			// A community project can have project checks too. They are
 			// compiled in, so they run whatever the database holds.
-			if _, err := runProjectChecks(&report, manifests, declaredOfComponent(slug, *component), true, now, request.TrustPolicy); err != nil {
+			declared := declaredOfComponent(slug, *component)
+			checks, err := runProjectChecks(&report, manifests, declared, true, now, request.TrustPolicy)
+			if err != nil {
 				return Result{}, err
 			}
+			projectRuns = append(projectRuns, checks)
+			noteProjectChecks(&report, checks, declared, "")
 			if gap, unavailable := storeGap(store, slug); unavailable {
 				report.Gaps = append(report.Gaps, gap)
 				if store.Absent[slug] {
@@ -577,21 +582,14 @@ func Run(request Request, options Options) (Result, error) {
 			// A database can list a component and hold nothing for it: the
 			// compiled-in project checks still run.
 			declared := declaredOfComponent(slug, *component)
-			named, err := runProjectChecks(&report, manifests, declared, true, now, request.TrustPolicy)
+			checks, err := runProjectChecks(&report, manifests, declared, true, now, request.TrustPolicy)
 			if err != nil {
 				return Result{}, err
 			}
-			// Where a check ran, the line "not evaluated" says instead that
-			// only the project checks ran. Without a current version a check
-			// is named but not run.
-			if named && declared.current != "" {
-				at := slices.IndexFunc(report.Gaps, func(g scanreport.Gap) bool {
-					return g.Component == slug && g.Hop == nil && g.Detail == generic.Detail
-				})
-				if at >= 0 {
-					report.Gaps[at] = scanreport.NewGap(slug, nil, scanreport.GapProjectChecksOnly, slug, spanOf(declared))
-				}
-			}
+			projectRuns = append(projectRuns, checks)
+			// Where a check names the pair, the line "not evaluated" says
+			// instead whether only the project checks ran or none did.
+			noteProjectChecks(&report, checks, declared, generic.Detail)
 			continue
 		}
 		if gap, unavailable := storeGap(store, slug); unavailable {
@@ -652,15 +650,17 @@ func Run(request Request, options Options) (Result, error) {
 	if !options.SkipUnknown {
 		for _, u := range unknown {
 			setAside[u.Component] = true
-			ran, err := runProjectChecks(&report, manifests, u, false, now, request.TrustPolicy)
+			checks, err := runProjectChecks(&report, manifests, u, false, now, request.TrustPolicy)
 			if err != nil {
 				return Result{}, err
 			}
-			if !ran {
+			projectRuns = append(projectRuns, checks)
+			if !checks.named {
 				addSetAside(&report, u)
 			}
 		}
 	}
+	finishProjectChecks(&report, projectRuns, request.TrustPolicy)
 	report.CustomResources = customResourceReport(manifests, inventory, func(slug string) bool { _, ok := declaredCharts[slug]; return ok }, crRuns)
 	if !options.SkipUnknown {
 		noKnowledgeNext(report.CustomResources, knowledge, setAside)

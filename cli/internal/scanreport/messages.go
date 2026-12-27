@@ -218,6 +218,11 @@ const (
 	// GapProjectChecksOnly: scan ran the project checks of a component it has
 	// no other knowledge for. It stands beside every result of those checks.
 	GapProjectChecksOnly GapKey = ReasonComponentNotCovered + "/project-checks-only"
+	// GapProjectChecksNotRun stands in its place when no rule was evaluated.
+	GapProjectChecksNotRun GapKey = ReasonComponentNotCovered + "/project-checks-not-run"
+	// GapProjectChecksNotRunBeside says the same of a component that another
+	// check of the scan did read.
+	GapProjectChecksNotRunBeside GapKey = ReasonComponentNotCovered + "/project-checks-not-run-beside"
 	// GapProjectCheckOpen: project checks that scan did not decide, or that
 	// found nothing to block, with the command that decides them.
 	GapProjectCheckOpen GapKey = ReasonComponentNotCovered + "/project-check-open"
@@ -286,7 +291,11 @@ var gapMessages = map[GapKey]gapMessage{
 		"read its release notes by hand; a separate check exists, not for this upgrade: prufyx check project --project %[1]s --help", 2},
 	GapProjectChecksOnly: {"scan ran only the project checks of %[1]s on this upgrade%[2]s; nothing else about it was checked",
 		"read the %[1]s release notes by hand", 2},
-	GapProjectCheckOpen: {"rule %[1]s: %[2]s",
+	GapProjectChecksNotRun: {"scan ran no project check of %[1]s on this upgrade%[2]s, and nothing else about it was checked",
+		"read the %[1]s release notes by hand", 2},
+	GapProjectChecksNotRunBeside: {"scan ran no project check of %[1]s on this upgrade%[2]s",
+		"read the %[1]s release notes by hand", 2},
+	GapProjectCheckOpen:{"rule %[1]s: %[2]s",
 		"run, declaring only what is true: %[3]s", 3},
 	GapProjectCheckNoCurrent: {"a %[1]s check exists for upgrades to %[2]s and was not run, because the current version is not declared",
 		"declare it with --from %[1]s=VERSION or under current: in prufyx.yaml", 2},

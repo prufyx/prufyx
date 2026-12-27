@@ -198,9 +198,12 @@ When `--from` and `--to` of such a project name the versions of a reviewed
 project check, `scan` runs that check on what the manifests hold. It can report
 a blocker (exit 10). It never reports a pass from a project check, the project
 is never shown as covered, and a gap always says that nothing else about the
-upgrade was checked. A check that found nothing to block, or that could not be
-decided, is a gap with the `prufyx check project` command that decides it from
-a file you name. The checks use the rules compiled into the binary, also when
+upgrade was checked. Where no rule of a named check was evaluated, the report
+says that no project check was run. A check that found nothing to block, or that
+could not be decided, is a gap with the `prufyx check project` command that
+decides it from a file you name. A check names the whole upgrade, so where the
+component's path has several hops its blocker belongs to the whole upgrade and
+`plan` shows it on the last step. The checks use the rules compiled into the binary, also when
 `scan` reads a knowledge database; a note says so.
 
 What is read:
@@ -217,7 +220,12 @@ DaemonSets (and the `MariaDB` resources), with the ConfigMap in the same
 namespace. Nothing is read when an object is in the input more than once, or
 when a kustomization, a `Chart.yaml`, a raw template or a document with template
 syntax that was not read is among the inputs, or when a template action may write
-YAML that is not read: pass rendered manifests. That is any `{{` in a document
+YAML that is not read: pass rendered manifests. A kustomization or `Chart.yaml`
+counts whether or not it could be read. So do a symlink, a special file with a
+manifest extension, a list inside a list, and a list that cannot be flattened,
+each of which may hide a second copy of an object; and a Flux `Kustomization`
+with `spec.patches` (or `patchesStrategicMerge`, `patchesJson6902`) or an Argo CD
+`Application` with `kustomize.patches` under `source` or `sources`. That is any `{{` in a document
 that is left out or in a value that is not read as a string; in a comment, any
 action but a single word, `.Release.Name`, `.Release.Namespace`, `.Chart.Name`
 or `.Chart.Version`; and in a document that is read, any action but a name with

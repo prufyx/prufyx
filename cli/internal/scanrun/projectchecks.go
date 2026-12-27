@@ -37,7 +37,7 @@ import (
 // or a value of the input.
 const (
 	unreadNotFed          = "scan does not read the facts of this check from manifests"
-	unreadNotRendered     = "the input is not rendered (kustomization, Chart.yaml, raw templates, a templated document, a template action that may write YAML, or a variable in a ConfigMap or rule), so what is applied is not known"
+	unreadNotRendered     = "the input is not rendered or not fully read (kustomization, chart, template, variable, patches, link or list), so what is applied is not known"
 	unreadRepeated        = "an object is in the input more than once, so which one is applied is not known"
 	unreadNoWorkload      = "no workload in the input runs the reviewed image at the current or the target version"
 	unreadCommand         = "the container sets its own command or arguments, so what it reads is not known"
@@ -63,18 +63,83 @@ type projectReading struct {
 	locations []scanreport.Location
 }
 
-// runProjectChecks runs the project checks of a component. It returns false,
-// and changes nothing, when no reviewed check names the declared pair. listed
-// is set for a component scan already reports on (its custom-resource
+// projectRun is what the project checks of one component did.
+type projectRun struct {
+	component string
+	// named is set when a reviewed check names the declared pair, or the
+	// target of a component without a current version; evaluated when a rule
+	// was evaluated on what the manifests hold.
+	named, evaluated bool
+	// blocked are the rules that gave a finding; excluded the rules whose
+	// blocker the trust policy left out.
+	blocked, excluded []string
+}
+
+// noteProjectChecks words, for a component scan already reports on, what its
+// project checks did. generic is the line "not evaluated by scan", when the
+// component has one: it gives way. A component another check read has none, and
+// is only told that no project check was run.
+func noteProjectChecks(report *scanreport.Report, run projectRun, declared UnknownComponent, generic string) {
+	// Without a current version a check is named but not run, and its own gap
+	// says so.
+	if !run.named || declared.current == "" {
+		return
+	}
+	at := slices.IndexFunc(report.Gaps, func(g scanreport.Gap) bool {
+		return g.Component == run.component && g.Hop == nil && g.Detail == generic
+	})
+	var key scanreport.GapKey
+	switch {
+	case at >= 0 && run.evaluated:
+		key = scanreport.GapProjectChecksOnly
+	case at >= 0:
+		key = scanreport.GapProjectChecksNotRun
+	case !run.evaluated:
+		key, at = scanreport.GapProjectChecksNotRunBeside, len(report.Gaps)
+		report.Gaps = append(report.Gaps, scanreport.Gap{})
+	default:
+		return
+	}
+	report.Gaps[at] = scanreport.NewGap(run.component, nil, key, run.component, spanOf(declared))
+}
+
+// finishProjectChecks does what needs every component evaluated. A project
+// check names the whole pair, so on a path of several hops its finding is one
+// of the whole upgrade, not of the first hop. The rules the trust policy left
+// out are counted here, after every other count is set.
+func finishProjectChecks(report *scanreport.Report, runs []projectRun, policy cncfcheck.TrustPolicy) {
+	for _, run := range runs {
+		if len(run.excluded) > 0 {
+			if report.TrustPolicy == nil {
+				report.TrustPolicy = &scanreport.TrustPolicy{RequiredBasis: policy.Bases()}
+			}
+			report.TrustPolicy.ExcludedRules += len(run.excluded)
+		}
+		if !slices.ContainsFunc(report.Paths, func(p scanreport.Path) bool { return p.Component == run.component && len(p.Hops) > 1 }) {
+			continue
+		}
+		for i := range report.Findings {
+			finding := &report.Findings[i]
+			if finding.Component == run.component && slices.Contains(run.blocked, finding.RuleID) {
+				finding.Hop.WholeUpgrade = true
+			}
+		}
+	}
+}
+
+// runProjectChecks runs the project checks of a component. Its result is not
+// named, and nothing changes, when no reviewed check names the declared pair.
+// listed is set for a component scan already reports on (its custom-resource
 // versions): its inventory entry and its own gaps stand. Without it the
 // component has no other scan knowledge and is added here.
-func runProjectChecks(report *scanreport.Report, manifests intake.Workspace, u UnknownComponent, listed bool, now time.Time, policy cncfcheck.TrustPolicy) (bool, error) {
+func runProjectChecks(report *scanreport.Report, manifests intake.Workspace, u UnknownComponent, listed bool, now time.Time, policy cncfcheck.TrustPolicy) (projectRun, error) {
+	run := projectRun{component: u.Component}
 	if u.target == "" || u.chart != "" {
-		return false, nil
+		return run, nil
 	}
 	identities, err := projectcheck.EmbeddedRuleIdentities()
 	if err != nil {
-		return false, ErrIntegrity
+		return run, ErrIntegrity
 	}
 	var rules []projectcheck.RuleIdentity
 	toTarget := false
@@ -89,24 +154,29 @@ func runProjectChecks(report *scanreport.Report, manifests intake.Workspace, u U
 	}
 	if u.current == "" {
 		if !toTarget {
-			return false, nil
+			return run, nil
 		}
 		// One line says what happened: not the general "no knowledge" one.
 		if !listed {
 			addProjectComponent(report, u)
 		}
 		report.Gaps = append(report.Gaps, scanreport.NewGap(u.Component, nil, scanreport.GapProjectCheckNoCurrent, u.Component, u.target))
-		return true, nil
+		run.named = true
+		return run, nil
 	}
 	if len(rules) == 0 {
-		return false, nil
+		return run, nil
 	}
+	run.named = true
 	descriptions, err := projectcheck.EmbeddedRuleDescriptions()
 	if err != nil {
-		return false, ErrIntegrity
+		return run, ErrIntegrity
 	}
+	// only is the gap that says what ran, worded once the rules are through.
+	only := -1
 	if !listed {
 		addProjectComponent(report, u)
+		only = len(report.Gaps)
 		report.Gaps = append(report.Gaps, scanreport.NewGap(u.Component, nil, scanreport.GapProjectChecksOnly, u.Component, spanOf(u)))
 		addSetAsideOrderLimit(report, u)
 	}
@@ -137,8 +207,9 @@ func runProjectChecks(report *scanreport.Report, manifests intake.Workspace, u U
 		for _, reading := range readings {
 			checked, err := evaluateProjectRule(u.Component, rule.RuleID, reading.input, now)
 			if err != nil {
-				return false, err
+				return run, err
 			}
+			run.evaluated = true
 			if !packNoted {
 				packNoted = true
 				report.Notes = append(report.Notes, scanreport.Text(scanreport.NoteProjectCheckPack, u.Component, checked.KnowledgePackDigest))
@@ -151,11 +222,15 @@ func runProjectChecks(report *scanreport.Report, manifests intake.Workspace, u U
 				decided = true
 				switch {
 				case claim.Status == "BLOCKED" && !policy.Admits(claim.EvidenceBasis):
+					if !slices.Contains(run.excluded, rule.RuleID) {
+						run.excluded = append(run.excluded, rule.RuleID)
+					}
 					report.Gaps = append(report.Gaps, scanreport.NewGap(u.Component, nil, scanreport.GapRuleTrustPolicy, rule.RuleID, constraintengine.EffectiveBasis(claim.EvidenceBasis)))
 				case claim.Status == "BLOCKED":
 					if finding == nil {
 						report.Findings = append(report.Findings, projectFinding(u, claim, descriptions[rule.RuleID]))
 						finding = &report.Findings[len(report.Findings)-1]
+						run.blocked = append(run.blocked, rule.RuleID)
 					}
 					for _, location := range reading.locations {
 						if !slices.Contains(finding.Locations, location) {
@@ -187,7 +262,10 @@ func runProjectChecks(report *scanreport.Report, manifests intake.Workspace, u U
 		}
 		report.Gaps = append(report.Gaps, scanreport.NewGap(u.Component, nil, scanreport.GapProjectCheckOpen, names, key.reason, key.command))
 	}
-	return true, nil
+	if only >= 0 && !run.evaluated {
+		report.Gaps[only] = scanreport.NewGap(u.Component, nil, scanreport.GapProjectChecksNotRun, u.Component, spanOf(u))
+	}
+	return run, nil
 }
 
 // addProjectComponent puts a component that only a project check knows in the
@@ -302,25 +380,57 @@ func readProjectFacts(manifests intake.Workspace, u UnknownComponent, rule strin
 }
 
 // rendered reports that nothing in the input says the manifests are not what
-// is applied: no kustomization, no chart, no document left unread for its
-// template syntax, no template action that may write YAML and no read document
-// whose text may still be substituted. A document that was not read may
-// override what was read.
+// is applied: no kustomization and no chart, read or not; no entry left unread
+// that may override or repeat what was read (template syntax, a link, a special
+// file, a list that is not flattened); no template action that may write YAML;
+// no deployer object that patches what it applies; and no read document whose
+// text may still be substituted.
 func rendered(manifests intake.Workspace) bool {
 	if len(manifests.Auxiliary) > 0 || manifests.MayWrite {
 		return false
 	}
 	for _, omission := range manifests.Omissions {
-		if omission.OpenAction || omission.Reason == intake.ReasonUnparseable || omission.Reason == intake.ReasonTemplated {
+		if omission.OpenAction || intake.AuxiliaryName(omission.Source.Display) || slices.Contains(holdingReasons, omission.Reason) {
 			return false
 		}
 	}
 	for _, document := range manifests.Documents {
-		if strings.HasPrefix(document.APIVersion, "kustomize.config.k8s.io/") || maySubstitute(document) {
+		if strings.HasPrefix(document.APIVersion, "kustomize.config.k8s.io/") || carriesPatches(document) || maySubstitute(document) {
 			return false
 		}
 	}
 	return true
+}
+
+// holdingReasons are the reasons of an entry left unread that may override what
+// was read, or hide a second copy of an object.
+var holdingReasons = []intake.Reason{
+	intake.ReasonTemplated, intake.ReasonUnparseable, intake.ReasonSymlinkNotFollowed,
+	intake.ReasonNotRegularFile, intake.ReasonNestedList, intake.ReasonListShape,
+}
+
+// carriesPatches reports a Flux Kustomization or an Argo CD Application that
+// patches, with kustomize, what it applies.
+func carriesPatches(document intake.Document) bool {
+	spec, _ := document.Value["spec"].(map[string]any)
+	switch {
+	case document.Kind == "Kustomization" && strings.HasPrefix(document.APIVersion, "kustomize.toolkit.fluxcd.io/"):
+		for _, field := range []string{"patches", "patchesStrategicMerge", "patchesJson6902"} {
+			if _, set := spec[field]; set {
+				return true
+			}
+		}
+	case document.Kind == "Application" && strings.HasPrefix(document.APIVersion, "argoproj.io/"):
+		sources, _ := spec["sources"].([]any)
+		for _, item := range append([]any{spec["source"]}, sources...) {
+			source, _ := item.(map[string]any)
+			kustomize, _ := source["kustomize"].(map[string]any)
+			if _, set := kustomize["patches"]; set {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // maySubstitute reports a read document that still holds syntax something may
