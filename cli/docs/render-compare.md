@@ -54,8 +54,10 @@ prufyx compare --old now/ --new next/ --plain-files \
 
 `--old`, `--old-again` and `--new` each take a file or a folder. Of a folder the
 `*.yaml`, `*.yml` and `*.json` files are read; any other entry leaves the checks
-over that side not done. A file that is writable by group or others is refused
-(`chmod go-w FILE`).
+over that side not done, except a file that cannot hold an object (README,
+LICENSE, CHANGELOG, an ignore file, a markdown or image file) and the `.git`
+folder, which are only skipped. A file that is writable by group or others is
+refused (`chmod go-w FILE`).
 
 ## What you declare
 
@@ -141,9 +143,10 @@ built-in workloads, the `version`, `chart`, `helm.sh/chart` and
 `app.kubernetes.io/version` labels of objects, and `checksum/` annotations) and
 nothing was left unseen. Anything else is counted as "other changes in N
 objects", a changed selector among them. "only" is also not said when a document
-was not read, a side holds a Secret (its data is not read), a tag that can move
-is written the same way on both sides, an object is written twice or has no
-name, or `--renders-include-crds` is not given.
+was not read, the data of a Secret differs between the two sides or cannot be
+compared (one written the same way on both sides does not count), a tag that
+can move is written the same way on both sides, an object is written twice or
+has no name, or `--renders-include-crds` is not given.
 
 Under "Changed" the report names, for each of those objects, the fields that
 differ (of a container: `ports`, the probes, `env`, `securityContext`,
