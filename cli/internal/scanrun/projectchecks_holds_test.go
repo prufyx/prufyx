@@ -111,7 +111,16 @@ func TestScanProjectCheckHoldsBesideDeployerPatches(t *testing.T) {
 	}
 	const patch = "patches:\n- target: {kind: ConfigMap, name: grafana}\n  patch: \"- {op: remove, path: /data}\"\n"
 	at := func(n int) string { return indent(patch, n) }
+	release := func(spec string) string {
+		return "apiVersion: helm.toolkit.fluxcd.io/v2\nkind: HelmRelease\nmetadata: {name: grafana, namespace: monitoring}\nspec:\n  interval: 5m\n" + spec
+	}
+	post := func(kustomize string) string { return "  postRenderers:\n  - kustomize:\n" + kustomize }
 	for name, beside := range map[string]string{
+		"helm release patches":         release(post(at(6))),
+		"helm release strategic merge": release(post("      patchesStrategicMerge:\n      - {kind: ConfigMap}\n")),
+		"helm release json 6902":       release(post("      patchesJson6902:\n      - {target: {kind: ConfigMap, name: grafana}, patch: []}\n")),
+		"helm release second renderer": release("  postRenderers:\n  - kustomize: {images: []}\n  - kustomize:\n" + at(6)),
+
 		"flux patches":               flux(at(2)),
 		"flux strategic merge":       flux("  patchesStrategicMerge:\n  - {kind: ConfigMap}\n"),
 		"argo source patches":        argo("  source:\n    path: apps\n    kustomize:\n" + at(6)),
@@ -125,6 +134,9 @@ func TestScanProjectCheckHoldsBesideDeployerPatches(t *testing.T) {
 		"flux without patches": flux("  prune: true\n"),
 		"argo without patches": argo("  source:\n    path: apps\n    kustomize: {namePrefix: a-}\n"),
 		"argo without source":  argo("  project: default\n"),
+
+		"helm release without post renderers": release("  values: {replicas: 2}\n"),
+		"helm release without patches":        release(post("      images:\n      - {name: grafana/grafana, newTag: 11.0.0}\n")),
 	} {
 		t.Run(name, func(t *testing.T) {
 			requireBlocked(t, projectScan(t, map[string]string{"a.yaml": bundle, "b.yaml": beside}, grafanaUpgrade...), grafanaBlockRule)

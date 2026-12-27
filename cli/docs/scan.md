@@ -224,8 +224,10 @@ YAML that is not read: pass rendered manifests. A kustomization or `Chart.yaml`
 counts whether or not it could be read. So do a symlink, a special file with a
 manifest extension, a list inside a list, and a list that cannot be flattened,
 each of which may hide a second copy of an object; and a Flux `Kustomization`
-with `spec.patches` (or `patchesStrategicMerge`, `patchesJson6902`) or an Argo CD
-`Application` with `kustomize.patches` under `source` or `sources`. That is any `{{` in a document
+with `spec.patches` (or `patchesStrategicMerge`, `patchesJson6902`), a Flux
+`HelmRelease` with any of these three fields under
+`spec.postRenderers[].kustomize`, or an Argo CD `Application` with
+`kustomize.patches` under `source` or `sources`. That is any `{{` in a document
 that is left out or in a value that is not read as a string; in a comment, any
 action but a single word, `.Release.Name`, `.Release.Namespace`, `.Chart.Name`
 or `.Chart.Version`; and in a document that is read, any action but a name with

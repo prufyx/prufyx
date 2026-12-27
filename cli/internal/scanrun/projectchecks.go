@@ -409,11 +409,22 @@ var holdingReasons = []intake.Reason{
 	intake.ReasonNotRegularFile, intake.ReasonNestedList, intake.ReasonListShape,
 }
 
-// carriesPatches reports a Flux Kustomization or an Argo CD Application that
-// patches, with kustomize, what it applies.
+// carriesPatches reports a Flux Kustomization, a Flux HelmRelease or an Argo CD
+// Application that patches, with kustomize, what it applies.
 func carriesPatches(document intake.Document) bool {
 	spec, _ := document.Value["spec"].(map[string]any)
 	switch {
+	case document.Kind == "HelmRelease" && strings.HasPrefix(document.APIVersion, "helm.toolkit.fluxcd.io/"):
+		renderers, _ := spec["postRenderers"].([]any)
+		for _, item := range renderers {
+			renderer, _ := item.(map[string]any)
+			kustomize, _ := renderer["kustomize"].(map[string]any)
+			for _, field := range []string{"patches", "patchesStrategicMerge", "patchesJson6902"} {
+				if _, set := kustomize[field]; set {
+					return true
+				}
+			}
+		}
 	case document.Kind == "Kustomization" && strings.HasPrefix(document.APIVersion, "kustomize.toolkit.fluxcd.io/"):
 		for _, field := range []string{"patches", "patchesStrategicMerge", "patchesJson6902"} {
 			if _, set := spec[field]; set {
