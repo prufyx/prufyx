@@ -153,9 +153,10 @@ func TestTurnFilesThatAreNoInputHoldNothing(t *testing.T) {
 }
 
 // TestTurnJinjaActionInCommentHoldsTheBlock: lines of arguments that stand
-// inside a comment with an action of Jinja may be dropped by a renderer, as
-// with an action of Go: the document is read in part and the flag does not
-// block. A Jinja comment is no action: the flag still blocks.
+// inside a comment with a mark of a template, an action of Go or a statement or
+// a comment of Jinja, may be dropped by a renderer: the document is read in
+// part and the flag does not block. A plain comment holds nothing: the flag
+// still blocks.
 func TestTurnJinjaActionInCommentHoldsTheBlock(t *testing.T) {
 	t.Parallel()
 	const argsLine = "    args: [\"--insecure-port=8080\"]\n"
@@ -164,9 +165,14 @@ func TestTurnJinjaActionInCommentHoldsTheBlock(t *testing.T) {
 		pod := layoutServerHead + "    # {% if legacy_port %}\n" + argsLine + "    # {% endif %}\n"
 		wantUnknownNaming(t, turnScan(t, map[string]string{"pod.yaml": pod}, "1.23.17", "1.24.0", "official_upstream"), "pod.yaml", "--insecure-port")
 	})
-	t.Run("control, a Jinja comment", func(t *testing.T) {
+	t.Run("a comment of Jinja", func(t *testing.T) {
 		t.Parallel()
 		pod := layoutServerHead + "    # {# legacy port #}\n" + argsLine
+		wantUnknownNaming(t, turnScan(t, map[string]string{"pod.yaml": pod}, "1.23.17", "1.24.0", "official_upstream"), "pod.yaml", "--insecure-port")
+	})
+	t.Run("control, a plain comment", func(t *testing.T) {
+		t.Parallel()
+		pod := layoutServerHead + "    # legacy port 8080\n" + argsLine
 		wantOneBlock(t, turnScan(t, map[string]string{"pod.yaml": pod}, "1.23.17", "1.24.0", "official_upstream"))
 	})
 }

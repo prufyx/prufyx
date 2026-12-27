@@ -134,13 +134,12 @@ func TestLayoutContainerUnderCommentCondition(t *testing.T) {
 	wantUnknownNaming(t, result, "pod.yaml")
 }
 
-// A comment with no template control action changes nothing.
+// A comment with no mark of a template changes nothing.
 func TestLayoutPlainCommentControl(t *testing.T) {
 	t.Parallel()
 	for name, comment := range map[string]string{
-		"none":    "",
-		"words":   "# if the legacy server is needed\n",
-		"a value": "# {{ .Values.legacy }}\n",
+		"none":  "",
+		"words": "# if the legacy server is needed\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -148,6 +147,13 @@ func TestLayoutPlainCommentControl(t *testing.T) {
 			wantOneBlock(t, result)
 		})
 	}
+	// A variable of a template in a comment is a mark of a template, as it is
+	// in a node file: the document is read in part.
+	t.Run("a value", func(t *testing.T) {
+		t.Parallel()
+		result := layoutScan(t, upstreamLayout(map[string]string{"pod.yaml": layoutWrappedHead + "# {{ .Values.legacy }}\n" + layoutWrappedBody}), portWords)
+		wantUnknownNaming(t, result, "pod.yaml", "--insecure-port")
+	})
 }
 
 // A condition in the comments of one file says nothing about another.
