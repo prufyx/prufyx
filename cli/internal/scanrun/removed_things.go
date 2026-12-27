@@ -285,7 +285,9 @@ func (r *kubernetesRun) removedThingGaps(path *scanreport.Path, from, to string,
 					blocks, use.held = false, unreadCluster
 				}
 			}
-			if use.blockOnly && !blocks {
+			// A gate that only ever blocks, and is held, is still named as held:
+			// nothing that was seen refused leaves the report without a word.
+			if use.blockOnly && !blocks && use.held == "" {
 				continue
 			}
 			if blocks {

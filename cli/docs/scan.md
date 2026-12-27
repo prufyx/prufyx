@@ -674,8 +674,14 @@ rendered at all is not used as evidence:
   not list as a dependency without a `condition`, `tags` or an `alias`;
 - a Helm test hook (`helm.sh/hook: test...`), which only `helm test` applies.
 
-Marks of a template in YAML comments, of any engine, are not seen in a
-document that was read; pass rendered output to be sure. Absence is never concluded from a partial set, so every other
+A mark of a template in a YAML comment is not seen in a document that was
+read; pass rendered output to be sure. A mark is what can add, remove or
+repeat lines when a renderer runs: an action, a block or a section of an
+engine of templates (Go and Helm, Mustache, Handlebars, Jinja, ERB, a
+directive of Terraform). A shell variable, `$VAR` or `${VAR}`, is no mark: it
+fills in a value and cannot switch lines on or off; where it stands as the
+value of a key the scan reads, the gap that names the key applies.
+Absence is never concluded from a partial set, so every other
 removed-API fact stays undecided, a rule that also depends on what the
 unreadable documents contain stays undecided, the unreadable documents are
 listed as omitted with their gap, and the answer is never a pass. This is the
@@ -772,7 +778,8 @@ carry such settings. A file whose text holds a mark of a template anywhere, a
 comment included, is not read whole either: it is taken to carry such
 settings, a gap names it, and the exit stays `11` under `--fail-on blocked`.
 
-A block is also left out, and the gap says why, when the document of the object
+A block is also left out, and the gap says why (for a feature gate the
+component was seen to refuse as for an option), when the document of the object
 holds a mark of a template anywhere, a comment included, by one rule for the
 marks of Go, Jinja, ERB, Terraform, Mustache and Handlebars (in a file of
 several documents only the document with the mark, and only for the removed
@@ -947,14 +954,14 @@ several documents or an empty document first (k3s reads one document), a
 symlink, a special file, a file with `.yaml` or `.yml` inside another name, a
 file whose name ends in `.j2`, `.jinja`, `.jinja2`, `.tmpl`, `.tpl`, `.gotmpl`,
 `.tftpl`, `.erb`, `.ctmpl`, `.envsubst`, `.mustache`, `.template`, `.hbs`,
-`.liquid` or `.njk`, a file with `{{`, `}}`, `{%`, `%}`, `${`, `<%` or `%>`
-after a `#` on a line, a file with `{%`, `<%`, `%{`, `{#`, `#}`, a Go template
-comment (`{{/*`), a Mustache section tag (`{{#`, `{{^`, `{{/`), a Mustache or
-Handlebars comment (`{{!`), any of these tags with Handlebars whitespace
-control (`{{~#`, `{{~^`, `{{~/`, `{{~!`) or a `{{` `if`,
-`range`, `with`, `define`, `block`, `else` or `end` action anywhere (neither
-when every document of the file names an `apiVersion` or `kind`), or a hidden
-directory. Such an entry need not belong to k3s: a chart template, or a file of
+`.liquid` or `.njk`, a file with `{{`, `}}`, `{%`, `%}`, `<%` or `%>` after a
+`#` on a line (a shell variable in a comment is no mark), a file with `{%`,
+`<%`, `%{`, `{#`, `#}`, a Go template comment (`{{/*`), a Mustache section tag
+(`{{#`, `{{^`, `{{/`), a Mustache or Handlebars comment (`{{!`), any of these
+tags with Handlebars whitespace control (`{{~#`, `{{~^`, `{{~/`, `{{~!`) or a
+`{{` `if`, `range`, `with`, `define`, `block`, `else` or `end` action anywhere
+(neither when every document of the file names an `apiVersion` or `kind`), or
+a hidden directory. Such an entry need not belong to k3s: a chart template, or
 values that carries these keys, in the same input does this too. The hidden
 directories `.git`, `.github`, `.gitlab`, `.circleci`, `.vscode` and `.idea`
 belong to other tools and do not do this; files with other names do not

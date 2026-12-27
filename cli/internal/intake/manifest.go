@@ -301,17 +301,19 @@ func decodeFile(display string, raw []byte, bounds decodeOptions) (Workspace, er
 	return workspace, nil
 }
 
-// renderMarkRE is the one predicate of a mark of a template. In a text,
-// comments included, it matches a Jinja statement or comment mark, an ERB
-// mark, a Terraform template directive mark, a Go template action or comment,
-// a Mustache or Handlebars section or comment tag, each with or without its
-// trim markers, and any such mark or a variable after a "#" on a line, which
-// a comment of a node file may render to. A "#" inside a quoted string counts
-// too. It never spans lines. One rule in three places: the whole text of a
-// node file and of a file searched as text, and each document of a manifest
-// (documentsMarked). templateActionRE alone still counts the actions a text
-// leaves open.
-var renderMarkRE = regexp.MustCompile(`#[^\n]*(\{\{|\}\}|\{%|%\}|\$\{|<%|%>)|\{%|<%|%\{|\{#|#\}|\{\{[-~]?\s*(/\*|[#^/!]|(if|range|with|define|block|else|end)\b)`)
+// renderMarkRE is the one predicate of a mark of a template: what can add,
+// remove or repeat lines when a renderer runs. In a text, comments included,
+// it matches a Jinja statement or comment mark, an ERB mark, a Terraform
+// template directive mark, a Go template action or comment, a Mustache or
+// Handlebars section or comment tag, each with or without its trim markers,
+// and any of {{, }}, {%, %}, <% or %> after a "#" on a line, which a comment
+// of a node file may render to. A "#" inside a quoted string counts too. A
+// shell variable, $VAR or ${VAR}, is no mark: it fills in a value and cannot
+// switch lines on or off. The predicate never spans lines. One rule in three
+// places: the whole text of a node file and of a file searched as text, and
+// each document of a manifest (documentsMarked). templateActionRE alone still
+// counts the actions a text leaves open.
+var renderMarkRE = regexp.MustCompile(`#[^\n]*(\{\{|\}\}|\{%|%\}|<%|%>)|\{%|<%|%\{|\{#|#\}|\{\{[-~]?\s*(/\*|[#^/!]|(if|range|with|define|block|else|end)\b)`)
 
 // documentMarkerRE matches a line that starts a document (---) or ends one
 // (...): inside a document every such line is indented.

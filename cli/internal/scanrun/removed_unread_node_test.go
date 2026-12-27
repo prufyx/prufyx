@@ -98,7 +98,6 @@ func TestK3sSkippedEntriesHoldTheBlock(t *testing.T) {
 		"mustache":                {"config.yaml": unreadPort, "b.mustache": other},
 		"a condition in comments": {"config.yaml": "# {{ if .Old }}\n" + unreadPort + "# {{ end }}\n"},
 		"a jinja comment":         {"config.yaml": "# {% if old %}\n" + unreadPort + "# {% endif %}\n"},
-		"a variable in a comment": {"config.yaml": unreadPort, "b.yaml": "token: x # ${ARGS}\n"},
 		"comments only":           {"config.yaml": unreadPort, "b.yaml": "# {{ .Config }}\n"},
 		"a terraform comment":     {"config.yaml": "# %{ if before_124 }\n" + unreadPort + "# %{ endif }\n"},
 		// Folded by YAML into the value before them.
@@ -135,6 +134,7 @@ func TestK3sSkippedEntriesHoldTheBlock(t *testing.T) {
 		"one start marker":       {"config.yaml": "---\n" + unreadPort},
 		"a plain comment":        {"config.yaml": "# the {old} port\n" + unreadPort},
 		"a variable in a value":  {"config.yaml": unreadPort, "b.yaml": "token: \"{{ .Token }}\"\n"},
+		"a shell variable":       {"config.yaml": unreadPort, "b.yaml": "token: x # ${ARGS}\n"},
 		"marks in a manifest":    {"config.yaml": unreadPort, "b.yaml": "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: a}\ndata: {t: \"{% if x %}{# y #}\"}\n"},
 		"a commented manifest":   {"config.yaml": unreadPort, "b.yaml": "# {{ .X }}\napiVersion: v1\nkind: ConfigMap\nmetadata: {name: a}\n"},
 		"other names":            {"config.yaml": unreadPort, "Makefile": "x\n", "main.tf": "x\n"},

@@ -48,7 +48,8 @@ func TestUnreadNodes(t *testing.T) {
 		"r.hbs":      "x\n",
 		"r.liquid":   "x\n",
 		"r.njk":      "x\n",
-		// Template marks in comments of a file that may be a node file.
+		// Template marks in comments of a file that may be a node file. A shell
+		// variable in a comment is no mark: s3.yaml is read.
 		"s1.yaml": "# {{ if .X }}\nkubelet-arg: [v=2]\n# {{ end }}\n",
 		"s2.yaml": "kubelet-arg: [v=2] # {% if x %}\n",
 		"s3.yaml": "# ${ARGS}\ntoken: x\n",
@@ -86,7 +87,7 @@ func TestUnreadNodes(t *testing.T) {
 	want := []string{".k3s", "a.yaml", "b.yaml", "c.yaml", "d.yaml", "e.yaml", "f.yaml.j2", "g.yml.enc",
 		"j.yaml", "k.yaml", "l.j2", "link", "m.jinja", "n.jinja2", "o.TMPL", "p.tpl", "q.gotmpl",
 		"r.ctmpl", "r.envsubst", "r.erb", "r.hbs", "r.liquid", "r.mustache", "r.njk", "r.template", "r.tftpl",
-		"s1.yaml", "s2.yaml", "s3.yaml", "s4.yaml", "s5.yaml", "t2.yaml"}
+		"s1.yaml", "s2.yaml", "s4.yaml", "s5.yaml", "t2.yaml"}
 	slices.Sort(got)
 	slices.Sort(want)
 	if !slices.Equal(got, want) {
