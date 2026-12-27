@@ -108,8 +108,11 @@ func onboardingDryRuns(ctx context.Context, opts Options, st *onboardingState, r
 		if err != nil {
 			return fmt.Sprintf("O6: %s: %s", logSafe(p.Slug), logSafe(err.Error()))
 		}
-		used, err := onboardingDryRun(ctx, opts.Source, opts.Concurrency, target, index, rows[p.Slug], p, opts.Now)
+		used, newer, err := onboardingDryRun(ctx, opts.Source, opts.Concurrency, target, index, rows[p.Slug], p, opts.Now, opts.pairRule())
 		res.restRequests[p.Slug] = used
+		if newer != nil {
+			res.grace = append(res.grace, signedPairGraceUse(p.Slug, p.Proof.Pair, *newer))
+		}
 		if err != nil {
 			return fmt.Sprintf("O6: %s: %s", logSafe(p.Slug), err.Error())
 		}

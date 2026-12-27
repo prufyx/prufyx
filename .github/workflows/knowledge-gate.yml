@@ -402,6 +402,15 @@ jobs:
             fi
           fi
           # base-is-tip:end
+          # A project may release again after an onboarding batch was signed.
+          # On a pull request only, the dry run of a new project also accepts
+          # the signed release pair while one newer pair exists; the report
+          # and an alarm say the newer pair was not checked.
+          # signed-pair-grace:begin
+          if [ "${GITHUB_EVENT_NAME}" = "pull_request_target" ]; then
+            args+=(--signed-pair-grace)
+          fi
+          # signed-pair-grace:end
           # The base commit this run judged is always reported, and the report
           # carries it so the merge step can compare it with the tip it merges
           # into. A content-bound approval is admitted only with one (and only

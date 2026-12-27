@@ -180,7 +180,7 @@ func scanOf(t *testing.T, f *onboardingFixture, src *obSource) []OnboardingFindi
 		t.Fatal(err)
 	}
 	repo, _ := extract.ParseRepo(tg.Repo)
-	ex := &newestPairOnly{Extractor: crdversions.New(tg)}
+	ex := &oneChosenPair{Extractor: crdversions.New(tg)}
 	out, err := extract.Run(t.Context(), ex, src, src, extract.Options{Repo: repo, DerivedAt: gateNow})
 	if err != nil || len(out.Manifest.Pairs) != 1 {
 		t.Fatalf("dry run: %v", err)
