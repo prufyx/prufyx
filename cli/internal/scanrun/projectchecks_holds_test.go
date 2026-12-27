@@ -209,7 +209,8 @@ func TestScanCountsAProjectRuleTheTrustPolicyLeavesOut(t *testing.T) {
 	if n := excluded(bundle, grafanaUpgrade...); n != 1 {
 		t.Fatalf("grafana alone leaves out %d rules, want 1", n)
 	}
-	kubernetes := append([]string{"--from", "kubernetes=1.24.17", "--to", "kubernetes=1.30.4"}, declared...)
+	// The declared kubelet lets the reviewed kubelet skew rule apply.
+	kubernetes := append([]string{"--from", "kubernetes=1.27.16", "--to", "kubernetes=1.28.15", "--kubelet-version-min", "1.24.17"}, declared...)
 	bundle += "---\n" + cronjobV1
 	alone := excluded(bundle, kubernetes...)
 	if alone == 0 {
