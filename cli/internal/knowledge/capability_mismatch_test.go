@@ -134,10 +134,11 @@ func futureProjectsTargets(t *testing.T, revision string) map[string][]byte {
 	if err := json.Unmarshal(targets[ConstraintsProjectsIndexTargetPath], &pinned); err != nil {
 		t.Fatal(err)
 	}
-	pinned["baseCapabilityDigest"], err := json.Marshal(base.BaseCapabilityDigest)
+	marked, err := json.Marshal(base.BaseCapabilityDigest)
 	if err != nil {
 		t.Fatal(err)
 	}
+	pinned["baseCapabilityDigest"] = marked
 	if targets[ConstraintsProjectsIndexTargetPath], err = json.Marshal(pinned); err != nil {
 		t.Fatal(err)
 	}

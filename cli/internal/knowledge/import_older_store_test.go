@@ -299,7 +299,7 @@ func newTemplateFixture(t *testing.T, prefix string) *projectsFixture {
 }
 
 var (
-	stagedMu  sync.Mutex
+	stagedMu sync.Mutex
 	stagedBy = map[string]any{}
 )
 
@@ -328,7 +328,8 @@ func stagedTemplate[T any](t *testing.T, key string, build func(*testing.T) *T) 
 func TestStoreTemplateCopiesShareNoFile(t *testing.T) {
 	tpl := lockStoreTemplate(t, "fresh store")
 	want := treeDigest(t, tpl.f.store)
-	rootWant := fileBytes(t, tpl.f.root)
+	// The bootstrap root of a fixture is root.json in its folder.
+	rootWant := fileBytes(t, tpl.f.dir, "root.json")
 	first := tpl.copyTo(t, t.TempDir())
 	second := tpl.copyTo(t, t.TempDir())
 	requireSameTree(t, want, treeDigest(t, second.store))
@@ -355,9 +356,9 @@ func TestStoreTemplateCopiesShareNoFile(t *testing.T) {
 	requireSameTree(t, want, treeDigest(t, tpl.f.store))
 	third := tpl.copyTo(t, t.TempDir())
 	requireSameTree(t, want, treeDigest(t, third.store))
-	for _, kept := range []string{second.root, tpl.f.root, third.root} {
-		if !bytes.Equal(fileBytes(t, kept), rootWant) {
-			t.Fatalf("the root file %s changed", kept)
+	for _, dir := range []string{second.dir, tpl.f.dir, third.dir} {
+		if !bytes.Equal(fileBytes(t, dir, "root.json"), rootWant) {
+			t.Fatalf("the root file in %s changed", dir)
 		}
 	}
 }
