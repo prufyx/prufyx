@@ -185,3 +185,26 @@ func TestScanDeployerGapNamesFiles(t *testing.T) {
 		t.Fatalf("long name: %+v", gaps)
 	}
 }
+
+// TestScanDeployerObjectUnderFailOnBlocked: beside a Kubernetes object the
+// deployer gap is an UNKNOWN like any other under --fail-on blocked (exit 0,
+// which is not a pass); deployer objects alone in the input checked nothing,
+// so the exit stays 11.
+func TestScanDeployerObjectUnderFailOnBlocked(t *testing.T) {
+	knowledge := newKnowledge(t, knowledgeOptions{lines: allLines, policy: "current"})
+	beside := quietScan(t, knowledge, map[string]string{"app.yaml": cronjobV1, "deploy.yaml": fluxRelease}, "--fail-on", "blocked")
+	alone := quietScan(t, knowledge, map[string]string{"deploy.yaml": fluxRelease}, "--fail-on", "blocked")
+	if len(unrenderedGaps(beside.Report)) != 1 || len(unrenderedGaps(alone.Report)) != 1 ||
+		beside.Report.Verdict != scanreport.VerdictUnknown || alone.Report.Verdict != scanreport.VerdictUnknown {
+		t.Fatalf("beside: verdict %s gaps %v; alone: verdict %s gaps %v", beside.Report.Verdict, gapReasons(beside.Report), alone.Report.Verdict, gapReasons(alone.Report))
+	}
+	if code := (Request{FailOn: FailOnBlocked}).ExitCode(beside.Report, beside.Exit); code != scanreport.ExitPass {
+		t.Errorf("beside a Kubernetes object: exit %d under --fail-on blocked, want 0", code)
+	}
+	if !alone.Report.Summary.NothingChecked {
+		t.Errorf("alone: nothingChecked is false, gaps %v", gapReasons(alone.Report))
+	}
+	if code := (Request{FailOn: FailOnBlocked}).ExitCode(alone.Report, alone.Exit); code != scanreport.ExitUnknown {
+		t.Errorf("alone: exit %d under --fail-on blocked, want 11", code)
+	}
+}

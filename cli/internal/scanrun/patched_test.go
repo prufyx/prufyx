@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/prufyx/prufyx/cli/internal/intake"
 	"github.com/prufyx/prufyx/cli/internal/scanreport"
 )
 
@@ -165,5 +166,84 @@ func TestScanUntouchedOldAPIStaysBlocked(t *testing.T) {
 				t.Fatalf("exit %d findings %+v gaps %v", result.Exit, findings, gapReasons(result.Report))
 			}
 		})
+	}
+}
+
+// TestScanPatchThatSelectsNothingDoesNotReach: kustomize selects an object
+// only when its namespace equals the one a target or a patch document states,
+// and reads a label selector only as equalities; a file that a kustomization
+// lists as a resource and as a patch is merged onto itself. Such an object is
+// applied as written, so a removed API version in it still blocks.
+func TestScanPatchThatSelectsNothingDoesNotReach(t *testing.T) {
+	knowledge := newKnowledge(t, knowledgeOptions{lines: allLines, policy: "current"})
+	res := "resources: [cronjob.yaml]\n"
+	patch := func(target string) string { return "patches:\n- path: p.yaml\n  target: " + target + "\n" }
+	labelled := strings.Replace(oldCron, "{name: nightly}", "{name: nightly, labels: {app: web}}", 1)
+	// nsSchedule is a patch document at a served version that states a namespace.
+	nsSchedule := "apiVersion: batch/v1\nkind: CronJob\nmetadata: {name: nightly, namespace: a}\nspec: {suspend: true}\n"
+	for name, c := range map[string]struct {
+		contents map[string]string
+		blocked  string
+	}{
+		"target states a namespace": {map[string]string{"cronjob.yaml": oldCron, "p.yaml": jsonPatch, "kustomization.yaml": res + patch("{kind: CronJob, name: nightly, namespace: a}")}, "cronjob.yaml"},
+		"patch states a namespace":  {map[string]string{"cronjob.yaml": oldCron, "p.yaml": nsSchedule, "kustomization.yaml": res + "patchesStrategicMerge: [p.yaml]\n"}, "cronjob.yaml"},
+		"label notin":               {map[string]string{"cronjob.yaml": labelled, "kustomization.yaml": res + patch("{kind: CronJob, labelSelector: 'app notin (web)'}")}, "cronjob.yaml"},
+		"label in":                  {map[string]string{"cronjob.yaml": labelled, "kustomization.yaml": res + patch("{kind: CronJob, labelSelector: 'app in (a)'}")}, "cronjob.yaml"},
+		"label not set":             {map[string]string{"cronjob.yaml": labelled, "kustomization.yaml": res + patch("{kind: CronJob, labelSelector: '!app'}")}, "cronjob.yaml"},
+		"label set":                 {map[string]string{"cronjob.yaml": oldCron, "kustomization.yaml": res + patch("{kind: CronJob, labelSelector: 'app'}")}, "cronjob.yaml"},
+		"file its own patch":        {map[string]string{"cronjob.yaml": oldCron, "kustomization.yaml": res + "patchesStrategicMerge: [cronjob.yaml]\n"}, "cronjob.yaml"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			result := patchScan(t, knowledge, c.contents)
+			findings := result.Report.Findings
+			if result.Exit != scanreport.ExitBlocked || len(patchedGaps(result.Report)) != 0 || len(findings) != 1 || len(findings[0].Locations) != 1 || findings[0].Locations[0].File != c.blocked {
+				t.Fatalf("exit %d findings %+v gaps %v", result.Exit, findings, gapReasons(result.Report))
+			}
+		})
+	}
+}
+
+// TestPatchTargetStatedNamespaceOrGroupSelectsEqualValue: a namespace or a
+// group that a target states selects only an equal value, and an empty
+// selector selects everything. No reviewed removal is of the core group, so
+// an object of it is checked here and not through a scan.
+func TestPatchTargetStatedNamespaceOrGroupSelectsEqualValue(t *testing.T) {
+	reaches := func(string) bool { return true }
+	core := intake.Document{APIVersion: "v1", Kind: "ConfigMap", Name: "c"}
+	cron := intake.Document{APIVersion: "batch/v1beta1", Kind: "CronJob", Name: "nightly"}
+	namespaced := cron
+	namespaced.Namespace = "a"
+	for _, c := range []struct {
+		name     string
+		target   patchTarget
+		document intake.Document
+		want     bool
+	}{
+		{"stated namespace, object without one", patchTarget{kind: "CronJob", name: "nightly", namespace: "a", reaches: reaches}, cron, false},
+		{"equal namespace", patchTarget{kind: "CronJob", name: "nightly", namespace: "a", reaches: reaches}, namespaced, true},
+		{"no namespace stated", patchTarget{kind: "CronJob", name: "nightly", reaches: reaches}, cron, true},
+		{"stated group, object of the core group", patchTarget{kind: "ConfigMap", name: "c", group: "batch", reaches: reaches}, core, false},
+		{"equal group", patchTarget{kind: "CronJob", name: "nightly", group: "batch", reaches: reaches}, cron, true},
+	} {
+		if got := c.target.selects(c.document); got != c.want {
+			t.Errorf("%s: selects %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// TestScanPatchedObjectHeadline: the first line of a report whose unserved
+// objects are a patch or are patched says to render the manifests, never to
+// migrate them, and the exit stays 11 under --fail-on blocked.
+func TestScanPatchedObjectHeadline(t *testing.T) {
+	knowledge := newKnowledge(t, knowledgeOptions{lines: allLines, policy: "current"})
+	result := patchScan(t, knowledge, map[string]string{"cronjob.yaml": oldCron, "delete.yaml": deletePatch})
+	if result.Exit != scanreport.ExitUnknown || len(patchedGaps(result.Report)) != 1 {
+		t.Fatalf("exit %d gaps %v", result.Exit, gapReasons(result.Report))
+	}
+	if headline := result.Report.Headline; !strings.Contains(headline, "render the manifests") || strings.Contains(headline, "migrate them") {
+		t.Errorf("headline %q", headline)
+	}
+	if code := (Request{FailOn: FailOnBlocked}).ExitCode(result.Report, result.Exit); code != scanreport.ExitUnknown {
+		t.Errorf("--fail-on blocked: exit %d", code)
 	}
 }

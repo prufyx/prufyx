@@ -196,6 +196,33 @@ func TestVerdict(t *testing.T) {
 	}
 }
 
+// TestHeadlinePatchedObject: when every manifest at an unserved API version
+// is a patch or is patched, the first line says to render the manifests, not
+// to migrate an object a patch may delete or rewrite. One applied manifest at
+// such a version keeps the headline that says to migrate.
+func TestHeadlinePatchedObject(t *testing.T) {
+	report := Report{
+		Inventory: []Component{{Name: "kubernetes", Target: "1.30.4", Covered: true}},
+		Paths:     []Path{{Component: "kubernetes", Hops: []Hop{{Index: 1, Status: HopPartial}}}},
+		Gaps:      []Gap{NewGap("kubernetes", nil, GapAPIVersionPatched, 1, `"cronjob.yaml"`)},
+	}
+	Finalize(&report)
+	const patched = "UNKNOWN: a patch or a patched object is at an API version the target does not serve; render the manifests (kustomize build or the like) and scan the output"
+	if report.Verdict != VerdictUnknown || report.Headline != patched {
+		t.Fatalf("verdict %s headline %q", report.Verdict, report.Headline)
+	}
+	report.Gaps = append(report.Gaps, Gap{})
+	Finalize(&report)
+	if report.Headline != patched+" (1 other area was not checked)" {
+		t.Fatal(report.Headline)
+	}
+	report.Gaps = append(report.Gaps, NewGap("kubernetes", nil, GapAPIVersionNotServed, 1, "1.30"))
+	Finalize(&report)
+	if !strings.HasPrefix(report.Headline, "UNKNOWN: manifests use API versions the target does not serve; migrate them before upgrading") {
+		t.Fatal(report.Headline)
+	}
+}
+
 // TestHumanLocations: at most five locations print per finding, then a
 // count; redacted values print as a digest prefix.
 func TestHumanLocations(t *testing.T) {
