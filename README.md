@@ -23,8 +23,9 @@ basis except `lead`; `--require-basis reviewed` keeps only rules with the mark
 reviewed). Prufyx evaluates locally and offline, uploads nothing, and a
 deterministic engine computes every verdict: no model runs on your machine. The
 form `compare --before DIR --after DIR` is not offline: it runs `helm` and
-`kustomize` (or `kubectl kustomize`) from your PATH, and `helm` downloads the chart. When the
-evidence does not decide the question, the answer is `UNKNOWN`, not a guess.
+`kustomize` (or `kubectl kustomize`) from your PATH, and `helm` downloads the
+chart. When the evidence does not decide the question, the answer is `UNKNOWN`,
+not a guess.
 
 > **Status: public beta (pre-release), `v0.1.0-beta.4`.** Published builds are
 > on the [releases page](https://github.com/prufyx/prufyx/releases). The binary

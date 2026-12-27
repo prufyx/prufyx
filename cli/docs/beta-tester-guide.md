@@ -125,9 +125,10 @@ Notes from the help text:
 - Add `--strict-exit` in CI: a scoped `PASS` then exits `14`, not `0`.
 - `prufyx prepare cncf --project SLUG --input FILE --from X --to Y` builds a
   check input from the project's own configuration file; `--format input` writes
-  the prepared input. The community projects (every project of the project
-  registry: airflow, argo-workflows, ceph, fluent-bit, grafana, kibana, loki,
-  mariadb, mariadb-operator, opensearch) use `prepare project` and `check project`.
+  the prepared input. The community projects (the project registry holds the
+  list; for example airflow, argo-workflows, ceph, fluent-bit, grafana, kibana,
+  loki, mariadb, mariadb-operator, opensearch) use `prepare project` and
+  `check project`.
 - Several checks in one go: `prufyx check batch --plan plan.json --root DIR
   --now RFC3339`. The plan file format is in [batch checks](batch-checks.md).
   The batch plan file is not the same thing as `prufyx plan` (section 4).
@@ -345,10 +346,10 @@ expired rule, a missing declaration. Read the reason lines. Full tables:
   this build cannot evaluate with the gap `PROJECT_NOT_IN_KNOWLEDGE` instead
   of failing.
 - Patch-only upgrades within one release line are not evaluated for removals.
-- Prufyx infers what you did not declare only as `scan` reads the current
-  version of a project from the labels of its workloads when none is declared
-  (it says so in the notes), and does not prove migration completion, runtime
-  compatibility, availability, data safety or security.
+- Prufyx infers what you did not declare as `scan` reads the current version of
+  a project from the labels of its workloads when none is declared (it says so
+  in the notes), and does not prove migration completion, runtime compatibility,
+  availability, data safety or security.
 - Of the `prufyx` commands only `assess` touches a cluster, and only if you run
   it, read-only through kubectl. The separate program `prufyx-collector` reads
   one too, also only if you run it.
