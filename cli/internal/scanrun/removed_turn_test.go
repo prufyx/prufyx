@@ -111,19 +111,21 @@ func TestTurnNixFileIsNamed(t *testing.T) {
 
 // TestTurnTemplatedNodeValueIsNamed: a value of a node file that is a template
 // is not read; a gap names the key and the file, and the answer stays UNKNOWN
-// with exit 11, also under --fail-on blocked.
+// with exit 11, also under --fail-on blocked. A shell variable in the value is
+// such a value too: the rule of values does not change.
 func TestTurnTemplatedNodeValueIsNamed(t *testing.T) {
 	t.Parallel()
-	input := map[string]string{
-		"k3s/config.yaml": "kubelet-arg:\n  - \"container-runtime={{ runtime }}\"\n",
-		"cm.yaml":         otherObject,
-	}
-	for name, extra := range map[string][]string{"default": nil, "fail-on blocked": {"--fail-on", "blocked"}} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			result := turnScan(t, input, "1.26.15", "1.27.16", "k3s", extra...)
-			wantUnknownNaming(t, result, "configuration that is not read", "kubelet-arg", "config.yaml")
-		})
+	for value, input := range map[string]map[string]string{
+		"a Go template":    {"k3s/config.yaml": "kubelet-arg:\n  - \"container-runtime={{ runtime }}\"\n", "cm.yaml": otherObject},
+		"a shell variable": {"k3s/config.yaml": "kubelet-arg:\n  - \"--node-ip=${NODE_IP}\"\n", "cm.yaml": otherObject},
+	} {
+		for mode, extra := range map[string][]string{"default": nil, "fail-on blocked": {"--fail-on", "blocked"}} {
+			t.Run(value+"/"+mode, func(t *testing.T) {
+				t.Parallel()
+				result := turnScan(t, input, "1.26.15", "1.27.16", "k3s", extra...)
+				wantUnknownNaming(t, result, "configuration that is not read", "kubelet-arg", "config.yaml")
+			})
+		}
 	}
 }
 

@@ -31,16 +31,20 @@ var templateMarks = map[string][2]string{
 // TestTemplateMarksInCommentHoldTheBlock: in a manifest, lines of arguments
 // that stand inside a comment with a mark of a template may be dropped or
 // changed by a renderer. The document is read in part for the removed things:
-// the flag does not block, and the gap names the file.
+// the flag does not block, and the gap names the file; the exit stays 11 under
+// --fail-on blocked, since the gap of a held option is of the kind that keeps
+// its exit code.
 func TestTemplateMarksInCommentHoldTheBlock(t *testing.T) {
 	t.Parallel()
 	const args = "    args: [\"--insecure-port=8080\"]\n"
 	for name, mark := range templateMarks {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			pod := layoutServerHead + "    " + mark[0] + "\n" + args + "    " + mark[1] + "\n"
-			wantUnknownNaming(t, turnScan(t, map[string]string{"pod.yaml": pod}, "1.23.17", "1.24.0", "official_upstream"), "pod.yaml", "--insecure-port")
-		})
+		for mode, extra := range map[string][]string{"default": nil, "fail-on blocked": {"--fail-on", "blocked"}} {
+			t.Run(name+"/"+mode, func(t *testing.T) {
+				t.Parallel()
+				pod := layoutServerHead + "    " + mark[0] + "\n" + args + "    " + mark[1] + "\n"
+				wantUnknownNaming(t, turnScan(t, map[string]string{"pod.yaml": pod}, "1.23.17", "1.24.0", "official_upstream", extra...), "pod.yaml", "--insecure-port")
+			})
+		}
 	}
 }
 
@@ -116,6 +120,88 @@ func TestTemplateMarkInScriptIsNamed(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			t.Parallel()
 			wantUnknownNaming(t, turnScan(t, map[string]string{"other.yaml": otherObject, "run.sh": script}, "1.23.17", "1.24.0", "official_upstream", extra...), "run.sh")
+		})
+	}
+}
+
+// TestHeldGateInMarkedDocumentIsNamed: a feature gate that the component was
+// seen to refuse, set in a document that holds a mark of a template in a
+// comment, is not read whole: the answer is UNKNOWN and a gap names the file
+// and the gate as held, in the form a held option takes, also under
+// --fail-on blocked; never 10, never 0. The control: the same Pod without the
+// mark keeps BLOCKED with the finding of the gate.
+func TestHeldGateInMarkedDocumentIsNamed(t *testing.T) {
+	t.Parallel()
+	head := strings.Replace(layoutServerHead, "v1.23.17", "v1.27.16", 1)
+	const gate = "    args: [\"--feature-gates=PodSecurity=true\"]\n"
+	for mode, extra := range map[string][]string{"default": nil, "fail-on blocked": {"--fail-on", "blocked"}} {
+		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
+			pod := head + "    # <% if legacy %>\n" + gate + "    # <% end %>\n"
+			wantUnknownNaming(t, turnScan(t, map[string]string{"pod.yaml": pod}, "1.27.16", "1.28.0", "official_upstream", extra...), "pod.yaml", "PodSecurity", "not blocked")
+		})
+	}
+	t.Run("control, no mark", func(t *testing.T) {
+		t.Parallel()
+		pod := head + "    # the legacy gate\n" + gate
+		wantBlock(t, turnScan(t, map[string]string{"pod.yaml": pod}, "1.27.16", "1.28.0", "official_upstream"), "feature-gate.kube-apiserver.PodSecurity")
+	})
+}
+
+// A shell variable in a comment, $VAR or ${VAR}, is no mark of a template: it
+// fills in a value and cannot switch lines on or off. In each of the three
+// places the answer is that of the same input with a plain comment.
+
+// TestShellVariableInScriptCommentHoldsNothing: a script with a removed flag
+// on a real line and a shell variable in its comment does not hold the block
+// of the node file beside it. A flag on a script's line is not read as a
+// finding itself: searched text gives configuration keys only.
+func TestShellVariableInScriptCommentHoldsNothing(t *testing.T) {
+	t.Parallel()
+	for name, comment := range map[string]string{
+		"a shell variable": "# export KUBECONFIG=${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}\n",
+		"a plain comment":  "# export KUBECONFIG=/etc/rancher/k3s/k3s.yaml\n",
+	} {
+		for mode, extra := range map[string][]string{"default": nil, "fail-on blocked": {"--fail-on", "blocked"}} {
+			t.Run(name+"/"+mode, func(t *testing.T) {
+				t.Parallel()
+				script := "#!/bin/sh\n" + comment + "app --insecure-port=0\n"
+				wantBlock(t, turnScan(t, map[string]string{"k3s/config.yaml": unreadPort, "run.sh": script}, "1.23.17", "1.24.17", "k3s", extra...), "flag.kube-apiserver.insecure-port")
+			})
+		}
+	}
+}
+
+// TestShellVariableInNodeFileCommentHoldsNothing: a node file by its name with
+// a removed option on a real line and a shell variable in a comment beside it
+// blocks, as the same file with a plain comment.
+func TestShellVariableInNodeFileCommentHoldsNothing(t *testing.T) {
+	t.Parallel()
+	for name, comment := range map[string]string{
+		"a shell variable": "# export KUBECONFIG=${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}\n",
+		"a plain comment":  "# export KUBECONFIG=/etc/rancher/k3s/k3s.yaml\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			file := comment + "kubelet-arg:\n  - logtostderr=true\n"
+			wantBlock(t, turnScan(t, map[string]string{"k3s/config.yaml": file}, "1.25.16", "1.26.15", "k3s"), "flag.kubelet.logtostderr")
+		})
+	}
+}
+
+// TestShellVariableInManifestCommentHoldsNothing: a document of a manifest
+// with a removed flag on its lines of arguments and a shell variable in a
+// comment beside them blocks, as the same document with a plain comment.
+func TestShellVariableInManifestCommentHoldsNothing(t *testing.T) {
+	t.Parallel()
+	const args = "    args: [\"--insecure-port=8080\"]\n"
+	for name, comment := range map[string]string{
+		"a shell variable": "    # export KUBECONFIG=${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}\n",
+		"a plain comment":  "    # export KUBECONFIG=/etc/rancher/k3s/k3s.yaml\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			wantBlock(t, turnScan(t, map[string]string{"pod.yaml": layoutServerHead + comment + args}, "1.23.17", "1.24.0", "official_upstream"), "flag.kube-apiserver.insecure-port")
 		})
 	}
 }
