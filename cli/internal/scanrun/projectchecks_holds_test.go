@@ -186,7 +186,9 @@ func TestScanCountsAProjectRuleTheTrustPolicyLeavesOut(t *testing.T) {
 	excluded := func(manifest string, extra ...string) int {
 		t.Helper()
 		_, paths := files(t, map[string]string{"a.yaml": manifest})
-		result, err := scan(t, nil, append(append(paths, "--now", projectCheckNow, "--require-basis", "mechanical"), extra...)...)
+		// Only empirical evidence is admitted, so reviewed and mechanical rules
+		// of either component are left out.
+		result, err := scan(t, nil, append(append(paths, "--now", projectCheckNow, "--require-basis", "empirical"), extra...)...)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -201,7 +203,7 @@ func TestScanCountsAProjectRuleTheTrustPolicyLeavesOut(t *testing.T) {
 	}
 	bundle := grafanaBundle(grafanaLegacyINI)
 	// The rule is left out, and the report says so in a gap.
-	requireUnread(t, projectScan(t, map[string]string{"a.yaml": bundle}, append([]string{"--require-basis", "mechanical"}, grafanaUpgrade...)...), "left out by --require-basis")
+	requireUnread(t, projectScan(t, map[string]string{"a.yaml": bundle}, append([]string{"--require-basis", "empirical"}, grafanaUpgrade...)...), "left out by --require-basis")
 	if n := excluded(bundle, grafanaUpgrade...); n != 1 {
 		t.Fatalf("grafana alone leaves out %d rules, want 1", n)
 	}
