@@ -67,6 +67,14 @@ func TestLayoutVariableAsSeparateValue(t *testing.T) {
 	}
 }
 
+// After an option that may be a boolean, the variable may be an option.
+func TestLayoutVariableAfterBoolean(t *testing.T) {
+	t.Parallel()
+	manifest := layoutServerHead + "    args: [\"--profiling\", \"$(EXTRA)\"]\n"
+	result := layoutScan(t, upstreamLayout(map[string]string{"app.yaml": manifest}), portWords)
+	wantUnknownNaming(t, result, "variable", "app.yaml")
+}
+
 // A file that is both kept beside the objects and noted for its text is named
 // once.
 func TestLayoutCarriedFileNamedOnce(t *testing.T) {

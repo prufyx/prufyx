@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -566,8 +567,14 @@ func (o *opener) finish() Workspace {
 	sort.SliceStable(w.UnreadClusters, func(i, j int) bool { return sourceLess(w.UnreadClusters[i], w.UnreadClusters[j]) })
 	digest := sha256.New()
 	readable := 0
-	// The searched files count too: what they carry can change the answer.
-	digests := append(make([]string, 0, len(w.Files)+len(o.searched)), o.searched...)
+	// A searched file that is also a template by its name is noted twice.
+	w.UnreadNodes = slices.Compact(w.UnreadNodes)
+	digests := make([]string, 0, len(w.Files)+len(o.searched))
+	// The searched files count too: what they carry can change the answer. The
+	// mark keeps them apart from the same bytes read as a manifest.
+	for _, d := range o.searched {
+		digests = append(digests, "searched "+d)
+	}
 	for _, file := range w.Files {
 		digests = append(digests, file.Digest)
 		if file.Policy == ModeReadableByOthers {

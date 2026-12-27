@@ -177,8 +177,9 @@ var wholeVariableRE = regexp.MustCompile(`^\$(?:\(([A-Za-z_][A-Za-z0-9_.-]*)\)|\
 
 // variableArguments adds a use for each argument of a component that is a
 // variable: it may become any option. Only its name is written. A $(NAME) after
-// an option written without "=" is that option's value: Kubernetes expands it
-// into one argument. A shell variable may split into several, so it is kept.
+// an option that takes a value, written without "=", is that value: Kubernetes
+// expands it into one argument. After any other option, which may be a boolean,
+// it is kept, as is a shell variable, which may split into several.
 func (c *collector) variableArguments(component string, tokens []string) {
 	if component == "" || component == "kubectl" {
 		return
@@ -196,9 +197,16 @@ func (c *collector) variableArguments(component string, tokens []string) {
 	}
 }
 
-// separateOption reports a long option whose value is the next argument.
+// valueOptions are component options that always take a value. The list is
+// closed: an option that is not on it may be a boolean.
+var valueOptions = []string{"advertise-address", "bind-address", "cluster-cidr", "cluster-name", "config",
+	"etcd-servers", "hostname-override", "kubeconfig", "node-ip", "node-name", "secure-port",
+	"service-cluster-ip-range", "v"}
+
+// separateOption reports an option whose value is the next argument.
 func separateOption(token string) bool {
-	return len(token) > 2 && strings.HasPrefix(token, "--") && !strings.Contains(token, "=")
+	name, found := strings.CutPrefix(token, "--")
+	return found && slices.Contains(valueOptions, name)
 }
 
 // chartValues reports whether a file is the values of a chart in the input: its

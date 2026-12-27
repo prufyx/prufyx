@@ -72,6 +72,22 @@ func TestCarriedSearchBound(t *testing.T) {
 	}
 }
 
+// The same bytes read as a manifest and only searched are not the same input.
+func TestCarriedDigestMarksSearched(t *testing.T) {
+	t.Parallel()
+	digest := func(name string) string {
+		dir := carriedDir(t, map[string]string{"a.yaml": carriedManifest, name: carriedManifest})
+		workspace, err := Open([]string{dir}, Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return workspace.Digest
+	}
+	if digest("b.yaml") == digest("b.sh") {
+		t.Error("a searched file and a manifest give one digest")
+	}
+}
+
 // A searched file is part of the input digest. One the permission policy would
 // refuse in a manifest is held and refuses nothing.
 func TestCarriedSearchIsInput(t *testing.T) {

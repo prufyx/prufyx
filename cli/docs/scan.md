@@ -755,8 +755,8 @@ These layouts are not read. They keep the answer open and never block:
 - the text of a patch: a removed option in it is named;
 - a container of a patch with no image and no command: a removed option in it
   is named, whatever program it is for;
-- an argument that is one variable (a `$(NAME)` that is the value of the option
-  before it is not).
+- an argument that is one variable (a `$(NAME)` after an option that is known
+  to take a value, written without `=`, is that value and is not).
 
 In a directory, the files ending in `.tf`, `.tfvars`, `.hcl`, `.cfg` or `.sh`,
 template files and files named `user-data`, `userdata`, `cloud-config` or
