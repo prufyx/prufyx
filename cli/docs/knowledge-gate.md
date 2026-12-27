@@ -128,10 +128,12 @@ table nor a verification record is checked differently: its advice must be
 exactly what the current extractor renders for the rule's own kind, group and
 target, its replacement must be a version name the rule does not remove, and
 it must cite at least one source, each with a revision and a sha256 content
-digest. The
-replacement version and the storage state are then read from the advice text,
-and nothing compares them with the cited CRD files. A rule with a verification
-record and no entry is refused as incomplete.
+digest; for such a rule the test gives the cited revisions and digests that
+shape check alone. The test then reads the replacement version and the storage
+state from the advice text, and compares neither them nor the cited revisions
+and digests with the CRD files; for a mechanical rule the gate's re-derivation
+does that. A rule with a verification record and no entry is refused as
+incomplete. Any other rule without an entry fails the test for want of a row.
 The shared test vectors are in
 `cli/internal/extract/extractpack/testdata/renewal-remediation-vectors-v1.json`.
 
