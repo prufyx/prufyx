@@ -135,7 +135,7 @@ func TestScanProjectCheckHoldsBesideDeployerPatches(t *testing.T) {
 		"argo without patches": argo("  source:\n    path: apps\n    kustomize: {namePrefix: a-}\n"),
 		"argo without source":  argo("  project: default\n"),
 
-		"helm release without post renderers": release("  values: {replicas: 2}\n"),
+		"helm release without post renderers": strings.Replace(release("  values: {replicas: 2}\n"), "name: grafana", "name: podinfo", 1),
 		"helm release without patches":        release(post("      images:\n      - {name: grafana/grafana, newTag: 11.0.0}\n")),
 	} {
 		t.Run(name, func(t *testing.T) {

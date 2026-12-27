@@ -83,6 +83,10 @@ type Omission struct {
 	// open and close within one value. Such an action can span the other
 	// documents of the same file, so they may not be rendered at all.
 	OpenAction bool
+	// Overrides is set on a NOT_KUBERNETES_SHAPED omission that may still
+	// change what another document says: it holds template or variable syntax,
+	// or removes a setting as a patch does.
+	Overrides bool
 	// Where is set on a TEMPLATED omission: the kind, the field path and the
 	// line of the first template or variable syntax that keeps the document
 	// unread. It holds no value. A map key is written only when it looks like a
@@ -285,6 +289,7 @@ func (w *Workspace) add(source Source, value any, listMetadata any, listAPI, ite
 			omit(ReasonTemplated)
 		} else {
 			omit(ReasonNotKubernetesShaped)
+			w.Omissions[len(w.Omissions)-1].Overrides = templated || removingPatch(object)
 		}
 		w.retainAuxiliary(source, object, api, kind, templated)
 		if source.Item < 0 && HasSOPSMetadata(object) {

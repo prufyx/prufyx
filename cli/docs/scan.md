@@ -241,6 +241,24 @@ written to the report. `airflow`, `ceph`, `fluent-bit`, `kibana`, `mariadb`
 and `opensearch` checks, and the MariaDB Operator prerequisite of 26.6, are not
 read from manifests; the gap names the command.
 
+No project check blocks either beside any of these, read or not:
+
+- a file whose name has `values` as a word (`values.yaml`, `prod-values.yaml`);
+- a template or generator file (`.j2`, `.jinja`, `.jinja2`, `.tpl`, `.tmpl`,
+  `.template`, `.gotmpl`, `.gotemplate`, `.tf`, `.tftpl`, `.envsubst`, `.erb`,
+  `.mustache`, `.hbs`, `.jsonnet`, `.libsonnet`, `.cue`);
+- a document without `apiVersion` and `kind` that holds `${` or `{{`, or whose
+  `data`, `stringData` or `spec` holds a null or `$patch`;
+- Helm values of a Flux `HelmRelease`, an Argo CD `Application` or
+  `ApplicationSet`, or a k3s `HelmChart` or `HelmChartConfig`: values taken
+  from outside the object always count, inline values when the object names the
+  component (`mariadb` for the operator, `workflows` for Argo Workflows).
+
+A `MariaDB` resource with a null or `$patch` under `spec` is not read. Limits,
+which are not seen: a chart release that sets no values, values in a file of
+another name, a patch without `apiVersion` and `kind` that only sets values, a
+`$NAME` variable without braces, and an overlay that is not among the inputs.
+
 The Loki shared-store check reads the `compactor` mapping only. `shared_store`
 or `shared_store_key_prefix` under `storage_config.boltdb_shipper` or
 `storage_config.tsdb_shipper` is named in a gap as a setting that no reviewed

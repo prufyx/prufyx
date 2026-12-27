@@ -373,33 +373,112 @@ func readProjectFacts(manifests intake.Workspace, u UnknownComponent, rule strin
 	default:
 		return nil, []string{unreadNotFed}
 	}
-	if !rendered(manifests) {
+	if !rendered(manifests) || overriddenByValues(manifests, u.Component) {
 		return nil, []string{unreadNotRendered}
 	}
 	return read()
 }
 
 // rendered reports that nothing in the input says the manifests are not what
-// is applied: no kustomization and no chart, read or not; no entry left unread
-// that may override or repeat what was read (template syntax, a link, a special
-// file, a list that is not flattened); no template action that may write YAML;
-// no deployer object that patches what it applies; and no read document whose
-// text may still be substituted.
+// is applied: no kustomization and no chart, read or not; no values file and no
+// template file; no entry left unread that may override or repeat what was read
+// (template or variable syntax, a removing patch, a link, a special file, a
+// list that is not flattened); no template action that may write YAML; no
+// deployer object that patches what it applies; and no read document whose text
+// may still be substituted.
 func rendered(manifests intake.Workspace) bool {
 	if len(manifests.Auxiliary) > 0 || manifests.MayWrite {
 		return false
 	}
 	for _, omission := range manifests.Omissions {
-		if omission.OpenAction || intake.AuxiliaryName(omission.Source.Display) || slices.Contains(holdingReasons, omission.Reason) {
+		if omission.OpenAction || omission.Overrides || overridingName(omission.Source.Display) || slices.Contains(holdingReasons, omission.Reason) {
 			return false
 		}
 	}
 	for _, document := range manifests.Documents {
-		if strings.HasPrefix(document.APIVersion, "kustomize.config.k8s.io/") || carriesPatches(document) || maySubstitute(document) {
+		if overridingName(document.Source.Display) || strings.HasPrefix(document.APIVersion, "kustomize.config.k8s.io/") || carriesPatches(document) || maySubstitute(document) {
 			return false
 		}
 	}
 	return true
+}
+
+// overridingName reports a file name that says the file may change what is
+// applied, whatever was read of it.
+func overridingName(display string) bool {
+	return intake.AuxiliaryName(display) || intake.ValuesName(display) || intake.TemplateName(display)
+}
+
+// overriddenByValues reports a deployer object whose Helm values may override
+// what the component reads. Values taken from elsewhere are not known, so any
+// such object counts; inline values count when the object names the component.
+func overriddenByValues(manifests intake.Workspace, component string) bool {
+	name := component
+	switch component {
+	case projectprepare.ArgoWorkflowsProject:
+		name = "workflows"
+	case projectprepare.MariaDBOperatorProject:
+		name = "mariadb"
+	}
+	for _, document := range manifests.Documents {
+		inline, outside := helmValues(document)
+		if outside || inline && (mentions(document.Name, name) || mentions(document.Value["spec"], name)) {
+			return true
+		}
+	}
+	return false
+}
+
+// helmValues reports whether a Flux HelmRelease, an Argo CD Application or
+// ApplicationSet, or a k3s HelmChart or HelmChartConfig carries Helm values
+// inline, or takes them from outside the object.
+func helmValues(document intake.Document) (inline, outside bool) {
+	spec, _ := document.Value["spec"].(map[string]any)
+	set := func(object map[string]any, fields ...string) bool {
+		return slices.ContainsFunc(fields, func(field string) bool { _, ok := object[field]; return ok })
+	}
+	switch {
+	case document.Kind == "HelmRelease" && strings.HasPrefix(document.APIVersion, "helm.toolkit.fluxcd.io/"):
+		return set(spec, "values"), set(spec, "valuesFrom")
+	case (document.Kind == "HelmChart" || document.Kind == "HelmChartConfig") && strings.HasPrefix(document.APIVersion, "helm.cattle.io/"):
+		return set(spec, "valuesContent", "set"), set(spec, "valuesSecrets")
+	case (document.Kind == "Application" || document.Kind == "ApplicationSet") && strings.HasPrefix(document.APIVersion, "argoproj.io/"):
+		var walk func(any)
+		walk = func(value any) {
+			switch typed := value.(type) {
+			case map[string]any:
+				helm, _ := typed["helm"].(map[string]any)
+				inline = inline || set(helm, "values", "valuesObject", "parameters")
+				outside = outside || set(helm, "valueFiles", "fileParameters")
+				for _, child := range typed {
+					walk(child)
+				}
+			case []any:
+				for _, child := range typed {
+					walk(child)
+				}
+			}
+		}
+		walk(spec)
+	}
+	return inline, outside
+}
+
+// mentions reports whether a key or a string of value holds name, in any case.
+func mentions(value any, name string) bool {
+	switch typed := value.(type) {
+	case string:
+		return strings.Contains(strings.ToLower(typed), name)
+	case map[string]any:
+		for key, child := range typed {
+			if mentions(key, name) || mentions(child, name) {
+				return true
+			}
+		}
+	case []any:
+		return slices.ContainsFunc(typed, func(child any) bool { return mentions(child, name) })
+	}
+	return false
 }
 
 // holdingReasons are the reasons of an entry left unread that may override what
@@ -939,7 +1018,9 @@ func readMariaDBResources(manifests intake.Workspace, u UnknownComponent) (readi
 			continue
 		}
 		raw, err := json.Marshal(document.Value)
-		if err != nil {
+		// A null or a patch directive under spec deletes the field it names.
+		spec, set := document.Value["spec"]
+		if err != nil || set && intake.RemovesSetting(spec) {
 			unread = append(unread, unreadShape)
 			continue
 		}
