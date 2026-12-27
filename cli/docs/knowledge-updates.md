@@ -266,8 +266,10 @@ compiled into the binary (`cli/internal/knowledgepin`). For such a profile,
 
 An empty pin means the profile has no pinned root. Then an explicit
 `--bootstrap-root` and `--bootstrap-root-digest` are required, as described above.
-Only `cncf-projects` is pinned (the pin was set in a reviewed source change); `db verify`,
-`db import`, `scan` and `check` are not affected by pins.
+Only `cncf-projects` is pinned (the pin was set in a reviewed source change); `db verify`
+and `db import` are not affected by pins, while `scan` and `check cncf` check the pin of
+the default store too: a default store of another trust root ends with exit `3` (see the
+tables below).
 
 Two labels do not describe this pin. `trustRootDigest "UNPINNED"` in
 `prufyx version` is the release build-identity placeholder, and
