@@ -5,6 +5,7 @@ package scanrun
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -178,46 +179,43 @@ func TestScanProjectCheckUnrenderedReasonIsWhole(t *testing.T) {
 	requireUnread(t, result, unreadNotRendered)
 }
 
-// A blocker the trust policy leaves out is counted, beside the rules another
-// component leaves out.
+// A blocker the trust policy leaves out is counted, also beside the Kubernetes
+// run, which sets the counts of the report for what it left out itself.
 func TestScanCountsAProjectRuleTheTrustPolicyLeavesOut(t *testing.T) {
 	t.Parallel()
 	// Only mechanical evidence is admitted: the reviewed Grafana rule is left
-	// out, and so are reviewed Kubernetes rules. The path policy and the line
-	// reviews are mechanical, so the Kubernetes upgrade is still planned.
-	knowledge := newKnowledge(t, knowledgeOptions{lines: allLines, policy: "current", recordBasis: "mechanical"})
-	// Kubernetes is covered, so these scans do not go through projectScan.
-	excluded := func(manifest string, extra ...string) int {
+	// out, and so is a lead on the Kubernetes path. The path policy and the
+	// line reviews are mechanical, so the Kubernetes upgrade is still planned.
+	lead := basisRule("kubernetes.synthetic-lead.1-25-0-to-1-26-0", "lead", false)
+	knowledge := newKnowledge(t, knowledgeOptions{lines: allLines, policy: "current", recordBasis: "mechanical", unchecked: true, synthetic: []string{lead}})
+	_, paths := files(t, map[string]string{"a.yaml": grafanaBundle(grafanaLegacyINI) + "---\n" + cronjobV1})
+	policyOf := func(extra ...string) scanreport.TrustPolicy {
 		t.Helper()
-		_, paths := files(t, map[string]string{"a.yaml": manifest})
-		result, err := scan(t, knowledge, append(append(paths, "--now", testNow, "--require-basis", "mechanical"), extra...)...)
+		result, err := scan(t, knowledge, append(append(append([]string{}, paths...), "--now", testNow, "--require-basis", "mechanical"), extra...)...)
 		if err != nil {
 			t.Fatal(err)
 		}
 		checkInvariants(t, result.Report)
-		if result.Report.TrustPolicy == nil {
-			return 0
+		if len(result.Report.Findings) != 0 || result.Report.TrustPolicy == nil {
+			t.Fatalf("findings %v policy %+v", findingIDs(result.Report), result.Report.TrustPolicy)
 		}
-		if len(result.Report.Findings) != 0 {
-			t.Fatalf("findings %v", findingIDs(result.Report))
+		if slices.Contains(extra, "grafana=11.0.0") && !strings.Contains(projectGapText(result.Report), "left out by --require-basis") {
+			t.Fatalf("no gap names the rule left out:\n%s", projectGapText(result.Report))
 		}
-		return result.Report.TrustPolicy.ExcludedRules
+		return *result.Report.TrustPolicy
 	}
-	bundle := grafanaBundle(grafanaLegacyINI)
-	// The rule is left out, and the report says so in a gap.
-	requireUnread(t, projectScan(t, map[string]string{"a.yaml": bundle}, append([]string{"--require-basis", "mechanical"}, grafanaUpgrade...)...), "left out by --require-basis")
-	if n := excluded(bundle, grafanaUpgrade...); n != 1 {
-		t.Fatalf("grafana alone leaves out %d rules, want 1", n)
+	grafana := policyOf(grafanaUpgrade...)
+	if grafana.ExcludedRules != 1 {
+		t.Fatalf("grafana alone: %+v", grafana)
 	}
-	// The declared kubelet lets the reviewed kubelet skew rule apply.
-	kubernetes := append([]string{"--from", "kubernetes=1.27.16", "--to", "kubernetes=1.28.15", "--kubelet-version-min", "1.24.17"}, declared...)
-	bundle += "---\n" + cronjobV1
-	alone := excluded(bundle, kubernetes...)
-	if alone == 0 {
-		t.Fatal("the kubernetes upgrade leaves nothing out, so this test shows nothing")
+	kubernetes := append([]string{"--from", "kubernetes=1.24.17", "--to", "kubernetes=1.30.4"}, declared...)
+	alone := policyOf(kubernetes...)
+	if alone.ExcludedLeadRules != 1 {
+		t.Fatalf("the kubernetes upgrade leaves no lead out, so this test shows nothing: %+v", alone)
 	}
-	if both := excluded(bundle, append(append([]string{}, grafanaUpgrade...), kubernetes...)...); both != alone+1 {
-		t.Fatalf("both leave out %d rules, want %d", both, alone+1)
+	both := policyOf(append(append([]string{}, grafanaUpgrade...), kubernetes...)...)
+	if both.ExcludedRules != alone.ExcludedRules+1 || both.ExcludedLeadRules != 1 {
+		t.Fatalf("both: %+v, kubernetes alone: %+v", both, alone)
 	}
 }
 
