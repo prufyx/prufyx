@@ -185,6 +185,8 @@ func TestScanCountsAProjectRuleTheTrustPolicyLeavesOut(t *testing.T) {
 		return result.Report.TrustPolicy.ExcludedRules
 	}
 	bundle := grafanaBundle(grafanaLegacyINI)
+	// The rule is left out, and the report says so in a gap.
+	requireUnread(t, projectScan(t, map[string]string{"a.yaml": bundle}, append([]string{"--require-basis", "mechanical"}, grafanaUpgrade...)...), "left out by --require-basis")
 	if n := excluded(bundle, grafanaUpgrade...); n != 1 {
 		t.Fatalf("grafana alone leaves out %d rules, want 1", n)
 	}
