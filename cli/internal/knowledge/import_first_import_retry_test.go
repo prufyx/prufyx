@@ -67,9 +67,17 @@ func cutAtRefreshReturned() (importTestHook, *bool) {
 
 var errCutFirstImport = errors.New("cut")
 
-// stagedFirstImport leaves f.store as a stopped first import leaves it and
-// returns the package, the clock of the retry (zero is the real one) and the
-// expected answer of the retry.
+// firstImportTemplate is the store a stopped first import leaves, built once
+// per cut and retry for the whole run, with the package that was cut.
+type firstImportTemplate struct {
+	storeTemplate
+	pkg string
+}
+
+// stagedFirstImport hands out a store as a stopped first import leaves it and
+// returns the package and the expected answer of the retry. The staging is a
+// template built once per cut and retry (buildFirstImportTemplate); the retry
+// itself runs on the copy at the real clock.
 //
 //   - "refresh-returned": the import is cut after the signed metadata was
 //     checked. Mark and clock floor are left.
@@ -78,8 +86,27 @@ var errCutFirstImport = errors.New("cut")
 //   - "end state of the base": the package is expired when it is offered;
 //     the older program left a mark and a clock floor behind and no more, and
 //     the same is staged here.
-func stagedFirstImport(t *testing.T, f *projectsFixture, cut, retry string) (string, func(error) bool) {
+func stagedFirstImport(t *testing.T, cut, retry string) (*projectsFixture, string, func(error) bool) {
 	t.Helper()
+	tpl := stagedTemplate(t, "first import|"+cut+"|"+retry, func(t *testing.T) *firstImportTemplate {
+		return buildFirstImportTemplate(t, cut, retry)
+	})
+	f := tpl.copyTo(t, t.TempDir())
+	if retry == "unsupported" {
+		withBuildVersion(t, "v0.1.0-beta.2")
+		return f, tpl.pkg, func(err error) bool { return errors.Is(err, ErrUnsupportedKnowledge) }
+	}
+	return f, tpl.pkg, func(err error) bool { return errors.Is(err, ErrExpired) && !errors.Is(err, ErrIntegrity) }
+}
+
+// buildFirstImportTemplate stages the cut and the expiry of the retry at one
+// clock, the one of the build: the cut is two hours before it and the role of
+// the retry expires one hour before it, so the margin between the two does not
+// shrink while the run goes on. The package file stays beside the store; every
+// copy is retried at the real clock, long after the role expired.
+func buildFirstImportTemplate(t *testing.T, cut, retry string) *firstImportTemplate {
+	t.Helper()
+	f := newTemplateFixture(t, "first-import-")
 	cutAt := time.Now().UTC().Truncate(time.Second).Add(-2 * time.Hour)
 	var pkg string
 	switch {
@@ -107,7 +134,7 @@ func stagedFirstImport(t *testing.T, f *projectsFixture, cut, retry string) (str
 	if cut == "unfinished directory" {
 		// The same package, finished in another store, shows the directory the
 		// stop left unfinished.
-		copied := &projectsFixture{repo: f.repo, dir: f.dir, store: filepath.Join(t.TempDir(), "copy"), root: f.root}
+		copied := &projectsFixture{repo: f.repo, dir: f.dir, store: filepath.Join(f.dir, "copy"), root: f.root}
 		if done, err := firstImportAt(t, copied, pkg, cutAt, nil); err != nil || done.Status != "IMPORTED" {
 			t.Fatalf("finished import in the copy: %+v err=%v", done, err)
 		}
@@ -145,11 +172,7 @@ func stagedFirstImport(t *testing.T, f *projectsFixture, cut, retry string) (str
 			}
 		}
 	}
-	if retry == "unsupported" {
-		withBuildVersion(t, "v0.1.0-beta.2")
-		return pkg, func(err error) bool { return errors.Is(err, ErrUnsupportedKnowledge) }
-	}
-	return pkg, func(err error) bool { return errors.Is(err, ErrExpired) && !errors.Is(err, ErrIntegrity) }
+	return &firstImportTemplate{storeTemplate: storeTemplate{f: f}, pkg: pkg}
 }
 
 func TestStoppedFirstImportRetriedAfterExpiryDoesNotLockTheStore(t *testing.T) {
@@ -166,8 +189,7 @@ func TestStoppedFirstImportRetriedAfterExpiryDoesNotLockTheStore(t *testing.T) {
 					name += "/twice"
 				}
 				t.Run(name, func(t *testing.T) {
-					f := newProjectsFixture(t)
-					pkg, wantErr := stagedFirstImport(t, f, cut, retry)
+					f, pkg, wantErr := stagedFirstImport(t, cut, retry)
 					floorBefore := clockFloorOf(t, f.store)
 					for i := 0; i < times; i++ {
 						receipt, err := firstImportAt(t, f, pkg, time.Time{}, nil)

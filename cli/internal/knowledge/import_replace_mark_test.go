@@ -124,17 +124,37 @@ func requireNotBelow(t *testing.T, floor, got trustState) {
 	}
 }
 
-// floorStore builds a store holding a mark of a stopped import (package B,
-// all roles at version 6, root at version 2 when role is "root"):
+// floorStore hands out a copy of a store holding a mark of a stopped import
+// (package B, all roles at version 6, root at version 2 when role is "root"):
 //   - "accepted": the stop was right after B's trust state was accepted; the
 //     current state is the one before (version 4);
 //   - "current": B was imported; the stop is an import of another package
 //     (version 8) right after its metadata was refreshed; nothing accepted.
 //
-// It returns the digest of the floor state.
+// The store is built once per kind and shape (root rotated or not) for the
+// whole run (buildFloorStore); the role matters only for that shape. It
+// returns the digest of the floor state.
 func floorStore(t *testing.T, kind, role string) (*projectsFixture, string) {
 	t.Helper()
-	f := newProjectsFixture(t)
+	shape := "plain"
+	if role == "root" {
+		shape = "root"
+	}
+	tpl := stagedTemplate(t, "floor|"+kind+"|"+shape, func(t *testing.T) *floorStoreTemplate {
+		return buildFloorStore(t, kind, role)
+	})
+	return tpl.copyTo(t, t.TempDir()), tpl.floor
+}
+
+type floorStoreTemplate struct {
+	storeTemplate
+	floor string // the digest of the floor state
+}
+
+// buildFloorStore is the store floorStore hands out copies of.
+func buildFloorStore(t *testing.T, kind, role string) *floorStoreTemplate {
+	t.Helper()
+	f := newTemplateFixture(t, "floor-store-")
 	if _, err := f.importPackage(versioned(t, f, 4, 4, 4, "4", nil)); err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +170,7 @@ func floorStore(t *testing.T, kind, role string) (*projectsFixture, string) {
 		if mark == nil || mark.AcceptedTrustStateDigest == "" || mark.AcceptedTrustStateDigest == currentDigest(t, f.store) {
 			t.Fatalf("no accepted state in the mark: %+v", mark)
 		}
-		return f, mark.AcceptedTrustStateDigest
+		return &floorStoreTemplate{storeTemplate: storeTemplate{f: f}, floor: mark.AcceptedTrustStateDigest}
 	case "current":
 		if done, err := f.importPackage(b); err != nil || done.Status != "IMPORTED" {
 			t.Fatalf("B: %+v err=%v", done, err)
@@ -160,10 +180,10 @@ func floorStore(t *testing.T, kind, role string) (*projectsFixture, string) {
 		if mark := readMark(t, f.store); mark == nil || mark.AcceptedTrustStateDigest != "" {
 			t.Fatalf("the stop accepted something: %+v", mark)
 		}
-		return f, floor
+		return &floorStoreTemplate{storeTemplate: storeTemplate{f: f}, floor: floor}
 	}
 	t.Fatal(kind)
-	return nil, ""
+	return nil
 }
 
 // belowFloor signs a package that is valid against the state before B (all
@@ -303,6 +323,8 @@ func TestStopAtEveryStageWhileReplacingTheMarkKeepsTheFloor(t *testing.T) {
 	if len(stages) < 5 {
 		t.Fatalf("stages: %v", stages)
 	}
+	// A package below the floor is still refused: the same bytes at every stage.
+	lower := versioned(t, f, 10, 10, 5, "10", nil)
 	seen := map[string]bool{}
 	for _, stage := range stages {
 		if seen[stage] {
@@ -321,8 +343,6 @@ func TestStopAtEveryStageWhileReplacingTheMarkKeepsTheFloor(t *testing.T) {
 				t.Fatal("the mark lost the accepted state")
 			}
 			requireNotBelow(t, floorState, loadState(t, stopped, mark.AcceptedTrustStateDigest))
-			// A package below the floor is still refused.
-			lower := versioned(t, f, 10, 10, 5, "10", nil)
 			if done, err := importAtClock(t, stopped, lower, time.Time{}, nil); err == nil || done.Status == "IMPORTED" {
 				t.Fatalf("a package below the floor after the stop: %+v err=%v", done, err)
 			}
@@ -353,6 +373,19 @@ func TestExpiredPackageAfterAStopThatAcceptedKeepsTheFloor(t *testing.T) {
 	}
 }
 
+// versionSixTemplate is an ordinary store after one import, every role at
+// version 6, built once for the whole run.
+func versionSixTemplate(t *testing.T) *storeTemplate {
+	t.Helper()
+	return stagedTemplate(t, "version 6", func(t *testing.T) *storeTemplate {
+		f := newTemplateFixture(t, "version-6-")
+		if _, err := f.importPackage(versioned(t, f, 6, 6, 6, "6", nil)); err != nil {
+			t.Fatal(err)
+		}
+		return &storeTemplate{f: f}
+	})
+}
+
 // Does refusing an expired package without writing open a way back? Store at
 // state N. Package N+2 is genuine, but one of its roles has expired: refused,
 // nothing written (so the store never held N+2). Then a package N-1 is offered
@@ -362,10 +395,7 @@ func TestExpiredPackageAfterAStopThatAcceptedKeepsTheFloor(t *testing.T) {
 func TestExpiredNewerPackageOpensNoWayBack(t *testing.T) {
 	for _, role := range []string{"timestamp", "snapshot", "targets"} {
 		t.Run(role, func(t *testing.T) {
-			f := newProjectsFixture(t)
-			if _, err := f.importPackage(versioned(t, f, 6, 6, 6, "6", nil)); err != nil {
-				t.Fatal(err)
-			}
+			f := versionSixTemplate(t).copyTo(t, t.TempDir())
 			current := fileBytes(t, f.store, "trust/current.json")
 			selection := fileBytes(t, f.store, "selection.json")
 			// With targets expired and timestamp and snapshot good, the proven
