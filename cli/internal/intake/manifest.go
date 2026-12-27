@@ -72,6 +72,11 @@ type Document struct {
 	Value      map[string]any
 	// ListMetadata is the metadata value of the containing List, when Source.Item >= 0.
 	ListMetadata any
+	// CommentAction is set when the file holds a template control action in a
+	// comment: rendering may drop part of the document.
+	CommentAction bool
+	// ExplicitNulls are the keys the file writes with a null.
+	ExplicitNulls map[string]bool
 }
 
 // Omission records content that was seen but not used.
@@ -138,6 +143,12 @@ type Workspace struct {
 	// its name, or a hidden directory that is not a tool's own. Only the source
 	// is kept.
 	UnreadNodes []Source
+	// CarriedConfigs holds the source of every file whose text writes node or
+	// component configuration that is not read (see carried.go).
+	CarriedConfigs []Source
+	// UnreadClusters holds the source of every input that may be or hold a
+	// kubeadm cluster configuration and was not read.
+	UnreadClusters []Source
 	// Files, Digest and Notices are filled by Open only.
 	Files []FileRecord
 	// Digest is sha256 over the sorted file digests.
@@ -218,7 +229,11 @@ func decodeFile(display string, raw []byte, bounds decodeOptions) (Workspace, er
 		// as undecodable.
 		if !errors.Is(err, errStructure) && hasTemplateSyntax(string(raw)) {
 			source := Source{Display: display, Digest: digest, Item: -1}
-			return Workspace{Omissions: []Omission{{Source: source, Reason: ReasonUnparseable, Where: "a file that does not parse as YAML"}}, UnreadNodes: []Source{source}}, nil
+			unparsed := Workspace{Omissions: []Omission{{Source: source, Reason: ReasonUnparseable, Where: "a file that does not parse as YAML"}}, UnreadNodes: []Source{source}}
+			if clusterWordRE.Match(raw) {
+				unparsed.UnreadClusters = []Source{source}
+			}
+			return unparsed, nil
 		}
 		var named refusal
 		if errors.As(err, &named) {
@@ -249,7 +264,24 @@ func decodeFile(display string, raw []byte, bounds decodeOptions) (Workspace, er
 		for index := range workspace.Omissions {
 			workspace.Omissions[index].CommentAction = true
 		}
+		for index := range workspace.Documents {
+			workspace.Documents[index].CommentAction = true
+		}
 	}
+	if nulls := explicitNulls(raw); nulls != nil {
+		for index := range workspace.Documents {
+			workspace.Documents[index].ExplicitNulls = nulls
+		}
+	}
+	file := Source{Display: display, Digest: digest, Item: -1}
+	var texts []string
+	for _, value := range values {
+		if !identified(value) {
+			eachString(value, func(text string) { texts = append(texts, text) })
+		}
+	}
+	workspace.noteCarried(file, texts)
+	workspace.noteUnreadCluster(file, raw)
 	return workspace, nil
 }
 

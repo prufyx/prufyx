@@ -192,6 +192,11 @@ const (
 	// GapConfigUnread: a ConfigMap holds a component configuration as text
 	// that could not be read.
 	GapConfigUnread GapKey = ReasonRuleNotDecided + "/config-unread"
+	// GapConfigCarried: node or component configuration is written in text or
+	// in a file that is not read.
+	GapConfigCarried GapKey = ReasonRuleNotDecided + "/config-carried"
+	// GapArgumentVariable: an argument of a component is a variable.
+	GapArgumentVariable GapKey = ReasonRuleNotDecided + "/argument-variable"
 	// GapKubeadmSettingUnread: a kubeadm configuration sets a field that no
 	// rule reads. The field is named; nothing under it is.
 	GapKubeadmSettingUnread GapKey = ReasonRuleNotDecided + "/kubeadm-setting-unread"
@@ -424,6 +429,10 @@ var gapMessages = map[GapKey]gapMessage{
 		"check each gate for every release crossed: %[2]s", 2},
 	GapConfigUnread: {"component configuration that could not be read: %[1]s",
 		"check it by hand for removed fields and feature gates", 1},
+	GapConfigCarried: {"node or component configuration that is not read: %[1]s",
+		"check by hand what it sets for removed options, fields and feature gates", 1},
+	GapArgumentVariable: {"an argument is a variable, so the options are not all known: %[1]s",
+		"check by hand what the variable holds for options the target removed", 1},
 	// Arguments: where the field is, the program it configures.
 	GapKubeadmSettingUnread: {"kubeadm setting that no rule reads: %[1]s",
 		"check these settings against the %[2]s release notes for your target", 2},

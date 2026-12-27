@@ -741,6 +741,26 @@ A thing is read only from its carrier:
 | `RULE_NOT_DECIDED` (redirected in-tree driver) | The upgrade crosses the release that removed the in-tree driver: a CSI driver the scan cannot see has to serve the volume. |
 | `RULE_NOT_DECIDED` (feature gates) | A Kubernetes component sets any feature gate and the upgrade crosses a release line. Only the gates a component was [seen not to start with](#feature-gates-a-component-was-seen-not-to-start-with) are judged. |
 | `RULE_NOT_DECIDED` (unread configuration) | A ConfigMap names a component configuration that cannot be decoded, and the upgrade crosses a release line. |
+| `RULE_NOT_DECIDED` (configuration that is not read) | Node or component configuration is written where it is not read, and the upgrade crosses a release line. |
+| `RULE_NOT_DECIDED` (argument variable) | A whole argument of a Kubernetes component is a variable, and the upgrade crosses a release line. |
+
+These layouts are not read. They keep the answer open and never block:
+
+- a component configuration held as text outside the `data` of a ConfigMap (the
+  `stringData` of a ConfigMap, a file of a Cluster API object, a value of a
+  custom resource);
+- the keys or paths of a k3s or RKE2 configuration, or a component
+  configuration, in Terraform (`.tf`, `.tfvars`, `.hcl`), cloud-init, a script
+  or a template file, or inside another object;
+- the text of a patch: a removed option in it is named;
+- a container of a patch with no image and no command: a removed option in it
+  is named, whatever program it is for;
+- an argument that is one variable.
+
+A block is also left out, and the gap says why, when the file of the object has
+a template action in a comment, when a k3s or RKE2 key stands in the values of
+a chart, when a kubeadm setting is written beside a `null` for the same name,
+and when a templated cluster configuration may name another image registry.
 
 Below a row's release nothing changes. The gap names the kind, the field, the
 file and the line the object starts on, the release and the upstream source,

@@ -261,6 +261,9 @@ func (o *opener) walk(dir *os.File, display string) error {
 					o.out.AllowlistSkipped++
 				} else {
 					o.omit(child, ReasonNotManifestName)
+					if carriesText(name) {
+						o.search(dir, name, child)
+					}
 				}
 				continue
 			}
@@ -449,6 +452,16 @@ func (o *opener) rename(oldDisplay, newDisplay string) {
 			o.out.Encrypted[i].Display = newDisplay
 		}
 	}
+	for i := range o.out.CarriedConfigs {
+		if o.out.CarriedConfigs[i].Display == oldDisplay {
+			o.out.CarriedConfigs[i].Display = newDisplay
+		}
+	}
+	for i := range o.out.UnreadClusters {
+		if o.out.UnreadClusters[i].Display == oldDisplay {
+			o.out.UnreadClusters[i].Display = newDisplay
+		}
+	}
 }
 
 // consume reads at most FileBytes from reader and decodes it. size is the
@@ -518,6 +531,8 @@ func (o *opener) consume(key, display string, reader io.Reader, size int64, perm
 	o.out.Encrypted = append(o.out.Encrypted, decoded.Encrypted...)
 	o.out.NodeConfigs = append(o.out.NodeConfigs, decoded.NodeConfigs...)
 	o.out.UnreadNodes = append(o.out.UnreadNodes, decoded.UnreadNodes...)
+	o.out.CarriedConfigs = append(o.out.CarriedConfigs, decoded.CarriedConfigs...)
+	o.out.UnreadClusters = append(o.out.UnreadClusters, decoded.UnreadClusters...)
 	return nil
 }
 
@@ -543,6 +558,8 @@ func (o *opener) finish() Workspace {
 	sort.SliceStable(w.Encrypted, func(i, j int) bool { return sourceLess(w.Encrypted[i], w.Encrypted[j]) })
 	sort.SliceStable(w.NodeConfigs, func(i, j int) bool { return sourceLess(w.NodeConfigs[i].Source, w.NodeConfigs[j].Source) })
 	sort.SliceStable(w.UnreadNodes, func(i, j int) bool { return sourceLess(w.UnreadNodes[i], w.UnreadNodes[j]) })
+	sort.SliceStable(w.CarriedConfigs, func(i, j int) bool { return sourceLess(w.CarriedConfigs[i], w.CarriedConfigs[j]) })
+	sort.SliceStable(w.UnreadClusters, func(i, j int) bool { return sourceLess(w.UnreadClusters[i], w.UnreadClusters[j]) })
 	digest := sha256.New()
 	readable := 0
 	digests := make([]string, 0, len(w.Files))

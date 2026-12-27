@@ -142,7 +142,8 @@ func (r *kubernetesRun) removedThingGaps(path *scanreport.Path, from, to string,
 		if use.key == scanreport.GapKubeadmSettingUnread {
 			return true // no rule reads it for any step, a patch step included
 		}
-		if use.key == scanreport.GapFeatureGates || use.key == scanreport.GapConfigUnread {
+		if use.key == scanreport.GapFeatureGates || use.key == scanreport.GapConfigUnread ||
+			use.key == scanreport.GapConfigCarried || use.key == scanreport.GapArgumentVariable {
 			// Any step to another release line.
 			return !fromOK || toMajor != fromMajor || toMinor > fromMinor
 		}
@@ -178,13 +179,42 @@ func (r *kubernetesRun) removedThingGaps(path *scanreport.Path, from, to string,
 		source intake.Source
 		kind   string
 		uses   []removedUse
+		// hold says why nothing of this input blocks, or "".
+		hold  string
+		nulls map[string]bool
 	}
 	var reads []read
 	var images kubeadmImages
+	carried := removedUse{field: "text", key: scanreport.GapConfigCarried}
+	carriedNodes := slices.Clone(r.workspace.UnreadNodes)
 	for _, document := range r.workspace.Documents {
 		uses, said := removedUses(rows, document.Value)
 		images.add(said)
-		reads = append(reads, read{document.Source, document.Kind, uses})
+		uses = append(uses, patchUses(rows, document.Value)...)
+		unreadText, node := carriedIn(document.Kind, document.Value, &images)
+		if unreadText {
+			uses = append(uses, carried)
+		}
+		if node {
+			carriedNodes = append(carriedNodes, document.Source)
+		}
+		hold := ""
+		if document.CommentAction {
+			hold = "a template action in a comment of its file may remove it"
+		}
+		reads = append(reads, read{source: document.Source, kind: document.Kind, uses: uses, hold: hold, nulls: document.ExplicitNulls})
+	}
+	for _, document := range r.workspace.Auxiliary {
+		unreadText, node := carriedIn(document.Kind, document.Value, &images)
+		if unreadText {
+			reads = append(reads, read{source: document.Source, kind: document.Kind, uses: []removedUse{carried}})
+		}
+		if node {
+			carriedNodes = append(carriedNodes, document.Source)
+		}
+	}
+	for _, source := range r.workspace.CarriedConfigs {
+		reads = append(reads, read{source: source, uses: []removedUse{{field: "file", key: scanreport.GapConfigCarried}}})
 	}
 	var nodes []map[string]any
 	for _, document := range r.workspace.NodeConfigs {
@@ -193,10 +223,18 @@ func (r *kubernetesRun) removedThingGaps(path *scanreport.Path, from, to string,
 		if r.declarations.distributionSet {
 			distribution = r.declarations.distribution
 		}
-		reads = append(reads, read{document.Source, "k3s/RKE2 config", nodeUses(rows, document.Value, distribution)})
+		hold := ""
+		if chartValues(document.Source, r.workspace) {
+			hold = "a chart template decides what a node gets from these values"
+		}
+		reads = append(reads, read{source: document.Source, kind: "k3s/RKE2 config", uses: nodeUses(rows, document.Value, distribution), hold: hold})
 	}
 	upstream := fromOK && fromMajor == 1 && images.upstream(fromMinor)
-	unread := unreadNodeHeld(r.workspace.UnreadNodes, redact)
+	unread := unreadNodeHeld(carriedNodes, redact)
+	unreadCluster := ""
+	if len(r.workspace.UnreadClusters) > 0 {
+		unreadCluster = "it is not known what registry " + quotedFile(r.workspace.UnreadClusters[0].Display, redact) + " names"
+	}
 	for _, document := range reads {
 		counted := map[string]bool{}
 		for _, use := range document.uses {
@@ -214,6 +252,16 @@ func (r *kubernetesRun) removedThingGaps(path *scanreport.Path, from, to string,
 						use.held = unread
 					}
 					blocks = use.held == "" && !nodeReplaced(nodes, use)
+				}
+			}
+			if blocks {
+				switch {
+				case document.hold != "":
+					blocks, use.held = false, document.hold
+				case use.route == routeKubeadm && document.nulls[use.seen.Name]:
+					blocks, use.held = false, "a null written for it may remove it from a base file"
+				case (use.route == routeKubeadm || use.route == routeConfig) && unreadCluster != "":
+					blocks, use.held = false, unreadCluster
 				}
 			}
 			if use.blockOnly && !blocks {
@@ -361,8 +409,11 @@ func removedGap(slug string, use removedUse, kind string, source intake.Source, 
 	switch use.key {
 	case scanreport.GapFeatureGates:
 		return scanreport.NewGap(slug, nil, use.key, found, use.source)
-	case scanreport.GapConfigUnread:
+	case scanreport.GapConfigUnread, scanreport.GapArgumentVariable:
 		return scanreport.NewGap(slug, nil, use.key, found)
+	case scanreport.GapConfigCarried:
+		// A file that is not a manifest has no kind.
+		return scanreport.NewGap(slug, nil, use.key, strings.TrimSpace(found))
 	case scanreport.GapKubeadmSettingUnread:
 		return scanreport.NewGap(slug, nil, use.key, found, use.component)
 	}
@@ -571,6 +622,7 @@ func (c *collector) object(document map[string]any) {
 		c.annotations(kind, object)
 		c.configAPI(object)
 		c.container(object)
+		c.fragment(object)
 	})
 }
 
@@ -685,7 +737,9 @@ func (c *collector) container(object map[string]any) {
 		return
 	}
 	c.direct = directCommandOf(object)
-	c.arguments(componentOf(object, command, args), tokens, "command/args")
+	component := componentOf(object, command, args)
+	c.variableArguments(component, tokens)
+	c.arguments(component, tokens, "command/args")
 	c.seenGates("command/args")
 	c.direct = nil
 }
