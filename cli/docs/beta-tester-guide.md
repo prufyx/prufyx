@@ -65,7 +65,11 @@ help for your build; it is the reference.
 ## 2. Scan rendered manifests
 
 `scan` reads rendered Kubernetes manifests and reports API versions that a
-release on the way to your target stops serving. It covers Kubernetes only.
+release on the way to your target stops serving. It covers Kubernetes, and
+besides it the custom resources of the projects whose reviewed knowledge covers
+the upgrade (section 7), the removed flags of Cortex and Thanos, and the chart
+hops (`--chart`, `--helm-values`) and project images (`--project-image`) you
+declare (see [scan](scan.md)).
 
 ```sh
 helm template my-release ./chart > rendered.yaml     # or: kustomize build
@@ -93,7 +97,8 @@ blocked|unknown|none`. Pass `-` as the path to read standard input.
 ## 3. Check one CNCF project
 
 `check cncf` evaluates one project's rules against minimized declarations you
-supply (not whole manifests).
+supply, or, on the native routes, against whole rendered manifests
+(`--native-resource`, `--custom-resources`).
 
 ```sh
 prufyx catalog cncf                              # list projects
@@ -120,8 +125,9 @@ Notes from the help text:
 - Add `--strict-exit` in CI: a scoped `PASS` then exits `14`, not `0`.
 - `prufyx prepare cncf --project SLUG --input FILE --from X --to Y` builds a
   check input from the project's own configuration file; `--format input` writes
-  the prepared input. Non-CNCF projects (airflow, grafana, kibana, loki, opensearch,
-  fluent-bit, ceph) use `prepare project` and `check project`.
+  the prepared input. The community projects (every project of the project
+  registry: airflow, argo-workflows, ceph, fluent-bit, grafana, kibana, loki,
+  mariadb, mariadb-operator, opensearch) use `prepare project` and `check project`.
 - Several checks in one go: `prufyx check batch --plan plan.json --root DIR
   --now RFC3339`. The plan file format is in [batch checks](batch-checks.md).
   The batch plan file is not the same thing as `prufyx plan` (section 4).
@@ -339,8 +345,10 @@ expired rule, a missing declaration. Read the reason lines. Full tables:
   this build cannot evaluate with the gap `PROJECT_NOT_IN_KNOWLEDGE` instead
   of failing.
 - Patch-only upgrades within one release line are not evaluated for removals.
-- Prufyx never infers what you did not declare, and does not prove migration
-  completion, runtime compatibility, availability, data safety or security.
+- Prufyx infers what you did not declare only as `scan` reads the current
+  version of a project from the labels of its workloads when none is declared
+  (it says so in the notes), and does not prove migration completion, runtime
+  compatibility, availability, data safety or security.
 - Of the `prufyx` commands only `assess` touches a cluster, and only if you run
   it, read-only through kubectl. The separate program `prufyx-collector` reads
   one too, also only if you run it.
