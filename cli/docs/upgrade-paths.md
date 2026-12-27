@@ -197,9 +197,10 @@ expires, and its paths become gaps again.
 ## For library callers
 
 - `upgradepath.PlanPath(component, from, to, policy)` returns the plan: the
-  hops, or a gap. Pass `nil` only when the component has no record:
-  `Policy()` is also `nil` for a record that exists but is not current, and
-  that case is a gap, not a direct hop.
+  hops, or a gap. Pass `nil` only when the component has no record.
+  `Policy()` is also `nil` for a record that is not current, and `PlanPath`
+  then plans a direct hop: check `RecordNotCurrent()` first and report that
+  path as a gap.
 - `cncfcheck.PathPolicyFor(component, now)` returns the embedded pack's
   record for a component with its freshness. Its `Policy()` is `nil` unless
   the record is current; pass that straight to `PlanPath`. `Found` is false

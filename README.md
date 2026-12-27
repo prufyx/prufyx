@@ -921,9 +921,9 @@ knowledge feed is published; `prufyx db update` fetches it.
   collected bundle is written to a new directory `prufyx-assess-*` of the
   temporary directory (or under `--output DIR`) and stays there: `assess` does not
   remove it; its path is printed on standard error.
-- The `check` commands accept only private input files (owner-only, for
-  example mode `0600`) and refuse anything group- or world-accessible. Two
-  inputs are read with no test of the mode: `check prometheus-mode
+- Most `check` inputs are accepted only as private files (owner-only, for
+  example mode `0600`), and anything group- or world-accessible is refused.
+  Two inputs are read with no test of the mode: `check prometheus-mode
   --observation-root DIR` and `check cert-manager-values --replay-receipt
   FILE`. `scan` refuses files other users can write; by default it accepts
   files other users can read and prints a note, and `--input-permissions

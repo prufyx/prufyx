@@ -192,11 +192,12 @@ A missing source is never read as absence. In particular:
   `--from` and the target alone does not block it, the rule stays `UNKNOWN`,
   because a kubelet must never be newer than the control plane. A kubelet older
   than the limit for `--to` blocks (exit `10`) with or without a rule under
-  `--distribution official_upstream`; under any other distribution the exit
-  is `11`, not `10`. One exactly three minors behind (1.25 or newer) leaves
-  the fact unresolved (exit `11`), because the policy also says "within 2
-  minor versions of the new API server version" before `kube-apiserver` is
-  upgraded. The check says which
+  `--distribution official_upstream`; under any other distribution the age
+  limit itself does not block: the exit is `11`, or stays `10` when a
+  published rule already blocks. One exactly three minors behind (1.25 or
+  newer) leaves the fact unresolved (exit `11`), because the policy also
+  says "within 2 minor versions of the new API server version" before
+  `kube-apiserver` is upgraded. The check says which
   (with `--format json` on standard error). With `--input`, an input that
   declares the skew unsupported blocks even where no rule of the transition
   reads it, and one that states nothing about it is never exit `0`.

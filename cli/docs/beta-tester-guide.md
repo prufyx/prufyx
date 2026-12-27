@@ -348,8 +348,9 @@ expired rule, a missing declaration. Read the reason lines. Full tables:
 - Patch-only upgrades within one release line are not evaluated for removals.
 - Prufyx infers what you did not declare as `scan` reads the current version of
   a project from the labels of its workloads when none is declared (it says so
-  in the notes), and does not prove migration completion, runtime compatibility,
-  availability, data safety or security.
+  in the notes); a label counts only when the image of a regular container of
+  the same pod template agrees with it. It does not prove migration
+  completion, runtime compatibility, availability, data safety or security.
 - Of the `prufyx` commands only `assess` touches a cluster, and only if you run
   it, read-only through kubectl. The separate program `prufyx-collector` reads
   one too, also only if you run it.
