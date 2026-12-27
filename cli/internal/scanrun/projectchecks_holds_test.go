@@ -182,13 +182,15 @@ func TestScanProjectCheckUnrenderedReasonIsWhole(t *testing.T) {
 // component leaves out.
 func TestScanCountsAProjectRuleTheTrustPolicyLeavesOut(t *testing.T) {
 	t.Parallel()
+	// Only mechanical evidence is admitted: the reviewed Grafana rule is left
+	// out, and so are reviewed Kubernetes rules. The path policy and the line
+	// reviews are mechanical, so the Kubernetes upgrade is still planned.
+	knowledge := newKnowledge(t, knowledgeOptions{lines: allLines, policy: "current", recordBasis: "mechanical"})
 	// Kubernetes is covered, so these scans do not go through projectScan.
 	excluded := func(manifest string, extra ...string) int {
 		t.Helper()
 		_, paths := files(t, map[string]string{"a.yaml": manifest})
-		// Only empirical evidence is admitted, so reviewed and mechanical rules
-		// of either component are left out.
-		result, err := scan(t, nil, append(append(paths, "--now", projectCheckNow, "--require-basis", "empirical"), extra...)...)
+		result, err := scan(t, knowledge, append(append(paths, "--now", testNow, "--require-basis", "mechanical"), extra...)...)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -203,13 +205,12 @@ func TestScanCountsAProjectRuleTheTrustPolicyLeavesOut(t *testing.T) {
 	}
 	bundle := grafanaBundle(grafanaLegacyINI)
 	// The rule is left out, and the report says so in a gap.
-	requireUnread(t, projectScan(t, map[string]string{"a.yaml": bundle}, append([]string{"--require-basis", "empirical"}, grafanaUpgrade...)...), "left out by --require-basis")
+	requireUnread(t, projectScan(t, map[string]string{"a.yaml": bundle}, append([]string{"--require-basis", "mechanical"}, grafanaUpgrade...)...), "left out by --require-basis")
 	if n := excluded(bundle, grafanaUpgrade...); n != 1 {
 		t.Fatalf("grafana alone leaves out %d rules, want 1", n)
 	}
-	// A removed object and the declarations let the Kubernetes rules apply.
-	kubernetes := append([]string{"--from", "kubernetes=1.24.17", "--to", "kubernetes=1.25.3"}, declared...)
-	bundle += "---\n" + cronjobV1beta1
+	kubernetes := append([]string{"--from", "kubernetes=1.24.17", "--to", "kubernetes=1.30.4"}, declared...)
+	bundle += "---\n" + cronjobV1
 	alone := excluded(bundle, kubernetes...)
 	if alone == 0 {
 		t.Fatal("the kubernetes upgrade leaves nothing out, so this test shows nothing")
