@@ -8,148 +8,185 @@ import (
 	"testing"
 )
 
-func writeBeside(t *testing.T, dir, name, content string) {
-	t.Helper()
-	if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
-		t.Fatal(err)
-	}
+// A project check blocks only when the whole input is read and is of kinds it
+// knows. Most tests here put one thing beside an input that blocks alone.
+
+const (
+	grafanaCommand = "prufyx check project --project grafana --effective-config FILE"
+	mariaCommand   = "--mariadb-resource FILE"
+)
+
+var mariaUpgrade = []string{"--from", "mariadb-operator=25.8.4", "--to", "mariadb-operator=25.10.4"}
+
+// plainObjects are built-in objects that decide nothing the checks read.
+const plainObjects = `apiVersion: v1
+kind: Service
+metadata: {name: app, namespace: monitoring}
+spec: {ports: [{port: 80}]}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: app, namespace: monitoring}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: app, namespace: monitoring}
+rules: [{apiGroups: [""], resources: [configmaps], verbs: [get]}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: app, namespace: monitoring}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: app}
+subjects: [{kind: ServiceAccount, name: app}]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata: {name: app, namespace: monitoring}
+spec: {rules: [{host: app.example.com}]}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: app, namespace: monitoring, creationTimestamp: null}
+spec: {accessModes: [ReadWriteOnce], resources: {requests: {storage: 1Gi}}}
+`
+
+func mariaResource(spec string) string {
+	return "apiVersion: k8s.mariadb.com/v1alpha1\nkind: MariaDB\nmetadata: {name: db, namespace: data}\nspec: " + spec + "\n"
 }
 
-// overrideScan scans the grafana bundle, which blocks alone, with one more file.
+// overrideScan scans a directory with the grafana bundle, which blocks alone,
+// and one more file.
 func overrideScan(t *testing.T, name, content string) Result {
 	t.Helper()
-	return directoryScan(t, func(dir string) { writeBeside(t, dir, name, content) })
+	return directoryScan(t, func(dir string) {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	})
 }
 
-const grafanaCommand = "prufyx check project --project grafana --effective-config FILE"
-
-// A template file that is seen and not read may render what replaces the
-// configuration that was read.
-func TestScanProjectCheckHoldsBesideATemplateFile(t *testing.T) {
+func TestScanProjectCheckBlocksOnAPlainDirectory(t *testing.T) {
 	t.Parallel()
-	const configMap = "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: grafana, namespace: monitoring}\ndata:\n  grafana.ini: \"{{ grafana_ini }}\"\n"
+	requireBlocked(t, overrideScan(t, "objects.yaml", plainObjects), grafanaBlockRule)
+	loki := projectScan(t, map[string]string{"a.yaml": lokiBundle(lokiArgs, lokiConfig("filesystem", "true")), "b.yaml": plainObjects}, lokiUpgrade...)
+	requireBlocked(t, loki, lokiSharedRule, lokiSchemaRule)
+	maria := projectScan(t, map[string]string{"a.yaml": mariaResource("{maxScale: {enabled: true}}"), "b.yaml": plainObjects}, mariaUpgrade...)
+	requireBlocked(t, maria, mariaMaxScaleRule)
+}
+
+// Anything that was not read holds the checks, and the gap names it.
+func TestScanProjectCheckHoldsBesideAFileNotRead(t *testing.T) {
+	t.Parallel()
+	const text = "data:\n  grafana.ini: other\n"
 	for _, name := range []string{
-		"configmap.yaml.j2", "configmap.yaml.jinja2", "configmap.yaml.tmpl", "configmap.yaml.tpl",
-		"configmap.yaml.gotmpl", "configmap.yaml.template", "configmap.tftpl", "main.tf",
-		"grafana.jsonnet", "configmap.yaml.envsubst",
+		"configmap.yaml.j2", "configmap.yaml.tpl", "configmap.yaml.gotmpl", "main.tf", "grafana.jsonnet",
+		"grafana-8.0.0.tgz", "notes.txt", "README.md", ".helmignore", ".deploy/a.yaml",
+		"values.yaml", "prod-values.yaml", "override.yaml", "Kustomization.yaml", "Kustomization.yml",
 	} {
 		t.Run(name, func(t *testing.T) {
-			requireUnread(t, overrideScan(t, name, configMap), notRendered, grafanaCommand)
+			want := filepath.Base(name)
+			if filepath.Dir(name) != "." {
+				want = filepath.Dir(name)
+			}
+			requireUnread(t, overrideScan(t, name, text), notRendered, want, grafanaCommand)
 		})
 	}
-	// A variable in a document that is not Kubernetes shaped.
-	t.Run("variable in a headerless document", func(t *testing.T) {
-		requireUnread(t, overrideScan(t, "override.yaml", "data:\n  grafana.ini: ${GRAFANA_INI}\n"), notRendered, grafanaCommand)
+	for name, content := range map[string]string{
+		"variable.yaml":   "data:\n  grafana.ini: ${GRAFANA_INI}\n",
+		"deleting.yaml":   "data:\n  grafana.ini: null\n",
+		"images.yaml":     "images:\n- {name: grafana/grafana, newTag: 10.4.0}\n",
+		"comment.yaml":    "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: other, namespace: monitoring}\n# {{ toYaml .x }}\n",
+		"directive.yaml":  "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: other, namespace: monitoring}\nspec: {template: {spec: {containers: [{name: main, $patch: delete}]}}}\n",
+		"values-eu.yaml":  "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: other, namespace: monitoring}\n",
+		"legacy.yaml":     "apiVersion: extensions/v1beta1\nkind: Deployment\nmetadata: {name: grafana, namespace: monitoring}\n",
+		"chart-kind.yaml": "apiVersion: v2\nkind: Chart\nname: x\nversion: 1.0.0\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			requireUnread(t, overrideScan(t, name, content), notRendered, name, grafanaCommand)
+		})
+	}
+	t.Run("Chart.yaml with a kind", func(t *testing.T) {
+		requireUnread(t, overrideScan(t, "Chart.yaml", "apiVersion: v1\nkind: Chart\nname: x\nversion: 1.0.0\n"), notRendered, "Chart.yaml")
 	})
-	for _, name := range []string{"notes.txt", "README.md", "run.sh", "tf.lock"} {
-		t.Run("kept beside "+name, func(t *testing.T) {
-			requireBlocked(t, overrideScan(t, name, configMap), grafanaBlockRule)
+}
+
+// A deployer object, or any custom resource that is not the component's own,
+// may set the version or the configuration that runs.
+func TestScanProjectCheckHoldsBesideAForeignObject(t *testing.T) {
+	t.Parallel()
+	object := func(api, kind, spec string) string {
+		return "apiVersion: " + api + "\nkind: " + kind + "\nmetadata: {name: grafana, namespace: monitoring}\nspec: " + spec + "\n"
+	}
+	release := func(spec string) string { return object("helm.toolkit.fluxcd.io/v2", "HelmRelease", spec) }
+	argo := func(source string) string {
+		return object("argoproj.io/v1alpha1", "Application", "{source: "+source+"}")
+	}
+	for name, beside := range map[string]string{
+		"helm release tag":           release("{values: {image: {tag: 10.4.0}}}"),
+		"helm release values from":   release("{valuesFrom: [{kind: ConfigMap, name: common}]}"),
+		"helm release images":        release("{postRenderers: [{kustomize: {images: [{name: grafana/grafana, newTag: 10.4.0}]}}]}"),
+		"helm release plain":         release("{interval: 5m}"),
+		"flux components":            object("kustomize.toolkit.fluxcd.io/v1", "Kustomization", "{path: ./apps, components: [../x]}"),
+		"argo kustomize images":      argo("{path: a, kustomize: {images: ['grafana/grafana:10.4.0']}}"),
+		"argo strategic merge":       argo("{path: a, kustomize: {patchesStrategicMerge: []}}"),
+		"argo json 6902":             argo("{path: a, kustomize: {patchesJson6902: []}}"),
+		"argo helm parameters":       argo("{chart: x, helm: {parameters: [{name: image.tag, value: 10.4.0}]}}"),
+		"argo helm values":           argo("{chart: x, helm: {values: 'a: b'}}"),
+		"argo value files":           argo("{chart: x, helm: {valueFiles: [prod.yaml]}}"),
+		"application set":            object("argoproj.io/v1alpha1", "ApplicationSet", "{}"),
+		"k3s chart config":           object("helm.cattle.io/v1", "HelmChartConfig", "{valuesContent: 'a: b'}"),
+		"service monitor":            object("monitoring.coreos.com/v1", "ServiceMonitor", "{}"),
+		"mariadb beside grafana":     mariaResource("{replicas: 3}"),
+		"kustomize config":           object("kustomize.config.k8s.io/v1beta1", "Kustomization", "{}"),
+		"an unknown custom resource": object("example.com/v1", "Thing", "{}"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			requireUnread(t, projectScan(t, map[string]string{"a.yaml": grafanaBundle(grafanaLegacyINI), "b.yaml": beside}, grafanaUpgrade...), notRendered, "b.yaml", grafanaCommand)
 		})
 	}
 }
 
-// A null or a patch directive removes a setting: what reads as present is a
-// deletion.
+// The API server applies stringData and binaryData of a ConfigMap too, so the
+// value of data alone is not what is read.
+func TestScanProjectCheckHoldsAConfigMapKeyGivenTwice(t *testing.T) {
+	t.Parallel()
+	const elsewhere = "also gives that key in stringData or binaryData"
+	workload := grafanaWorkload(grafanaContainer, grafanaVolume) + "---\n"
+	for name, test := range map[string]struct{ data, other string }{
+		"stringData over a false": {grafanaDisabledINI, "stringData:\n  grafana.ini: \"[alerting]\\nenabled = true\\n\"\n"},
+		"stringData over a true":  {grafanaLegacyINI, "stringData:\n  grafana.ini: \"[alerting]\\nenabled = false\\n\"\n"},
+		"binaryData":              {grafanaLegacyINI, "binaryData:\n  grafana.ini: W2FsZXJ0aW5nXQo=\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			manifest := workload + configMapYAML("grafana", "monitoring", "grafana.ini", test.data) + test.other
+			requireUnread(t, projectScan(t, map[string]string{"a.yaml": manifest}, grafanaUpgrade...), elsewhere, grafanaCommand)
+		})
+	}
+	t.Run("stringData alone", func(t *testing.T) {
+		manifest := workload + "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: grafana, namespace: monitoring}\nstringData:\n  grafana.ini: \"[alerting]\\nenabled = true\\n\"\n"
+		requireUnread(t, projectScan(t, map[string]string{"a.yaml": manifest}, grafanaUpgrade...), elsewhere)
+	})
+}
+
+// The API server drops a null from a field that is not nullable, so it is not a
+// field that is set; a patch directive removes one.
 func TestScanProjectCheckDoesNotBlockADeletedSetting(t *testing.T) {
 	t.Parallel()
-	upgrade := []string{"--from", "mariadb-operator=25.8.4", "--to", "mariadb-operator=25.10.4"}
-	resource := func(metadata, spec string) string {
-		return "apiVersion: k8s.mariadb.com/v1alpha1\nkind: MariaDB\nmetadata: {name: db, namespace: data" + metadata + "}\nspec: " + spec + "\n"
-	}
 	for name, spec := range map[string]string{
-		"null":                    "{maxScale: null}",
-		"tilde":                   "{maxScale: ~}",
-		"null below the field":    "{galera: {primary: {automaticFailover: null}}}",
-		"patch directive":         "{maxScale: {$patch: delete}}",
-		"null beside a set field": "{maxScale: {enabled: true}, replication: null}",
+		"null":                 "{maxScale: null}",
+		"tilde":                "{maxScale: ~}",
+		"null below the field": "{galera: {primary: {automaticFailover: null}}}",
+		"patch directive":      "{maxScale: {$patch: delete}}",
 	} {
 		t.Run(name, func(t *testing.T) {
-			result := projectScan(t, map[string]string{"a.yaml": resource("", spec)}, upgrade...)
-			requireUnread(t, result, "cannot read it exactly", "--mariadb-resource FILE")
+			requireUnread(t, projectScan(t, map[string]string{"a.yaml": mariaResource(spec)}, mariaUpgrade...), mariaCommand)
 		})
 	}
-	t.Run("a null outside the spec is kept", func(t *testing.T) {
-		result := projectScan(t, map[string]string{"a.yaml": resource(", creationTimestamp: null", "{maxScale: {enabled: true}}")}, upgrade...)
-		requireBlocked(t, result, mariaMaxScaleRule)
+	t.Run("a set field beside a null one", func(t *testing.T) {
+		requireBlocked(t, projectScan(t, map[string]string{"a.yaml": mariaResource("{maxScale: {enabled: true}, podAnnotations: null}")}, mariaUpgrade...), mariaMaxScaleRule)
 	})
-	for name, patch := range map[string]string{
-		"headerless merge patch":      "data:\n  grafana.ini: null\n",
-		"headerless merge patch json": "{\"data\": {\"grafana.ini\": null}}\n",
-		"headerless spec patch":       "spec:\n  template:\n    spec:\n      volumes: null\n",
-	} {
-		t.Run(name, func(t *testing.T) {
-			requireUnread(t, overrideScan(t, "patch.yaml", patch), notRendered, grafanaCommand)
-		})
-	}
-	for name, other := range map[string]string{
-		"a null elsewhere":    "on:\n  push: null\n",
-		"data without a null": "data:\n  a: b\n",
-	} {
-		t.Run("kept beside "+name, func(t *testing.T) {
-			requireBlocked(t, overrideScan(t, "other.yaml", other), grafanaBlockRule)
-		})
-	}
-}
-
-// A values file configures a chart whose templates are not read.
-func TestScanProjectCheckHoldsBesideAValuesFile(t *testing.T) {
-	t.Parallel()
-	const values = "grafana.ini:\n  alerting:\n    enabled: false\n"
-	for _, name := range []string{"values.yaml", "values.yml", "values-prod.yaml", "prod-values.yaml", "grafana.values.yaml", "Values_eu.json"} {
-		t.Run(name, func(t *testing.T) {
-			content := values
-			if name == "Values_eu.json" {
-				content = "{\"grafana.ini\": {\"alerting\": {\"enabled\": false}}}\n"
-			}
-			requireUnread(t, overrideScan(t, name, content), notRendered, grafanaCommand)
-		})
-	}
-	t.Run("a values file shaped like a manifest", func(t *testing.T) {
-		result := projectScan(t, map[string]string{"values.yaml": "apiVersion: k8s.mariadb.com/v1alpha1\nkind: MariaDB\nmetadata: {name: db, namespace: data}\nspec: {maxScale: {enabled: true}}\n"},
-			"--from", "mariadb-operator=25.8.4", "--to", "mariadb-operator=25.10.4")
-		requireUnread(t, result, notRendered, "--mariadb-resource FILE")
-	})
-	t.Run("kept beside another name", func(t *testing.T) {
-		requireBlocked(t, overrideScan(t, "myvalueset.yaml", values), grafanaBlockRule)
-	})
-}
-
-// A deployer object carries chart values that may override what was read.
-func TestScanProjectCheckHoldsBesideDeployerValues(t *testing.T) {
-	t.Parallel()
-	release := func(name, spec string) string {
-		return "apiVersion: helm.toolkit.fluxcd.io/v2\nkind: HelmRelease\nmetadata: {name: " + name + ", namespace: monitoring}\nspec:\n" + spec
-	}
-	argo := func(name, spec string) string {
-		return "apiVersion: argoproj.io/v1alpha1\nkind: Application\nmetadata: {name: " + name + ", namespace: argocd}\nspec:\n" + spec
-	}
-	k3s := func(name, values string) string {
-		return "apiVersion: helm.cattle.io/v1\nkind: HelmChartConfig\nmetadata: {name: " + name + ", namespace: kube-system}\nspec:\n  valuesContent: |\n" + indent(values, 4)
-	}
-	const off = "grafana.ini:\n  alerting:\n    enabled: false\n"
-	for name, beside := range map[string]string{
-		"helm release values":      release("grafana", "  values:\n"+indent(off, 4)),
-		"umbrella chart values":    release("monitoring", "  values:\n    grafana:\n"+indent(off, 6)),
-		"values from elsewhere":    release("monitoring", "  valuesFrom:\n  - {kind: ConfigMap, name: common}\n"),
-		"argo parameters":          argo("dashboards", "  source:\n    chart: grafana\n    helm:\n      parameters:\n      - {name: 'grafana\\.ini.alerting.enabled', value: \"false\"}\n"),
-		"argo values string":       argo("grafana", "  source:\n    chart: x\n    helm:\n      values: |\n"+indent(off, 8)),
-		"argo values object":       argo("a", "  sources:\n  - chart: x\n    helm:\n      valuesObject:\n        grafana.ini: {alerting: {enabled: false}}\n"),
-		"argo value files":         argo("a", "  source:\n    path: charts/x\n    helm:\n      valueFiles: [prod.yaml]\n"),
-		"k3s chart values content": k3s("grafana", off),
-	} {
-		t.Run(name, func(t *testing.T) {
-			requireUnread(t, projectScan(t, map[string]string{"a.yaml": grafanaBundle(grafanaLegacyINI), "b.yaml": beside}, grafanaUpgrade...), notRendered, grafanaCommand)
-		})
-	}
-	for name, beside := range map[string]string{
-		"values of another release":   release("podinfo", "  values: {replicaCount: 2}\n"),
-		"argo values of another":      argo("podinfo", "  source:\n    chart: podinfo\n    helm:\n      values: \"replicaCount: 2\"\n"),
-		"a release without values":    release("grafana", "  interval: 5m\n"),
-		"argo helm without values":    argo("grafana", "  source:\n    chart: grafana\n    helm: {releaseName: grafana}\n"),
-		"k3s values of another chart": k3s("traefik", "replicas: 2\n"),
-	} {
-		t.Run("kept beside "+name, func(t *testing.T) {
-			requireBlocked(t, projectScan(t, map[string]string{"a.yaml": grafanaBundle(grafanaLegacyINI), "b.yaml": beside}, grafanaUpgrade...), grafanaBlockRule)
-		})
-	}
 }

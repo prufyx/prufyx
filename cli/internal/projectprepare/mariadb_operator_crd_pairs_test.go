@@ -126,10 +126,13 @@ func nestedSpec(path []string, value string) string {
 	return out
 }
 
-func TestMariaDBOperatorCRDPairNullValueCountsAsPresent(t *testing.T) {
+// The API server prunes a null from a field that is not nullable (Kubernetes
+// documentation, "Defaulting and Nullable" of custom resource definitions), and
+// no field of the MariaDB resource definition of 25.8.4 is nullable.
+func TestMariaDBOperatorCRDPairNullValueIsNotSet(t *testing.T) {
 	prepared, err := PrepareMariaDBOperatorResource([]byte(fmt.Sprintf(crdPairResource, `{"maxScale":null}`)), "25.8.4", "25.10.4", true, false)
-	if err != nil || prepared.State != "PREPARED" || factValues(t, prepared.CanonicalInputJSON)[MariaDBOperatorEmbeddedMaxScaleFact] != "true" {
-		t.Fatalf("null key must still block: %+v err=%v", prepared, err)
+	if err != nil || prepared.State != "PREPARED" || factValues(t, prepared.CanonicalInputJSON)[MariaDBOperatorEmbeddedMaxScaleFact] != "false" {
+		t.Fatalf("a null key is not set: %+v err=%v", prepared, err)
 	}
 }
 

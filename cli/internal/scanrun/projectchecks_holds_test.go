@@ -71,35 +71,25 @@ func TestScanProjectCheckHoldsBesideAKustomizationAWalkLeavesOut(t *testing.T) {
 			requireUnread(t, directoryScan(t, add), notRendered, "prufyx check project --project grafana --effective-config FILE")
 		})
 	}
-	// A file of another name that is left out holds nothing back.
-	requireBlocked(t, directoryScan(t, func(dir string) { write(filepath.Join(dir, "notes.txt")) }), grafanaBlockRule)
+	// So does a file of any other name that is left out.
+	requireUnread(t, directoryScan(t, func(dir string) { write(filepath.Join(dir, "notes.txt")) }), notRendered, "notes.txt")
 }
 
-// Every reason an entry was left out, and whether it holds the checks back.
+// Every reason an entry was left out holds the checks back.
 func TestProjectCheckRenderedByOmissionReason(t *testing.T) {
 	t.Parallel()
-	of := func(display string, reason intake.Reason) intake.Workspace {
-		return intake.Workspace{Omissions: []intake.Omission{{Source: intake.Source{Display: display, Item: -1}, Reason: reason}}}
-	}
-	for _, reason := range []intake.Reason{intake.ReasonTemplated, intake.ReasonUnparseable, intake.ReasonSymlinkNotFollowed, intake.ReasonNotRegularFile, intake.ReasonNestedList, intake.ReasonListShape} {
-		if rendered(of("dir/x.yaml", reason)) {
+	for _, reason := range []intake.Reason{
+		intake.ReasonTemplated, intake.ReasonUnparseable, intake.ReasonNotKubernetesShaped, intake.ReasonNestedList, intake.ReasonListShape,
+		intake.ReasonSymlinkNotFollowed, intake.ReasonNotRegularFile, intake.ReasonHiddenDirectorySkipped, intake.ReasonNotManifestName,
+	} {
+		workspace := intake.Workspace{Omissions: []intake.Omission{{Source: intake.Source{Display: "dir/x.yaml", Item: -1}, Reason: reason}}}
+		if rendered(workspace) {
 			t.Errorf("%s does not hold", reason)
 		}
 	}
-	reasons := []intake.Reason{intake.ReasonNotKubernetesShaped, intake.ReasonNotManifestName, intake.ReasonHiddenDirectorySkipped}
-	for _, reason := range reasons {
-		for _, name := range []string{"Chart.yaml", "kustomization.yaml", "kustomization.yml", "Kustomization"} {
-			if rendered(of("dir/"+name, reason)) {
-				t.Errorf("%s of %s does not hold", reason, name)
-			}
-		}
-		if !rendered(of("dir/x.yaml", reason)) {
-			t.Errorf("%s of another file holds", reason)
-		}
-	}
 }
 
-// A deployer object that carries kustomize patches changes what is applied.
+// A deployer object changes what is applied, with patches or without.
 func TestScanProjectCheckHoldsBesideDeployerPatches(t *testing.T) {
 	t.Parallel()
 	bundle := grafanaBundle(grafanaLegacyINI)
@@ -125,21 +115,15 @@ func TestScanProjectCheckHoldsBesideDeployerPatches(t *testing.T) {
 		"flux strategic merge":       flux("  patchesStrategicMerge:\n  - {kind: ConfigMap}\n"),
 		"argo source patches":        argo("  source:\n    path: apps\n    kustomize:\n" + at(6)),
 		"argo second source patches": argo("  sources:\n  - {path: a}\n  - path: b\n    kustomize:\n" + at(6)),
-	} {
-		t.Run(name, func(t *testing.T) {
-			requireUnread(t, projectScan(t, map[string]string{"a.yaml": bundle, "b.yaml": beside}, grafanaUpgrade...), notRendered, "prufyx check project --project grafana --effective-config FILE")
-		})
-	}
-	for name, beside := range map[string]string{
-		"flux without patches": flux("  prune: true\n"),
-		"argo without patches": argo("  source:\n    path: apps\n    kustomize: {namePrefix: a-}\n"),
-		"argo without source":  argo("  project: default\n"),
 
-		"helm release without post renderers": strings.Replace(release("  values: {replicas: 2}\n"), "name: grafana", "name: podinfo", 1),
+		"flux without patches":                flux("  prune: true\n"),
+		"argo without patches":                argo("  source:\n    path: apps\n    kustomize: {namePrefix: a-}\n"),
+		"argo without source":                 argo("  project: default\n"),
+		"helm release without post renderers": release("  values: {replicas: 2}\n"),
 		"helm release without patches":        release(post("      images:\n      - {name: grafana/grafana, newTag: 11.0.0}\n")),
 	} {
 		t.Run(name, func(t *testing.T) {
-			requireBlocked(t, projectScan(t, map[string]string{"a.yaml": bundle, "b.yaml": beside}, grafanaUpgrade...), grafanaBlockRule)
+			requireUnread(t, projectScan(t, map[string]string{"a.yaml": bundle, "b.yaml": beside}, grafanaUpgrade...), notRendered, "b.yaml", "prufyx check project --project grafana --effective-config FILE")
 		})
 	}
 }

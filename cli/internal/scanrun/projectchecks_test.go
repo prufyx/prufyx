@@ -18,7 +18,6 @@ const (
 	grafanaBlockRule   = "grafana.legacy-alerting-config.10-4-to-11-0"
 	lokiSharedRule     = "loki.compactor-shared-store.2-9-to-3-0"
 	lokiSchemaRule     = "loki.structured-metadata-tsdb-v13.2-9-8-to-3-0-0"
-	argoBaseHrefRule   = "argo-workflows.server-basehref.3-5-to-3-6"
 	mariaMaxScaleRule  = "mariadb-operator.removed-field-embedded-max-scale.25-8-4-to-25-10-4"
 	grafanaLegacyINI   = "[alerting]\nenabled = true\n"
 	grafanaDisabledINI = "[alerting]\nenabled = false\n"
@@ -213,14 +212,14 @@ func TestScanProjectCheckDoesNotBlockWhereYAMLMayBeWritten(t *testing.T) {
 			requireUnread(t, result, "prufyx check project --project grafana --effective-config FILE")
 		})
 	}
+	other := configMapYAML("other", "monitoring", "a", "b\n")
 	for name, beside := range map[string]string{
-		"rule variables":              rule(`{{ $labels.instance }} at {{ $value | humanize }}`),
 		"literal braces in a CRD":     crd("Use {{ .CommonLabels.channel }} or {{ .Name }}."),
-		"a release name in a comment": "# {{ .Release.Name }} {{ .Chart.Version }}\na: b\n",
-		"a legend in a comment":       "a: b # {{ pod }}\n",
+		"a release name in a comment": "# {{ .Release.Name }} {{ .Chart.Version }}\n" + other,
+		"a legend in a comment":       "# {{ pod }}\n" + other,
 		"release fields in a CRD":     crd("{{ .Release.Namespace }} {{ .Chart.Name }}"),
-		"a tagged null without one":   "a: !!null |\n  text\n",
-		"plain ConfigMap":             configMapYAML("other", "monitoring", "a", "b\n"),
+		"a tagged null without one":   "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: other, namespace: monitoring}\ndata:\n  a: !!null |\n    text\n",
+		"plain ConfigMap":             other,
 	} {
 		t.Run(name, func(t *testing.T) {
 			requireBlocked(t, projectScan(t, map[string]string{"a.yaml": bundle, "b.yaml": beside}, grafanaUpgrade...), grafanaBlockRule)
@@ -456,19 +455,6 @@ func TestScanRunsProjectChecksOfAComponentTheKnowledgeLists(t *testing.T) {
 	}
 }
 
-// An argo-server Deployment that cannot be read is named beside one that is.
-func TestScanNamesTheArgoServerItCannotRead(t *testing.T) {
-	t.Parallel()
-	upgrade := []string{"--from", "argo-workflows=3.5.0", "--to", "argo-workflows=3.6.0"}
-	read := argoServer("quay.io/argoproj/argocli:v3.6.0", "[server, --basehref=/argo/]")
-	other := strings.Replace(read, "namespace: argo}", "namespace: b}", 1) + "        env:\n        - {name: A, value: b}\n"
-	result := projectScan(t, map[string]string{"a.yaml": read, "b.yaml": other}, upgrade...)
-	requireBlocked(t, result, argoBaseHrefRule)
-	if text := projectGapText(result.Report); !strings.Contains(text, "cannot read it exactly") {
-		t.Fatalf("the unread server is not named:\n%s", text)
-	}
-}
-
 // The reviewed shared-store rule reads the compactor mapping only. The same
 // setting under a shipper is named as not read, never silently left.
 func TestScanNamesTheLokiShipperSharedStoreItDoesNotRead(t *testing.T) {
@@ -529,24 +515,6 @@ func TestScanTargetOnlySaysOneThingAboutAProjectCheck(t *testing.T) {
 	}
 }
 
-func argoServer(image, args string) string {
-	return "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: argo-server, namespace: argo}\nspec:\n  template:\n    spec:\n      containers:\n      - name: argo-server\n        image: " + image + "\n        args: " + args + "\n"
-}
-
-func TestScanRunsTheArgoWorkflowsCheckOnTheServerWorkload(t *testing.T) {
-	t.Parallel()
-	upgrade := []string{"--from", "argo-workflows=3.5.0", "--to", "argo-workflows=3.6.0"}
-	blocked := projectScan(t, map[string]string{"a.yaml": argoServer("quay.io/argoproj/argocli:v3.6.0", "[server, --basehref=/argo/]")}, upgrade...)
-	requireBlocked(t, blocked, argoBaseHrefRule)
-	for _, manifest := range []string{
-		argoServer("quay.io/argoproj/argocli:v3.6.0", "[server, --base-href=/argo/]"),
-		argoServer("quay.io/argoproj/argocli:v3.5.0", "[server, --basehref=/argo/]"),
-		listedConfigMap,
-	} {
-		requireUnread(t, projectScan(t, map[string]string{"a.yaml": manifest}, upgrade...), "--workload FILE")
-	}
-}
-
 func TestScanRunsTheMariaDBOperatorFieldChecksOnTheResource(t *testing.T) {
 	t.Parallel()
 	upgrade := []string{"--from", "mariadb-operator=25.8.4", "--to", "mariadb-operator=25.10.4"}
@@ -565,6 +533,9 @@ func TestScanNamesTheFlagOfACheckItCannotFeed(t *testing.T) {
 	t.Parallel()
 	for slug, test := range map[string]struct{ from, to, flag string }{
 		"airflow":    {"3.0.6", "3.1.0", "--effective-config FILE"},
+		// The server of every official chart takes its configuration from the
+		// environment, so scan does not read this check from manifests.
+		"argo-workflows": {"3.5.0", "3.6.0", "--workload FILE"},
 		"ceph":       {"17.2.7", "18.2.0", "--selected-osd-metadata FILE"},
 		"fluent-bit": {"3.2.0", "4.0.0", "--effective-config FILE"},
 		"kibana":     {"8.18.0", "9.0.0", "--effective-config FILE"},
