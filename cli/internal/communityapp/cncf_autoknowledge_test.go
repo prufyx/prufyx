@@ -128,11 +128,27 @@ func newAutoStoreTemplate(t *testing.T, dir, revision string) *autoStoreTemplate
 }
 
 // defaultStoreTemplate is the verified per-project database at revision 5
-// that installDefaultStore installs, built once for the whole run.
+// that installDefaultStore installs, built once per rule pack for the whole
+// run: the key names the revision and the digest of the pack the store is
+// built from (embeddedPackKey, as for the packs), so two generations of the
+// synthetic pack never share a store.
 func defaultStoreTemplate(t *testing.T) *autoStoreTemplate {
 	t.Helper()
-	return stagedAutoStore(t, "default", func(t *testing.T, dir string) *autoStoreTemplate {
-		return newAutoStoreTemplate(t, dir, "5")
+	key, err := embeddedPackKey("5")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return stagedAutoStore(t, "default|"+key, func(t *testing.T, dir string) *autoStoreTemplate {
+		tpl := newAutoStoreTemplate(t, dir, "5")
+		// The store is kept only under the rule pack it was built from.
+		after, err := embeddedPackKey("5")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if after != key {
+			t.Fatal("the embedded rule pack changed while the default store was built")
+		}
+		return tpl
 	})
 }
 
