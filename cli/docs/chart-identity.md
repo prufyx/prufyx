@@ -62,7 +62,7 @@ Rules of the derivation:
   the reason is printed.
 - `Chart.yaml` must name the mapped chart, and its `version` must equal the version in the tag.
 - Two tags naming the same chart version are both withheld.
-- The derivation reads only the offline factory mirror. A blob the mirror does not hold is an error,
+- The derivation reads only the offline mirror. A blob the mirror does not hold is an error,
   not a withheld tag.
 
 ## Freshness
