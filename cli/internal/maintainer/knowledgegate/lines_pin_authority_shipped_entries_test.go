@@ -385,13 +385,47 @@ func repinLinkFarm(t *testing.T, src, dst string, parts []string, raw []byte) {
 	repinLinkFarm(t, filepath.Join(src, parts[0]), filepath.Join(dst, parts[0]), parts[1:], raw)
 }
 
+// The child run of the re-pin simulation gets its limit from the test that
+// starts it: what remains until the deadline of the test binary, less
+// repinChildMargin, so that the test fails and reports before the package's
+// own limit stops the whole run; without a deadline the limit is repinChildLimit.
+// On a failure the test prints the last repinChildTailLines lines of the child's
+// output, unfiltered.
+const (
+	repinChildMargin    = 5 * time.Minute
+	repinChildLimit     = 30 * time.Minute
+	repinChildTailLines = 60
+)
+
+// repinChildTail is the end of the output of the child run: its last
+// repinChildTailLines lines, unfiltered. The panic of a child that hit its
+// limit and the test it was running come at the end of the output, not in the
+// first lines. An empty output is said to be empty.
+func repinChildTail(out []byte) string {
+	if len(out) == 0 {
+		return "(the output of the child run is empty)"
+	}
+	lines := strings.Split(strings.TrimRight(string(out), "\n"), "\n")
+	return strings.Join(lines[max(0, len(lines)-repinChildTailLines):], "\n")
+}
+
 func TestRepinOfTheEightKeepsTheShippedPinTestsGreen(t *testing.T) {
 	t.Parallel()
 	if os.Getenv(repinSimRootEnv) != "" {
 		t.Skip("inside the simulation")
 	}
+	// The limit of the child is what remains until the deadline of this test,
+	// in whole seconds, less repinChildMargin. A test with no time left for the
+	// child fails here: a limit of zero or less would remove the child's limit.
+	limit := repinChildLimit
+	if deadline, ok := t.Deadline(); ok {
+		limit = time.Until(deadline).Truncate(time.Second) - repinChildMargin
+		if limit <= 0 {
+			t.Fatalf("at most %v remains until the deadline of this test: the child run would have no limit", repinChildMargin)
+		}
+	}
 	groups := []string{"TestPinAuthorityShippedEntriesWithFullListings", "TestBotRows.*", "TestBotMayAppendAuthorityRows", "TestOwnerApprovalPassLineStaysTheOwners"}
-	cmd := exec.Command(os.Args[0], "-test.run", "^("+strings.Join(groups, "|")+")$", "-test.v", "-test.timeout=30m")
+	cmd := exec.Command(os.Args[0], "-test.run", "^("+strings.Join(groups, "|")+")$", "-test.v", "-test.timeout="+limit.String())
 	cmd.Env = append(os.Environ(), repinSimRootEnv+"="+repinSimulatedRoot(t))
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -401,7 +435,7 @@ func TestRepinOfTheEightKeepsTheShippedPinTestsGreen(t *testing.T) {
 				fails = append(fails, l)
 			}
 		}
-		t.Fatalf("with the eight bound in the shipped pin:\n%s", strings.Join(fails[:min(len(fails), 12)], "\n"))
+		t.Fatalf("with the eight bound in the shipped pin:\n%s\n\nthe end of the output of the child run, unfiltered (at most %d lines):\n%s", strings.Join(fails[:min(len(fails), 12)], "\n"), repinChildTailLines, repinChildTail(out))
 	}
 	for _, want := range []string{"--- PASS: TestPinAuthorityShippedEntriesWithFullListings", "--- PASS: TestBotRowsCapIsNamed", "--- PASS: TestBotMayAppendAuthorityRows", "--- PASS: TestBotRowsScopeAcceptsAnUnboundEntryTheLandscapeDoesNotResolve"} {
 		if !strings.Contains(string(out), want) {
