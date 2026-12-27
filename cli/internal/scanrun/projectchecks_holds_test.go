@@ -207,7 +207,9 @@ func TestScanCountsAProjectRuleTheTrustPolicyLeavesOut(t *testing.T) {
 	if n := excluded(bundle, grafanaUpgrade...); n != 1 {
 		t.Fatalf("grafana alone leaves out %d rules, want 1", n)
 	}
-	kubernetes := []string{"--from", "kubernetes=1.24.17", "--to", "kubernetes=1.30.4"}
+	// A removed object and the declarations let the Kubernetes rules apply.
+	kubernetes := append([]string{"--from", "kubernetes=1.24.17", "--to", "kubernetes=1.25.3"}, declared...)
+	bundle += "---\n" + cronjobV1beta1
 	alone := excluded(bundle, kubernetes...)
 	if alone == 0 {
 		t.Fatal("the kubernetes upgrade leaves nothing out, so this test shows nothing")
