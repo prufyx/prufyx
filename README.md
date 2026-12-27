@@ -201,7 +201,7 @@ listed as not checked rather than passed, and no kubelet version was declared
 declarations in a `prufyx.yaml` to stop typing them (see
 [scan-config.md](cli/docs/scan-config.md)).
 
-**Several hops or several components?** `prufyx plan` takes the same inputs and flags as `scan` and prints the whole route as ordered stages, one per hop, with each stage's blockers, gaps and the reason it is not `PASS`. Today no stage is `PASS`: hop actions and node rolls are not checked yet. See [plan.md](cli/docs/plan.md).
+**Several hops or several components?** `prufyx plan` takes the inputs of `scan` and its flags, except that it refuses `--fail-on` and takes `--format human`, `json` or `markdown` only, and prints the whole route as ordered stages, one per hop, with each stage's blockers, gaps and the reason it is not `PASS`. Today no stage is `PASS`: hop actions and node rolls are not checked yet. See [plan.md](cli/docs/plan.md).
 
 From the repository root, try a synthetic multi-component example. The [sample manifests](examples/multi-hop/rendered.yaml) are scan fixtures, not deployable resources. Copy them to an owner-only file and run:
 
