@@ -238,7 +238,10 @@ jobs:
 
 // TestCIShardsAreComplete: a job that runs scripts/ci-test-shard.sh must run
 // every shard 1..SHARDS. A matrix that drops a shard, or a SHARDS value that
-// differs from the matrix, would leave tests that no job runs.
+// differs from the matrix, would leave tests that no job runs. A job whose
+// matrix comes from a plan (the race job) takes shard and SHARDS from the
+// matrix; that the plan emits every shard is checked by running the plan
+// (TestCIRaceShardsAreComplete).
 func TestCIShardsAreComplete(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join(repoRoot, ".github", "workflows", "ci.yml"))
 	if err != nil {
@@ -247,23 +250,33 @@ func TestCIShardsAreComplete(t *testing.T) {
 	for _, p := range ciShardProblems(raw) {
 		t.Error(p)
 	}
+	text := string(raw)
 	broken := map[string]string{
-		"dropped shard":                         strings.Replace(string(raw), "shard: [1, 2, 3, 4, 5, 6]", "shard: [1, 2, 3, 4, 5]", 1),
-		"last shard dropped from the wider job": strings.Replace(string(raw), "shard: [1, 2, 3, 4, 5, 6, 7, 8]", "shard: [1, 2, 3, 4, 5, 6, 7]", 1),
-		"total differs":                         strings.Replace(string(raw), `SHARDS: "6"`, `SHARDS: "7"`, 1),
-		"no shard env":                          strings.Replace(string(raw), `"${SHARD}" "${SHARDS}"`, `"1" "6"`, 1),
-		"shard pinned":                          strings.Replace(string(raw), "SHARD: ${{ matrix.shard }}", `SHARD: "1"`, 1),
-		"step SHARDS":                           strings.Replace(string(raw), "SHARD: ${{ matrix.shard }}", "SHARD: ${{ matrix.shard }}\n          SHARDS: \"1\"", 1),
+		"dropped shard":                         strings.Replace(text, "shard: [1, 2, 3, 4, 5, 6]", "shard: [1, 2, 3, 4, 5]", 1),
+		"last shard dropped from the wider job": strings.Replace(text, "shard: [1, 2, 3, 4, 5, 6, 7, 8]", "shard: [1, 2, 3, 4, 5, 6, 7]", 1),
+		"total differs":                         strings.Replace(text, `SHARDS: "6"`, `SHARDS: "7"`, 1),
+		"no shard env":                          strings.Replace(text, `"${SHARD}" "${SHARDS}"`, `"1" "6"`, 1),
+		"shard pinned":                          strings.Replace(text, "SHARD: ${{ matrix.shard }}", `SHARD: "1"`, 1),
+		"step SHARDS":                           strings.Replace(text, "SHARD: ${{ matrix.shard }}", "SHARD: ${{ matrix.shard }}\n          SHARDS: \"1\"", 1),
+		"planned shard pinned":                  strings.Replace(text, "RACE_TIMEOUT: ${{ matrix.go_timeout }}\n          SHARD: ${{ matrix.shard }}", "RACE_TIMEOUT: ${{ matrix.go_timeout }}\n          SHARD: \"1\"", 1),
+		"planned total pinned":                  strings.Replace(text, "SHARDS: ${{ matrix.shards }}", `SHARDS: "2"`, 1),
+		"planned job always shards":             strings.Replace(text, ciPlainRace+"\n", "", 1),
+		"planned job shards on nothing":         strings.Replace(text, `if [ -n "${SHARD}" ]; then`, "if true; then", 1),
+		"planned name without the shard":        strings.Replace(text, "${{ matrix.shard && format(' {0}/{1}', matrix.shard, matrix.shards) || '' }}", "", 1),
+		"planned matrix from elsewhere":         strings.Replace(text, "include: ${{ fromJSON(needs.race-plan.outputs.matrix) }}", "include: ${{ fromJSON(needs.other.outputs.matrix) }}", 1),
 	}
-	for name, text := range broken {
-		if text == string(raw) {
+	for name, mutated := range broken {
+		if mutated == text {
 			t.Fatalf("%s: the mutation changed nothing", name)
 		}
-		if len(ciShardProblems([]byte(text))) == 0 {
+		if len(ciShardProblems([]byte(mutated))) == 0 {
 			t.Errorf("%s: broken shard matrix accepted", name)
 		}
 	}
 }
+
+// ciPlainRace is the race command of a package the plan gives no shard to.
+const ciPlainRace = `go test -race -timeout "${RACE_TIMEOUT}" "${RACE_PACKAGE}"`
 
 // ciShardProblems returns every way a sharded job can leave tests unrun.
 func ciShardProblems(raw []byte) []string {
@@ -274,6 +287,13 @@ func ciShardProblems(raw []byte) []string {
 	var problems []string
 	sharded := 0
 	for id, job := range wf.Jobs {
+		// A planned job takes its matrix from the plan step (include is an
+		// expression, not a list): shard and SHARDS come from the matrix, and
+		// the plan is run by TestCIRaceShardsAreComplete.
+		include, planned := job.Strategy.Matrix["include"].(string)
+		if planned && !strings.Contains(include, "needs.race-plan.outputs.matrix") {
+			problems = append(problems, "job "+id+" must take its shard matrix from the race plan")
+		}
 		uses := false
 		for _, st := range job.Steps {
 			if strings.Contains(st.Run, "ci-test-shard.sh") {
@@ -284,7 +304,14 @@ func ciShardProblems(raw []byte) []string {
 				if strings.ReplaceAll(st.Env["SHARD"], " ", "") != "${{matrix.shard}}" {
 					problems = append(problems, "job "+id+" must set the step env SHARD to ${{ matrix.shard }}")
 				}
-				if _, ok := st.Env["SHARDS"]; ok || strings.Contains(st.Run, "SHARDS=") {
+				if planned {
+					if strings.ReplaceAll(st.Env["SHARDS"], " ", "") != "${{matrix.shards}}" {
+						problems = append(problems, "job "+id+" must set the step env SHARDS to ${{ matrix.shards }}")
+					}
+					if !strings.Contains(st.Run, ciPlainRace) || !strings.Contains(st.Run, `if [ -n "${SHARD}" ]; then`) {
+						problems = append(problems, "job "+id+" must run the shard script for an entry with a shard and the plain command otherwise")
+					}
+				} else if _, ok := st.Env["SHARDS"]; ok || strings.Contains(st.Run, "SHARDS=") {
 					problems = append(problems, "job "+id+" must not override SHARDS in the shard step")
 				}
 			}
@@ -293,6 +320,12 @@ func ciShardProblems(raw []byte) []string {
 			continue
 		}
 		sharded++
+		if planned {
+			if !strings.Contains(job.Name, "matrix.shard") || !strings.Contains(job.Name, "matrix.shards") {
+				problems = append(problems, "job "+id+" must tell the shard and the number of shards in its name")
+			}
+			continue
+		}
 		total, err := strconv.Atoi(job.Env["SHARDS"])
 		if err != nil || total < 2 {
 			problems = append(problems, "job "+id+" needs env SHARDS of at least 2")
