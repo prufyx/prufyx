@@ -128,6 +128,10 @@ type opener struct {
 	total  int64
 	seen   map[string]string // file identity -> display kept for it
 	out    Workspace
+	// searched are the digests of the unread files that were searched, and
+	// searchedBytes what was read of them (see carried.go).
+	searched      []string
+	searchedBytes int64
 }
 
 // stdinKey cannot collide with a file identity or a path: NUL is refused in paths.
@@ -262,7 +266,9 @@ func (o *opener) walk(dir *os.File, display string) error {
 				} else {
 					o.omit(child, ReasonNotManifestName)
 					if carriesText(name) {
-						o.search(dir, name, child)
+						if err := o.search(dir, name, child); err != nil {
+							return err
+						}
 					}
 				}
 				continue
@@ -562,7 +568,8 @@ func (o *opener) finish() Workspace {
 	sort.SliceStable(w.UnreadClusters, func(i, j int) bool { return sourceLess(w.UnreadClusters[i], w.UnreadClusters[j]) })
 	digest := sha256.New()
 	readable := 0
-	digests := make([]string, 0, len(w.Files))
+	// The searched files count too: what they carry can change the answer.
+	digests := append(make([]string, 0, len(w.Files)+len(o.searched)), o.searched...)
 	for _, file := range w.Files {
 		digests = append(digests, file.Digest)
 		if file.Policy == ModeReadableByOthers {

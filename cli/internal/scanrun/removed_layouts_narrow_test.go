@@ -41,6 +41,44 @@ func TestLayoutTemplatedObjectKeepsTheKubeadmBlock(t *testing.T) {
 	wantOneBlock(t, result)
 }
 
+// A templated object that may carry the cluster configuration holds the block.
+func TestLayoutTemplatedKubeadmCarrier(t *testing.T) {
+	t.Parallel()
+	for name, object := range map[string]string{
+		"control plane": "apiVersion: controlplane.cluster.x-k8s.io/v1beta1\nkind: KubeadmControlPlane\nmetadata: {name: \"{{ .Release.Name }}\"}\n",
+		"list":          "apiVersion: v1\nkind: List\nitems:\n- spec:\n    kubeadmConfigSpec:\n      clusterConfiguration: {imageRepository: \"{{ .Values.registry }}\"}\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			result := layoutScan(t, upstreamLayout(map[string]string{"a.yaml": joinPlug, "b.yaml": object}), pluginWords)
+			wantNoBlock(t, result)
+		})
+	}
+}
+
+// A $(NAME) that is the value of the option before it is no option of its own.
+func TestLayoutVariableAsSeparateValue(t *testing.T) {
+	t.Parallel()
+	manifest := layoutServerHead + "    args: [\"--advertise-address\", \"$(POD_IP)\"]\n"
+	result := layoutScan(t, upstreamLayout(map[string]string{"app.yaml": manifest}), portWords)
+	wantNoBlock(t, result)
+	if gapNames(result.Report, "variable", "app.yaml") {
+		t.Error("the value of an option is taken for an option")
+	}
+}
+
+// A file that is both kept beside the objects and noted for its text is named
+// once.
+func TestLayoutCarriedFileNamedOnce(t *testing.T) {
+	t.Parallel()
+	kustomization := "resources: []\nnotes:\n- \"apiVersion: kubeadm.k8s.io/v1beta3\\nkind: ClusterConfiguration\\n\"\n"
+	result := layoutScan(t, upstreamLayout(map[string]string{"kustomization.yaml": kustomization}), portWords)
+	wantUnknownNaming(t, result, "configuration that is not read", "kustomization.yaml")
+	if gapNames(result.Report, "configuration that is not read", "(+1 more)") {
+		t.Error("one file is counted twice")
+	}
+}
+
 // A component configuration held as text in a custom resource that names the
 // upstream registry holds no block.
 func TestLayoutUpstreamRegistryInTextKeepsTheBlock(t *testing.T) {

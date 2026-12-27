@@ -755,7 +755,16 @@ These layouts are not read. They keep the answer open and never block:
 - the text of a patch: a removed option in it is named;
 - a container of a patch with no image and no command: a removed option in it
   is named, whatever program it is for;
-- an argument that is one variable.
+- an argument that is one variable (a `$(NAME)` that is the value of the option
+  before it is not).
+
+In a directory, the files ending in `.tf`, `.tfvars`, `.hcl`, `.cfg` or `.sh`,
+template files and files named `user-data`, `userdata`, `cloud-config` or
+`cloud-init` are not read as manifests, but their text is searched for those
+keys and paths. None of their text is printed; a gap names the file. They pass
+the same permission check as manifests and are part of the input digest. Past
+1024 such files or 32 MiB of them, further ones are not opened and are taken to
+carry such settings.
 
 A block is also left out, and the gap says why, when the file of the object has
 a template action in a comment, when a k3s or RKE2 key stands in the values of

@@ -47,7 +47,7 @@ func carriedIn(kind string, document map[string]any, images *kubeadmImages) (fou
 			if intake.NamesNodeSettings(typed) {
 				found, node = true, true
 			}
-			if !inData && componentText(typed, images) {
+			if !inData && heldConfigText(typed, images) {
 				found = true
 			}
 		}
@@ -56,9 +56,9 @@ func carriedIn(kind string, document map[string]any, images *kubeadmImages) (fou
 	return found, node
 }
 
-// componentText reports whether text is, or may be, a component configuration,
+// heldConfigText reports whether text is, or may be, a component configuration,
 // also as the value of a "key=value" literal.
-func componentText(text string, images *kubeadmImages) bool {
+func heldConfigText(text string, images *kubeadmImages) bool {
 	if !namedConfig.MatchString(text) {
 		return false
 	}
@@ -176,19 +176,29 @@ func (c *collector) unplaced(tokens []string, field string) {
 var wholeVariableRE = regexp.MustCompile(`^\$(?:\(([A-Za-z_][A-Za-z0-9_.-]*)\)|\{([A-Za-z_][A-Za-z0-9_]*)[^}]*\}|([A-Za-z_][A-Za-z0-9_]*|[@*]))$`)
 
 // variableArguments adds a use for each argument of a component that is a
-// variable: it may become any option. Only its name is written.
+// variable: it may become any option. Only its name is written. A $(NAME) after
+// an option written without "=" is that option's value: Kubernetes expands it
+// into one argument. A shell variable may split into several, so it is kept.
 func (c *collector) variableArguments(component string, tokens []string) {
 	if component == "" || component == "kubectl" {
 		return
 	}
-	for _, token := range tokens {
+	for index, token := range tokens {
 		match := wholeVariableRE.FindStringSubmatch(token)
 		if match == nil {
+			continue
+		}
+		if match[1] != "" && index > 0 && separateOption(tokens[index-1]) {
 			continue
 		}
 		name := "$(" + match[1] + match[2] + match[3] + ")"
 		c.uses = append(c.uses, removedUse{what: name, field: "command/args variable " + name, key: scanreport.GapArgumentVariable})
 	}
+}
+
+// separateOption reports a long option whose value is the next argument.
+func separateOption(token string) bool {
+	return len(token) > 2 && strings.HasPrefix(token, "--") && !strings.Contains(token, "=")
 }
 
 // chartValues reports whether a file is the values of a chart in the input: its

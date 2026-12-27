@@ -230,7 +230,7 @@ func decodeFile(display string, raw []byte, bounds decodeOptions) (Workspace, er
 		if !errors.Is(err, errStructure) && hasTemplateSyntax(string(raw)) {
 			source := Source{Display: display, Digest: digest, Item: -1}
 			unparsed := Workspace{Omissions: []Omission{{Source: source, Reason: ReasonUnparseable, Where: "a file that does not parse as YAML"}}, UnreadNodes: []Source{source}}
-			if clusterWordRE.Match(raw) {
+			if clusterSectionRE.Match(raw) {
 				unparsed.UnreadClusters = []Source{source}
 			}
 			return unparsed, nil
@@ -277,7 +277,7 @@ func decodeFile(display string, raw []byte, bounds decodeOptions) (Workspace, er
 	var texts []string
 	for _, value := range values {
 		if !identified(value) {
-			eachString(value, func(text string) { texts = append(texts, text) })
+			eachString(value, 0, func(text string) { texts = append(texts, text) })
 		}
 	}
 	workspace.noteCarried(file, texts)

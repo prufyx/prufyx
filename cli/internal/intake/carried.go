@@ -3,6 +3,8 @@
 package intake
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"io"
 	"os"
 	"path/filepath"
@@ -22,12 +24,15 @@ var (
 	// A disable key counts only where it is written as a key: the words alone
 	// are options of other programs too.
 	nodeTextRE = regexp.MustCompile(`(?m)\b(?:kube-apiserver|kube-controller-manager|kube-scheduler|kubelet|kube-proxy)-arg\b` +
-		`|^[ \t]*disable-(?:apiserver|controller-manager|scheduler|kube-proxy|agent)[ \t]*[:=]` +
+		`|(?:^|[{,])[ \t]*["']?disable-(?:apiserver|controller-manager|scheduler|kube-proxy|agent)["']?[ \t]*[:=]` +
 		`|\betc/rancher/(?:k3s|rke2)/config\.yaml`)
 	// componentAPIRE finds the API groups of the component configurations.
 	componentAPIRE = regexp.MustCompile(`\bkubeadm\.k8s\.io\b|\b(?:kubelet|kubeproxy|kubescheduler|kubecontrollermanager)\.config\.k8s\.io\b`)
 	// clusterWordRE finds the kind that names the image registry of kubeadm.
 	clusterWordRE = regexp.MustCompile(`\bClusterConfiguration\b`)
+	// clusterSectionRE also finds the section of that name in a Cluster API
+	// object.
+	clusterSectionRE = regexp.MustCompile(`\b[cC]lusterConfiguration\b`)
 	// explicitNullRE finds a key that is written with a null. In a merge patch
 	// that removes the key; an empty value is not matched.
 	explicitNullRE = regexp.MustCompile(`(?m)(?:^[ \t]*(?:- )?|[{,][ \t]*)["']?([A-Za-z0-9_-]+)["']?[ \t]*:[ \t]*(?:null|Null|NULL|~)[ \t]*(?:$|[,}#\r])`)
@@ -61,18 +66,23 @@ func identified(value any) bool {
 	return api || kind
 }
 
-// eachString calls visit on every string value, not on keys.
-func eachString(value any, visit func(string)) {
+// eachString calls visit on every string value, and on every key below the top
+// written as "key:". The keys at the top are those of a node file itself, which
+// retainNodeConfig reads.
+func eachString(value any, depth int, visit func(string)) {
 	switch typed := value.(type) {
 	case string:
 		visit(typed)
 	case map[string]any:
-		for _, child := range typed {
-			eachString(child, visit)
+		for key, child := range typed {
+			if depth > 0 {
+				visit(key + ":")
+			}
+			eachString(child, depth+1, visit)
 		}
 	case []any:
 		for _, child := range typed {
-			eachString(child, visit)
+			eachString(child, depth+1, visit)
 		}
 	}
 }
@@ -98,18 +108,24 @@ func (w *Workspace) noteCarried(source Source, texts []string) {
 	}
 }
 
-// noteUnreadCluster records a file with a templated document that may be a
-// kubeadm cluster configuration, so which registry it names is not known.
+// noteUnreadCluster records a file with a templated document that may be or
+// hold a kubeadm cluster configuration, so which registry it names is not
+// known. A Cluster API object of kubeadm may take the section from its values,
+// so it counts without the word.
 func (w *Workspace) noteUnreadCluster(source Source, raw []byte) {
-	if !clusterWordRE.Match(raw) {
-		return
-	}
+	named := clusterSectionRE.Match(raw)
 	for _, omission := range w.Omissions {
 		if omission.Reason != ReasonTemplated {
 			continue
 		}
+		may := false
 		switch omission.Kind {
-		case "", "ClusterConfiguration", "ConfigMap":
+		case "KubeadmControlPlane", "KubeadmControlPlaneTemplate", "KubeadmConfig", "KubeadmConfigTemplate":
+			may = true
+		case "", "ClusterConfiguration", "ConfigMap", "List", "HelmRelease", "Kustomization", "Application":
+			may = named
+		}
+		if may {
 			w.UnreadClusters = append(w.UnreadClusters, source)
 			return
 		}
@@ -131,20 +147,52 @@ func carriesText(name string) bool {
 	return mayBeNodeConfig(lower, ReasonNotManifestName)
 }
 
-// search looks through a file that is left unread. One that cannot be read
-// whole is taken to carry such configuration.
-func (o *opener) search(dir *os.File, name, display string) {
+// Bounds of the searched files over one Open call, apart from those of the
+// manifests; a lower Limits lowers them.
+const (
+	maxSearchedFiles       = 1024
+	maxSearchedBytes int64 = 32 << 20
+)
+
+// search looks through a file that is left unread. It passes the same
+// permission policy as a manifest, and its bytes are part of the input digest.
+// One that cannot be read whole, or is past a bound, is taken to carry such
+// configuration.
+func (o *opener) search(dir *os.File, name, display string) error {
 	source := Source{Display: display, Item: -1}
-	var raw []byte
-	file, err := validation.OpenEntryFile(dir, name)
-	if err == nil {
-		defer file.Close()
-		raw, err = io.ReadAll(io.LimitReader(file, o.limits.FileBytes+1))
-	}
-	if err != nil || int64(len(raw)) > o.limits.FileBytes {
+	held := func() {
 		o.out.CarriedConfigs = append(o.out.CarriedConfigs, source)
 		o.out.UnreadNodes = append(o.out.UnreadNodes, source)
-		return
+		o.out.UnreadClusters = append(o.out.UnreadClusters, source)
 	}
+	maxFiles, maxBytes := min(maxSearchedFiles, o.limits.Files), min(maxSearchedBytes, o.limits.TotalBytes)
+	if len(o.searched) >= maxFiles || o.searchedBytes >= maxBytes {
+		held()
+		return nil
+	}
+	file, err := validation.OpenEntryFile(dir, name)
+	if err != nil {
+		held()
+		return nil
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		held()
+		return nil
+	}
+	if _, err := permit(o.opts.Permissions, info, display); err != nil {
+		return err
+	}
+	bound := min(o.limits.FileBytes, maxBytes-o.searchedBytes)
+	raw, err := io.ReadAll(io.LimitReader(file, bound+1))
+	o.searchedBytes += int64(len(raw))
+	if err != nil || int64(len(raw)) > bound {
+		held()
+		return nil
+	}
+	sum := sha256.Sum256(raw)
+	o.searched = append(o.searched, "sha256:"+hex.EncodeToString(sum[:]))
 	o.out.noteCarried(source, []string{string(raw)})
+	return nil
 }

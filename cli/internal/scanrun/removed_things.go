@@ -204,9 +204,17 @@ func (r *kubernetesRun) removedThingGaps(path *scanreport.Path, from, to string,
 		}
 		reads = append(reads, read{source: document.Source, kind: document.Kind, uses: uses, hold: hold, nulls: document.ExplicitNulls})
 	}
+	// named are the files a gap for unread text already stands for.
+	named := map[string]bool{}
+	for _, document := range reads {
+		if slices.ContainsFunc(document.uses, func(use removedUse) bool { return use.key == scanreport.GapConfigCarried }) {
+			named[document.source.Display] = true
+		}
+	}
 	for _, document := range r.workspace.Auxiliary {
 		unreadText, node := carriedIn(document.Kind, document.Value, &images)
 		if unreadText {
+			named[document.Source.Display] = true
 			reads = append(reads, read{source: document.Source, kind: document.Kind, uses: []removedUse{carried}})
 		}
 		if node {
@@ -214,6 +222,10 @@ func (r *kubernetesRun) removedThingGaps(path *scanreport.Path, from, to string,
 		}
 	}
 	for _, source := range r.workspace.CarriedConfigs {
+		if named[source.Display] {
+			continue
+		}
+		named[source.Display] = true
 		reads = append(reads, read{source: source, uses: []removedUse{{field: "file", key: scanreport.GapConfigCarried}}})
 	}
 	var nodes []map[string]any
