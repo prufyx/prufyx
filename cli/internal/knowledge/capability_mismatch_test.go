@@ -8,6 +8,7 @@ import (
 	"errors"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/prufyx/prufyx/cli/internal/cncfcheck"
@@ -70,6 +71,48 @@ func TestTooNewIsNotCapabilityMismatch(t *testing.T) {
 	}
 }
 
+// compatibleIndexBy holds the index BuildEmbeddedCompatibleExternalTargets
+// builds, once per key for the whole run. The key is the one of the pack the
+// build reads (projectsTargetsKey): the revision and the digest of the rule
+// pack. RULE: nothing built here is handed to a test; every call returns a
+// copy of the bytes, so a caller that changes them cannot change what another
+// caller reads. The mutex is held through the build, so one key is built once,
+// also when callers ask at the same time. A failed build is not kept.
+var (
+	compatibleIndexMu sync.Mutex
+	compatibleIndexBy = map[string][]byte{}
+)
+
+// compatibleIndex is the index of the compatible build of the embedded pack
+// for revision, as a copy a caller may change.
+func compatibleIndex(t *testing.T, revision string) []byte {
+	t.Helper()
+	key, err := projectsTargetsKey(revision, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	compatibleIndexMu.Lock()
+	defer compatibleIndexMu.Unlock()
+	built, ok := compatibleIndexBy[key]
+	if !ok {
+		compatible, _, err := cncfcheck.BuildEmbeddedCompatibleExternalTargets(revision, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The index is kept only under the rule pack it read.
+		after, err := projectsTargetsKey(revision, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if after != key {
+			t.Fatal("the embedded rule pack changed while the compatible build was built")
+		}
+		built = compatible.Bytes
+		compatibleIndexBy[key] = built
+	}
+	return append([]byte(nil), built...)
+}
+
 // futureProjectsTargets turns the embedded per-project feed into a feed of a
 // later release: another engine capability (a wider fact registry and
 // project table) with this build's base capability, and one project this
@@ -77,24 +120,21 @@ func TestTooNewIsNotCapabilityMismatch(t *testing.T) {
 func futureProjectsTargets(t *testing.T, revision string) map[string][]byte {
 	t.Helper()
 	targets := projectsTargets(t, revision, nil)
-	compatible, _, err := cncfcheck.BuildEmbeddedCompatibleExternalTargets(revision, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
 	// The project targets come from the publisher path below the listed-family
 	// floor (projectsTargets); only the base capability digest is taken from
-	// the compatible build, which is not floor-aware.
+	// the compatible build, which is not floor-aware and is built once per
+	// revision (compatibleIndex).
 	var base struct {
 		BaseCapabilityDigest string `json:"baseCapabilityDigest"`
 	}
-	if err := json.Unmarshal(compatible.Bytes, &base); err != nil {
+	if err := json.Unmarshal(compatibleIndex(t, revision), &base); err != nil {
 		t.Fatal(err)
 	}
 	var pinned map[string]json.RawMessage
 	if err := json.Unmarshal(targets[ConstraintsProjectsIndexTargetPath], &pinned); err != nil {
 		t.Fatal(err)
 	}
-	pinned["baseCapabilityDigest"], err = json.Marshal(base.BaseCapabilityDigest)
+	pinned["baseCapabilityDigest"], err := json.Marshal(base.BaseCapabilityDigest)
 	if err != nil {
 		t.Fatal(err)
 	}
