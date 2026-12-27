@@ -182,9 +182,15 @@ func TestScanProjectCheckUnrenderedReasonIsWhole(t *testing.T) {
 // component leaves out.
 func TestScanCountsAProjectRuleTheTrustPolicyLeavesOut(t *testing.T) {
 	t.Parallel()
+	// Kubernetes is covered, so these scans do not go through projectScan.
 	excluded := func(manifest string, extra ...string) int {
 		t.Helper()
-		result := projectScan(t, map[string]string{"a.yaml": manifest}, append([]string{"--require-basis", "mechanical"}, extra...)...)
+		_, paths := files(t, map[string]string{"a.yaml": manifest})
+		result, err := scan(t, nil, append(append(paths, "--now", projectCheckNow, "--require-basis", "mechanical"), extra...)...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkInvariants(t, result.Report)
 		if result.Report.TrustPolicy == nil {
 			return 0
 		}
