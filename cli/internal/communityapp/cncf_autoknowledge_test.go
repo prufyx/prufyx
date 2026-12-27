@@ -6,9 +6,11 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -27,6 +29,8 @@ type autoStoreFixture struct {
 	root       string // default store root
 	rootDigest string
 	repo       *knowledgefixture.ProjectsRepository
+	// template is the built store that root is a copy of.
+	template *autoStoreTemplate
 }
 
 // useDefaultStoreHome points the default store location at a new directory
@@ -51,26 +55,202 @@ func pinProjects(t *testing.T, digest string) {
 	t.Cleanup(func() { pinnedRootDigest = old })
 }
 
-// installDefaultStore installs a verified per-project database (revision 5)
-// in the default store location, as db update would.
-func installDefaultStore(t *testing.T) autoStoreFixture {
+// A store that many tests start from is built once for the whole run as a
+// template (stagedAutoStore) and copied into the default store location of
+// each test (installDefaultStore): one import of the whole pack takes about
+// twenty seconds under the race detector.
+
+// autoStoreTemplate is a verified per-project database built once for the
+// whole run, in a folder of the template root that TestMain removes, with the
+// repository that signed it (its keys are never cleared, since a test may sign
+// with them).
+type autoStoreTemplate struct {
+	store      string
+	rootDigest string
+	repo       *knowledgefixture.ProjectsRepository
+}
+
+var (
+	autoTemplatesMu sync.Mutex
+	autoTemplates   = map[string]*autoStoreTemplate{}
+	autoRootOnce    sync.Once
+	autoRoot        string
+	autoRootErr     error
+)
+
+// autoTemplateRoot is the folder of the built stores; TestMain removes it.
+func autoTemplateRoot() (string, error) {
+	autoRootOnce.Do(func() {
+		autoRoot, autoRootErr = os.MkdirTemp("", "prufyx-autoknowledge-")
+	})
+	return autoRoot, autoRootErr
+}
+
+// stagedAutoStore returns the template named key, built by build at its first
+// use for the whole run in a new folder of the template root. The mutex is
+// held through the build, so one key is built once, also when tests ask at the
+// same time; a failed build is not kept.
+func stagedAutoStore(t *testing.T, key string, build func(t *testing.T, dir string) *autoStoreTemplate) *autoStoreTemplate {
+	t.Helper()
+	autoTemplatesMu.Lock()
+	defer autoTemplatesMu.Unlock()
+	if got, ok := autoTemplates[key]; ok {
+		return got
+	}
+	root, err := autoTemplateRoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir, err := os.MkdirTemp(root, key+"-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	built := build(t, dir)
+	autoTemplates[key] = built
+	return built
+}
+
+// newAutoStoreTemplate imports the whole per-project pack at revision, signed
+// by a repository of its own, into a new store in dir.
+func newAutoStoreTemplate(t *testing.T, dir, revision string) *autoStoreTemplate {
 	t.Helper()
 	repo, err := knowledgefixture.NewProjectsRepository(time.Now().UTC().Truncate(time.Second))
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(repo.Close)
+	store := filepath.Join(dir, "store")
+	rootFile := writeCNCFFile(t, "root.json", repo.Root, 0o600)
+	pkg := writeCNCFFile(t, "package.tar", perProjectPackage(t, repo, 1, revision), 0o600)
+	if _, err := knowledge.ImportConstraintsProjects(knowledge.ImportRequest{PackagePath: pkg, StoreRoot: store, BootstrapRootPath: rootFile, BootstrapRootDigest: repo.RootDigest}); err != nil {
+		t.Fatal(err)
+	}
+	return &autoStoreTemplate{store: store, rootDigest: repo.RootDigest, repo: repo}
+}
+
+// defaultStoreTemplate is the verified per-project database at revision 5
+// that installDefaultStore installs, built once for the whole run.
+func defaultStoreTemplate(t *testing.T) *autoStoreTemplate {
+	t.Helper()
+	return stagedAutoStore(t, "default", func(t *testing.T, dir string) *autoStoreTemplate {
+		return newAutoStoreTemplate(t, dir, "5")
+	})
+}
+
+// copyAutoStore puts a copy of a template store into root (the default store
+// location of a test): every file and directory with the modes the store
+// writes, no file shared with the template or with another copy.
+func copyAutoStore(t *testing.T, from, root string) {
+	t.Helper()
+	err := filepath.WalkDir(from, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(from, p)
+		target := filepath.Join(root, rel)
+		if d.IsDir() {
+			return os.MkdirAll(target, 0o700)
+		}
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(target, raw, 0o600)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// installDefaultStore installs a verified per-project database (revision 5)
+// in the default store location, as db update would: a copy of the store
+// defaultStoreTemplate built once for the whole run.
+func installDefaultStore(t *testing.T) autoStoreFixture {
+	t.Helper()
+	tpl := defaultStoreTemplate(t)
 	root, err := knowledgeauto.EnsureRoot()
 	if err != nil {
 		t.Fatal(err)
 	}
-	rootFile := writeCNCFFile(t, "root.json", repo.Root, 0o600)
-	pkg := writeCNCFFile(t, "package.tar", perProjectPackage(t, repo, 1, "5"), 0o600)
-	if _, err := knowledge.ImportConstraintsProjects(knowledge.ImportRequest{PackagePath: pkg, StoreRoot: root, BootstrapRootPath: rootFile, BootstrapRootDigest: repo.RootDigest}); err != nil {
+	copyAutoStore(t, tpl.store, root)
+	pinProjects(t, tpl.rootDigest)
+	return autoStoreFixture{root: root, rootDigest: tpl.rootDigest, repo: tpl.repo, template: tpl}
+}
+
+// autoTreeDigest names the content of every file under root by its path.
+func autoTreeDigest(t *testing.T, root string) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			return nil
+		}
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(root, p)
+		out[rel] = cncfDigest(raw)
+		return nil
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
-	pinProjects(t, repo.RootDigest)
-	return autoStoreFixture{root: root, rootDigest: repo.RootDigest, repo: repo}
+	return out
+}
+
+// requireSameAutoTree fails unless after names the same files with the same
+// content as before.
+func requireSameAutoTree(t *testing.T, before, after map[string]string) {
+	t.Helper()
+	if len(before) != len(after) {
+		t.Fatalf("the store has %d files, had %d", len(after), len(before))
+	}
+	for name, sum := range before {
+		if after[name] != sum {
+			t.Fatalf("the store changed: %s", name)
+		}
+	}
+}
+
+// TestAutoStoreCopiesShareNoFile: installDefaultStore hands out a copy of one
+// template. Two copies: a file of the first is changed and another deleted;
+// the second copy, the template and a third copy taken afterwards keep the
+// bytes and the digests they had.
+func TestAutoStoreCopiesShareNoFile(t *testing.T) {
+	tpl := defaultStoreTemplate(t)
+	want := autoTreeDigest(t, tpl.store)
+	useDefaultStoreHome(t)
+	first := installDefaultStore(t)
+	useDefaultStoreHome(t)
+	second := installDefaultStore(t)
+	requireSameAutoTree(t, want, autoTreeDigest(t, second.root))
+	selection := filepath.Join(first.root, "selection.json")
+	raw, err := os.ReadFile(selection)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw[len(raw)/2] ^= 1
+	if err := os.Chmod(selection, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(selection, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(first.root, "clock-floor.json")); err != nil {
+		t.Fatal(err)
+	}
+	after := autoTreeDigest(t, first.root)
+	if after["selection.json"] == want["selection.json"] || len(after) != len(want)-1 {
+		t.Fatal("the first copy did not change")
+	}
+	requireSameAutoTree(t, want, autoTreeDigest(t, second.root))
+	requireSameAutoTree(t, want, autoTreeDigest(t, tpl.store))
+	useDefaultStoreHome(t)
+	third := installDefaultStore(t)
+	requireSameAutoTree(t, want, autoTreeDigest(t, third.root))
 }
 
 // forceComparison fixes the store/embedded comparison of automatic check and

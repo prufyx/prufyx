@@ -27,5 +27,9 @@ func TestMain(m *testing.M) {
 	code := m.Run()
 	os.RemoveAll(home)
 	os.RemoveAll(data)
+	// The template stores of the automatic-knowledge tests (autoTemplateRoot).
+	if root, err := autoTemplateRoot(); err == nil {
+		os.RemoveAll(root)
+	}
 	os.Exit(code)
 }
