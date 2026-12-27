@@ -295,7 +295,7 @@ var gapMessages = map[GapKey]gapMessage{
 		"read the %[1]s release notes by hand", 2},
 	GapProjectChecksNotRunBeside: {"scan ran no project check of %[1]s on this upgrade%[2]s",
 		"read the %[1]s release notes by hand", 2},
-	GapProjectCheckOpen:{"rule %[1]s: %[2]s",
+	GapProjectCheckOpen: {"rule %[1]s: %[2]s",
 		"run, declaring only what is true: %[3]s", 3},
 	GapProjectCheckNoCurrent: {"a %[1]s check exists for upgrades to %[2]s and was not run, because the current version is not declared",
 		"declare it with --from %[1]s=VERSION or under current: in prufyx.yaml", 2},
