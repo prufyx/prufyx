@@ -83,8 +83,8 @@ func TestProjectCheckRenderedByOmissionReason(t *testing.T) {
 		intake.ReasonSymlinkNotFollowed, intake.ReasonNotRegularFile, intake.ReasonHiddenDirectorySkipped, intake.ReasonNotManifestName,
 	} {
 		workspace := intake.Workspace{Omissions: []intake.Omission{{Source: intake.Source{Display: "dir/x.yaml", Item: -1}, Reason: reason}}}
-		if rendered(workspace) {
-			t.Errorf("%s does not hold", reason)
+		if file, held := unreadFile(workspace, "grafana"); !held || file != "dir/x.yaml" {
+			t.Errorf("%s: held %v by %q", reason, held, file)
 		}
 	}
 }

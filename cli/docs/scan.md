@@ -212,52 +212,45 @@ What is read:
 |---|---|---|
 | `grafana` | `grafana.ini` of the ConfigMap mounted at `/etc/grafana/grafana.ini`; a literal `GF_ALERTING_ENABLED` wins over its `[alerting] enabled` and decides nothing without that key, because Grafana applies a variable only over a setting it already holds | the image is `grafana/grafana`, `grafana-oss` or `grafana-enterprise` of Docker Hub, tagged with the current or target version; no `command`, `args` or `envFrom`; no other variable that changes the setting or the file |
 | `loki` | the file named by `-config.file` in a mounted ConfigMap; `/etc/loki/local-config.yaml` only when the container has no `command` and no `args` | the image is `grafana/loki` of Docker Hub with such a tag; the only arguments are `-config.file`, `-target` and `-config.expand-env`, and any argument needs `-config.file` among them; an omitted `allow_structured_metadata` is never assumed |
-| `argo-workflows` | the `argo-server` Deployment itself | as `check project --workload` requires, including the exact target image |
 | `mariadb-operator` | the `MariaDB` resources, for the field checks of the reviewed version pairs | the resource is in the input |
 
 The objects are read only from `apps/v1` Deployments, StatefulSets and
 DaemonSets (and the `MariaDB` resources), with the ConfigMap in the same
-namespace. Nothing is read when an object is in the input more than once, or
-when a kustomization, a `Chart.yaml`, a raw template or a document with template
-syntax that was not read is among the inputs, or when a template action may write
-YAML that is not read: pass rendered manifests. A kustomization or `Chart.yaml`
-counts whether or not it could be read. So do a symlink, a special file with a
-manifest extension, a list inside a list, and a list that cannot be flattened,
-each of which may hide a second copy of an object; and a Flux `Kustomization`
-with `spec.patches` (or `patchesStrategicMerge`, `patchesJson6902`), a Flux
-`HelmRelease` with any of these three fields under
-`spec.postRenderers[].kustomize`, or an Argo CD `Application` with
-`kustomize.patches` under `source` or `sources`. That is any `{{` in a document
-that is left out or in a value that is not read as a string; in a comment, any
-action but a single word, `.Release.Name`, `.Release.Namespace`, `.Chart.Name`
-or `.Chart.Version`; and in a document that is read, any action but a name with
-its fields (not under `.Values` or `.Files`, and under `.Chart` or `.Release`
-only those four) or a rule variable with functions that take no argument. An
-action with a `-` trim marker is never one of these. No project check blocks
-either when the data of a ConfigMap holds `${` or `{{`, or a `PrometheusRule`
-holds `${`: such a document is read, but the text may still be substituted
-before it is applied. A Secret is never read, and no configuration value is
-written to the report. `airflow`, `ceph`, `fluent-bit`, `kibana`, `mariadb`
-and `opensearch` checks, and the MariaDB Operator prerequisite of 26.6, are not
-read from manifests; the gap names the command.
+namespace. A field of a `MariaDB` resource set to null is not set, because the
+API server drops it. Nothing is read when an object is in the input more than
+once, or when the ConfigMap also gives the key in `stringData` or `binaryData`.
 
-No project check blocks either beside any of these, read or not:
+**A project check blocks only when the whole input was read and is of kinds the
+check knows.** Any one of these holds every project check back, and the gap names
+the file:
 
-- a file whose name has `values` as a word (`values.yaml`, `prod-values.yaml`);
-- a template or generator file (`.j2`, `.jinja`, `.jinja2`, `.tpl`, `.tmpl`,
-  `.template`, `.gotmpl`, `.gotemplate`, `.tf`, `.tftpl`, `.envsubst`, `.erb`,
-  `.mustache`, `.hbs`, `.jsonnet`, `.libsonnet`, `.cue`);
-- a document without `apiVersion` and `kind` that holds `${` or `{{`, or whose
-  `data`, `stringData` or `spec` holds a null or `$patch`;
-- Helm values of a Flux `HelmRelease`, an Argo CD `Application` or
-  `ApplicationSet`, or a k3s `HelmChart` or `HelmChartConfig`: values taken
-  from outside the object always count, inline values when the object names the
-  component (`mariadb` for the operator, `workflows` for Argo Workflows).
+- a file, or a document in a file, that was not read, for any reason: a README,
+  a `.tgz` chart, a kustomization, a values file, a template, a Terraform file, a
+  hidden directory, a symlink, a list inside a list (only the `.git` directory
+  does not count);
+- an object of an API group that is not Kubernetes' own, such as a Flux
+  `HelmRelease` or `Kustomization`, an Argo CD `Application`, or any custom
+  resource other than the checked component's own (`k8s.mariadb.com` for
+  `mariadb-operator`);
+- a file named as a chart, a kustomization or a values file;
+- a patch directive such as `$patch`;
+- text that may still be changed: `${` or `{{` in the data of a ConfigMap, or a
+  template action that may write YAML that is not read. That is any `{{` in a
+  document that is left out or in a value that is not read as a string; in a
+  comment, any action but a single word, `.Release.Name`, `.Release.Namespace`,
+  `.Chart.Name` or `.Chart.Version`; and in a document that is read, any action
+  but a name with its fields (not under `.Values` or `.Files`, and under `.Chart`
+  or `.Release` only those four) or a rule variable with functions that take no
+  argument. An action with a `-` trim marker is never one of these.
 
-A `MariaDB` resource with a null or `$patch` under `spec` is not read. Limits,
-which are not seen: a chart release that sets no values, values in a file of
-another name, a patch without `apiVersion` and `kind` that only sets values, a
-`$NAME` variable without braces, and an overlay that is not among the inputs.
+So pass the rendered manifests of the component, and nothing else. What cannot be
+seen stays a limit: an overlay or a release that is not among the inputs, a
+`$NAME` variable without braces, and a change made in the cluster.
+
+A Secret is never read, and no configuration value is written to the report.
+`airflow`, `argo-workflows`, `ceph`, `fluent-bit`, `kibana`, `mariadb` and
+`opensearch` checks, and the MariaDB Operator prerequisite of 26.6, are not read
+from manifests; the gap names the command.
 
 The Loki shared-store check reads the `compactor` mapping only. `shared_store`
 or `shared_store_key_prefix` under `storage_config.boltdb_shipper` or

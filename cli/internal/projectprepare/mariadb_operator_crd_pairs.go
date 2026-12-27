@@ -179,7 +179,9 @@ func mariaDBOperatorCRDFacts(root map[string]any, pair mariaDBOperatorCRDPair) (
 			return nil, false
 		}
 		if !field.BooleanType {
-			found[field.Fact] = exists
+			// The API server prunes a null from a field that is not nullable,
+			// and none of these fields is: a null key is not set.
+			found[field.Fact] = exists && value != nil
 			continue
 		}
 		switch value.(type) {

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -83,10 +84,6 @@ type Omission struct {
 	// open and close within one value. Such an action can span the other
 	// documents of the same file, so they may not be rendered at all.
 	OpenAction bool
-	// Overrides is set on a NOT_KUBERNETES_SHAPED omission that may still
-	// change what another document says: it holds template or variable syntax,
-	// or removes a setting as a patch does.
-	Overrides bool
 	// Where is set on a TEMPLATED omission: the kind, the field path and the
 	// line of the first template or variable syntax that keeps the document
 	// unread. It holds no value. A map key is written only when it looks like a
@@ -131,6 +128,11 @@ type Workspace struct {
 	// one in a comment, in a document that is left out, or in a string of a
 	// read document that is not one of the harmless forms.
 	MayWrite bool
+	// MayWriteFile and Skipped are filled by Open only: the first file that set
+	// MayWrite, and the files of a walked directory counted in AllowlistSkipped
+	// (the .git directory, which is not input, is not named).
+	MayWriteFile string
+	Skipped      []string
 	// Files, Digest and Notices are filled by Open only.
 	Files []FileRecord
 	// Digest is sha256 over the sorted file digests.
@@ -288,9 +290,7 @@ func (w *Workspace) add(source Source, value any, listMetadata any, listAPI, ite
 		if templated && declaresObject {
 			omit(ReasonTemplated)
 		} else {
-			omit(ReasonNotKubernetesShaped)
-			w.Omissions[len(w.Omissions)-1].Overrides = templated || removingPatch(object)
-		}
+			omit(ReasonNotKubernetesShaped)		}
 		w.retainAuxiliary(source, object, api, kind, templated)
 		if source.Item < 0 && HasSOPSMetadata(object) {
 			w.Encrypted = append(w.Encrypted, source)
@@ -548,6 +548,20 @@ func auxiliaryName(display string) bool {
 		return true
 	}
 	return false
+}
+
+// ValuesName reports a YAML or JSON file named as the values of a chart:
+// "values" is one of the words of its name.
+func ValuesName(display string) bool {
+	name := strings.ToLower(display[strings.LastIndexAny(display, "/\\")+1:])
+	stem, found := strings.CutSuffix(name, ".yaml")
+	if !found {
+		if stem, found = strings.CutSuffix(name, ".yml"); !found {
+			stem, found = strings.CutSuffix(name, ".json")
+		}
+	}
+	words := strings.FieldsFunc(stem, func(r rune) bool { return r == '-' || r == '_' || r == '.' })
+	return found && slices.Contains(words, "values")
 }
 
 // retainAuxiliary keeps the value of a top-level object from a listed file.

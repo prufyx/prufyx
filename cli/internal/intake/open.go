@@ -259,6 +259,7 @@ func (o *opener) walk(dir *os.File, display string) error {
 			if !isManifestName(name) {
 				if allowlistedName(name) {
 					o.out.AllowlistSkipped++
+					o.out.Skipped = append(o.out.Skipped, child)
 				} else {
 					o.omit(child, ReasonNotManifestName)
 				}
@@ -377,6 +378,9 @@ func permit(policy PermissionPolicy, info os.FileInfo, display string) (ModeResu
 }
 
 func (o *opener) rename(oldDisplay, newDisplay string) {
+	if o.out.MayWriteFile == oldDisplay {
+		o.out.MayWriteFile = newDisplay
+	}
 	for i := range o.out.Files {
 		if o.out.Files[i].Display == oldDisplay {
 			o.out.Files[i].Display = newDisplay
@@ -469,6 +473,9 @@ func (o *opener) consume(key, display string, reader io.Reader, size int64, perm
 	o.out.Omissions = append(o.out.Omissions, decoded.Omissions...)
 	o.out.Auxiliary = append(o.out.Auxiliary, decoded.Auxiliary...)
 	o.out.Encrypted = append(o.out.Encrypted, decoded.Encrypted...)
+	if decoded.MayWrite && !o.out.MayWrite {
+		o.out.MayWriteFile = display
+	}
 	o.out.MayWrite = o.out.MayWrite || decoded.MayWrite
 	return nil
 }

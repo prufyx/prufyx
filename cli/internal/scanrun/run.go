@@ -533,7 +533,7 @@ func Run(request Request, options Options) (Result, error) {
 			// A community project can have project checks too. They are
 			// compiled in, so they run whatever the database holds.
 			declared := declaredOfComponent(slug, *component)
-			checks, err := runProjectChecks(&report, manifests, declared, true, now, request.TrustPolicy)
+			checks, err := runProjectChecks(&report, manifests, declared, true, now, request.TrustPolicy, request.Redact)
 			if err != nil {
 				return Result{}, err
 			}
@@ -582,7 +582,7 @@ func Run(request Request, options Options) (Result, error) {
 			// A database can list a component and hold nothing for it: the
 			// compiled-in project checks still run.
 			declared := declaredOfComponent(slug, *component)
-			checks, err := runProjectChecks(&report, manifests, declared, true, now, request.TrustPolicy)
+			checks, err := runProjectChecks(&report, manifests, declared, true, now, request.TrustPolicy, request.Redact)
 			if err != nil {
 				return Result{}, err
 			}
@@ -650,7 +650,7 @@ func Run(request Request, options Options) (Result, error) {
 	if !options.SkipUnknown {
 		for _, u := range unknown {
 			setAside[u.Component] = true
-			checks, err := runProjectChecks(&report, manifests, u, false, now, request.TrustPolicy)
+			checks, err := runProjectChecks(&report, manifests, u, false, now, request.TrustPolicy, request.Redact)
 			if err != nil {
 				return Result{}, err
 			}
@@ -999,7 +999,7 @@ const omittedConfigDocument = "CONFIG_DOCUMENT"
 func splitConfigDocuments(workspace intake.Workspace, report *scanreport.Report, configDigest string, redact bool) intake.Workspace {
 	// Auxiliary documents (a chart's Chart.yaml) say which documents of a raw
 	// chart may not be rendered.
-	manifests := intake.Workspace{Omissions: workspace.Omissions, Auxiliary: workspace.Auxiliary, MayWrite: workspace.MayWrite, Digest: workspace.Digest}
+	manifests := intake.Workspace{Omissions: workspace.Omissions, Auxiliary: workspace.Auxiliary, MayWrite: workspace.MayWrite, MayWriteFile: workspace.MayWriteFile, Skipped: workspace.Skipped, Digest: workspace.Digest}
 	for _, document := range workspace.Documents {
 		config := scanconfig.IsConfigDocument(document.APIVersion, document.Kind)
 		omit := config && document.Source.Item < 0 && scanconfig.HasOnlyConfigKeys(document.Value)

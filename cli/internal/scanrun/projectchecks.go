@@ -24,7 +24,8 @@ import (
 // Scan runs the project checks (`check project`) of a component on what the
 // manifests hold. It can only add a blocker or name what stays open:
 //
-//   - a claim that blocks becomes a finding, and only when the facts were read
+//   - a claim that blocks becomes a finding, and only when the whole input was
+//     read and is of kinds the check knows (see heldBy), and the facts were read
 //     from the objects a workload in the input really reads;
 //   - every other claim becomes a gap. Scan makes no pass from these checks and
 //     the component is never covered.
@@ -37,7 +38,8 @@ import (
 // or a value of the input.
 const (
 	unreadNotFed          = "scan does not read the facts of this check from manifests"
-	unreadNotRendered     = "the input is not rendered or not fully read (kustomization, chart, template, variable, patches, link or list), so what is applied is not known"
+	unreadNotRendered     = "the input is not rendered or not read whole, so what is applied is not known"
+	unreadGivenTwice      = "the mounted ConfigMap also gives that key in stringData or binaryData, so what is read is not known"
 	unreadRepeated        = "an object is in the input more than once, so which one is applied is not known"
 	unreadNoWorkload      = "no workload in the input runs the reviewed image at the current or the target version"
 	unreadCommand         = "the container sets its own command or arguments, so what it reads is not known"
@@ -132,7 +134,7 @@ func finishProjectChecks(report *scanreport.Report, runs []projectRun, policy cn
 // listed is set for a component scan already reports on (its custom-resource
 // versions): its inventory entry and its own gaps stand. Without it the
 // component has no other scan knowledge and is added here.
-func runProjectChecks(report *scanreport.Report, manifests intake.Workspace, u UnknownComponent, listed bool, now time.Time, policy cncfcheck.TrustPolicy) (projectRun, error) {
+func runProjectChecks(report *scanreport.Report, manifests intake.Workspace, u UnknownComponent, listed bool, now time.Time, policy cncfcheck.TrustPolicy, redact bool) (projectRun, error) {
 	run := projectRun{component: u.Component}
 	if u.target == "" || u.chart != "" {
 		return run, nil
@@ -199,7 +201,7 @@ func runProjectChecks(report *scanreport.Report, manifests intake.Workspace, u U
 	// fields are the settings the read configurations hold that no check reads.
 	fields := map[string]bool{}
 	for _, rule := range rules {
-		readings, unread := readProjectFacts(manifests, u, rule.RuleID, fields)
+		readings, unread := readProjectFacts(manifests, u, rule.RuleID, fields, redact)
 		for _, reason := range unread {
 			leave(rule.RuleID, reason)
 		}
@@ -359,182 +361,105 @@ func projectCommand(u UnknownComponent, rule string) string {
 
 // readProjectFacts reads the facts of one rule from the manifests: the inputs
 // to evaluate, and why something could not be read.
-func readProjectFacts(manifests intake.Workspace, u UnknownComponent, rule string, fields map[string]bool) ([]projectReading, []string) {
+func readProjectFacts(manifests intake.Workspace, u UnknownComponent, rule string, fields map[string]bool, redact bool) ([]projectReading, []string) {
 	var read func() ([]projectReading, []string)
 	switch {
 	case u.Component == projectprepare.GrafanaProject:
 		read = func() ([]projectReading, []string) { return readGrafana(manifests, u) }
 	case u.Component == projectprepare.LokiProject:
 		read = func() ([]projectReading, []string) { return readLoki(manifests, u, rule, fields) }
-	case u.Component == projectprepare.ArgoWorkflowsProject:
-		read = func() ([]projectReading, []string) { return readArgoWorkflows(manifests, u) }
 	case u.Component == projectprepare.MariaDBOperatorProject && projectprepare.IsMariaDBOperatorCRDPair(u.current, u.target):
 		read = func() ([]projectReading, []string) { return readMariaDBResources(manifests, u) }
 	default:
 		return nil, []string{unreadNotFed}
 	}
-	if !rendered(manifests) || overriddenByValues(manifests, u.Component) {
-		return nil, []string{unreadNotRendered}
+	if file, held := unreadFile(manifests, u.Component); held {
+		return nil, []string{unreadNotRendered + namedFile(file, redact)}
 	}
 	return read()
 }
 
-// rendered reports that nothing in the input says the manifests are not what
-// is applied: no kustomization and no chart, read or not; no values file and no
-// template file; no entry left unread that may override or repeat what was read
-// (template or variable syntax, a removing patch, a link, a special file, a
-// list that is not flattened); no template action that may write YAML; no
-// deployer object that patches what it applies; and no read document whose text
-// may still be substituted.
-func rendered(manifests intake.Workspace) bool {
-	if len(manifests.Auxiliary) > 0 || manifests.MayWrite {
+// namedFile words a file for a gap: a long path is cut from the left, so the
+// file name survives.
+func namedFile(file string, redact bool) string {
+	const room = 60
+	switch {
+	case file == "":
+		return ""
+	case redact:
+		return ": " + scanreport.RedactShort(file)
+	}
+	if tail := []rune(file); len(tail) > room {
+		file = "..." + string(tail[len(tail)-room:])
+	}
+	return ": " + strconv.QuoteToASCII(file)
+}
+
+// builtInGroups is the closed table of the API groups of Kubernetes itself. The
+// core group is the apiVersion v1.
+var builtInGroups = map[string]bool{
+	"admissionregistration.k8s.io": true, "apiextensions.k8s.io": true, "apiregistration.k8s.io": true,
+	"apps": true, "authentication.k8s.io": true, "authorization.k8s.io": true, "autoscaling": true,
+	"batch": true, "certificates.k8s.io": true, "coordination.k8s.io": true, "discovery.k8s.io": true,
+	"events.k8s.io": true, "flowcontrol.apiserver.k8s.io": true, "networking.k8s.io": true,
+	"node.k8s.io": true, "policy": true, "rbac.authorization.k8s.io": true, "resource.k8s.io": true,
+	"scheduling.k8s.io": true, "storage.k8s.io": true,
+}
+
+// directives are the keys of a patch that no applied object holds.
+var directives = []string{"$patch", "$retainKeys", "$setElementOrder", "$deleteFromPrimitiveList"}
+
+// unreadFile reports that the input is not read whole, or holds something a
+// check of the component does not know, and the file that says so, "" when
+// none is known. A check blocks only when it reports false: every entry was
+// read, every document is a built-in object of Kubernetes or a custom resource
+// of the component itself, and none may still be changed before it is applied.
+func unreadFile(manifests intake.Workspace, component string) (file string, held bool) {
+	for _, omission := range manifests.Omissions {
+		return omission.Source.Display, true
+	}
+	for _, skipped := range manifests.Skipped {
+		return skipped, true
+	}
+	for _, document := range manifests.Documents {
+		if !readWhole(document, component) {
+			return document.Source.Display, true
+		}
+	}
+	return manifests.MayWriteFile, manifests.MayWrite
+}
+
+func readWhole(document intake.Document, component string) bool {
+	// A chart, a kustomization or a values file says how something else is
+	// rendered, whatever object it looks like.
+	if intake.AuxiliaryName(document.Source.Display) || intake.ValuesName(document.Source.Display) {
 		return false
 	}
-	for _, omission := range manifests.Omissions {
-		if omission.OpenAction || omission.Overrides || overridingName(omission.Source.Display) || slices.Contains(holdingReasons, omission.Reason) {
-			return false
-		}
-	}
-	for _, document := range manifests.Documents {
-		if overridingName(document.Source.Display) || strings.HasPrefix(document.APIVersion, "kustomize.config.k8s.io/") || carriesPatches(document) || maySubstitute(document) {
-			return false
-		}
-	}
-	return true
+	group, _, grouped := strings.Cut(document.APIVersion, "/")
+	known := !grouped && document.APIVersion == "v1" || grouped && (builtInGroups[group] ||
+		group == "k8s.mariadb.com" && component == projectprepare.MariaDBOperatorProject)
+	return known && !holdsDirective(document.Value) && !maySubstitute(document)
 }
 
-// overridingName reports a file name that says the file may change what is
-// applied, whatever was read of it.
-func overridingName(display string) bool {
-	return intake.AuxiliaryName(display) || intake.ValuesName(display) || intake.TemplateName(display)
-}
-
-// overriddenByValues reports a deployer object whose Helm values may override
-// what the component reads. Values taken from elsewhere are not known, so any
-// such object counts; inline values count when the object names the component.
-func overriddenByValues(manifests intake.Workspace, component string) bool {
-	name := component
-	switch component {
-	case projectprepare.ArgoWorkflowsProject:
-		name = "workflows"
-	case projectprepare.MariaDBOperatorProject:
-		name = "mariadb"
-	}
-	for _, document := range manifests.Documents {
-		inline, outside := helmValues(document)
-		if outside || inline && (mentions(document.Name, name) || mentions(document.Value["spec"], name)) {
-			return true
-		}
-	}
-	return false
-}
-
-// helmValues reports whether a Flux HelmRelease, an Argo CD Application or
-// ApplicationSet, or a k3s HelmChart or HelmChartConfig carries Helm values
-// inline, or takes them from outside the object.
-func helmValues(document intake.Document) (inline, outside bool) {
-	spec, _ := document.Value["spec"].(map[string]any)
-	set := func(object map[string]any, fields ...string) bool {
-		return slices.ContainsFunc(fields, func(field string) bool { _, ok := object[field]; return ok })
-	}
-	switch {
-	case document.Kind == "HelmRelease" && strings.HasPrefix(document.APIVersion, "helm.toolkit.fluxcd.io/"):
-		return set(spec, "values"), set(spec, "valuesFrom")
-	case (document.Kind == "HelmChart" || document.Kind == "HelmChartConfig") && strings.HasPrefix(document.APIVersion, "helm.cattle.io/"):
-		return set(spec, "valuesContent", "set"), set(spec, "valuesSecrets")
-	case (document.Kind == "Application" || document.Kind == "ApplicationSet") && strings.HasPrefix(document.APIVersion, "argoproj.io/"):
-		var walk func(any)
-		walk = func(value any) {
-			switch typed := value.(type) {
-			case map[string]any:
-				helm, _ := typed["helm"].(map[string]any)
-				inline = inline || set(helm, "values", "valuesObject", "parameters")
-				outside = outside || set(helm, "valueFiles", "fileParameters")
-				for _, child := range typed {
-					walk(child)
-				}
-			case []any:
-				for _, child := range typed {
-					walk(child)
-				}
-			}
-		}
-		walk(spec)
-	}
-	return inline, outside
-}
-
-// mentions reports whether a key or a string of value holds name, in any case.
-func mentions(value any, name string) bool {
+// holdsDirective reports a key that only a patch holds.
+func holdsDirective(value any) bool {
 	switch typed := value.(type) {
-	case string:
-		return strings.Contains(strings.ToLower(typed), name)
 	case map[string]any:
 		for key, child := range typed {
-			if mentions(key, name) || mentions(child, name) {
+			if slices.ContainsFunc(directives, func(directive string) bool { return strings.HasPrefix(key, directive) }) || holdsDirective(child) {
 				return true
 			}
 		}
 	case []any:
-		return slices.ContainsFunc(typed, func(child any) bool { return mentions(child, name) })
+		return slices.ContainsFunc(typed, holdsDirective)
 	}
 	return false
 }
 
-// holdingReasons are the reasons of an entry left unread that may override what
-// was read, or hide a second copy of an object.
-var holdingReasons = []intake.Reason{
-	intake.ReasonTemplated, intake.ReasonUnparseable, intake.ReasonSymlinkNotFollowed,
-	intake.ReasonNotRegularFile, intake.ReasonNestedList, intake.ReasonListShape,
-}
-
-// carriesPatches reports a Flux Kustomization, a Flux HelmRelease or an Argo CD
-// Application that patches, with kustomize, what it applies.
-func carriesPatches(document intake.Document) bool {
-	spec, _ := document.Value["spec"].(map[string]any)
-	switch {
-	case document.Kind == "HelmRelease" && strings.HasPrefix(document.APIVersion, "helm.toolkit.fluxcd.io/"):
-		renderers, _ := spec["postRenderers"].([]any)
-		for _, item := range renderers {
-			renderer, _ := item.(map[string]any)
-			kustomize, _ := renderer["kustomize"].(map[string]any)
-			for _, field := range []string{"patches", "patchesStrategicMerge", "patchesJson6902"} {
-				if _, set := kustomize[field]; set {
-					return true
-				}
-			}
-		}
-	case document.Kind == "Kustomization" && strings.HasPrefix(document.APIVersion, "kustomize.toolkit.fluxcd.io/"):
-		for _, field := range []string{"patches", "patchesStrategicMerge", "patchesJson6902"} {
-			if _, set := spec[field]; set {
-				return true
-			}
-		}
-	case document.Kind == "Application" && strings.HasPrefix(document.APIVersion, "argoproj.io/"):
-		sources, _ := spec["sources"].([]any)
-		for _, item := range append([]any{spec["source"]}, sources...) {
-			source, _ := item.(map[string]any)
-			kustomize, _ := source["kustomize"].(map[string]any)
-			if _, set := kustomize["patches"]; set {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// maySubstitute reports a read document that still holds syntax something may
-// substitute before it is applied: a variable or a placeholder in the data of a
-// ConfigMap, or a variable in a PrometheusRule. Alert templates in braces are
-// Prometheus's own.
+// maySubstitute reports a ConfigMap whose data still holds a variable or a
+// placeholder that something may substitute before it is applied.
 func maySubstitute(document intake.Document) bool {
-	switch {
-	case document.APIVersion == "v1" && document.Kind == "ConfigMap":
-		return holdsText(document.Value["data"], "${", "{{")
-	case document.Kind == "PrometheusRule" && strings.HasPrefix(document.APIVersion, "monitoring.coreos.com/"):
-		return holdsText(document.Value, "${")
-	}
-	return false
+	return document.APIVersion == "v1" && document.Kind == "ConfigMap" && holdsText(document.Value["data"], "${", "{{")
 }
 
 // holdsText reports whether a string value holds one of the marks.
@@ -720,6 +645,13 @@ func mountedFile(manifests intake.Workspace, running runningContainer, target st
 		}
 		if repeated(manifests, document) {
 			return "", source, unreadRepeated
+		}
+		// The API server takes a key from these fields too.
+		for _, field := range []string{"stringData", "binaryData"} {
+			other, _ := document.Value[field].(map[string]any)
+			if _, set := other[key]; set {
+				return "", intake.Document{}, unreadGivenTwice
+			}
 		}
 		data, _ := document.Value["data"].(map[string]any)
 		if content, found = data[key].(string); found {
@@ -962,50 +894,6 @@ func readLoki(manifests intake.Workspace, u UnknownComponent, rule string, field
 	})
 }
 
-// readArgoWorkflows reads the argo-server Deployment itself; the preparation
-// holds its image to the exact target release.
-func readArgoWorkflows(manifests intake.Workspace, u UnknownComponent) (readings []projectReading, unread []string) {
-	for _, document := range manifests.Documents {
-		if document.APIVersion != "apps/v1" || document.Kind != "Deployment" {
-			continue
-		}
-		raw, err := json.Marshal(document.Value)
-		if err != nil {
-			continue
-		}
-		prepared, err := projectprepare.PrepareWorkload(u.Component, raw, u.current, u.target, true)
-		switch {
-		case err != nil || prepared.State != "PREPARED":
-			if hasArgoServer(document) {
-				unread = append(unread, unreadShape)
-			}
-		case repeated(manifests, document):
-			unread = append(unread, unreadRepeated)
-		default:
-			readings = append(readings, projectReading{input: prepared.CanonicalInputJSON, locations: []scanreport.Location{documentLocation(document)}})
-		}
-	}
-	if len(readings) == 0 && len(unread) == 0 {
-		unread = []string{unreadNoWorkload}
-	}
-	return readings, unread
-}
-
-// hasArgoServer reports that the Deployment holds the server's container.
-func hasArgoServer(document intake.Document) bool {
-	spec, _ := document.Value["spec"].(map[string]any)
-	template, _ := spec["template"].(map[string]any)
-	pod, _ := template["spec"].(map[string]any)
-	containers, _ := pod["containers"].([]any)
-	for _, item := range containers {
-		container, _ := item.(map[string]any)
-		if container["name"] == "argo-server" {
-			return true
-		}
-	}
-	return false
-}
-
 // readMariaDBResources reads every MariaDB resource of the input for the field
 // checks of one CRD-family pair.
 func readMariaDBResources(manifests intake.Workspace, u UnknownComponent) (readings []projectReading, unread []string) {
@@ -1018,9 +906,7 @@ func readMariaDBResources(manifests intake.Workspace, u UnknownComponent) (readi
 			continue
 		}
 		raw, err := json.Marshal(document.Value)
-		// A null or a patch directive under spec deletes the field it names.
-		spec, set := document.Value["spec"]
-		if err != nil || set && intake.RemovesSetting(spec) {
+		if err != nil {
 			unread = append(unread, unreadShape)
 			continue
 		}

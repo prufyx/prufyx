@@ -5,6 +5,7 @@ package scanrun
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -147,6 +148,17 @@ func TestScanProjectCheckHoldsBesideAForeignObject(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			requireUnread(t, projectScan(t, map[string]string{"a.yaml": grafanaBundle(grafanaLegacyINI), "b.yaml": beside}, grafanaUpgrade...), notRendered, "b.yaml", grafanaCommand)
 		})
+	}
+}
+
+// --redact hides the name of the file that holds a check.
+func TestScanProjectCheckRedactsTheFileItNames(t *testing.T) {
+	t.Parallel()
+	manifests := map[string]string{"a.yaml": grafanaBundle(grafanaLegacyINI), "private-name.yaml": "a: b\n"}
+	result := projectScan(t, manifests, append(append([]string{}, grafanaUpgrade...), "--redact")...)
+	requireUnread(t, result, notRendered+" or not read whole")
+	if text := projectGapText(result.Report); strings.Contains(text, "private-name") {
+		t.Fatalf("the file is named under --redact:\n%s", text)
 	}
 }
 
