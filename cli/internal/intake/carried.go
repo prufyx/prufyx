@@ -154,11 +154,11 @@ const (
 	maxSearchedBytes int64 = 32 << 20
 )
 
-// search looks through a file that is left unread. It passes the same
-// permission policy as a manifest, and its bytes are part of the input digest.
-// One that cannot be read whole, or is past a bound, is taken to carry such
-// configuration.
-func (o *opener) search(dir *os.File, name, display string) error {
+// search looks through a file that is left unread. Its bytes are part of the
+// input digest. One that the permission policy of the manifests would refuse,
+// that cannot be read whole, or is past a bound, is not used and is taken to
+// carry such configuration: a file that is not a manifest refuses no input.
+func (o *opener) search(dir *os.File, name, display string) {
 	source := Source{Display: display, Item: -1}
 	held := func() {
 		o.out.CarriedConfigs = append(o.out.CarriedConfigs, source)
@@ -168,31 +168,31 @@ func (o *opener) search(dir *os.File, name, display string) error {
 	maxFiles, maxBytes := min(maxSearchedFiles, o.limits.Files), min(maxSearchedBytes, o.limits.TotalBytes)
 	if len(o.searched) >= maxFiles || o.searchedBytes >= maxBytes {
 		held()
-		return nil
+		return
 	}
 	file, err := validation.OpenEntryFile(dir, name)
 	if err != nil {
 		held()
-		return nil
+		return
 	}
 	defer file.Close()
 	info, err := file.Stat()
 	if err != nil || !info.Mode().IsRegular() {
 		held()
-		return nil
+		return
 	}
 	if _, err := permit(o.opts.Permissions, info, display); err != nil {
-		return err
+		held()
+		return
 	}
 	bound := min(o.limits.FileBytes, maxBytes-o.searchedBytes)
 	raw, err := io.ReadAll(io.LimitReader(file, bound+1))
 	o.searchedBytes += int64(len(raw))
 	if err != nil || int64(len(raw)) > bound {
 		held()
-		return nil
+		return
 	}
 	sum := sha256.Sum256(raw)
 	o.searched = append(o.searched, "sha256:"+hex.EncodeToString(sum[:]))
 	o.out.noteCarried(source, []string{string(raw)})
-	return nil
 }

@@ -266,9 +266,7 @@ func (o *opener) walk(dir *os.File, display string) error {
 				} else {
 					o.omit(child, ReasonNotManifestName)
 					if carriesText(name) {
-						if err := o.search(dir, name, child); err != nil {
-							return err
-						}
+						o.search(dir, name, child)
 					}
 				}
 				continue

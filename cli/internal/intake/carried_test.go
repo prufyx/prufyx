@@ -3,7 +3,6 @@
 package intake
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -73,7 +72,8 @@ func TestCarriedSearchBound(t *testing.T) {
 	}
 }
 
-// A searched file is part of the input digest and passes the permission policy.
+// A searched file is part of the input digest. One the permission policy would
+// refuse in a manifest is held and refuses nothing.
 func TestCarriedSearchIsInput(t *testing.T) {
 	t.Parallel()
 	dir := carriedDir(t, map[string]string{"a.yaml": carriedManifest})
@@ -92,10 +92,20 @@ func TestCarriedSearchIsInput(t *testing.T) {
 	if before.Digest == after.Digest {
 		t.Error("the digest does not cover the searched file")
 	}
-	if err := os.Chmod(script, 0o666); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Open([]string{dir}, Options{Permissions: RefuseWritable}); !errors.Is(err, ErrPermissions) {
-		t.Errorf("a file others can write: %v", err)
+	for _, c := range []struct {
+		mode   os.FileMode
+		policy PermissionPolicy
+	}{{0o666, RefuseWritable}, {0o775, RefuseWritable}, {0o755, Strict}} {
+		if err := os.Chmod(script, c.mode); err != nil {
+			t.Fatal(err)
+		}
+		workspace, err := Open([]string{dir}, Options{Permissions: c.policy})
+		if err != nil {
+			t.Fatalf("mode %o: %v", c.mode, err)
+		}
+		// The text holds no setting: only holding it unopened names it.
+		if len(workspace.CarriedConfigs) != 1 || len(workspace.UnreadNodes) != 1 || workspace.Digest != before.Digest {
+			t.Errorf("mode %o: not held unopened: %v", c.mode, workspace.CarriedConfigs)
+		}
 	}
 }
