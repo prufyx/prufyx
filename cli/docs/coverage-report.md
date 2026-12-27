@@ -174,8 +174,12 @@ holds it, so an old tool never reads such a snapshot silently.
 `internal/maintainer/coveragereport/data/coverage-lines.json` is the canonical
 release-lines snapshot: the pinned snapshot plus the additions file, merged into
 one lines file in canonical form (`MarshalLines`). It is refreshed only by a
-reviewed pull request; automated capture is a later step. Nothing reads it yet:
-the README block is still measured against the pinned paths in `readme.go`.
+reviewed pull request; automated capture is a later step. The README block is
+still measured against the pinned paths in `readme.go`. What reads this file
+is the generation of `internal/scanlisted/data/readme-projects.json`, the
+list of the projects of the README table that no other list holds and that
+`scan` embeds; a test of that package makes the list again from this file and
+fails when it is stale.
 
 `capturedOn` is the pinned snapshot's date. A project captured on another date,
 including every addition, carries it as a per-project `capturedOn`, which
@@ -356,10 +360,11 @@ JSON (no spaces, the keys in the order of the source file). For
 `project-registry` the preimage is that entry followed by one line feed and the
 forty lower-case hex characters of the commit the entry was read at; the file
 carries no member for the commit, and the mapping of a digest to its commit is
-kept by the source, not here. A row that does not follow this definition is
-named synthetic. The token and the digest say where a row was taken from and
-nothing about the project: no text calls a row or its project reviewed, tested
-or decided.
+kept by the source, not here. A row whose `source` is not a lower-case token
+or whose `sourceDigest` is not `sha256:` and the lower-case hex SHA-256
+refuses the whole file; no row is named synthetic. The token and the digest
+say where a row was taken from and nothing about the project: no text calls a
+row or its project reviewed, tested or decided.
 
 A row of the `tree-file` token is an owner-approved row taken from one file of
 this repository that names the project's upstream. Its preimage is the whole
@@ -447,10 +452,11 @@ entries.
 
 **The clock.** The README block is evaluated at the later of noon UTC of the
 snapshot's evaluation date (`pinnedOn`, else `capturedOn`), noon UTC of the
-`capturedOn` of every addition, and the exact time of the newest `derivedAt` or
+`capturedOn` of every addition, the exact time of the newest `derivedAt` or
 `reviewedAt` among the line attestations of the evaluated CNCF and community
-rule packs (`EvaluationClockFromPack`); the wall clock is never read, and the same tree
-always gives the same clock. A renewal or a new attestation made after the
+rule packs, and the newest `reviewedAt` of the evidence of the rules of the
+same packs (`EvaluationClockFromPack`); the wall clock is never read, and the
+same tree always gives the same clock. A renewal or a new attestation made after the
 snapshot was pinned is therefore in force at the clock of the tree that carries
 it. An attestation counts only if it was reviewed at or before the clock and is
 still valid at it (validUntil later than the clock), so a clock moved later by
@@ -610,11 +616,13 @@ The extractor identity is computed at run time from the sources compiled into
 the tool, so an attestation derived by another version of the extractor does
 not count until it is derived again.
 
-`helm.values_schema` is registered for the projects that have a chart target,
-but its pairs are pairs of chart lines, which the snapshot does not hold, and
-no attestation exists for it. Its pairs are always `undeclared` (declarations
-for it are ignored and counted as invalid): a project with a chart target is
-never complete (`chart-lines-unmapped`). Chart lines are not mapped onto the
+`helm.values_schema` is registered for the projects that have a chart target
+(a target with `AnchorMapping` set is inert: it decides no pair, is not a
+registered family and adds no line to any count), but its pairs are pairs of
+chart lines, which the snapshot does not hold, and no attestation exists for
+it. Its pairs are always `undeclared` (declarations for it are ignored and
+counted as invalid): a project registered in it is never complete
+(`chart-lines-unmapped`). Chart lines are not mapped onto the
 project's lines. A project whose snapshot entry has a `scheme` (calendar
 lines) is never complete either (`calendar-lines`): it skips months
 legitimately, so a gap between two lines cannot be told from a missing line.
