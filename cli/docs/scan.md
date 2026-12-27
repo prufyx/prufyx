@@ -371,7 +371,7 @@ use `check --strict-exit` to tell them apart).
 | --- | --- | --- |
 | `10` | `BLOCKED: N problems must be fixed before this upgrade`, or `BLOCKED: N problems must be fixed; M areas were not checked` when gaps remain | At least one reviewed rule matched an object in your manifests. Gaps may remain; they are still listed. |
 | `11` | `UNKNOWN: no blocker in the checks that ran; M areas were not checked (see NOT CHECKED)` | Nothing blocked in what was checked, and `M` named gaps remain. The answer is `UNKNOWN`, not a pass. |
-| `11` | `UNKNOWN: manifests use API versions the target does not serve; migrate them before upgrading (M other areas were not checked)` | A manifest uses an API version the target line does not serve, and no reviewed rule decided it (gap `API_VERSION_NOT_SERVED`). It fails on the target whatever else was checked; never read this as "no blockers". |
+| `11` | `UNKNOWN: manifests use API versions the target does not serve; migrate them before upgrading (M other areas were not checked)` | A manifest uses an API version the target line does not serve, and no reviewed rule decided it (gap `API_VERSION_NOT_SERVED`). It fails on the target whatever else was checked; never read this as "no blockers". When every such manifest is a patch or is [patched by one](#deployer-objects), the line says `render the manifests (kustomize build or the like) and scan the output` instead of `migrate them before upgrading`. |
 | `11` | `UNKNOWN: manifests use things the target release removed; fix them before upgrading (M other areas were not checked)` | See [removed things](#removed-things-other-than-api-versions) (gap `REMOVED_IN_TARGET`). Never read this as "no blockers". |
 | `0` | `PASS FOR THE DECLARED SCOPE` | Every hop is covered and nothing is missing (see below). |
 | `2` | `prufyx: ...` on standard error | The command line or an input is not accepted. |
@@ -634,14 +634,17 @@ files; render them (`helm template`, `kustomize build` or the like) and scan
 the output. An output that still holds such an object, for example a
 `HelmRelease` that `kustomize build` writes, stays `UNKNOWN`. Removed API
 versions in the other manifests still block. As with any `UNKNOWN`, `--fail-on
-blocked` exits `0` here unless something else fails the run.
+blocked` exits `0` here unless something else fails the run; an input of
+deployer objects alone checked nothing of the input and keeps exit `11`.
 
 A patch is not an applied object. A document with a `$patch` directive, or a
 file that a kustomization lists as a patch and no kustomization lists as a
 resource, is not judged for removed API versions. Neither is an object at such a
 version that a patch or a patch target reaches: the answer is `UNKNOWN` with an
 `API_VERSION_NOT_SERVED` gap that names both files, and it keeps exit `11` under
-`--fail-on blocked`. This holds whatever the patch changes, so render the
+`--fail-on blocked`. When no other manifest is at such a version, the first
+line of the report says to render the manifests and scan the output, not to
+migrate the object. This holds whatever the patch changes, so render the
 manifests to get a verdict. Other objects at such versions still block.
 
 What a patch reaches:
@@ -650,12 +653,18 @@ What a patch reaches:
   input files, through `resources`, `components` and `bases`. A component's
   patches reach what includes the component. A patch file outside the directory
   of its kustomization is not taken as a patch.
-- A Flux `Kustomization` reaches the directory its `spec.path` names, read from
-  where `scan` runs.
+- A Flux `Kustomization` reaches what lies under the directory its `spec.path`
+  names, read from where `scan` runs against the paths as you pass them: with
+  `scan .` at the root of the source, `./apps` reaches the files under `apps/`,
+  or what a kustomization there includes; an absolute path, or a run from
+  another directory, reaches nothing.
 - A `$patch` document that no kustomization lists reaches the files beside it.
 - A patch selects by kind and name. A target that gives neither selects nothing
-  here. A namespace or API group that differs from the object's, or a label
-  equality the object's labels do not meet, selects nothing.
+  here. A namespace or API group that differs from the object's (an object
+  without a namespace is not selected by a stated one), a label requirement that
+  is not one equality, or a label equality the object's labels do not meet,
+  selects nothing. A file that the same kustomization lists as a resource and as
+  a patch is merged onto itself and reaches nothing.
 
 Where inclusion cannot be told (a remote resource, a path that is not in the
 input, a Flux `Kustomization` with no `spec.path` or one at the root of its

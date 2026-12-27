@@ -550,7 +550,13 @@ const (
 	headlineRemovedNone   = "UNKNOWN: manifests use things the target release removed; fix them before upgrading"
 	headlineRemovedOne    = "UNKNOWN: manifests use things the target release removed; fix them before upgrading (1 other area was not checked)"
 	headlineRemovedMany   = "UNKNOWN: manifests use things the target release removed; fix them before upgrading (%d other areas were not checked)"
-	headlinePass          = "PASS FOR THE DECLARED SCOPE (Kubernetes API versions in the supplied manifests only; not a whole-upgrade pass)"
+	// When every manifest at an unserved API version is a patch or is patched,
+	// what is applied is not known: the next step is to render, since a patch
+	// may delete or rewrite the object.
+	headlinePatchedNone = "UNKNOWN: a patch or a patched object is at an API version the target does not serve; render the manifests (kustomize build or the like) and scan the output"
+	headlinePatchedOne  = "UNKNOWN: a patch or a patched object is at an API version the target does not serve; render the manifests (kustomize build or the like) and scan the output (1 other area was not checked)"
+	headlinePatchedMany = "UNKNOWN: a patch or a patched object is at an API version the target does not serve; render the manifests (kustomize build or the like) and scan the output (%d other areas were not checked)"
+	headlinePass        = "PASS FOR THE DECLARED SCOPE (Kubernetes API versions in the supplied manifests only; not a whole-upgrade pass)"
 )
 
 // somethingRan is true when at least one hop was checked against a component
@@ -657,20 +663,33 @@ func headline(report Report) string {
 	if first := spanHeadline(report); first != "" {
 		return first
 	}
-	notServed := 0
+	notServed, patched := 0, 0
 	for _, gap := range report.Gaps {
-		if gap.Reason == ReasonAPIVersionNotServed {
-			notServed++
+		if gap.Reason != ReasonAPIVersionNotServed {
+			continue
+		}
+		notServed++
+		// The gap of the patched objects is the one whose action says to
+		// render them.
+		if gap.Action == gapMessages[GapAPIVersionPatched].action {
+			patched++
 		}
 	}
 	if notServed > 0 {
+		none, one, many := headlineNotServedNone, headlineNotServedOne, headlineNotServedMany
+		// When every unserved object is a patch or is patched, the next step
+		// is to render: a patch may delete or rewrite the object, so there
+		// may be nothing to migrate.
+		if patched == notServed {
+			none, one, many = headlinePatchedNone, headlinePatchedOne, headlinePatchedMany
+		}
 		switch others := len(report.Gaps) - notServed; others {
 		case 0:
-			return headlineNotServedNone
+			return none
 		case 1:
-			return headlineNotServedOne
+			return one
 		default:
-			return fmt.Sprintf(headlineNotServedMany, others)
+			return fmt.Sprintf(many, others)
 		}
 	}
 	removed := 0
