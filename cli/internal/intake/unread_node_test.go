@@ -81,10 +81,12 @@ func TestUnreadNodes(t *testing.T) {
 	for _, source := range workspace.UnreadNodes {
 		got = append(got, filepath.Base(source.Display))
 	}
-	want := []string{".k3s", "b.yaml", "c.yaml", "d.yaml", "e.yaml", "f.yaml.j2", "g.yml.enc",
-		"j.yaml", "l.j2", "link", "m.jinja", "n.jinja2", "o.TMPL", "p.tpl", "q.gotmpl",
+	// a.yaml, k.yaml and t2.yaml carry the keys under a name that is not one
+	// for certain: they are not read as a node file and may be one.
+	want := []string{".k3s", "a.yaml", "b.yaml", "c.yaml", "d.yaml", "e.yaml", "f.yaml.j2", "g.yml.enc",
+		"j.yaml", "k.yaml", "l.j2", "link", "m.jinja", "n.jinja2", "o.TMPL", "p.tpl", "q.gotmpl",
 		"r.ctmpl", "r.envsubst", "r.erb", "r.hbs", "r.liquid", "r.mustache", "r.njk", "r.template", "r.tftpl",
-		"s1.yaml", "s2.yaml", "s3.yaml", "s4.yaml", "s5.yaml"}
+		"s1.yaml", "s2.yaml", "s3.yaml", "s4.yaml", "s5.yaml", "t2.yaml"}
 	slices.Sort(got)
 	slices.Sort(want)
 	if !slices.Equal(got, want) {

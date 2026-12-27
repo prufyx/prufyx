@@ -3,7 +3,6 @@
 package scanrun
 
 import (
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -14,8 +13,8 @@ import (
 
 // This file finds settings that reach a component by a way that is not read:
 // configuration held as text, the text of a patch, a fragment that does not say
-// which program it is, an argument that is a variable and the values of a chart.
-// Nothing found here blocks; it keeps the answer open or holds a block.
+// which program it is, and an argument that is a variable. Nothing found here
+// blocks; it keeps the answer open or holds a block.
 
 // carriedIn reports whether a document holds node or component configuration
 // that is not read, and whether it is that of a node. A cluster configuration
@@ -207,36 +206,4 @@ var valueOptions = []string{"advertise-address", "bind-address", "cluster-cidr",
 func separateOption(token string) bool {
 	name, found := strings.CutPrefix(token, "--")
 	return found && slices.Contains(valueOptions, name)
-}
-
-// chartValues reports whether a file is the values of a chart in the input: its
-// keys reach a node only through templates, which are not rendered.
-func chartValues(source intake.Source, workspace intake.Workspace) bool {
-	name := strings.ToLower(filepath.Base(source.Display))
-	extension := filepath.Ext(name)
-	if !strings.HasPrefix(name, "values") || extension != ".yaml" && extension != ".yml" {
-		return false
-	}
-	directory := filepath.Dir(source.Display)
-	chart := filepath.Join(directory, "Chart.yaml")
-	templates := filepath.Join(directory, "templates") + string(filepath.Separator)
-	beside := func(other intake.Source) bool {
-		return other.Display == chart || strings.HasPrefix(other.Display, templates)
-	}
-	for _, document := range workspace.Auxiliary {
-		if beside(document.Source) {
-			return true
-		}
-	}
-	for _, document := range workspace.Documents {
-		if beside(document.Source) {
-			return true
-		}
-	}
-	for _, omission := range workspace.Omissions {
-		if beside(omission.Source) {
-			return true
-		}
-	}
-	return false
 }

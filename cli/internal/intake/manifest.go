@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -131,17 +132,21 @@ type Workspace struct {
 	// NodeConfigs holds, of a top-level document that names no apiVersion and
 	// no kind and hands options to a Kubernetes component as a k3s or RKE2
 	// configuration file does, the *-arg keys, which components it disables
-	// and nothing else: such a file also holds tokens and keys. The document
-	// is still listed as a NOT_KUBERNETES_SHAPED omission.
+	// and nothing else: such a file also holds tokens and keys. Only a file
+	// that is one for certain by its name and place is kept (nodeConfigFile).
+	// The document is still listed as an omission: NOT_KUBERNETES_SHAPED, or
+	// TEMPLATED when it holds template syntax. Any other such document is kept
+	// as one that may be such a file and was not read (UnreadNodes).
 	NodeConfigs []Document
 	// UnreadNodes holds the source of every input that may be, or change, such
 	// a file and was not read as one: it does not parse, is encrypted, is not a
 	// mapping, names an apiVersion or kind beside those keys, has a templated
 	// key, holds more than one document or an empty one first, has template
-	// marks in comments, a template condition or a Jinja comment, or (Open only)
-	// is a link, a special file, a YAML file under another name, a template by
-	// its name, or a hidden directory that is not a tool's own. Only the source
-	// is kept.
+	// marks in comments, a template condition or a Jinja comment, carries the
+	// keys of such a file under a name that is not one for certain (a file of
+	// values), or (Open only) is a link, a special file, a YAML file under
+	// another name, a template by its name, or a hidden directory that is not
+	// a tool's own. Only the source is kept.
 	UnreadNodes []Source
 	// CarriedConfigs holds the source of every file whose text writes node or
 	// component configuration that is not read (see carried.go).
@@ -358,9 +363,13 @@ func (w *Workspace) add(source Source, value any, listMetadata any, listAPI, ite
 		// Chart.yaml or kustomization declares an apiVersion of its own.
 		_, declaresAPI := object["apiVersion"]
 		_, declaresKind := object["kind"]
-		declaresObject := declaresKind || !auxiliaryName(source.Display) && (declaresAPI || templatedKey(object))
+		// A configuration file of a node is an input a node reads: a value of
+		// it that is a template leaves what the node gets unknown, as a
+		// template document does, so it is dropped as one and says where.
+		declaresObject := declaresKind || nodeConfigFile(source.Display) && templated || !auxiliaryName(source.Display) && (declaresAPI || templatedKey(object))
 		if templated && declaresObject {
 			omit(ReasonTemplated)
+			w.Omissions[len(w.Omissions)-1].Where = where
 		} else {
 			omit(ReasonNotKubernetesShaped)
 		}
@@ -621,6 +630,22 @@ func auxiliaryName(display string) bool {
 	return false
 }
 
+// nodeConfigFile reports whether a file is the configuration file of a k3s or
+// RKE2 node by its name and place: config.yaml, or a .yaml or .yml file of a
+// config.yaml.d directory. Any other mapping without a kind that carries the
+// keys of such a file may be anything else, a file of values of a chart
+// included, so it is not read as one.
+func nodeConfigFile(display string) bool {
+	if filepath.Base(display) == "config.yaml" {
+		return true
+	}
+	switch filepath.Ext(display) {
+	case ".yaml", ".yml":
+		return filepath.Base(filepath.Dir(display)) == "config.yaml.d"
+	}
+	return false
+}
+
 // retainAuxiliary keeps the value of a top-level object from a listed file.
 func (w *Workspace) retainAuxiliary(source Source, object map[string]any, api, kind string, templated bool) {
 	if templated || source.Item >= 0 || !auxiliaryName(source.Display) {
@@ -642,8 +667,12 @@ var nodeDisableKeys = []string{"disable-apiserver", "disable-controller-manager"
 type UnreadableValue struct{}
 
 // retainNodeConfig keeps the component option keys of a top-level object and,
-// of a disable key set to anything but false, that it is set. No other key and
-// no value with template syntax is kept; an encrypted file is not read.
+// of a disable key set to anything but false, that it is set, when the file is
+// a node configuration by its name and place. No other key and no value with
+// template syntax is kept; an encrypted file is not read. A mapping of any
+// other file that carries such keys may be a file of values that a template
+// turns into such a file: it is not read as one, and is noted as one that may
+// be, so it is named and holds a block.
 func (w *Workspace) retainNodeConfig(source Source, object map[string]any) {
 	if source.Item >= 0 || HasSOPSMetadata(object) {
 		return
@@ -668,9 +697,14 @@ func (w *Workspace) retainNodeConfig(source Source, object map[string]any) {
 			}
 		}
 	}
-	if len(kept) > 0 {
-		w.NodeConfigs = append(w.NodeConfigs, Document{Source: source, Value: kept})
+	if len(kept) == 0 {
+		return
 	}
+	if !nodeConfigFile(source.Display) {
+		w.noteNode(source)
+		return
+	}
+	w.NodeConfigs = append(w.NodeConfigs, Document{Source: source, Value: kept})
 }
 
 // nodeUnread reports a top-level mapping whose keys, as they apply to a k3s or

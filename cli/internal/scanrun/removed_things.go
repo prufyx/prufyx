@@ -211,11 +211,24 @@ func (r *kubernetesRun) removedThingGaps(path *scanreport.Path, from, to string,
 			named[document.source.Display] = true
 		}
 	}
+	// A document of a file that is not read as a manifest (a kustomization
+	// without a kind) is kept as auxiliary. The patches it holds as text are
+	// read as those of a document are, unless the document is one too.
 	for _, document := range r.workspace.Auxiliary {
+		var uses []removedUse
+		asDocument := slices.ContainsFunc(r.workspace.Documents, func(d intake.Document) bool {
+			return d.Source.Display == document.Source.Display && d.Source.Document == document.Source.Document
+		})
+		if !asDocument {
+			uses = patchUses(rows, document.Value)
+		}
 		unreadText, node := carriedIn(document.Kind, document.Value, &images)
 		if unreadText {
+			uses = append(uses, carried)
 			named[document.Source.Display] = true
-			reads = append(reads, read{source: document.Source, kind: document.Kind, uses: []removedUse{carried}})
+		}
+		if len(uses) > 0 {
+			reads = append(reads, read{source: document.Source, kind: document.Kind, uses: uses})
 		}
 		if node {
 			carriedNodes = append(carriedNodes, document.Source)
@@ -235,11 +248,7 @@ func (r *kubernetesRun) removedThingGaps(path *scanreport.Path, from, to string,
 		if r.declarations.distributionSet {
 			distribution = r.declarations.distribution
 		}
-		hold := ""
-		if chartValues(document.Source, r.workspace) {
-			hold = "a chart template decides what a node gets from these values"
-		}
-		reads = append(reads, read{source: document.Source, kind: "k3s/RKE2 config", uses: nodeUses(rows, document.Value, distribution), hold: hold})
+		reads = append(reads, read{source: document.Source, kind: "k3s/RKE2 config", uses: nodeUses(rows, document.Value, distribution)})
 	}
 	upstream := fromOK && fromMajor == 1 && images.upstream(fromMinor)
 	unread := unreadNodeHeld(carriedNodes, redact)
@@ -417,15 +426,16 @@ func removedGap(slug string, use removedUse, kind string, source intake.Source, 
 	if source.Line > 0 {
 		place += " line " + strconv.Itoa(source.Line)
 	}
-	found := kind + " " + use.field + " in " + place + more
+	// A file that is not a manifest has no kind: no space is left before the
+	// field.
+	found := strings.TrimSpace(kind + " " + use.field + " in " + place + more)
 	switch use.key {
 	case scanreport.GapFeatureGates:
 		return scanreport.NewGap(slug, nil, use.key, found, use.source)
 	case scanreport.GapConfigUnread, scanreport.GapArgumentVariable:
 		return scanreport.NewGap(slug, nil, use.key, found)
 	case scanreport.GapConfigCarried:
-		// A file that is not a manifest has no kind.
-		return scanreport.NewGap(slug, nil, use.key, strings.TrimSpace(found))
+		return scanreport.NewGap(slug, nil, use.key, found)
 	case scanreport.GapKubeadmSettingUnread:
 		return scanreport.NewGap(slug, nil, use.key, found, use.component)
 	}
@@ -707,7 +717,8 @@ func (c *collector) configAPI(object map[string]any) {
 }
 
 // clusterAPI hands the kubeadm configurations of a Cluster API object to the
-// kubeadm reader.
+// kubeadm reader, and reads the JSON patches of its spec: the last segment of
+// the path of one, or its value, may be a removed option it adds.
 func (c *collector) clusterAPI(document map[string]any) {
 	walkMaps(document["spec"], 0, func(object map[string]any) {
 		for key, kind := range map[string]string{"clusterConfiguration": "ClusterConfiguration", "initConfiguration": "InitConfiguration", "joinConfiguration": "JoinConfiguration"} {
@@ -719,6 +730,15 @@ func (c *collector) clusterAPI(document map[string]any) {
 				c.featureGates(key + ".featureGates")
 			}
 			c.kubeadm(kind, "", section)
+		}
+		operations, _ := object["jsonPatches"].([]any)
+		for _, item := range operations {
+			operation, _ := item.(map[string]any)
+			var tokens []string
+			if where, _ := operation["path"].(string); where != "" {
+				tokens = append(tokens, "--"+where[strings.LastIndexByte(where, '/')+1:])
+			}
+			c.unplaced(append(tokens, argumentTokens(operation["value"])...), "jsonPatches")
 		}
 	})
 }

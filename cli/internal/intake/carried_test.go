@@ -45,6 +45,7 @@ func TestCarriedConfigs(t *testing.T) {
 		"a quoted disable key":     {"main.tf", "  \"disable-agent\" = true\n", true},
 		"a nested disable key":     {"vars.yaml", "k3s:\n  disable-agent: true\n", true},
 		"a nested list key":        {"vars.yaml", "k3s:\n  kubelet-arg: [v=2]\n", true},
+		"a nix configuration":       {"configuration.nix", "services.k3s.extraConfig = { \"kube-apiserver-arg\" = [ \"insecure-port=0\" ]; };\n", true},
 		"a disable option in text": {"run.sh", "app --disable-agent=true\n", false},
 		"a nested key of an app":   {"values.yaml", "app:\n  disable-metrics: true\n", false},
 		"unrelated terraform":      {"main.tf", "bucket = \"logs\"\n", false},

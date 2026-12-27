@@ -306,7 +306,8 @@ func (o *opener) omit(display string, reason Reason) {
 // mayBeNodeConfig reports an entry left unread that may be a k3s or RKE2
 // configuration file: a link (what it names is not looked at), a special file,
 // a file with .yaml or .yml inside its name (config.yaml.j2), a template by its
-// extension, or a hidden directory that is not a tool's own.
+// extension, or a hidden directory that is not a tool's own. A file that
+// certainly is no input by its name holds nothing (noInputName).
 func mayBeNodeConfig(display string, reason Reason) bool {
 	name := strings.ToLower(filepath.Base(display))
 	switch reason {
@@ -315,12 +316,33 @@ func mayBeNodeConfig(display string, reason Reason) bool {
 	case ReasonHiddenDirectorySkipped:
 		return !toolDirectory(name)
 	case ReasonNotManifestName:
+		if noInputName(name) {
+			return false
+		}
 		switch filepath.Ext(name) {
 		case ".j2", ".jinja", ".jinja2", ".tmpl", ".tpl", ".gotmpl", ".tftpl", ".erb", ".ctmpl",
 			".envsubst", ".mustache", ".template", ".hbs", ".liquid", ".njk":
 			return true
 		}
 		return strings.Contains(name, ".yaml") || strings.Contains(name, ".yml")
+	}
+	return false
+}
+
+// noInputName reports a file that certainly is no input of a node by its name:
+// a lint or format configuration of YAML, a backup, or the swap file of an
+// editor. Whatever it holds, it does not hold a block.
+func noInputName(name string) bool {
+	switch name {
+	case ".yamllint", ".yamlfmt":
+		return true
+	}
+	if strings.HasSuffix(name, "~") {
+		return true
+	}
+	switch filepath.Ext(name) {
+	case ".bak", ".orig", ".swp", ".swo":
+		return true
 	}
 	return false
 }

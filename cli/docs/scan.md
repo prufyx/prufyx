@@ -673,8 +673,8 @@ rendered at all is not used as evidence:
   not list as a dependency without a `condition`, `tags` or an `alias`;
 - a Helm test hook (`helm.sh/hook: test...`), which only `helm test` applies.
 
-Template actions in YAML comments are not seen in a document that was read;
-pass rendered output to be sure. Absence is never concluded from a partial set, so every other
+Template actions in YAML comments (of Go templates or of Jinja) are not seen in
+a document that was read; pass rendered output to be sure. Absence is never concluded from a partial set, so every other
 removed-API fact stays undecided, a rule that also depends on what the
 unreadable documents contain stays undecided, the unreadable documents are
 listed as omitted with their gap, and the answer is never a pass. This is the
@@ -750,17 +750,19 @@ These layouts are not read. They keep the answer open and never block:
   `stringData` of a ConfigMap, a file of a Cluster API object, a value of a
   custom resource);
 - the keys or paths of a k3s or RKE2 configuration, or a component
-  configuration, in Terraform (`.tf`, `.tfvars`, `.hcl`), cloud-init, a script
-  or a template file, or inside another object;
-- the text of a patch: a removed option in it is named;
+  configuration, in Terraform (`.tf`, `.tfvars`, `.hcl`), Nix (`.nix`),
+  cloud-init, a script or a template file, or inside another object;
+- the text of a patch: a removed option in it is named, also in the inline
+  patch of a `kustomization.yaml` without a `kind`, and in a JSON patch of a
+  Cluster API `KubeadmConfig` whose last path segment or value names it;
 - a container of a patch with no image and no command: a removed option in it
   is named, whatever program it is for;
 - an argument that is one variable (a `$(NAME)` after an option that is known
   to take a value, written without `=`, is that value and is not).
 
-In a directory, the files ending in `.tf`, `.tfvars`, `.hcl`, `.cfg` or `.sh`,
-template files and files named `user-data`, `userdata`, `cloud-config` or
-`cloud-init` are not read as manifests, but their text is searched for those
+In a directory, the files ending in `.tf`, `.tfvars`, `.hcl`, `.cfg`, `.sh` or
+`.nix`, template files and files named `user-data`, `userdata`, `cloud-config`
+or `cloud-init` are not read as manifests, but their text is searched for those
 keys and paths. None of their text is printed; a gap names the file. What is
 searched is part of the input digest. Such a file never refuses the scan: one
 that the permission check of manifests would refuse, one that cannot be read,
@@ -768,9 +770,9 @@ and one past 1024 such files or 32 MiB of them is not used and is taken to
 carry such settings.
 
 A block is also left out, and the gap says why, when the file of the object has
-a template action in a comment, when a k3s or RKE2 key stands in the values of
-a chart, when a kubeadm setting is written beside a `null` for the same name,
-and when a templated cluster configuration may name another image registry.
+a template action in a comment (of Go templates or of Jinja), when a kubeadm
+setting is written beside a `null` for the same name, and when a templated
+cluster configuration may name another image registry.
 
 Below a row's release nothing changes. The gap names the kind, the field, the
 file and the line the object starts on, the release and the upstream source,
@@ -887,14 +889,20 @@ because the other gates are not judged.
 
 ### k3s and RKE2 configuration files
 
-Of a document without `apiVersion` and `kind`, `scan` reads the keys
+Of a document without `apiVersion` and `kind` in a file that is a k3s or RKE2
+configuration file by its name and place (`config.yaml`, or a `.yaml` or `.yml`
+file of a `config.yaml.d` directory), `scan` reads the keys
 `kube-apiserver-arg`, `kube-controller-manager-arg`, `kube-scheduler-arg`,
 `kubelet-arg` and `kube-proxy-arg` (also with a `+` suffix), whether
 `disable-apiserver`, `disable-controller-manager`, `disable-scheduler`,
 `disable-kube-proxy` or `disable-agent` is set to anything but `false`, and
-nothing else. Removed options and feature gates in them are named in `REMOVED_IN_TARGET` gaps;
-the document is still reported as not a Kubernetes object. They block (exit `10`)
-only when the table records, in `distributionSeen`, that the declared
+nothing else. Any other document without `apiVersion` and `kind` that carries
+these keys, a file of values of a chart for example, is not read as one: it is
+named as configuration that is not read and holds a block, as an unread file
+does. Removed options and feature gates in a configuration file are named in
+`REMOVED_IN_TARGET` gaps; the document is still reported as not a Kubernetes
+object, or as templated when a value of it holds template syntax. They block
+(exit `10`) only when the table records, in `distributionSeen`, that the declared
 distribution refused that option or gate of that component. The other conditions
 of a block stay: the upgrade crosses the release, neither end is a pre-release,
 and `--require-basis`, when given, includes `empirical`. No file of the input may
@@ -917,11 +925,13 @@ next refused to start with it. Nothing of a component's list blocks, and the gap
 says why, when any file of the input disables that component
 (`disable-agent` disables the kubelet and kube-proxy), because k3s then does not
 pass the list to it; or when a list of that component has template syntax and so
-cannot be read. No setting of any component blocks, and the gap names the file,
-when an input may be a k3s configuration file and is not read as one: a file that
-does not parse because of template syntax, a file encrypted with SOPS that names
-no `apiVersion` or `kind`, a document that is not a mapping, a mapping that names
-no `apiVersion` or `kind` and has a templated key, a mapping that holds these
+cannot be read: a gap then names the key and the file, and the answer stays
+`11` also under `--fail-on blocked`. No setting of any component blocks, and
+the gap names the file, when an input may be a k3s configuration file and is
+not read as one: a file that does not parse because of template syntax, a file
+encrypted with SOPS that names no `apiVersion` or `kind`, a document that is
+not a mapping, a mapping that names no `apiVersion` or `kind` and has a
+templated key, a mapping that holds these
 keys beside an `apiVersion` or `kind`, a file that holds these keys and has
 several documents or an empty document first (k3s reads one document), a
 symlink, a special file, a file with `.yaml` or `.yml` inside another name, a
@@ -934,10 +944,13 @@ Handlebars comment (`{{!`), any of these tags with Handlebars whitespace
 control (`{{~#`, `{{~^`, `{{~/`, `{{~!`) or a `{{` `if`,
 `range`, `with`, `define`, `block`, `else` or `end` action anywhere (neither
 when every document of the file names an `apiVersion` or `kind`), or a hidden
-directory. Such an entry need not belong to k3s: a chart
-template in the same input does this too. The hidden directories `.git`,
-`.github`, `.gitlab`, `.circleci`, `.vscode` and `.idea` belong to other tools
-and do not do this; files with other names do not either. A file that cannot be
+directory. Such an entry need not belong to k3s: a chart template, or a file of
+values that carries these keys, in the same input does this too. The hidden
+directories `.git`, `.github`, `.gitlab`, `.circleci`, `.vscode` and `.idea`
+belong to other tools and do not do this; files with other names do not
+either. A file that certainly is no input by its name holds nothing, whatever
+it holds: `.yamllint`, `.yamlfmt`, a backup (a name ending in `~`, `.bak` or
+`.orig`) or the swap file of an editor (`.swp`, `.swo`). A file that cannot be
 decoded otherwise, or exceeds a bound, refuses the whole scan. RKE2 cannot be
 declared as a distribution, so an RKE2 file never blocks. Talos machine
 configuration and Kubespray variables are not read.

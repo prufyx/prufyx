@@ -12,10 +12,10 @@ import (
 // hook annotation, which says whether an upgrade applies it) are kept: nothing
 // else of a dropped document is ever read.
 
-// commentActionRE matches a template control action inside a comment. A
-// renderer acts on it, but the decoder does not see it, so the file holding it
-// may hold documents that are never rendered.
-var commentActionRE = regexp.MustCompile(`#[^\n]*\{\{-?\s*(if|range|with|define|block|else|end)\b`)
+// commentActionRE matches a template control action inside a comment, of Go
+// templates or of Jinja. A renderer acts on it, but the decoder does not see
+// it, so the file holding it may hold documents that are never rendered.
+var commentActionRE = regexp.MustCompile(`#[^\n]*(\{\{-?\s*(if|range|with|define|block|else|end)\b|\{%[-+]?\s*(if|elif|else|endif|for|endfor|macro|block)\b)`)
 
 const helmHookAnnotation = "helm.sh/hook"
 

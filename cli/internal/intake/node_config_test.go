@@ -19,8 +19,36 @@ func TestNodeConfigKeepsOnlyOptionKeys(t *testing.T) {
 	if len(workspace.NodeConfigs) != 1 || !reflect.DeepEqual(workspace.NodeConfigs[0].Value, map[string]any{"kubelet-arg+": []any{"v=2"}, "kube-proxy-arg": UnreadableValue{}}) {
 		t.Fatalf("kept %+v", workspace.NodeConfigs)
 	}
-	if len(workspace.Documents) != 0 || len(workspace.Omissions) != 1 || workspace.Omissions[0].Reason != ReasonNotKubernetesShaped {
+	// A template in a configuration file of a node drops it as a template
+	// document, with the place of the syntax.
+	if len(workspace.Documents) != 0 || len(workspace.Omissions) != 1 || workspace.Omissions[0].Reason != ReasonTemplated || workspace.Omissions[0].Where != "object kube-proxy-arg" {
 		t.Errorf("documents %d, omissions %+v", len(workspace.Documents), workspace.Omissions)
+	}
+}
+
+// TestNodeConfigFileByName: a node configuration is kept only by its name and
+// place. Any other mapping without a kind that carries its keys is not read as
+// one and is noted as one that may be.
+func TestNodeConfigFileByName(t *testing.T) {
+	t.Parallel()
+	const text = "kubelet-arg: [v=2]\n"
+	for _, file := range []string{"config.yaml", "k3s/config.yaml", "k3s/config.yaml.d/10-logging.yaml"} {
+		workspace, err := Decode(file, []byte(text))
+		if err != nil {
+			t.Fatalf("%s: %v", file, err)
+		}
+		if len(workspace.NodeConfigs) != 1 || len(workspace.UnreadNodes) != 0 || len(workspace.CarriedConfigs) != 0 {
+			t.Errorf("%s: kept %d, unread %v, carried %v", file, len(workspace.NodeConfigs), workspace.UnreadNodes, workspace.CarriedConfigs)
+		}
+	}
+	for _, file := range []string{"overrides/prod.yaml", "chart/values.yaml", "config.yml", "k3s/config.yaml.d"} {
+		workspace, err := Decode(file, []byte(text))
+		if err != nil {
+			t.Fatalf("%s: %v", file, err)
+		}
+		if len(workspace.NodeConfigs) != 0 || len(workspace.UnreadNodes) != 1 || workspace.UnreadNodes[0].Display != file || len(workspace.CarriedConfigs) != 1 {
+			t.Errorf("%s: kept %d, unread %v, carried %v", file, len(workspace.NodeConfigs), workspace.UnreadNodes, workspace.CarriedConfigs)
+		}
 	}
 }
 

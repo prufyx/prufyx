@@ -15,9 +15,9 @@ import (
 )
 
 // This file notes configuration of nodes and components that stands where it is
-// not read: in the text of a file that is not a manifest (Terraform, cloud-init,
-// a script) or of a document that is not a Kubernetes object. Nothing of it is
-// read as settings: it can only keep an answer open.
+// not read: in the text of a file that is not a manifest (Terraform, Nix,
+// cloud-init, a script) or of a document that is not a Kubernetes object.
+// Nothing of it is read as settings: it can only keep an answer open.
 
 var (
 	// nodeTextRE finds the keys and the paths of a k3s or RKE2 configuration.
@@ -87,6 +87,13 @@ func eachString(value any, depth int, visit func(string)) {
 	}
 }
 
+// noteNode records a file that may carry the settings of a node and was not
+// read: it is named as configuration that is not read, and holds a block.
+func (w *Workspace) noteNode(source Source) {
+	w.CarriedConfigs = append(w.CarriedConfigs, source)
+	w.UnreadNodes = append(w.UnreadNodes, source)
+}
+
 // noteCarried records a file whose text writes node or component configuration
 // that is not read.
 func (w *Workspace) noteCarried(source Source, texts []string) {
@@ -99,9 +106,10 @@ func (w *Workspace) noteCarried(source Source, texts []string) {
 	if !node && !component {
 		return
 	}
-	w.CarriedConfigs = append(w.CarriedConfigs, source)
 	if node {
-		w.UnreadNodes = append(w.UnreadNodes, source)
+		w.noteNode(source)
+	} else {
+		w.CarriedConfigs = append(w.CarriedConfigs, source)
 	}
 	if component && cluster {
 		w.UnreadClusters = append(w.UnreadClusters, source)
@@ -133,11 +141,11 @@ func (w *Workspace) noteUnreadCluster(source Source, raw []byte) {
 }
 
 // carriesText reports a file that is not read as a manifest and whose text is
-// searched: Terraform, cloud-init user data, scripts and templates.
+// searched: Terraform, Nix, cloud-init user data, scripts and templates.
 func carriesText(name string) bool {
 	lower := strings.ToLower(name)
 	switch filepath.Ext(lower) {
-	case ".tf", ".tfvars", ".hcl", ".cfg", ".sh":
+	case ".tf", ".tfvars", ".hcl", ".cfg", ".sh", ".nix":
 		return true
 	}
 	switch lower {

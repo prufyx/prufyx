@@ -335,6 +335,11 @@ func nodeUses(rows []removedRow, document map[string]any, distribution string) [
 			}
 			c.arguments(component, tokens, spelled)
 			c.direct = nil
+			if !whole {
+				// The list could not be read: what the node gets from it is not
+				// known, and the gap names the key.
+				c.uses = append(c.uses, removedUse{field: spelled, key: scanreport.GapConfigCarried})
+			}
 			readable := whole && oneReadableGateList(args)
 			for gate, set := range gates {
 				for _, row := range c.rows {
