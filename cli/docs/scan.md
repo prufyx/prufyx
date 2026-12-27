@@ -164,7 +164,10 @@ printed with a pinned time after 2026-12-24 and before 2027-01-26. Outside that
 window an answer may differ or be UNKNOWN. Without `--now` the time of the run
 is used.
 
-A component version is `X.Y.Z` with no prefix, suffix or leading zeros.
+A component version is `X.Y.Z` with no prefix, suffix or leading zeros; for a
+project other than Kubernetes a well-formed token of another scheme (for example
+linkerd `edge-24.11.8`) is taken too, and the project is then set aside with a
+`VERSION_SCHEME_UNSUPPORTED` gap while the other projects are evaluated.
 
 ### Component names
 
@@ -191,9 +194,11 @@ names `prufyx check project --project NAME --help` as a separate check; it does
 not say that the check covers this upgrade.
 
 A name in none of these lists (a typing error such as `cillium`, or a project
-Prufyx does not list) is refused with exit 2, the whole call, and the three
-closest names are listed. A chart name such as `kube-prometheus-stack` is not a
-project name and is refused the same way.
+Prufyx does not list) is refused with exit 2, the whole call, and the known
+names near it are listed, at most three and within an edit distance of
+max(2, (len+1)/3) of its length; when none is that near, the refusal says to
+list the known projects with `prufyx catalog cncf` instead. A chart name such
+as `kube-prometheus-stack` is not a project name and is refused the same way.
 
 A custom resource whose owner is such a project says that `scan` has no
 knowledge about it; it does not ask you to pass versions that would end in the
@@ -206,7 +211,9 @@ For `kubernetes` only, a version may also be an upstream pre-release
 leading zero (`--to kubernetes=1.38.0-rc.1`). Anything else with a `-` or `+`
 suffix is refused (`1.38.0-alpha`, `1.38.0-alpha.01`, `1.38.1-alpha.1`,
 `1.38-alpha.1`, `1.38.0-rc.1+x`, a `v` prefix, a distribution suffix); every
-other component stays strict `X.Y.Z`.
+other component takes `X.Y.Z`, or a well-formed token of another scheme (as
+linkerd `edge-24.11.8`) that is set aside with a `VERSION_SCHEME_UNSUPPORTED`
+gap and not compared.
 
 A pre-release orders below its release (`1.38.0-alpha.2 < 1.38.0-beta.0 <
 1.38.0-rc.1 < 1.38.0`) and belongs to its own line, `1.38`. Upgrading from
