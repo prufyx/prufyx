@@ -200,7 +200,7 @@ func (r *kubernetesRun) removedThingGaps(path *scanreport.Path, from, to string,
 		}
 		hold := ""
 		if document.CommentAction {
-			hold = "a template action in a comment of its file may remove it"
+			hold = "a mark of a template in its text may change or remove it"
 		}
 		reads = append(reads, read{source: document.Source, kind: document.Kind, uses: uses, hold: hold, nulls: document.ExplicitNulls})
 	}

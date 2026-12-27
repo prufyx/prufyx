@@ -3,6 +3,7 @@
 package intake
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -73,8 +74,8 @@ type Document struct {
 	Value      map[string]any
 	// ListMetadata is the metadata value of the containing List, when Source.Item >= 0.
 	ListMetadata any
-	// CommentAction is set when the file holds a template control action in a
-	// comment: rendering may drop part of the document.
+	// CommentAction is set when the text of the document holds a mark of a
+	// template, a comment included: a renderer may change or drop part of it.
 	CommentAction bool
 	// ExplicitNulls are the keys the file writes with a null.
 	ExplicitNulls map[string]bool
@@ -103,8 +104,9 @@ type Omission struct {
 	APIVersion, Kind string
 	Objects          []Document
 	WholeLiteral     bool
-	// CommentAction is set when the file holds a template control action in a
-	// comment.
+	// CommentAction is set when the file holds an action of Go templates in a
+	// comment: such a document may never be rendered. The removed-API check
+	// reads it, and its answer stays as it is.
 	CommentAction bool
 }
 
@@ -262,15 +264,24 @@ func decodeFile(display string, raw []byte, bounds decodeOptions) (Workspace, er
 	// before it, can add or remove lines when it is rendered, so what such a
 	// file sets is not known, unless it holds Kubernetes objects only.
 	severalNode := (len(values) > 1 || leadingEmpty) && len(workspace.NodeConfigs) > 0
-	if severalNode || !allIdentified(values) && (commentTemplateRE.Match(raw) || renderMarkRE.Match(raw) || templateActionRE.Match(raw)) {
+	if severalNode || !allIdentified(values) && renderMarkRE.Match(raw) {
 		workspace.UnreadNodes = append(workspace.UnreadNodes, Source{Display: display, Digest: digest, Item: -1})
+	}
+	// Each document of a manifest is read in part on its own when its text
+	// holds a mark of a template; the omissions keep the rule of the file.
+	firsts := make([]int, len(lines))
+	for index := range lines {
+		firsts[index] = lines[index].first
+	}
+	marked := documentsMarked(raw, firsts)
+	for index := range workspace.Documents {
+		if document := workspace.Documents[index].Source.Document; document >= 0 && document < len(marked) && marked[document] {
+			workspace.Documents[index].CommentAction = true
+		}
 	}
 	if commentActionRE.Match(raw) {
 		for index := range workspace.Omissions {
 			workspace.Omissions[index].CommentAction = true
-		}
-		for index := range workspace.Documents {
-			workspace.Documents[index].CommentAction = true
 		}
 	}
 	if nulls := explicitNulls(raw); nulls != nil {
@@ -290,15 +301,67 @@ func decodeFile(display string, raw []byte, bounds decodeOptions) (Workspace, er
 	return workspace, nil
 }
 
-// commentTemplateRE matches a template mark after a "#" on its line: {{ }},
-// {% %}, ${ or <% %>. A "#" inside a quoted string counts too.
-var commentTemplateRE = regexp.MustCompile(`#[^\n]*(\{\{|\}\}|\{%|%\}|\$\{|<%|%>)`)
+// renderMarkRE is the one predicate of a mark of a template. In a text,
+// comments included, it matches a Jinja statement or comment mark, an ERB
+// mark, a Terraform template directive mark, a Go template action or comment,
+// a Mustache or Handlebars section or comment tag, each with or without its
+// trim markers, and any such mark or a variable after a "#" on a line, which
+// a comment of a node file may render to. A "#" inside a quoted string counts
+// too. It never spans lines. One rule in three places: the whole text of a
+// node file and of a file searched as text, and each document of a manifest
+// (documentsMarked). templateActionRE alone still counts the actions a text
+// leaves open.
+var renderMarkRE = regexp.MustCompile(`#[^\n]*(\{\{|\}\}|\{%|%\}|\$\{|<%|%>)|\{%|<%|%\{|\{#|#\}|\{\{[-~]?\s*(/\*|[#^/!]|(if|range|with|define|block|else|end)\b)`)
 
-// renderMarkRE matches a Jinja statement or comment mark, an ERB mark, a
-// Terraform template directive mark, a Go template comment or a Mustache or
-// Handlebars section or comment tag anywhere in a file. templateActionRE covers
-// the Go template actions.
-var renderMarkRE = regexp.MustCompile(`\{%|<%|%\{|\{#|#\}|\{\{[-~]?\s*(/\*|[#^/!])`)
+// documentMarkerRE matches a line that starts a document (---) or ends one
+// (...): inside a document every such line is indented.
+var documentMarkerRE = regexp.MustCompile(`^(---|\.\.\.)([ \t\r\n]|$)`)
+
+// documentsMarked reports, for each document whose first node stands on the
+// line of firsts, whether its text holds a mark of a template. The text of a
+// document runs from the marker that precedes its first node, or the first
+// line, to the line before the next marker, or the last line.
+func documentsMarked(raw []byte, firsts []int) []bool {
+	var lines [][]byte
+	for len(raw) > 0 {
+		end := bytes.IndexByte(raw, '\n')
+		if end < 0 {
+			end = len(raw)
+		} else {
+			end++
+		}
+		lines = append(lines, raw[:end])
+		raw = raw[end:]
+	}
+	var markers []int
+	for index, line := range lines {
+		if documentMarkerRE.Match(line) {
+			markers = append(markers, index+1)
+		}
+	}
+	marked := make([]bool, len(firsts))
+	for i, first := range firsts {
+		if first <= 0 || first > len(lines) {
+			continue
+		}
+		start, end := 1, len(lines)+1
+		for _, marker := range markers {
+			if marker <= first && marker > start {
+				start = marker
+			}
+			if marker > first && marker < end {
+				end = marker
+			}
+		}
+		for _, line := range lines[start-1 : end-1] {
+			if renderMarkRE.Match(line) {
+				marked[i] = true
+				break
+			}
+		}
+	}
+	return marked
+}
 
 // allIdentified reports that there is at least one document and each is a
 // mapping that names an apiVersion or a kind.

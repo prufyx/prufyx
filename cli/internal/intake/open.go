@@ -265,9 +265,13 @@ func (o *opener) walk(dir *os.File, display string) error {
 				if allowlistedName(name) {
 					o.out.AllowlistSkipped++
 				} else {
-					o.omit(child, ReasonNotManifestName)
+					reason := ReasonNotManifestName
 					if carriesText(name) {
-						o.search(dir, name, child)
+						reason = o.search(dir, name, child)
+					}
+					o.omit(child, reason)
+					if reason == ReasonTemplated {
+						o.out.Omissions[len(o.out.Omissions)-1].Where = searchedMark
 					}
 				}
 				continue
@@ -293,6 +297,10 @@ func (o *opener) walk(dir *os.File, display string) error {
 	}
 	return nil
 }
+
+// searchedMark says where the syntax of a searched file that holds a mark of a
+// template was found: it is the place the gap for unrendered documents names.
+const searchedMark = "a file searched as text that holds a mark of a template"
 
 // omit records an entry that was seen and deliberately not read.
 func (o *opener) omit(display string, reason Reason) {

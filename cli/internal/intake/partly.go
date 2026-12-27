@@ -12,10 +12,12 @@ import (
 // hook annotation, which says whether an upgrade applies it) are kept: nothing
 // else of a dropped document is ever read.
 
-// commentActionRE matches a template control action inside a comment, of Go
-// templates or of Jinja. A renderer acts on it, but the decoder does not see
-// it, so the file holding it may hold documents that are never rendered.
-var commentActionRE = regexp.MustCompile(`#[^\n]*(\{\{-?\s*(if|range|with|define|block|else|end)\b|\{%[-+]?\s*(if|elif|else|endif|for|endfor|macro|block)\b)`)
+// commentActionRE matches an action of Go templates inside a comment. It sets
+// CommentAction on the omissions of the file, which the removed-API check
+// reads to leave a templated document out of its partly read ones, as it
+// always did. The documents of a manifest are marked per document by
+// renderMarkRE (manifest.go), the one predicate of a mark of a template.
+var commentActionRE = regexp.MustCompile(`#[^\n]*\{\{-?\s*(if|range|with|define|block|else|end)\b`)
 
 const helmHookAnnotation = "helm.sh/hook"
 

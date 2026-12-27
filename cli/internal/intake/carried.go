@@ -166,7 +166,10 @@ const (
 // input digest. One that the permission policy of the manifests would refuse,
 // that cannot be read whole, or is past a bound, is not used and is taken to
 // carry such configuration: a file that is not a manifest refuses no input.
-func (o *opener) search(dir *os.File, name, display string) {
+// One whose text holds a mark of a template, a comment included, is not read
+// whole either: it is taken to carry such configuration, and its omission says
+// so (ReasonTemplated). The returned reason is that of the omission.
+func (o *opener) search(dir *os.File, name, display string) Reason {
 	source := Source{Display: display, Item: -1}
 	held := func() {
 		o.out.CarriedConfigs = append(o.out.CarriedConfigs, source)
@@ -176,31 +179,36 @@ func (o *opener) search(dir *os.File, name, display string) {
 	maxFiles, maxBytes := min(maxSearchedFiles, o.limits.Files), min(maxSearchedBytes, o.limits.TotalBytes)
 	if len(o.searched) >= maxFiles || o.searchedBytes >= maxBytes {
 		held()
-		return
+		return ReasonNotManifestName
 	}
 	file, err := validation.OpenEntryFile(dir, name)
 	if err != nil {
 		held()
-		return
+		return ReasonNotManifestName
 	}
 	defer file.Close()
 	info, err := file.Stat()
 	if err != nil || !info.Mode().IsRegular() {
 		held()
-		return
+		return ReasonNotManifestName
 	}
 	if _, err := permit(o.opts.Permissions, info, display); err != nil {
 		held()
-		return
+		return ReasonNotManifestName
 	}
 	bound := min(o.limits.FileBytes, maxBytes-o.searchedBytes)
 	raw, err := io.ReadAll(io.LimitReader(file, bound+1))
 	o.searchedBytes += int64(len(raw))
 	if err != nil || int64(len(raw)) > bound {
 		held()
-		return
+		return ReasonNotManifestName
 	}
 	sum := sha256.Sum256(raw)
 	o.searched = append(o.searched, "sha256:"+hex.EncodeToString(sum[:]))
+	if renderMarkRE.Match(raw) {
+		held()
+		return ReasonTemplated
+	}
 	o.out.noteCarried(source, []string{string(raw)})
+	return ReasonNotManifestName
 }

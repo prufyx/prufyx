@@ -637,7 +637,8 @@ the output. An output that still holds such an object, for example a
 versions in the other manifests still block. As with any `UNKNOWN`, `--fail-on
 blocked` exits `0` here unless something else fails the run.
 
-A document with template syntax (`{{` or `${` in a string) is not read in full.
+A document with template syntax (`{{` or `${` in a string) is not read in full,
+nor is a file searched as text that holds a mark of a template.
 Every such document is named in the report with its file and line, and with its
 `apiVersion` and `kind` when both are literal. The answer is never a pass: it
 is `UNKNOWN` unless something blocks. Under `--fail-on blocked`, a partly read
@@ -673,8 +674,8 @@ rendered at all is not used as evidence:
   not list as a dependency without a `condition`, `tags` or an `alias`;
 - a Helm test hook (`helm.sh/hook: test...`), which only `helm test` applies.
 
-Template actions in YAML comments (of Go templates or of Jinja) are not seen in
-a document that was read; pass rendered output to be sure. Absence is never concluded from a partial set, so every other
+Marks of a template in YAML comments, of any engine, are not seen in a
+document that was read; pass rendered output to be sure. Absence is never concluded from a partial set, so every other
 removed-API fact stays undecided, a rule that also depends on what the
 unreadable documents contain stays undecided, the unreadable documents are
 listed as omitted with their gap, and the answer is never a pass. This is the
@@ -767,12 +768,18 @@ keys and paths. None of their text is printed; a gap names the file. What is
 searched is part of the input digest. Such a file never refuses the scan: one
 that the permission check of manifests would refuse, one that cannot be read,
 and one past 1024 such files or 32 MiB of them is not used and is taken to
-carry such settings.
+carry such settings. A file whose text holds a mark of a template anywhere, a
+comment included, is not read whole either: it is taken to carry such
+settings, a gap names it, and the exit stays `11` under `--fail-on blocked`.
 
-A block is also left out, and the gap says why, when the file of the object has
-a template action in a comment (of Go templates or of Jinja), when a kubeadm
-setting is written beside a `null` for the same name, and when a templated
-cluster configuration may name another image registry.
+A block is also left out, and the gap says why, when the document of the object
+holds a mark of a template anywhere, a comment included, by one rule for the
+marks of Go, Jinja, ERB, Terraform, Mustache and Handlebars (in a file of
+several documents only the document with the mark, and only for the removed
+options, gates and settings: an object at a removed API version in it still
+blocks on that version), when a kubeadm setting is written beside a `null` for
+the same name, and when a templated cluster configuration may name another
+image registry.
 
 Below a row's release nothing changes. The gap names the kind, the field, the
 file and the line the object starts on, the release and the upstream source,
