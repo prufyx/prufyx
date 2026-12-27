@@ -19,7 +19,7 @@ by reviewed records; see [scan.md](scan.md). The checks below are the named `che
 
 | Check | Scope |
 | --- | --- |
-| cert-manager removed monitoring values | Presence of three exact removed settings in proposed merged JSON values for the reviewed 1.20.3 → 1.21.1 chart transition |
+| cert-manager removed monitoring values | Presence of three exact removed settings in proposed merged JSON values for the reviewed 1.20.3 → 1.21.1 chart transition, or 1.20.3, 1.19.6, 1.18.6, 1.17.4 or 1.16.5 → 1.21.2 |
 | Prometheus declared Agent mode | Declared mode preservation from 2.55.1 → 3.1.0 with the reviewed Linux arm64/v8 image manifests and supported direct-entrypoint forms |
 | SPIFFE X.509-SVID public-leaf URI-SAN subset | Standards conformance for non-CA, one URI SAN, lowercase `spiffe` scheme and non-root path; no version transition or complete SPIFFE/trust/runtime claim |
 | CloudEvents structured JSON core-envelope subset | Standards conformance for one staged edition 1.0 object envelope; no version transition or payload/transport/SDK/runtime claim |
