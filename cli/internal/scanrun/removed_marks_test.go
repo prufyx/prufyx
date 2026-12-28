@@ -3,7 +3,6 @@
 package scanrun
 
 import (
-	"slices"
 	"strings"
 	"testing"
 
@@ -48,32 +47,21 @@ func TestTemplateMarksInCommentHoldTheBlock(t *testing.T) {
 	}
 }
 
-// TestTemplateMarkInCommentHoldsItsDocumentOnly: in a manifest the hold is per
-// document. In a file of two documents, the first with a mark of a template in
-// a comment around its arguments and the second a plain document with the same
-// flag and a plain comment, the first is read in part (a gap names the file and
-// the line its apiVersion stands on, line 1) and the second still blocks: the
-// finding stands on the second document alone, the one of index 1, whose
-// apiVersion stands on line 13.
-func TestTemplateMarkInCommentHoldsItsDocumentOnly(t *testing.T) {
+// TestTemplateMarkInCommentHoldsTheWholeFile: a render reads the file whole, so
+// a mark of a template in one document holds every document of the file. In a
+// file of two documents, the first with a mark in a comment around its
+// arguments and the second a plain document with the same flag, neither blocks:
+// the answer is UNKNOWN and the gap names the file.
+func TestTemplateMarkInCommentHoldsTheWholeFile(t *testing.T) {
 	t.Parallel()
 	const args = "    args: [\"--insecure-port=8080\"]\n"
 	first := layoutServerHead + "    # <% if legacy %>\n" + args + "    # <% end %>\n"
 	plain := strings.Replace(layoutServerHead, "name: kube-apiserver,", "name: kube-apiserver-plain,", 1) + "    # legacy port 8080\n" + args
-	result := turnScan(t, map[string]string{"pod.yaml": first + "---\n" + plain}, "1.23.17", "1.24.0", "official_upstream")
-	if got := refusedIDs(result.Report); result.Exit != scanreport.ExitBlocked || !slices.Equal(got, []string{"flag.kube-apiserver.insecure-port"}) {
-		t.Fatalf("exit %d, findings %v\n%s", result.Exit, got, gapText(result.Report, ""))
-	}
-	for _, finding := range result.Report.Findings {
-		if !scanreport.IsSeenRefusalRule(finding.RuleID) {
-			continue
-		}
-		if len(finding.Locations) != 1 || finding.Locations[0].Document != 1 || finding.Locations[0].Line != 13 {
-			t.Errorf("the finding stands on %+v, want the second document alone, line 13", finding.Locations)
-		}
-	}
-	if !gapNames(result.Report, "not blocked", "pod.yaml\" line 1 /") {
-		t.Errorf("the first document is not named as read in part:\n%s", gapText(result.Report, ""))
+	for mode, extra := range map[string][]string{"default": nil, "fail-on blocked": {"--fail-on", "blocked"}} {
+		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
+			wantUnknownNaming(t, turnScan(t, map[string]string{"pod.yaml": first + "---\n" + plain}, "1.23.17", "1.24.0", "official_upstream", extra...), "pod.yaml", "--insecure-port")
+		})
 	}
 }
 
