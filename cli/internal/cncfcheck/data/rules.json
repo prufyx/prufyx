@@ -19368,8 +19368,8 @@
               "url": "https://github.com/open-telemetry/opentelemetry-collector/blob/d6f568dd5b6ddfd87a7c6350545cb818f902a06f/service/telemetry/factory.go",
               "revision": "d6f568dd5b6ddfd87a7c6350545cb818f902a06f",
               "contentDigest": "sha256:ae0f16ce00b66d156233045f9f773441acde359a276f1dfae817f22b4e5ff21f",
-              "startLine": 76,
-              "endLine": 98
+              "startLine": 101,
+              "endLine": 104
             },
             {
               "id": "otel-0.111.0-changelog",
