@@ -613,7 +613,7 @@ Every gap has a reason, a detail and an action.
 | `DECLARATION_MISMATCH` | A declared kubelet version cannot be compared with the hop target (another major version) or with the distribution (not `official_upstream`), so the kubelet skew rule cannot decide; a declared kubelet is on a newer minor than `--from`, which never passes; it is exactly three minors behind a hop target (1.25 or newer), where the version-skew policy says two things; or it is too old for the target and the distribution is not declared as `official_upstream`. | Declare kubelet versions on the target's major version, or check the kubelet skew by hand. For a kubelet newer than `--from`, declare what runs now; if a node really runs it, check it by hand before the upgrade. |
 | `DISTRIBUTION_NOT_COVERED` | The distribution is not `official_upstream` (`custom_build` or a provider: `eks`, `gke`, `aks`, `k3s`). | Check your distribution's release notes by hand. |
 | `DOCUMENTS_TEMPLATED` | Documents with `{{ ... }}` or `${...}`. | Render them (`helm template`, `kustomize build`) and scan the output. |
-| `DOCUMENTS_NOT_EVALUATED` | Nested or unresolved lists, paginated lists, objects of a kind other than `List` that hold a top-level `items` array, documents that are not Kubernetes objects, skipped symlinks or special files, hidden directories and files without a `.yaml`, `.yml` or `.json` name found in a scanned directory, or Helm values that set a key to `null`; for a project with custom-resource versions, also objects of custom-resource groups that no reviewed project owns; for a Kubernetes upgrade, also an input with no object of a Kubernetes API group. | Pass only rendered Kubernetes objects; check unowned custom resources by hand. |
+| `DOCUMENTS_NOT_EVALUATED` | Nested or unresolved lists, paginated lists, objects of a kind other than `List` that hold a top-level `items` array, documents that are not Kubernetes objects, skipped symlinks or special files, hidden directories and files without a `.yaml`, `.yml` or `.json` name found in a scanned directory, or Helm values that set a key to `null`; for a project with custom-resource versions, also objects of custom-resource groups that no reviewed project owns; for a Kubernetes upgrade, also an input with no object of a Kubernetes API group, and an input that holds a [deployer object](#deployer-objects). | Pass only rendered Kubernetes objects; check unowned custom resources by hand. |
 | `UNSUPPORTED_COMBINATION` | A support-range rule finds the planned combination outside its documented support range (see "Unsupported combinations"). | Follow the rule's next action, or accept the risk knowingly; the answer cannot pass. |
 | `API_VERSION_NOT_SERVED` | A manifest uses an API version that was removed on a release line at or below the target (every removal Prufyx has reviewed, including those before 1.22 such as `extensions/v1beta1` workloads), and no reviewed rule decided it: it was removed at or before your current line, or on a line the upgrade enters where the rule is missing, left out by `--require-basis`, or could not decide (for example a missing declaration). The headline then says so instead of "no blockers". | Migrate it to a served version before upgrading and scan again; the `RULE_NOT_DECIDED` gaps for the step that enters the line say why no rule decided it (no rule for the line, a rule left out by `--require-basis`, a rule that covers only part of the step, or a rule that could not decide). |
 | `NOT_ONE_STEP` | A Kubernetes upgrade goes over several minor versions. | Upgrade one minor version at a time. |
@@ -622,6 +622,19 @@ Every gap has a reason, a detail and an action.
 | `ALPHA_API_NOT_COVERED` | A manifest uses an alpha version of a Kubernetes API group (core, `apps`, `batch`, `autoscaling`, `policy`, `extensions` or `*.k8s.io`); removed-API reviews cover beta and stable versions only. | Check alpha APIs by hand for every line. |
 | `EVIDENCE_EXPIRED` | The review of a rule is stale, withdrawn or not yet valid at `--now`. | Use a release with current knowledge, or check by hand. |
 | `RULE_NOT_DECIDED` | A rule that applies could not reach a verdict, needs evidence `scan` does not collect, rests on consensus evidence that found nothing, or was left out by `--require-basis`; for a chart hop, also a Kubernetes version that was not declared, or values rules that name more keys than a set can hold. | Run the matching `prufyx check cncf` route, or check by hand. |
+
+### Deployer objects
+
+`scan` renders nothing. A kustomize `Kustomization` or `Component`, a Flux
+`Kustomization` or `HelmRelease`, a k3s `HelmChart` and an Argo CD
+`Application` or `ApplicationSet` say what is applied without being it: their
+charts, patches and values are not followed. A Kubernetes upgrade over an input
+that holds one is never a pass. The `DOCUMENTS_NOT_EVALUATED` gap names the
+files; render them (`helm template`, `kustomize build` or the like) and scan
+the output. An output that still holds such an object, for example a
+`HelmRelease` that `kustomize build` writes, stays `UNKNOWN`. Removed API
+versions in the other manifests still block. As with any `UNKNOWN`, `--fail-on
+blocked` exits `0` here unless something else fails the run.
 
 A document with template syntax (`{{` or `${` in a string) is not read in full.
 Every such document is named in the report with its file and line, and with its

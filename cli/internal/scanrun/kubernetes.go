@@ -290,6 +290,7 @@ func (r *kubernetesRun) componentGaps() map[scanreport.GapKey]scanreport.Gap {
 	if len(r.workspace.Documents) == 0 && len(r.workspace.Omissions) == 0 {
 		add(scanreport.GapDocumentsEmpty)
 	}
+	r.unrenderedGap(gaps)
 	alpha, items := 0, false
 	for _, document := range r.apply.Documents {
 		if alphaKubernetesAPI(document.APIVersion) {
