@@ -1,0 +1,704 @@
+{
+  "schema": "prufyx.io/knowledge-onboarding-batch/v1",
+  "record": {
+    "base": {
+      "packRevision": "cncf-2026-09-13.8",
+      "registryDigest": "sha256:5da6d54ade99359c768afadc7a19650fe4f223628fdf943e75579e1c898c07c7",
+      "tableDigest": "sha256:a837ad69940a35905e0cc5f0c3820afa379f9b6c66def1c161c56735879c3fdd",
+      "targetsDigest": "sha256:af2eb232fb486654e1cf40eb0e3c3abd4477a0d2150dd4e25ecd56ec44efe9a1"
+    },
+    "batchId": "ob-20261228-4",
+    "candidateId": "pr-1123",
+    "changeSetDigest": "sha256:f4bee99cea7b8b1b6ea7589ee66ff3c9d73870db2a50bebc0388dc98583f710f",
+    "decidedAt": "2026-12-28T09:42:19Z",
+    "decision": "approve",
+    "head": {
+      "packRevision": "cncf-2026-09-13.8",
+      "registryDigest": "sha256:378d00950f5d571c949259c0778ddf007176c6620c78decfc1ec5ca715a0ac92",
+      "tableDigest": "sha256:7f90108d0bcd7339831c06a19c041b23675478b552741c88630f925b834c691f",
+      "targetsDigest": "sha256:c86598f51656779ca67aa84fca196171ae94ad1fea3bfa9177c8dc605ce8fdc4"
+    },
+    "identity": "airstand",
+    "nonce": "8315880cd110148b5131401595cd871d",
+    "notAfter": "2026-12-31T09:42:19Z",
+    "projects": [
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:21bc738083f66e09b7a3eec6998bc1ae165b2f813bb2eb942cc6abe0f7bbe2b1",
+            "path": "cli/internal/extract/crdversions/target-cartographer.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.cartographer.custom_resource_versions_set"
+        ],
+        "groups": [
+          "carto.run"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 71,
+            "ledger": "sha256:561cd7678657cb695aca689ece95f6efda51704994f27de7c82d6cfa2781d40d",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "3a40b24e7ce86873fb4fe7d8649ff124de412aed",
+            "fromTag": "v0.8.0",
+            "toCommit": "0952f11926ede652aa9e7eaa698281ebaffecb55",
+            "toTag": "v2.0.0"
+          },
+          "scan": [
+            {
+              "class": "unread",
+              "path": "tests/kuttl/runnable/CRDs/00-assert.yaml",
+              "sha256": "sha256:f66d2813f346fbbf4c705c308c15c082d3242f690f532cd9920752636d34a926"
+            },
+            {
+              "class": "unread",
+              "path": "tests/kuttl/supplychain/CRDs/00-assert.yaml",
+              "sha256": "sha256:20e90fd245bc92e278e19e1b2ed40b040909a9149f4f387209d57ffbd1832804"
+            },
+            {
+              "class": "extra",
+              "path": "tests/resources/crds/test.run_clustertestobjs.yaml",
+              "sha256": "sha256:15492ff47f5f04415e0e58538fa0b6c236a2cb3d3346e708785f7667f96b2b4b"
+            },
+            {
+              "class": "extra",
+              "path": "tests/resources/crds/test.run_clustertestobjs.yaml",
+              "sha256": "sha256:6e9373eb31638b30836ae06dd836007112270012dd0c13a7298ec81b0e3df08d"
+            },
+            {
+              "class": "extra",
+              "path": "tests/resources/crds/test.run_clustertests.yaml",
+              "sha256": "sha256:e8000efb7881225879fba964b8444ef152f8cf8f483c4221f5688ab48c0b687a"
+            },
+            {
+              "class": "extra",
+              "path": "tests/resources/crds/test.run_testobjs.yaml",
+              "sha256": "sha256:4039b10eb82f655a67bfad4bd3eb5801ff7735b785028ab2fed3d62d137c900c"
+            },
+            {
+              "class": "extra",
+              "path": "tests/resources/crds/test.run_testobjs.yaml",
+              "sha256": "sha256:dc8593d314947105791b5f7d125719eb35d9ce38860132287c626bc637d61cdb"
+            },
+            {
+              "class": "extra",
+              "path": "tests/resources/crds/test.run_tests.yaml",
+              "sha256": "sha256:f0d2d76f393c2c5d7ea23a79abefc4f70364bf3374c723558ef823697c1533b2"
+            }
+          ]
+        },
+        "slug": "cartographer"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:5b5e42133bffc8a7c875534d80a986e96bcb8b0fe4c500295a51769110eb70f1",
+            "path": "cli/internal/extract/crdversions/target-devfile.json"
+          }
+        ],
+        "catalog": "cncf",
+        "facts": [
+          "component.devfile.custom_resource_versions_set"
+        ],
+        "groups": [
+          "workspace.devfile.io"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 19,
+            "ledger": "sha256:21f391c7424b0a5cf242dedafb3f48053fabdc1859c34f00af9f3ee55dbf561b",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "2568944140c38aa941390d0f8e941534bf88f793",
+            "fromTag": "v2.2.0",
+            "toCommit": "c088cf36a78ddadb8a45b951a2e7214a2ef2da26",
+            "toTag": "v2.3.0"
+          },
+          "scan": []
+        },
+        "slug": "devfile"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:77e2bfde4a3dce344a4fcd54ba30c0189e48d6df399932a6b04c6c418f877815",
+            "path": "cli/internal/extract/crdversions/target-kairos.json"
+          }
+        ],
+        "catalog": "cncf",
+        "facts": [
+          "component.kairos.custom_resource_versions_set"
+        ],
+        "groups": [
+          "keyserver.kairos.io"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 11,
+            "ledger": "sha256:f953a41ccf362320430fc66b4b14a32c7505dc4dd208038995ab7808704e1565",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "2fe1623404ed9f7e1292be9de438e92ba50d8a6e",
+            "fromTag": "v4.8.0",
+            "toCommit": "22fa94901a8642bad820643a3c1bdc50d3e0d10c",
+            "toTag": "v4.9.0"
+          },
+          "scan": [
+            {
+              "class": "kustomize-config",
+              "path": "kcrypt/config/crd/kustomizeconfig.yaml",
+              "sha256": "sha256:6d7795b478715403133638a62e9d24a6bfef7629809e14cc73e8d2ea457594d9"
+            }
+          ]
+        },
+        "slug": "kairos"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:5c29ced19a2b69f36adbaa3bf9046b668f277efdf13d98713968b89461ebc7ef",
+            "path": "cli/internal/extract/crdversions/target-katib.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.katib.custom_resource_versions_set"
+        ],
+        "groups": [
+          "kubeflow.org"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 23,
+            "ledger": "sha256:98b426adbd5b0e4ccb12dd25889522ec62ef2d26ab39b06a9f9fe00192cdfaee",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "f09dbf170b39f90cd78acea6783c04a8bc427d4f",
+            "fromTag": "v0.18.0",
+            "toCommit": "578e60f1ce83dbb5e7151026a3bdc4de233947fc",
+            "toTag": "v0.19.0"
+          },
+          "scan": [
+            {
+              "class": "kustomize-config",
+              "path": "manifests/v1beta1/installs/katib-cert-manager/params.yaml",
+              "sha256": "sha256:c87f18280370bea4eb3fa9b4756a8e8f10f7e403cc6db1563c983476149ba4fd"
+            }
+          ]
+        },
+        "slug": "katib"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:dc82b2e2602a39c2a20388f943f922079fc9ea80073827575e183777a85db6d9",
+            "path": "cli/internal/extract/crdversions/target-kubeorbit.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.kubeorbit.custom_resource_versions_set"
+        ],
+        "groups": [
+          "network.kubeorbit.io"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 5,
+            "ledger": "sha256:f0138484b6ace746ad923325e150bb7f365fda42d25e86c56b0bf09e08152ea8",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "a0851851d80ec87d8f00aa476880e9ab6ba01189",
+            "fromTag": "v0.1.1",
+            "toCommit": "66c4fccd516ee265d92b85d97a3084f49a821bbd",
+            "toTag": "v0.2.0"
+          },
+          "scan": [
+            {
+              "class": "kustomize-config",
+              "path": "config/crd/kustomizeconfig.yaml",
+              "sha256": "sha256:6d7795b478715403133638a62e9d24a6bfef7629809e14cc73e8d2ea457594d9"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/cainjection_in_orbits.yaml",
+              "sha256": "sha256:a7c6be4879c0e02f951a562215433321408e5effd0e7363ad8e2734705563199"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/cainjection_in_serviceroutes.yaml",
+              "sha256": "sha256:d8f224c50e8db21bb55eef6686d8be78799a03a6353c26dcdaee0680fac4a6c6"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/webhook_in_orbits.yaml",
+              "sha256": "sha256:63e344a55260d7d4125f48b514804b6a0c449fde3f0d2430eda010f6f3cea5a8"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/webhook_in_serviceroutes.yaml",
+              "sha256": "sha256:d161c0e9371f9962939658cf8c176825359fa3191fa4a919f91878ee0519ff5b"
+            }
+          ]
+        },
+        "slug": "kubeorbit"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:6ca43f830017cafc4367ab82dd02f0eb2ba5aaaa92eaebaac9821a8fc807fa67",
+            "path": "cli/internal/extract/crdversions/target-opensearch-k8s-operator.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.opensearch_k8s_operator.custom_resource_versions_set"
+        ],
+        "groups": [
+          "opensearch.opster.io",
+          "opensearch.org"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 68,
+            "ledger": "sha256:0588ed7e362e7781e5e26a5a5e00f5f5806ac064a6e4031f76e34ccd335e7f0f",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "7fdc6cfa562ce098b0da42c13cc18a9dbd6373ce",
+            "fromTag": "v2.8.0",
+            "toCommit": "9266e6c1b0bcb2cf0df7aac90142b3305b41b617",
+            "toTag": "v3.0.0"
+          },
+          "scan": [
+            {
+              "class": "kustomize-config",
+              "path": "opensearch-operator/config/crd/kustomizeconfig.yaml",
+              "sha256": "sha256:6d7795b478715403133638a62e9d24a6bfef7629809e14cc73e8d2ea457594d9"
+            },
+            {
+              "class": "crd-patch",
+              "path": "opensearch-operator/config/crd/patches/cainjection_in_opensearch.yaml",
+              "sha256": "sha256:a6688039f4e54976edb91504b4dabb8099fcbf9f011e1e53587ca251b3da5e3e"
+            },
+            {
+              "class": "unread",
+              "path": "opensearch-operator/config/crd/patches/cainjection_in_opensearch.yaml",
+              "sha256": "sha256:7287a1723a8a044577c33f44b2e715a3556a1df1c54bf2e1eababc19a90c356e"
+            },
+            {
+              "class": "crd-patch",
+              "path": "opensearch-operator/config/crd/patches/cainjection_in_opensearch_org.yaml",
+              "sha256": "sha256:117490d8a8e71a89efe861cce203ee20beaf8a1c877718fe6b3cb4f94c9e1744"
+            },
+            {
+              "class": "crd-patch",
+              "path": "opensearch-operator/config/crd/patches/cainjection_in_opensearchactiongroups.yaml",
+              "sha256": "sha256:0a69b9bda3e1c8a98a7620cf273551956b511e8e21829630f85086637e9e08a2"
+            },
+            {
+              "class": "crd-patch",
+              "path": "opensearch-operator/config/crd/patches/cainjection_in_opensearchactiongroups_org.yaml",
+              "sha256": "sha256:038a31a1ee1e5fd841692669c49f828a47e10695bf3a280c2fad0625bff67ba8"
+            },
+            {
+              "class": "crd-patch",
+              "path": "opensearch-operator/config/crd/patches/cainjection_in_opensearchcomponenttemplates.yaml",
+              "sha256": "sha256:90a87c323cc1f806d89003d137af260b56734a8f0e787c2e8842db609c95b484"
+            },
+            {
+              "class": "crd-patch",
+              "path": "opensearch-operator/config/crd/patches/cainjection_in_opensearchcomponenttemplates_org.yaml",
+              "sha256": "sha256:973dfbcdd2f7dd8020be7e594a68c71ae05fbddf989be0f4b3bf0fc09406ca71"
+            },
+            {
+              "class": "crd-patch",
+              "path": "opensearch-operator/config/crd/patches/cainjection_in_opensearchindextemplates.yaml",
+              "sha256": "sha256:f22e4fd531bf571f1f5f1ce6f4bb58c8320b749aa849f05f23087a95ab51d948"
+            },
+            {
+              "class": "crd-patch",
+              "path": "opensearch-operator/config/crd/patches/cainjection_in_opensearchindextemplates_org.yaml",
+              "sha256": "sha256:cbaf2361544a05bdf2cb2e2fc4811536c22f4cc02f15b7a10a67a3e6e9670761"
+            },
+            {
+              "class": "crd-patch",
+              "path": "opensearch-operator/config/crd/patches/cainjection_in_opensearchismpolicies.yaml",
+              "sha256": "sha256:6725d4bf00e66ec881d300bf21498bff98ccd163497a9ef3a8eb0f76b53ce7e0"
+            },
+            {
+              "class": "crd-patch",
+              "path": "opensearch-operator/config/crd/patches/cainjection_in_opensearchismpolicies_org.yaml",
+              "sha256": "sha256:a19004ee4e4513c316c649d3849b608560b8fdfc45a8eea57cfb43c8ab916022"
+            },
+            {
+              "class": "crd-patch",
+              "path": "opensearch-operator/config/crd/patches/cainjection_in_opensearchroles.yaml",
+              "sha256": "sha256:a93fcf4df055af97d4980aa23a671cb47a6159343d43e03cf61c389e3c214967"
+            },
+            {
+              "class": "unread",
+              "path": "opensearch-operator/config/crd/patches/cainjection_in_opensearchroles.yaml",
+              "sha256": "sha256:794d5bd45f40f80692f3c536525bee4d3cb2c6f5af5ca06831ea678f9d2f8e1f"
+            },
+            {
+              "class": "crd-patch",
+              "path": "opensearch-operator/config/crd/patches/cainjection_in_opensearchroles_org.yaml",
+              "sha256": "sha256:26bed31af803786645cbda1c768d067c6fdf5564897530ebac432cef1b74122b"
+            },
+            {
+              "class": "crd-patch",
+              "path": "opensearch-operator/config/crd/patches/cainjection_in_opensearchsnapshotpolicies.yaml",
+              "sha256": "sha256:65fc1bc0402599faa0289e9f1c158235c8fdab54696a93e990e00cc826284070"
+            },
+            {
+              "class": "crd-patch",
+              "path": "opensearch-operator/config/crd/patches/cainjection_in_opensearchsnapshotpolicies_org.yaml",
+              "sha256": "sha256:584f2b0e3f71cb918b5d3961fff58fb912fb0630e08b989ddc746f58f165cd9b"
+            },
+            {
+              "class": "crd-patch",
+              "path": "opensearch-operator/config/crd/patches/cainjection_in_opensearchtenants.yaml",
+              "sha256": "sha256:88d5574452d208a753f954718965316a7ab8be0340b1b91e0ec154fa958c3038"
+            },
+            {
+              "class": "crd-patch",
+              "path": "opensearch-operator/config/crd/patches/cainjection_in_opensearchtenants_org.yaml",
+              "sha256": "sha256:aa419d3c85e5f550c1b8564942c16a93ac6cb846c0bd9b17dc4492cb92fdfb03"
+            },
+            {
+              "class": "crd-patch",
+              "path": "opensearch-operator/config/crd/patches/cainjection_in_opensearchuserrolebindings.yaml",
+              "sha256": "sha256:d73b9bf390b8b2abc5dd0f5f41a78753a674b8d205b50066068ac62eaa06a4d4"
+            },
+            {
+              "class": "unread",
+              "path": "opensearch-operator/config/crd/patches/cainjection_in_opensearchuserrolebindings.yaml",
+              "sha256": "sha256:d96cd24bbd87bfb9b7a9df1502f53929cecaf5386c6db077f21cc1daf53afb92"
+            },
+            {
+              "class": "crd-patch",
+              "path": "opensearch-operator/config/crd/patches/cainjection_in_opensearchuserrolebindings_org.yaml",
+              "sha256": "sha256:3fe9b9da5a943c253c6371c9533b3ed34494c1c74cf7361e4a805de3fb6d62fd"
+            },
+            {
+              "class": "crd-patch",
+              "path": "opensearch-operator/config/crd/patches/cainjection_in_opensearchusers.yaml",
+              "sha256": "sha256:eb0f0f3f56977ef42c6047e3606da3c9860e15e43caefb02d4fe300f9154b260"
+            },
+            {
+              "class": "unread",
+              "path": "opensearch-operator/config/crd/patches/cainjection_in_opensearchusers.yaml",
+              "sha256": "sha256:2fbdb63240ada73870f61c4177a6300ca569d83636f4a529443ca8686a67099e"
+            },
+            {
+              "class": "crd-patch",
+              "path": "opensearch-operator/config/crd/patches/cainjection_in_opensearchusers_org.yaml",
+              "sha256": "sha256:fe8fd92dd97d93d868ce689dc6c40ba8a50b230f8847ae550990bbffcb7a0425"
+            },
+            {
+              "class": "unread",
+              "path": "opensearch-operator/config/crd/patches/webhook_in_opensearch.yaml",
+              "sha256": "sha256:305544323d0c8608a25a35e6ed52b8417f1d9b4ef977a6a07624294502a12392"
+            },
+            {
+              "class": "crd-patch",
+              "path": "opensearch-operator/config/crd/patches/webhook_in_opensearch_org.yaml",
+              "sha256": "sha256:986e2978b0be4b63aa1100bdb1c492de09f1de71d1c97db0de0cc01bd49c78ad"
+            },
+            {
+              "class": "crd-patch",
+              "path": "opensearch-operator/config/crd/patches/webhook_in_opensearchactiongroups.yaml",
+              "sha256": "sha256:42c32d5185b9c0167f3457ca4f908c2b0421978e76bd3f70554e7a02ce6bc678"
+            },
+            {
+              "class": "crd-patch",
+              "path": "opensearch-operator/config/crd/patches/webhook_in_opensearchactiongroups_org.yaml",
+              "sha256": "sha256:fef27e97657fc5cc1fb93b53f6c69f2e0a2ee76858aaea0a1c2a0f974381098e"
+            },
+            {
+              "class": "crd-patch",
+              "path": "opensearch-operator/config/crd/patches/webhook_in_opensearchcomponenttemplates.yaml",
+              "sha256": "sha256:ec7c294efb48f70065f4c07dd1da3523d9540c2cc1c9ab737211eaad6e9688f3"
+            },
+            {
+              "class": "crd-patch",
+              "path": "opensearch-operator/config/crd/patches/webhook_in_opensearchcomponenttemplates_org.yaml",
+              "sha256": "sha256:b3a95afe63a45f042e56197a4ad6bb4bebfdd8cfbc38b8f253c527c9db4c2fde"
+            },
+            {
+              "class": "crd-patch",
+              "path": "opensearch-operator/config/crd/patches/webhook_in_opensearchindextemplates.yaml",
+              "sha256": "sha256:36d7a5cb8138290d867f6321863de16885cde540188344c3c6d7c594161dd44d"
+            },
+            {
+              "class": "crd-patch",
+              "path": "opensearch-operator/config/crd/patches/webhook_in_opensearchindextemplates_org.yaml",
+              "sha256": "sha256:4575673042daf8cf7aca6d6e6e2d4d1a5c87cb774be3a12e57e80b4f3844307c"
+            },
+            {
+              "class": "crd-patch",
+              "path": "opensearch-operator/config/crd/patches/webhook_in_opensearchismpolicies.yaml",
+              "sha256": "sha256:ba3cdae176f91432e112e697fb7a954b3dbd26b0c5c5fb1e2624ab9d6521e9a8"
+            },
+            {
+              "class": "crd-patch",
+              "path": "opensearch-operator/config/crd/patches/webhook_in_opensearchismpolicies_org.yaml",
+              "sha256": "sha256:72eeb7ec1bc1a36d4dd3f086f8e413db1e47591462a14ad6630a17a03ad38099"
+            },
+            {
+              "class": "crd-patch",
+              "path": "opensearch-operator/config/crd/patches/webhook_in_opensearchroles.yaml",
+              "sha256": "sha256:6f25541328c25f91a85252a18f342da105dd7befe536bd9183b240138680684e"
+            },
+            {
+              "class": "unread",
+              "path": "opensearch-operator/config/crd/patches/webhook_in_opensearchroles.yaml",
+              "sha256": "sha256:13d47699c9253680c537d3282d95b563885a5b6100b658a1c7454509cf9c385f"
+            },
+            {
+              "class": "crd-patch",
+              "path": "opensearch-operator/config/crd/patches/webhook_in_opensearchroles_org.yaml",
+              "sha256": "sha256:204421313dcf9d6684cc1c838e06d197d006a0e42c0410e82dfe81a6a931c47c"
+            },
+            {
+              "class": "crd-patch",
+              "path": "opensearch-operator/config/crd/patches/webhook_in_opensearchsnapshotpolicies.yaml",
+              "sha256": "sha256:4752bbb3904a01325e26132071d8a2007491ce6251dc72f43b583187b490e380"
+            },
+            {
+              "class": "crd-patch",
+              "path": "opensearch-operator/config/crd/patches/webhook_in_opensearchsnapshotpolicies_org.yaml",
+              "sha256": "sha256:7637947dde3b5bf24c39cdd53aa58e5e13bbac8710112073050ce8b3835e66d1"
+            },
+            {
+              "class": "crd-patch",
+              "path": "opensearch-operator/config/crd/patches/webhook_in_opensearchtenants.yaml",
+              "sha256": "sha256:62c8e4a4e28e8d7927bcf5a365a95ab618a4ea15c683737afd9d80df3e425001"
+            },
+            {
+              "class": "crd-patch",
+              "path": "opensearch-operator/config/crd/patches/webhook_in_opensearchtenants_org.yaml",
+              "sha256": "sha256:4327257cdefb7239eae1bed73c4b641f557c7850b2c6ba1841b23a9872e16e7f"
+            },
+            {
+              "class": "crd-patch",
+              "path": "opensearch-operator/config/crd/patches/webhook_in_opensearchuserrolebindings.yaml",
+              "sha256": "sha256:cadd24cdae60c14d6b0c2956af4968ff1c011cceb32106b80d4375830f133710"
+            },
+            {
+              "class": "unread",
+              "path": "opensearch-operator/config/crd/patches/webhook_in_opensearchuserrolebindings.yaml",
+              "sha256": "sha256:963336f635b0123f94571854fa93de0188b9b2957339606e217689f9f1c36a3f"
+            },
+            {
+              "class": "crd-patch",
+              "path": "opensearch-operator/config/crd/patches/webhook_in_opensearchuserrolebindings_org.yaml",
+              "sha256": "sha256:6bbaa01e4bfcc7f9f1280f82c40b006a21f050d4b71240bb21a4e13a3a90cbc6"
+            },
+            {
+              "class": "crd-patch",
+              "path": "opensearch-operator/config/crd/patches/webhook_in_opensearchusers.yaml",
+              "sha256": "sha256:13dbf290228d69f8768593202d3c08954319dffc75793020236838907c966950"
+            },
+            {
+              "class": "unread",
+              "path": "opensearch-operator/config/crd/patches/webhook_in_opensearchusers.yaml",
+              "sha256": "sha256:f46c4511274ee29e921fd2bdf834d256fc52a6912dbd92804e774d154959bbd3"
+            },
+            {
+              "class": "crd-patch",
+              "path": "opensearch-operator/config/crd/patches/webhook_in_opensearchusers_org.yaml",
+              "sha256": "sha256:09dbdef74da65cdfe1d209290308e3213b17cc9de339a63f67738f78a10f44fd"
+            }
+          ]
+        },
+        "slug": "opensearch-k8s-operator"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:68910b85338a41bf3bf16774bcdad60f71975213ade7333a21a3d5ffb9e5feea",
+            "path": "cli/internal/extract/crdversions/target-ovn-kubernetes.json"
+          }
+        ],
+        "catalog": "cncf",
+        "facts": [
+          "component.ovn_kubernetes.custom_resource_versions_set"
+        ],
+        "groups": [
+          "k8s.ovn.org"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 25,
+            "ledger": "sha256:cf7ae2510b5985bdfc0a63338ee77c1fc7f8d1823934d73b2831afcabe1e973c",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "251895cd534fcdc797a9fdbb7f289a95b63ea4af",
+            "fromTag": "v1.3.0",
+            "toCommit": "d6a3812d1bc1c36bf24c7eda0e86e9b13d84907d",
+            "toTag": "v1.4.0"
+          },
+          "scan": []
+        },
+        "slug": "ovn-kubernetes"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:9d701be74241e6a64ccd6e28a7acc364a04a37cee3a6cd5663e6f785e5bde5df",
+            "path": "cli/internal/extract/crdversions/target-snapscheduler.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.snapscheduler.custom_resource_versions_set"
+        ],
+        "groups": [
+          "snapscheduler.backube"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 34,
+            "ledger": "sha256:5d7be14b0170e5d55ac928407e141be462e4ad8723ed7a75fd23f5e998fba393",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "30f46445461f2855908c306f8e5a78c8a465cb3b",
+            "fromTag": "v3.4.0",
+            "toCommit": "46883ceb23a2e3dbf59fcc4e0ef59c96a6195ba6",
+            "toTag": "v3.5.0"
+          },
+          "scan": [
+            {
+              "class": "kustomize-config",
+              "path": "config/crd/kustomizeconfig.yaml",
+              "sha256": "sha256:6d7795b478715403133638a62e9d24a6bfef7629809e14cc73e8d2ea457594d9"
+            },
+            {
+              "class": "templated-copy",
+              "path": "helm/snapscheduler/templates/snapscheduler.backube_snapshotschedules.yaml",
+              "sha256": "sha256:954a1ecec4209270621acc3ce381f4fa2184b42191efa7a5a602cf0da8b4413c"
+            },
+            {
+              "class": "templated-copy",
+              "path": "helm/snapscheduler/templates/snapscheduler.backube_snapshotschedules.yaml",
+              "sha256": "sha256:c1049956b8f09c93ac417b0c332be7aa72ca52b97cee83679d67f8c25f946e94"
+            }
+          ]
+        },
+        "slug": "snapscheduler"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:5852be5b481871bf1fa96c60cbfdebc112956d9bbc0104f119b896bbdc3b9bc2",
+            "path": "cli/internal/extract/crdversions/target-substrate.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.substrate.custom_resource_versions_set"
+        ],
+        "groups": [
+          "ate.dev"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 18,
+            "ledger": "sha256:95947f55c7636b6ebacdf73b2434a4dfb2bcc0b4153a9a156fd114dd57cff658",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "b34fbee742906494b5eb4f1f36987176bf8770a4",
+            "fromTag": "v1.0.0",
+            "toCommit": "16a64bfcacc70d0c151d3a4be810fe87632f34a5",
+            "toTag": "v1.1.0"
+          },
+          "scan": [
+            {
+              "class": "extra",
+              "path": "manifests/ate-install/generated/ate.dev_csidriverconfigs.yaml",
+              "sha256": "sha256:4c4a928f9605c3819b3e61ccae20191a0647c765069cc3e36d35678e59e4441d"
+            }
+          ]
+        },
+        "slug": "substrate"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:0b680f508c00d3e92cd6ac8c8c0cde45060a7670b33dc265e721bf16cbb11465",
+            "path": "cli/internal/extract/crdversions/target-valkey-operator.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.valkey_operator.custom_resource_versions_set"
+        ],
+        "groups": [
+          "hyperspike.io"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 31,
+            "ledger": "sha256:6fd6337f9c41d266243415740479b16563020d4424c49b6e82269bb65bf28f05",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "9dd391168545c3a6c80ac0f5b8fa8ea62c37d254",
+            "fromTag": "v0.6.0",
+            "toCommit": "36c1f2ea650d2a306b73029f3c94ae3326ebc241",
+            "toTag": "v0.7.0"
+          },
+          "scan": [
+            {
+              "class": "kustomize-config",
+              "path": "config/crd/kustomizeconfig.yaml",
+              "sha256": "sha256:6d7795b478715403133638a62e9d24a6bfef7629809e14cc73e8d2ea457594d9"
+            }
+          ]
+        },
+        "slug": "valkey-operator"
+      }
+    ],
+    "sample": [
+      1,
+      3,
+      5
+    ],
+    "summaryDigest": "sha256:91917692ed6e070f0f2951995020ab644086ab76da2e0177548dc2e23319e4a7"
+  },
+  "keyId": "sha256:a800a216a7a5ca9564d833eff2f59c71965e0d0772745e6e841f639600ba345e",
+  "signature": "4yeZy9q0Aww914sa+b/dwIwtzrWWqtVYMhdOtb1D9Hz5hx8Jt9EZjbqrMSwepSVEcIy9+zmi1lWSUP+tMsQ6Cg=="
+}
