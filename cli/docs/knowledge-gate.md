@@ -1663,6 +1663,11 @@ rules. None of them applies to a batch signed with an owner key.
   do not say so needs an owner-signed batch.
 - **No attestation, exclusions, remote source or install channels**, as for
   every new project of any batch.
+- **No `generation`, `maxBefore` or `literalKustomization`** on a new target.
+- **No project removed before.** A slug with a `project` entry under
+  `removals` in the base's `cli/internal/customresources/guard.json` (from an
+  undo or written by hand) needs an owner-signed batch. A base `guard.json`
+  that cannot be read refuses every bot batch.
 - **One batch and five projects in 24 hours**, this one included. The time of
   an earlier batch is the committer time of the commit that added its file to
   the base branch's first-parent history; no date in the batch is read for it.
@@ -1674,6 +1679,16 @@ rules. None of them applies to a batch signed with an owner key.
   refuses v2, and the daily count is taken for `prufyx-factory[bot]`. The
   configured values keep steering every other check. Loosening changes merged
   under another automation login are not part of this count.
+
+The gate file list (files whose change needs a `gatePaths` approval) guards
+data edits, among them the landscape catalog these rules read. It does not list
+all the code that reads those files: an edit of
+`cli/internal/cncfcheck/pack.go`, for example, can skip the components loader.
+Code edits rest on review. The same limit applies to the narrow bot tier, whose
+answers also rest on code outside the list:
+`cli/internal/customresources/customresources.go` and `table.go`,
+`cli/internal/extract/crdversions/targets.go`, and `ParseRepo` in
+`cli/internal/extract`.
 
 ### Undoing an onboarding batch
 
@@ -1701,7 +1716,10 @@ fact, component or slug, when a remaining row shares a group, fact project or
 component with a removed one, when a reserved group record belongs to one, when
 a later batch decided about one, when a row or target changed since the batch,
 when another batch file of the base cannot be read, and while the kill switch
-is set. Such a case is decided by hand. A batch file may be removed 14 days
+is set. The gate has no other path for a refused undo, for the owner either. A
+published rule may not be removed, and a withdrawn rule still counts as naming
+the project, so the undo of a batch closes with the first rule of one of its
+projects, for the owner too. A batch file may be removed 14 days
 after it expired; after that the batch cannot be undone this way.
 
 ## Commands
