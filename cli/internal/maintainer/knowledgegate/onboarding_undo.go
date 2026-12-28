@@ -26,7 +26,7 @@ import (
 // onboardingUndo, the file <approvals>/onboarding-undo/<batch id>.json, bound
 // to the batch file and to every file the change touches. An undo is refused
 // when a rule, a record, a remaining row or a later batch depends on a removed
-// row; the owner decides that case by hand.
+// row. The gate has no other path for a refused undo, for the owner either.
 const (
 	ApprovalSubjectOnboardingUndo = "onboardingUndo"
 	OnboardingUndoPack            = "onboarding-undo"
@@ -446,29 +446,32 @@ func removedReferences(raw []byte, gone []customresources.Project) ([]string, er
 	return out, nil
 }
 
+// readUndoGuard reads guard.json of a tree strictly: the schema and both lists
+// must be there.
+func readUndoGuard(t Tree, path string) (undoGuard, error) {
+	var g undoGuard
+	raw, err := t.Read(path, MaxFileBytes)
+	if err != nil {
+		return g, err
+	}
+	if err := strictDecode(raw, &g); err != nil {
+		return g, err
+	}
+	if g.Schema != undoGuardSchema || g.Removals == nil || g.NoTarget == nil {
+		return g, errors.New("wrong schema or a missing list")
+	}
+	return g, nil
+}
+
 // undoGuardProblem says why the head's guard.json is not the base's with
 // exactly one project entry and one target entry appended for each removed
 // slug, or "".
 func undoGuardProblem(base, head Tree, path string, slugs []string) string {
-	read := func(t Tree) (undoGuard, error) {
-		var g undoGuard
-		raw, err := t.Read(path, MaxFileBytes)
-		if err != nil {
-			return g, err
-		}
-		if err := strictDecode(raw, &g); err != nil {
-			return g, err
-		}
-		if g.Schema != undoGuardSchema || g.Removals == nil || g.NoTarget == nil {
-			return g, errors.New("wrong schema or a missing list")
-		}
-		return g, nil
-	}
-	b, err := read(base)
+	b, err := readUndoGuard(base, path)
 	if err != nil {
 		return "the base file cannot be read"
 	}
-	h, err := read(head)
+	h, err := readUndoGuard(head, path)
 	if err != nil {
 		return "the head file cannot be read"
 	}
