@@ -10,10 +10,8 @@ import (
 )
 
 const (
-	otherImageRuns  = "runs an image of the project that scan does not read"
-	grafanaCommand  = "prufyx check project --project grafana --effective-config FILE"
-	lokiCommand     = "--loki-schema-config FILE"
-	operatorCommand = "--mariadb-resource FILE"
+	otherImageRuns = "runs an image of the project that scan does not read"
+	lokiCommand    = "--loki-schema-config FILE"
 )
 
 // secondWorkload is a workload of another name whose one container, or one
@@ -69,7 +67,7 @@ func TestScanProjectCheckHoldsBesideAWorkloadOfTheProjectItDoesNotRead(t *testin
 		{"grafana blocking", "grafana/grafana", "10.4.0", "10.4", grafanaCommand, map[string]string{"a.yaml": grafanaBundle(grafanaLegacyINI)}, grafanaUpgrade},
 		{"grafana quiet", "grafana/grafana", "10.4.0", "10.4", grafanaCommand, map[string]string{"a.yaml": grafanaBundle(grafanaDisabledINI)}, grafanaUpgrade},
 		{"loki", "grafana/loki", "3.0.0", "2.9", lokiCommand, map[string]string{"a.yaml": lokiBundle(lokiArgs, lokiConfig("filesystem", "true"))}, lokiUpgrade},
-		{"mariadb-operator", "ghcr.io/mariadb-operator/mariadb-operator", "25.8.4", "25.8", operatorCommand, map[string]string{"a.yaml": mariaResource("{maxScale: {enabled: true}}")}, mariaUpgrade},
+		{"mariadb-operator", "ghcr.io/mariadb-operator/mariadb-operator", "25.8.4", "25.8", mariaCommand, map[string]string{"a.yaml": mariaResource("{maxScale: {enabled: true}}")}, mariaUpgrade},
 	} {
 		cases := otherImageCases(project.repository, project.reviewed, project.other)
 		if project.name == "mariadb-operator" {
@@ -126,10 +124,6 @@ func TestScanProjectCheckStillBlocksBesideOtherImages(t *testing.T) {
 	requireBlocked(t, projectScan(t, map[string]string{"a.yaml": resource, "b.yaml": operator}, mariaUpgrade...), mariaMaxScaleRule)
 }
 
-func mariaResource(spec string) string {
-	return "apiVersion: k8s.mariadb.com/v1alpha1\nkind: MariaDB\nmetadata: {name: db, namespace: data}\nspec: " + spec + "\n"
-}
-
 // With only the target given, a project check is not run, also when the
 // manifests show the current version.
 func TestScanProjectCheckIsNotRunOnADetectedVersion(t *testing.T) {
@@ -184,7 +178,7 @@ func TestScanProjectCheckReasonsSayWhatIsMissing(t *testing.T) {
 
 // A plain directory of an application still blocks: its Service, RBAC, Ingress
 // and PersistentVolumeClaim hold nothing back.
-func TestScanProjectCheckBlocksOnAPlainDirectory(t *testing.T) {
+func TestScanProjectCheckBlocksOnAPlainDirectoryOfEachProject(t *testing.T) {
 	t.Parallel()
 	beside := func(name string) map[string]string {
 		meta := "metadata: {name: " + name + ", namespace: monitoring}\n"
