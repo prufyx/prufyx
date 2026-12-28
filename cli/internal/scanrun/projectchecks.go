@@ -406,8 +406,9 @@ var (
 // detection recognises them (see imageOfProject). What is read is a regular
 // container of an apps/v1 workload tagged with the current or the target
 // version: of one of the repositories, or, for a check that reads resources and
-// no workload, of any repository of the project. A resource of the checked
-// operator is one of those it reads, and the images it names are not workloads.
+// no workload, of a repository the image table lists for the project; another
+// registry is not read. A resource of the checked operator is one of those it
+// reads, and the images it names are not workloads.
 func unreadImage(manifests intake.Workspace, u UnknownComponent, repositories []string, now time.Time) (file string, held bool) {
 	listed := listedRepositories(u.Component)
 	own := map[string]bool{}
@@ -415,6 +416,10 @@ func unreadImage(manifests intake.Workspace, u UnknownComponent, repositories []
 		own[repository] = true
 	}
 	suffixes := projectSuffixes(listed, own)
+	reads := own
+	if len(reads) == 0 {
+		reads = listed
+	}
 	var unread func(value any, path string, workload bool) bool
 	unread = func(value any, path string, workload bool) bool {
 		switch typed := value.(type) {
@@ -431,8 +436,7 @@ func unreadImage(manifests intake.Workspace, u UnknownComponent, repositories []
 					continue
 				}
 				repository, ok := repositoryOf(image)
-				read := workload && path == "spec.template.spec.containers" && ok && taggedWith(image, u) &&
-					(len(repositories) == 0 || own[repository])
+				read := workload && path == "spec.template.spec.containers" && ok && taggedWith(image, u) && reads[repository]
 				if !read {
 					return true
 				}

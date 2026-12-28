@@ -70,7 +70,6 @@ func TestScanProjectCheckHoldsBesideAWorkloadOfTheProjectItDoesNotRead(t *testin
 	} {
 		cases := otherImageCases(project.repository, project.reviewed, project.other)
 		if project.name == "mariadb-operator" {
-			delete(cases, "quay")
 			cases["mirror"] = secondWorkload("apps/v1", "Deployment", "registry.example.com/mariadb-operator/mariadb-operator:25.8.4", false)
 		}
 		for name, workload := range cases {

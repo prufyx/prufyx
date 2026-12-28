@@ -225,7 +225,8 @@ in the input that is one of the project (also from another registry) holds the
 check back, and the gap names the file, unless it is a regular container of an
 `apps/v1` Deployment, StatefulSet or DaemonSet tagged exactly with the current
 or target version (for `grafana` and `loki`, of the Docker Hub repositories
-above). So another, floating or missing tag, a digest without a tag, a Job, a
+above; for `mariadb-operator`, of `ghcr.io/mariadb-operator/mariadb-operator`).
+So another, floating or missing tag, a digest without a tag, a Job, a
 CronJob, a Pod or an init container all leave the check undecided. The images a
 MariaDB Operator resource names are not held.
 
