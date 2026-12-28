@@ -22860,7 +22860,7 @@
           "side": "proposed"
         },
         "evidence": {
-          "reviewedAt": "2026-12-24T18:20:00Z",
+          "reviewedAt": "2026-12-28T11:25:00Z",
           "sources": [
             {
               "id": "thanos-v0-42-5-target-01-removed-flags",
@@ -22884,7 +22884,7 @@
               "revision": "4f05efeeadbacdc6552d68ef0850b40317109b4f",
               "contentDigest": "sha256:b502bfb98d141326673754206623dbda98b6c23e72daee4d18cfed706aaa45c1",
               "startLine": 1,
-              "endLine": 1175
+              "endLine": 1174
             },
             {
               "id": "thanos-v0-42-5-target-04-store-surface",
@@ -22892,11 +22892,11 @@
               "revision": "4f05efeeadbacdc6552d68ef0850b40317109b4f",
               "contentDigest": "sha256:6722fdf515632f8d4a70ba2b10e3ccc43ea3915135697adae035b754c418875c",
               "startLine": 1,
-              "endLine": 597
+              "endLine": 596
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-27T09:50:12Z"
+          "validUntil": "2027-03-23T12:00:00Z"
         },
         "id": "thanos.receive-store-flags-target-argv.0-37-2-to-0-42-5",
         "nextAction": "Remove the named Receive or Store argv flag, then separately review compaction, storage, and Thanos Query compatibility.",
@@ -23008,7 +23008,7 @@
           "side": "proposed"
         },
         "evidence": {
-          "reviewedAt": "2026-12-24T18:20:00Z",
+          "reviewedAt": "2026-12-28T11:25:00Z",
           "sources": [
             {
               "id": "thanos-v0-42-5-target-01-removed-flags",
@@ -23032,7 +23032,7 @@
               "revision": "4f05efeeadbacdc6552d68ef0850b40317109b4f",
               "contentDigest": "sha256:b502bfb98d141326673754206623dbda98b6c23e72daee4d18cfed706aaa45c1",
               "startLine": 1,
-              "endLine": 1175
+              "endLine": 1174
             },
             {
               "id": "thanos-v0-42-5-target-04-store-surface",
@@ -23040,11 +23040,11 @@
               "revision": "4f05efeeadbacdc6552d68ef0850b40317109b4f",
               "contentDigest": "sha256:6722fdf515632f8d4a70ba2b10e3ccc43ea3915135697adae035b754c418875c",
               "startLine": 1,
-              "endLine": 597
+              "endLine": 596
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-27T09:50:12Z"
+          "validUntil": "2027-03-23T12:00:00Z"
         },
         "id": "thanos.receive-store-flags-target-argv.0-38-0-to-0-42-5",
         "nextAction": "Remove the named Receive or Store argv flag, then separately review compaction, storage, and Thanos Query compatibility.",
@@ -23156,7 +23156,7 @@
           "side": "proposed"
         },
         "evidence": {
-          "reviewedAt": "2026-12-24T18:20:00Z",
+          "reviewedAt": "2026-12-28T11:25:00Z",
           "sources": [
             {
               "id": "thanos-v0-42-5-target-01-removed-flags",
@@ -23180,7 +23180,7 @@
               "revision": "4f05efeeadbacdc6552d68ef0850b40317109b4f",
               "contentDigest": "sha256:b502bfb98d141326673754206623dbda98b6c23e72daee4d18cfed706aaa45c1",
               "startLine": 1,
-              "endLine": 1175
+              "endLine": 1174
             },
             {
               "id": "thanos-v0-42-5-target-04-store-surface",
@@ -23188,11 +23188,11 @@
               "revision": "4f05efeeadbacdc6552d68ef0850b40317109b4f",
               "contentDigest": "sha256:6722fdf515632f8d4a70ba2b10e3ccc43ea3915135697adae035b754c418875c",
               "startLine": 1,
-              "endLine": 597
+              "endLine": 596
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-27T09:50:12Z"
+          "validUntil": "2027-03-23T12:00:00Z"
         },
         "id": "thanos.receive-store-flags-target-argv.0-39-2-to-0-42-5",
         "nextAction": "Remove the named Receive or Store argv flag, then separately review compaction, storage, and Thanos Query compatibility.",
@@ -23304,7 +23304,7 @@
           "side": "proposed"
         },
         "evidence": {
-          "reviewedAt": "2026-12-24T18:20:00Z",
+          "reviewedAt": "2026-12-28T11:25:00Z",
           "sources": [
             {
               "id": "thanos-v0-42-5-target-01-removed-flags",
@@ -23328,7 +23328,7 @@
               "revision": "4f05efeeadbacdc6552d68ef0850b40317109b4f",
               "contentDigest": "sha256:b502bfb98d141326673754206623dbda98b6c23e72daee4d18cfed706aaa45c1",
               "startLine": 1,
-              "endLine": 1175
+              "endLine": 1174
             },
             {
               "id": "thanos-v0-42-5-target-04-store-surface",
@@ -23336,11 +23336,11 @@
               "revision": "4f05efeeadbacdc6552d68ef0850b40317109b4f",
               "contentDigest": "sha256:6722fdf515632f8d4a70ba2b10e3ccc43ea3915135697adae035b754c418875c",
               "startLine": 1,
-              "endLine": 597
+              "endLine": 596
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-27T09:50:12Z"
+          "validUntil": "2027-03-23T12:00:00Z"
         },
         "id": "thanos.receive-store-flags-target-argv.0-40-1-to-0-42-5",
         "nextAction": "Remove the named Receive or Store argv flag, then separately review compaction, storage, and Thanos Query compatibility.",
@@ -23382,7 +23382,7 @@
           "side": "proposed"
         },
         "evidence": {
-          "reviewedAt": "2026-12-24T18:20:00Z",
+          "reviewedAt": "2026-12-28T11:25:00Z",
           "sources": [
             {
               "id": "thanos-v0-42-1-target-01-removed-flags",
@@ -23406,7 +23406,7 @@
               "revision": "0d38f5bccafd349fdb7cedf1490bb4ed180dedb0",
               "contentDigest": "sha256:5d08e71f48d2d0e23d3811a0f8547a36ed99dbff18228aaf92dbd4d943a90aad",
               "startLine": 1,
-              "endLine": 1172
+              "endLine": 1171
             },
             {
               "id": "thanos-v0-42-1-target-04-store-surface",
@@ -23414,11 +23414,11 @@
               "revision": "0d38f5bccafd349fdb7cedf1490bb4ed180dedb0",
               "contentDigest": "sha256:6722fdf515632f8d4a70ba2b10e3ccc43ea3915135697adae035b754c418875c",
               "startLine": 1,
-              "endLine": 597
+              "endLine": 596
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-27T09:50:12Z"
+          "validUntil": "2027-03-23T12:00:00Z"
         },
         "id": "thanos.receive-store-flags-target-argv.0-41-0-to-0-42-1",
         "nextAction": "Remove the named Receive or Store argv flag, then separately review compaction, storage, and Thanos Query compatibility.",
@@ -23460,7 +23460,7 @@
           "side": "proposed"
         },
         "evidence": {
-          "reviewedAt": "2026-12-24T18:20:00Z",
+          "reviewedAt": "2026-12-28T11:25:00Z",
           "sources": [
             {
               "id": "thanos-v0-42-2-target-01-removed-flags",
@@ -23484,7 +23484,7 @@
               "revision": "a698b526968a5edc2252aeadf6cce1a505be7ae6",
               "contentDigest": "sha256:5d08e71f48d2d0e23d3811a0f8547a36ed99dbff18228aaf92dbd4d943a90aad",
               "startLine": 1,
-              "endLine": 1172
+              "endLine": 1171
             },
             {
               "id": "thanos-v0-42-2-target-04-store-surface",
@@ -23492,11 +23492,11 @@
               "revision": "a698b526968a5edc2252aeadf6cce1a505be7ae6",
               "contentDigest": "sha256:6722fdf515632f8d4a70ba2b10e3ccc43ea3915135697adae035b754c418875c",
               "startLine": 1,
-              "endLine": 597
+              "endLine": 596
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-27T09:50:12Z"
+          "validUntil": "2027-03-23T12:00:00Z"
         },
         "id": "thanos.receive-store-flags-target-argv.0-41-0-to-0-42-2",
         "nextAction": "Remove the named Receive or Store argv flag, then separately review compaction, storage, and Thanos Query compatibility.",
@@ -23538,7 +23538,7 @@
           "side": "proposed"
         },
         "evidence": {
-          "reviewedAt": "2026-12-24T18:20:00Z",
+          "reviewedAt": "2026-12-28T11:25:00Z",
           "sources": [
             {
               "id": "thanos-v0-42-3-target-01-removed-flags",
@@ -23562,7 +23562,7 @@
               "revision": "b2b2b53574b0e418be888e09f18ecb8076fe78ad",
               "contentDigest": "sha256:b502bfb98d141326673754206623dbda98b6c23e72daee4d18cfed706aaa45c1",
               "startLine": 1,
-              "endLine": 1175
+              "endLine": 1174
             },
             {
               "id": "thanos-v0-42-3-target-04-store-surface",
@@ -23570,11 +23570,11 @@
               "revision": "b2b2b53574b0e418be888e09f18ecb8076fe78ad",
               "contentDigest": "sha256:6722fdf515632f8d4a70ba2b10e3ccc43ea3915135697adae035b754c418875c",
               "startLine": 1,
-              "endLine": 597
+              "endLine": 596
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-27T09:50:12Z"
+          "validUntil": "2027-03-23T12:00:00Z"
         },
         "id": "thanos.receive-store-flags-target-argv.0-41-0-to-0-42-3",
         "nextAction": "Remove the named Receive or Store argv flag, then separately review compaction, storage, and Thanos Query compatibility.",
@@ -23686,7 +23686,7 @@
           "side": "proposed"
         },
         "evidence": {
-          "reviewedAt": "2026-12-24T18:20:00Z",
+          "reviewedAt": "2026-12-28T11:25:00Z",
           "sources": [
             {
               "id": "thanos-v0-42-5-target-01-removed-flags",
@@ -23710,7 +23710,7 @@
               "revision": "4f05efeeadbacdc6552d68ef0850b40317109b4f",
               "contentDigest": "sha256:b502bfb98d141326673754206623dbda98b6c23e72daee4d18cfed706aaa45c1",
               "startLine": 1,
-              "endLine": 1175
+              "endLine": 1174
             },
             {
               "id": "thanos-v0-42-5-target-04-store-surface",
@@ -23718,11 +23718,11 @@
               "revision": "4f05efeeadbacdc6552d68ef0850b40317109b4f",
               "contentDigest": "sha256:6722fdf515632f8d4a70ba2b10e3ccc43ea3915135697adae035b754c418875c",
               "startLine": 1,
-              "endLine": 597
+              "endLine": 596
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-27T09:50:12Z"
+          "validUntil": "2027-03-23T12:00:00Z"
         },
         "id": "thanos.receive-store-flags-target-argv.0-41-0-to-0-42-5",
         "nextAction": "Remove the named Receive or Store argv flag, then separately review compaction, storage, and Thanos Query compatibility.",
