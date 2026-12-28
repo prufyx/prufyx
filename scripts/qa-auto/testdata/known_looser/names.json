@@ -1,6 +1,4 @@
 {"limits": [
-  ["ceph", "ceph-18"],
-  ["ceph", "ceph-19"],
   ["cilium", "cilium-one-minor"],
   ["contour", "contour-1.11.0"],
   ["contour", "contour-1.12.0"],
@@ -31,9 +29,6 @@
   ["contour", "contour-1.23.0"],
   ["contour", "contour-1.23.1"],
   ["contour", "contour-1.23.2"],
-  ["contour", "contour-1.24.0"],
-  ["etcd", "etcd-3.6"],
-  ["etcd", "etcd-3.7"],
   ["etcd", "etcd-one-minor"],
   ["harbor", "harbor-2.9"],
   ["harbor", "harbor-2.10"],
@@ -41,6 +36,5 @@
   ["harbor", "harbor-2.12"],
   ["harbor", "harbor-2.13"],
   ["harbor", "harbor-2.14"],
-  ["harbor", "harbor-2.16"],
   ["mariadb-operator", "mariadb-operator-steps"]
 ]}
