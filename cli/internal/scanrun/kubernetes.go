@@ -130,7 +130,7 @@ func (r *kubernetesRun) evaluate(from, to string) (err error) {
 	var steps []string
 	defer func() {
 		path.ServedList = r.apiVersionGaps(to, entered)
-		if removedErr := r.removedThingGaps(from, to, r.redact); removedErr != nil {
+		if removedErr := r.removedThingGaps(&path, from, to, r.redact); removedErr != nil {
 			err = removedErr
 		}
 		if gap, found := r.rootGaps[scanreport.GapNoKubernetesObjects]; found {

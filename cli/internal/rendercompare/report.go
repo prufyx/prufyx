@@ -213,6 +213,9 @@ var manifestChecks = []string{"fixed-fields", "api-versions", "definitions"}
 // conclude sets the verdict, the first line and the count line from the checks.
 func (r *Report) conclude(c *comparison) {
 	done, findings, blocked := map[string]bool{}, 0, map[string]bool{}
+	// refused is a BLOCKED API version: the check of API versions also holds
+	// options that a program does not start with.
+	refused := false
 	for _, check := range r.Checks {
 		if check.Done {
 			done[check.ID] = true
@@ -221,6 +224,7 @@ func (r *Report) conclude(c *comparison) {
 			findings++
 			if finding.Blocked {
 				blocked[check.ID] = true
+				refused = refused || check.ID == "api-versions" && finding.Field == FieldAPIVersion
 			}
 		}
 	}
@@ -284,9 +288,9 @@ func (r *Report) conclude(c *comparison) {
 	case len(blocked) > 0:
 		r.Verdict = VerdictBlocked
 		switch {
-		case blocked["fixed-fields"] || blocked["api-versions"]:
+		case blocked["fixed-fields"] || refused:
 			r.Headline = "BLOCKED: this step is refused by the API server."
-		case blocked[optionsID]:
+		case blocked[optionsID] || blocked["api-versions"]:
 			r.Headline = "BLOCKED: a program does not start with an option you set."
 		default:
 			r.Headline = "BLOCKED: a rule stops this step."

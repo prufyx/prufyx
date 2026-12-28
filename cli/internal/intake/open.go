@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -128,6 +129,10 @@ type opener struct {
 	total  int64
 	seen   map[string]string // file identity -> display kept for it
 	out    Workspace
+	// searched are the digests of the unread files that were searched, and
+	// searchedBytes what was read of them (see carried.go).
+	searched      []string
+	searchedBytes int64
 }
 
 // stdinKey cannot collide with a file identity or a path: NUL is refused in paths.
@@ -260,7 +265,14 @@ func (o *opener) walk(dir *os.File, display string) error {
 				if allowlistedName(name) {
 					o.out.AllowlistSkipped++
 				} else {
-					o.omit(child, ReasonNotManifestName)
+					reason := ReasonNotManifestName
+					if carriesText(name) {
+						reason = o.search(dir, name, child)
+					}
+					o.omit(child, reason)
+					if reason == ReasonTemplated {
+						o.out.Omissions[len(o.out.Omissions)-1].Where = searchedMark
+					}
 				}
 				continue
 			}
@@ -286,9 +298,72 @@ func (o *opener) walk(dir *os.File, display string) error {
 	return nil
 }
 
+// searchedMark says where the syntax of a searched file that holds a mark of a
+// template was found: it is the place the gap for unrendered documents names.
+const searchedMark = "a file searched as text that holds a mark of a template"
+
 // omit records an entry that was seen and deliberately not read.
 func (o *opener) omit(display string, reason Reason) {
-	o.out.Omissions = append(o.out.Omissions, Omission{Source: Source{Display: display, Item: -1}, Reason: reason})
+	source := Source{Display: display, Item: -1}
+	o.out.Omissions = append(o.out.Omissions, Omission{Source: source, Reason: reason})
+	if mayBeNodeConfig(display, reason) {
+		o.out.UnreadNodes = append(o.out.UnreadNodes, source)
+	}
+}
+
+// mayBeNodeConfig reports an entry left unread that may be a k3s or RKE2
+// configuration file: a link (what it names is not looked at), a special file,
+// a file with .yaml or .yml inside its name (config.yaml.j2), a template by its
+// extension, or a hidden directory that is not a tool's own. A file that
+// certainly is no input by its name holds nothing (noInputName).
+func mayBeNodeConfig(display string, reason Reason) bool {
+	name := strings.ToLower(filepath.Base(display))
+	switch reason {
+	case ReasonSymlinkNotFollowed, ReasonNotRegularFile:
+		return true
+	case ReasonHiddenDirectorySkipped:
+		return !toolDirectory(name)
+	case ReasonNotManifestName:
+		if noInputName(name) {
+			return false
+		}
+		switch filepath.Ext(name) {
+		case ".j2", ".jinja", ".jinja2", ".tmpl", ".tpl", ".gotmpl", ".tftpl", ".erb", ".ctmpl",
+			".envsubst", ".mustache", ".template", ".hbs", ".liquid", ".njk":
+			return true
+		}
+		return strings.Contains(name, ".yaml") || strings.Contains(name, ".yml")
+	}
+	return false
+}
+
+// noInputName reports a file that certainly is no input of a node by its name:
+// a lint or format configuration of YAML, a backup, or the swap file of an
+// editor. Whatever it holds, it does not hold a block.
+func noInputName(name string) bool {
+	switch name {
+	case ".yamllint", ".yamlfmt":
+		return true
+	}
+	if strings.HasSuffix(name, "~") {
+		return true
+	}
+	switch filepath.Ext(name) {
+	case ".bak", ".orig", ".swp", ".swo":
+		return true
+	}
+	return false
+}
+
+// toolDirectory reports a hidden directory whose files are read by one tool
+// (a forge, a CI service or an editor), not by a node. Without this, a scan of
+// a repository root could never block. .git is not listed: it is never omitted.
+func toolDirectory(name string) bool {
+	switch name {
+	case ".github", ".gitlab", ".circleci", ".vscode", ".idea":
+		return true
+	}
+	return false
 }
 
 // allowlistedName says whether a regular file without a manifest name is a
@@ -397,9 +472,29 @@ func (o *opener) rename(oldDisplay, newDisplay string) {
 			o.out.Auxiliary[i].Source.Display = newDisplay
 		}
 	}
+	for i := range o.out.NodeConfigs {
+		if o.out.NodeConfigs[i].Source.Display == oldDisplay {
+			o.out.NodeConfigs[i].Source.Display = newDisplay
+		}
+	}
+	for i := range o.out.UnreadNodes {
+		if o.out.UnreadNodes[i].Display == oldDisplay {
+			o.out.UnreadNodes[i].Display = newDisplay
+		}
+	}
 	for i := range o.out.Encrypted {
 		if o.out.Encrypted[i].Display == oldDisplay {
 			o.out.Encrypted[i].Display = newDisplay
+		}
+	}
+	for i := range o.out.CarriedConfigs {
+		if o.out.CarriedConfigs[i].Display == oldDisplay {
+			o.out.CarriedConfigs[i].Display = newDisplay
+		}
+	}
+	for i := range o.out.UnreadClusters {
+		if o.out.UnreadClusters[i].Display == oldDisplay {
+			o.out.UnreadClusters[i].Display = newDisplay
 		}
 	}
 }
@@ -469,6 +564,10 @@ func (o *opener) consume(key, display string, reader io.Reader, size int64, perm
 	o.out.Omissions = append(o.out.Omissions, decoded.Omissions...)
 	o.out.Auxiliary = append(o.out.Auxiliary, decoded.Auxiliary...)
 	o.out.Encrypted = append(o.out.Encrypted, decoded.Encrypted...)
+	o.out.NodeConfigs = append(o.out.NodeConfigs, decoded.NodeConfigs...)
+	o.out.UnreadNodes = append(o.out.UnreadNodes, decoded.UnreadNodes...)
+	o.out.CarriedConfigs = append(o.out.CarriedConfigs, decoded.CarriedConfigs...)
+	o.out.UnreadClusters = append(o.out.UnreadClusters, decoded.UnreadClusters...)
 	return nil
 }
 
@@ -492,9 +591,20 @@ func (o *opener) finish() Workspace {
 	sort.SliceStable(w.Omissions, func(i, j int) bool { return sourceLess(w.Omissions[i].Source, w.Omissions[j].Source) })
 	sort.SliceStable(w.Auxiliary, func(i, j int) bool { return sourceLess(w.Auxiliary[i].Source, w.Auxiliary[j].Source) })
 	sort.SliceStable(w.Encrypted, func(i, j int) bool { return sourceLess(w.Encrypted[i], w.Encrypted[j]) })
+	sort.SliceStable(w.NodeConfigs, func(i, j int) bool { return sourceLess(w.NodeConfigs[i].Source, w.NodeConfigs[j].Source) })
+	sort.SliceStable(w.UnreadNodes, func(i, j int) bool { return sourceLess(w.UnreadNodes[i], w.UnreadNodes[j]) })
+	sort.SliceStable(w.CarriedConfigs, func(i, j int) bool { return sourceLess(w.CarriedConfigs[i], w.CarriedConfigs[j]) })
+	sort.SliceStable(w.UnreadClusters, func(i, j int) bool { return sourceLess(w.UnreadClusters[i], w.UnreadClusters[j]) })
 	digest := sha256.New()
 	readable := 0
-	digests := make([]string, 0, len(w.Files))
+	// A searched file that is also a template by its name is noted twice.
+	w.UnreadNodes = slices.Compact(w.UnreadNodes)
+	digests := make([]string, 0, len(w.Files)+len(o.searched))
+	// The searched files count too: what they carry can change the answer. The
+	// mark keeps them apart from the same bytes read as a manifest.
+	for _, d := range o.searched {
+		digests = append(digests, "searched "+d)
+	}
 	for _, file := range w.Files {
 		digests = append(digests, file.Digest)
 		if file.Policy == ModeReadableByOthers {

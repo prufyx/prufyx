@@ -384,7 +384,8 @@ read or checked: nothing read is never a green check. `none` exits `0` for both.
 Exit `2` and `3` are
 never suppressed, and a report with an `API_VERSION_NOT_SERVED` gap (manifests
 use an API version the target does not serve) or a `REMOVED_IN_TARGET` gap keeps
-its `10` or `11` under every value. When the flag changes a non-zero code, `scan` prints a note on standard
+its `10` or `11` under every value. So does a block on a removed option or
+feature gate that a component was seen to refuse. When the flag changes a non-zero code, `scan` prints a note on standard
 error: that `0` is not a pass. See [exit-codes.md](exit-codes.md#scan---fail-on).
 
 The answers rank `BLOCKED` (`10`) over not checked (`11`) over `PASS` (`0`).
@@ -636,7 +637,8 @@ the output. An output that still holds such an object, for example a
 versions in the other manifests still block. As with any `UNKNOWN`, `--fail-on
 blocked` exits `0` here unless something else fails the run.
 
-A document with template syntax (`{{` or `${` in a string) is not read in full.
+A document with template syntax (`{{` or `${` in a string) is not read in full,
+nor is a file searched as text that holds a mark of a template.
 Every such document is named in the report with its file and line, and with its
 `apiVersion` and `kind` when both are literal. The answer is never a pass: it
 is `UNKNOWN` unless something blocks. Under `--fail-on blocked`, a partly read
@@ -672,8 +674,23 @@ rendered at all is not used as evidence:
   not list as a dependency without a `condition`, `tags` or an `alias`;
 - a Helm test hook (`helm.sh/hook: test...`), which only `helm test` applies.
 
-Template actions in YAML comments are not seen in a document that was read;
-pass rendered output to be sure. Absence is never concluded from a partial set, so every other
+A mark of a template in a YAML comment is not seen in a document that was
+read; pass rendered output to be sure. A mark is what can add, remove or
+repeat lines when a renderer runs: an action, a block or a section of an
+engine of templates (Go and Helm, Mustache, Handlebars, Jinja, ERB, a
+directive of Terraform). A shell variable or length, `$VAR`, `${VAR}` or
+`${#VAR}`, and a format string such as `%{http_code}` are no marks: they fill
+in a value and cannot switch lines on or off (in a comment, after a space, as
+in `# $VAR`; written directly after `#` it is a mark by its form); where one
+stands as the value of a key the scan reads, the gap that names the key applies. In a manifest or a
+node file a comment is also a mark by its form: the sign directly after `#` is
+not a space, a tab, the end of the line, a letter, a digit, `#`, `-`, `!`, `=` or a
+quote (as in `#@` of ytt), or it is `#if`, `#elseif`, `#else`, `#end`,
+`#foreach`, `#set` or `#macro` (Velocity). The scan reads rendered files:
+conditions that look like ordinary words in a comment, such as line statements
+of Jinja with a prefix of their own or delimiters of your own such as `[[ ]]`,
+are not recognised.
+Absence is never concluded from a partial set, so every other
 removed-API fact stays undecided, a rule that also depends on what the
 unreadable documents contain stays undecided, the unreadable documents are
 listed as omitted with their gap, and the answer is never a pass. This is the
@@ -713,9 +730,11 @@ It never gives a pass, and a transition it does not match gets no claim from it.
 ## Removed things other than API versions
 
 A Kubernetes scan also names uses of things that a release removed. No rule
-decides them: each is a gap, so the answer is never a pass. What was removed,
-from which release and where it can stand is in one data file, with the
-upstream source of every row:
+decides them: each is a gap, so the answer is never a pass, except an option or
+a feature gate that its component was
+[seen to refuse](#options-a-component-was-seen-to-refuse), which blocks. What
+was removed, from which release and where it can stand is in
+one data file, with the upstream source of every row:
 [kubernetes-removed.json](../internal/scanrun/data/kubernetes-removed.json).
 A thing is read only from its carrier:
 
@@ -736,8 +755,47 @@ A thing is read only from its carrier:
 | --- | --- |
 | `REMOVED_IN_TARGET` | The target release is at or past the row's release. It keeps its exit code under every `--fail-on` value and fails the GitHub Action step, like `API_VERSION_NOT_SERVED`. A Docker socket path is named only on an upgrade that crosses 1.24. |
 | `RULE_NOT_DECIDED` (redirected in-tree driver) | The upgrade crosses the release that removed the in-tree driver: a CSI driver the scan cannot see has to serve the volume. |
-| `RULE_NOT_DECIDED` (feature gates) | A Kubernetes component sets any feature gate and the upgrade crosses a release line. Gates are not judged one by one. |
+| `RULE_NOT_DECIDED` (feature gates) | A Kubernetes component sets any feature gate and the upgrade crosses a release line. Only the gates a component was [seen not to start with](#feature-gates-a-component-was-seen-not-to-start-with) are judged. |
 | `RULE_NOT_DECIDED` (unread configuration) | A ConfigMap names a component configuration that cannot be decoded, and the upgrade crosses a release line. |
+| `RULE_NOT_DECIDED` (configuration that is not read) | Node or component configuration is written where it is not read, and the upgrade crosses a release line. |
+| `RULE_NOT_DECIDED` (argument variable) | A whole argument of a Kubernetes component is a variable, and the upgrade crosses a release line. |
+
+These layouts are not read. They keep the answer open and never block:
+
+- a component configuration held as text outside the `data` of a ConfigMap (the
+  `stringData` of a ConfigMap, a file of a Cluster API object, a value of a
+  custom resource);
+- the keys or paths of a k3s or RKE2 configuration, or a component
+  configuration, in Terraform (`.tf`, `.tfvars`, `.hcl`), Nix (`.nix`),
+  cloud-init, a script or a template file, or inside another object;
+- the text of a patch: a removed option in it is named, also in the inline
+  patch of a `kustomization.yaml` without a `kind`, and in a JSON patch of a
+  Cluster API `KubeadmConfig` whose last path segment or value names it;
+- a container of a patch with no image and no command: a removed option in it
+  is named, whatever program it is for;
+- an argument that is one variable (a `$(NAME)` after an option that is known
+  to take a value, written without `=`, is that value and is not).
+
+In a directory, the files ending in `.tf`, `.tfvars`, `.hcl`, `.cfg`, `.sh` or
+`.nix`, template files and files named `user-data`, `userdata`, `cloud-config`
+or `cloud-init` are not read as manifests, but their text is searched for those
+keys and paths. None of their text is printed; a gap names the file. What is
+searched is part of the input digest. Such a file never refuses the scan: one
+that the permission check of manifests would refuse, one that cannot be read,
+and one past 1024 such files or 32 MiB of them is not used and is taken to
+carry such settings. A file whose text holds a mark of a template anywhere, a
+comment included, is not read whole either: it is taken to carry such
+settings, a gap names it, and the exit stays `11` under `--fail-on blocked`.
+
+A block is also left out, and the gap says why (for a feature gate the
+component was seen to refuse as for an option), when the file of the object
+holds a mark of a template anywhere, a comment included, by one rule for the
+marks of Go, Jinja, ERB, Terraform, Mustache and Handlebars, and by the form of
+a comment as above, ytt and Velocity among them (every document of
+the file, and only for the removed options, gates and settings: an object at a
+removed API version in it still blocks on that version), when a kubeadm setting is written beside a `null` for
+the same name, and when a templated cluster configuration may name another
+image registry.
 
 Below a row's release nothing changes. The gap names the kind, the field, the
 file and the line the object starts on, the release and the upstream source,
@@ -756,6 +814,174 @@ a kops `Cluster` or of other installer formats, files and commands that a
 Cluster API object writes on a node, a component run under another image and
 container name than its own, and a wrapper other than a shell, `env`, `tini` or
 `dumb-init`.
+
+### Options a component was seen to refuse
+
+For some command-line options of the Kubernetes components, the component
+itself was run at both releases: one accepted the option and the next refused
+it. Such a row of the table has a `seen` entry per component and option, with
+the refusal message word for word, the release that accepted the option, the
+release that refused it and the date. The scan is then `BLOCKED` (exit `10`,
+rule id `kubernetes.removed-flag.<component>.<option>`, evidence basis
+`empirical`) only when all of these hold:
+
+- the upgrade goes from below the release in the table to it or past it, and
+  neither end is a pre-release;
+- the distribution is declared `official_upstream`, and `--require-basis`, when
+  given, includes `empirical`;
+- the option is in the `command` or `args` of a container whose first word is
+  that component, spelled as it was seen (`--name` or `--name=value`, before any
+  `--`);
+- the container image is named after the component (an architecture suffix is
+  allowed) and tagged `v1.N.P`, with `N` not below the `--from` minor version.
+
+The same options also block in kubeadm `extraArgs`: `apiServer`,
+`controllerManager` and `scheduler` of a `ClusterConfiguration`, and
+`nodeRegistration.kubeletExtraArgs` of an `InitConfiguration` or
+`JoinConfiguration` (also when a ConfigMap holds the document). The conditions
+on the command line and the image are then replaced by these:
+
+- the `apiVersion` is `kubeadm.k8s.io/v1beta1` to `v1beta3` with a map, or
+  `v1beta4` with a list of `name` and `value`, and every entry of the section
+  can be read;
+- the option name is spelled as it was seen, without leading dashes;
+- no `ClusterConfiguration` among the inputs (also inside Cluster API objects)
+  names another `imageRepository` than `registry.k8s.io` or `k8s.gcr.io`, a
+  `kubernetesVersion` that is not `v1.N.P` or `stable`, or one below the `--from`
+  minor version, and none is held in a ConfigMap that cannot be decoded;
+- kubeadm does not take the option out of the kubelet's options itself. It
+  removes `container-runtime` during the upgrade to
+  [1.26](https://github.com/kubernetes/kubernetes/blob/v1.26.0/cmd/kubeadm/app/phases/upgrade/postupgrade.go)
+  and `pod-infra-container-image` during the upgrade to
+  [1.35](https://github.com/kubernetes/kubernetes/blob/v1.35.0/cmd/kubeadm/app/cmd/phases/upgrade/postupgrade.go),
+  so these two never block from `kubeletExtraArgs` and stay a gap. A node that
+  joined with such a configuration afterwards may still have the option.
+
+The fix of a kubelet finding from `kubeletExtraArgs` also names
+`/var/lib/kubelet/kubeadm-flags.env`: kubeadm reads the configuration when a
+node is initialised or joins, so an existing node keeps the option in that file.
+
+kubeadm configuration embedded in Cluster API objects does not block. Images
+replaced by kubeadm `patches`, and a templated or unsupplied
+`ClusterConfiguration`, are not seen.
+
+Anything else stays the `REMOVED_IN_TARGET` gap described above: configuration
+files, a shell or another wrapper, an `args` list that does not start with the
+program, an underscore spelling, another image, an image without a release tag
+or pinned behind the cluster, a provider distribution (except as said under
+[k3s and RKE2 configuration files](#k3s-and-rke2-configuration-files)), and every
+option without a `seen` entry. An option that was seen accepted and without effect gets no
+`seen` entry and stays a gap. The entry says what the two releases named in it
+did; other releases are decided by the release in the table.
+
+To repeat an entry yourself, see
+[Check a removed-setting row](check-a-row.md).
+
+A finding of a removed option cites no pinned source lines: it quotes the
+refusal and links the upstream changelog. It keeps exit code `10` under every
+`--fail-on` value of the command line.
+
+### Feature gates a component was seen not to start with
+
+The same holds for feature gates that `kube-apiserver`,
+`kube-controller-manager`, `kube-scheduler`, `kubelet` or `kube-proxy` took at
+one release and did not start with at a later one. The rows of the table with
+carrier `feature-gate` list the gates; their `seen` entry per component has the
+refusal message (`NAME` and `VALUE` stand for the gate and its value), both
+releases and the date. The scan is then `BLOCKED` (rule id
+`kubernetes.removed-feature-gate.<component>.<gate>`) under the conditions
+above, where the release is the one the refusal was seen in, which can be
+earlier or later than the one upstream documents. The gate is read from
+`--feature-gates`, with the list attached or in the next word, from every
+occurrence, as `Name=true` or `Name=false`.
+
+Gates in the `feature-gates` entry of kubeadm `extraArgs` block under the
+kubeadm conditions of the section above.
+
+A gate set in `featureGates` of a `KubeletConfiguration` or
+`KubeProxyConfiguration` (also inside a ConfigMap) that the table lists as
+removed is named in a `REMOVED_IN_TARGET` gap. It blocks only when the table
+records, in `configSeen`, that the component was seen twice not to start with it
+from a configuration file. The table records no such sighting today, so these
+stay `UNKNOWN`.
+
+Everything else stays the feature gates gap (`UNKNOWN`): a `kube-proxy` with
+`--config`, any other gate or value, an empty or missing value, and a list with
+an entry the component cannot parse. That gap is also kept beside a finding,
+because the other gates are not judged.
+
+### k3s and RKE2 configuration files
+
+Of a document without `apiVersion` and `kind` in a file that is a k3s or RKE2
+configuration file by its name and place (`config.yaml`, or a `.yaml` or `.yml`
+file of a `config.yaml.d` directory), `scan` reads the keys
+`kube-apiserver-arg`, `kube-controller-manager-arg`, `kube-scheduler-arg`,
+`kubelet-arg` and `kube-proxy-arg` (also with a `+` suffix), whether
+`disable-apiserver`, `disable-controller-manager`, `disable-scheduler`,
+`disable-kube-proxy` or `disable-agent` is set to anything but `false`, and
+nothing else. Any other document without `apiVersion` and `kind` that carries
+these keys, a file of values of a chart for example, is not read as one: it is
+named as configuration that is not read and holds a block, as an unread file
+does. A configuration read from the standard input (`-`) is never one for
+certain, because an input without a name has no known name and place: the
+answer is `UNKNOWN` and the gap names the input. Removed options and feature
+gates in a configuration file are named in `REMOVED_IN_TARGET` gaps; the
+document is still reported as not a Kubernetes object, or as templated when a
+value of it holds template syntax. They block
+(exit `10`) only when the table records, in `distributionSeen`, that the declared
+distribution refused that option or gate of that component. The other conditions
+of a block stay: the upgrade crosses the release, neither end is a pre-release,
+and `--require-basis`, when given, includes `empirical`. No file of the input may
+set the same key (without `+`) without that option or gate, because the order in
+which files are read is not known. A gate blocks only when it is set to `true`,
+the list has one `feature-gates` entry whose every gate can be read, and no other
+list of the component gives feature gates without setting it to `true`.
+
+With `--distribution k3s`, these block today, and nothing else in these files
+does:
+
+| Upgrade crosses | `kube-apiserver-arg` | `kube-controller-manager-arg` | `kubelet-arg` |
+| --- | --- | --- | --- |
+| 1.24 | `insecure-port`, gate `NamespaceDefaultLabelName` | `port`, gate `NamespaceDefaultLabelName` | none |
+| 1.26 | `logtostderr`, gate `DefaultPodTopologySpread` | `logtostderr`, gate `DefaultPodTopologySpread` | `logtostderr`, gate `DefaultPodTopologySpread` |
+| 1.27 | gate `CSIMigration` | `pod-eviction-timeout`, gate `CSIMigration` | `container-runtime`, gate `CSIMigration` |
+
+Each was seen on k3s: one release took it from the configuration file and the
+next refused to start with it. Nothing of a component's list blocks, and the gap
+says why, when any file of the input disables that component
+(`disable-agent` disables the kubelet and kube-proxy), because k3s then does not
+pass the list to it; or when a list of that component has template syntax and so
+cannot be read: a gap then names the key and the file, and the answer stays
+`11` also under `--fail-on blocked`. No setting of any component blocks, and
+the gap names the file, when an input may be a k3s configuration file and is
+not read as one: a file that does not parse because of template syntax, a file
+encrypted with SOPS that names no `apiVersion` or `kind`, a document that is
+not a mapping, a mapping that names no `apiVersion` or `kind` and has a
+templated key, a mapping that holds these
+keys beside an `apiVersion` or `kind`, a file that holds these keys and has
+several documents or an empty document first (k3s reads one document), a
+symlink, a special file, a file with `.yaml` or `.yml` inside another name, a
+file whose name ends in `.j2`, `.jinja`, `.jinja2`, `.tmpl`, `.tpl`, `.gotmpl`,
+`.tftpl`, `.erb`, `.ctmpl`, `.envsubst`, `.mustache`, `.template`, `.hbs`,
+`.liquid` or `.njk`, a file with `{{`, `}}`, `{%`, `%}`, `<%` or `%>` after a
+`#` on a line (a shell variable after a space in a comment is no mark), a file
+with a comment that is a mark by its form (see above), a file with `{%`,
+`<%`, a `%{` directive of Terraform (`if`, `else`, `endif`, `for`, `endfor`),
+`{#` not after a `$`, `#}`, a Go template comment (`{{/*`), a Mustache section tag
+(`{{#`, `{{^`, `{{/`), a Mustache or Handlebars comment (`{{!`), any of these
+tags with Handlebars whitespace control (`{{~#`, `{{~^`, `{{~/`, `{{~!`) or a
+`{{` `if`, `range`, `with`, `define`, `block`, `else` or `end` action anywhere
+(neither when every document of the file names an `apiVersion` or `kind`), or
+a hidden directory. Such an entry need not belong to k3s: a chart template, or
+values that carries these keys, in the same input does this too. The hidden
+directories `.git`, `.github`, `.gitlab`, `.circleci`, `.vscode` and `.idea`
+belong to other tools and do not do this; files with other names do not
+either. A file that certainly is no input by its name holds nothing, whatever
+it holds: `.yamllint`, `.yamlfmt`, a backup (a name ending in `~`, `.bak` or
+`.orig`) or the swap file of an editor (`.swp`, `.swo`). A file that cannot be
+decoded otherwise, or exceeds a bound, refuses the whole scan. RKE2 cannot be
+declared as a distribution, so an RKE2 file never blocks. Talos machine
+configuration and Kubespray variables are not read.
 
 ## One-way changes
 
@@ -809,8 +1035,9 @@ it stands.
   types and in-tree provisioners, Docker socket paths, options, admission and
   scheduler plugins, configuration formats and fields, annotations, credential
   plugins and feature gates. It does not judge them: the answer for such a use
-  is `UNKNOWN`, never `BLOCKED` (another rule may still block the scan). The
-  list was made from the upstream changelogs by keyword and can miss one, so
+  is `UNKNOWN`, never `BLOCKED` (another rule may still block the scan), except
+  an option or a feature gate that its component was
+  [seen to refuse](#options-a-component-was-seen-to-refuse). The list was made from the upstream changelogs by keyword and can miss one, so
   no gap does not mean nothing was removed.
 - Projects other than Kubernetes (reported as `COMPONENT_NOT_COVERED`); for
   the 23 CNCF projects of the custom-resource table only custom-resource versions are

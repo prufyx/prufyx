@@ -83,6 +83,9 @@ type decodeOptions struct {
 	// lines, when not nil, receives the apiVersion lines of every returned
 	// document, in the same order.
 	lines *[]documentLines
+	// leadingEmpty, when not nil, is set when an empty document was skipped
+	// before the first returned one.
+	leadingEmpty *bool
 	// rendered says that the bytes are the output of a renderer; see
 	// rendered.go. It needs lines.
 	rendered bool
@@ -234,6 +237,11 @@ func decodeDocuments(raw []byte, opts decodeOptions) ([]any, error) {
 		}
 		if root := node.Content[0]; root.Kind == yaml.ScalarNode && root.ShortTag() == "!!null" {
 			// An empty document between separators carries no configuration.
+			// One before the first kept document is noted: a reader of only the
+			// first document gets nothing from such a file.
+			if opts.leadingEmpty != nil && len(documents) == 0 {
+				*opts.leadingEmpty = true
+			}
 			continue
 		}
 		if opts.rendered {

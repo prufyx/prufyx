@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -72,6 +73,11 @@ type Document struct {
 	Value      map[string]any
 	// ListMetadata is the metadata value of the containing List, when Source.Item >= 0.
 	ListMetadata any
+	// CommentAction is set when the file of the document holds a mark of a
+	// template, a comment included: a renderer may change or drop part of it.
+	CommentAction bool
+	// ExplicitNulls are the keys the file writes with a null.
+	ExplicitNulls map[string]bool
 }
 
 // Omission records content that was seen but not used.
@@ -97,8 +103,9 @@ type Omission struct {
 	APIVersion, Kind string
 	Objects          []Document
 	WholeLiteral     bool
-	// CommentAction is set when the file holds a template control action in a
-	// comment.
+	// CommentAction is set when the file holds an action of Go templates in a
+	// comment: such a document may never be rendered. The removed-API check
+	// reads it, and its answer stays as it is.
 	CommentAction bool
 }
 
@@ -123,6 +130,31 @@ type Workspace struct {
 	// kept, never the value; the document is still listed as a
 	// NOT_KUBERNETES_SHAPED omission.
 	Encrypted []Source
+	// NodeConfigs holds, of a top-level document that names no apiVersion and
+	// no kind and hands options to a Kubernetes component as a k3s or RKE2
+	// configuration file does, the *-arg keys, which components it disables
+	// and nothing else: such a file also holds tokens and keys. Only a file
+	// that is one for certain by its name and place is kept (nodeConfigFile).
+	// The document is still listed as an omission: NOT_KUBERNETES_SHAPED, or
+	// TEMPLATED when it holds template syntax. Any other such document is kept
+	// as one that may be such a file and was not read (UnreadNodes).
+	NodeConfigs []Document
+	// UnreadNodes holds the source of every input that may be, or change, such
+	// a file and was not read as one: it does not parse, is encrypted, is not a
+	// mapping, names an apiVersion or kind beside those keys, has a templated
+	// key, holds more than one document or an empty one first, has template
+	// marks in comments, a template condition or a Jinja comment, carries the
+	// keys of such a file under a name that is not one for certain (a file of
+	// values), or (Open only) is a link, a special file, a YAML file under
+	// another name, a template by its name, or a hidden directory that is not
+	// a tool's own. Only the source is kept.
+	UnreadNodes []Source
+	// CarriedConfigs holds the source of every file whose text writes node or
+	// component configuration that is not read (see carried.go).
+	CarriedConfigs []Source
+	// UnreadClusters holds the source of every input that may be or hold a
+	// kubeadm cluster configuration and was not read.
+	UnreadClusters []Source
 	// Files, Digest and Notices are filled by Open only.
 	Files []FileRecord
 	// Digest is sha256 over the sorted file digests.
@@ -190,6 +222,8 @@ func decodeFile(display string, raw []byte, bounds decodeOptions) (Workspace, er
 	bounds.maxDepth = MaxManifestDepth
 	var lines []documentLines
 	bounds.lines = &lines
+	var leadingEmpty bool
+	bounds.leadingEmpty = &leadingEmpty
 	values, err := decodeDocuments(raw, bounds)
 	if err != nil {
 		var limit limitReached
@@ -200,7 +234,12 @@ func decodeFile(display string, raw []byte, bounds decodeOptions) (Workspace, er
 		// duplicate key) is never blamed on template syntax: it is reported
 		// as undecodable.
 		if !errors.Is(err, errStructure) && hasTemplateSyntax(string(raw)) {
-			return Workspace{Omissions: []Omission{{Source: Source{Display: display, Digest: digest, Item: -1}, Reason: ReasonUnparseable, Where: "a file that does not parse as YAML"}}}, nil
+			source := Source{Display: display, Digest: digest, Item: -1}
+			unparsed := Workspace{Omissions: []Omission{{Source: source, Reason: ReasonUnparseable, Where: "a file that does not parse as YAML"}}, UnreadNodes: []Source{source}}
+			if clusterSectionRE.Match(raw) {
+				unparsed.UnreadClusters = []Source{source}
+			}
+			return unparsed, nil
 		}
 		var named refusal
 		if errors.As(err, &named) {
@@ -219,12 +258,85 @@ func decodeFile(display string, raw []byte, bounds decodeOptions) (Workspace, er
 		workspace.add(source, value, nil, "", "", itemLines)
 		workspace.keepText = false
 	}
+	// k3s reads one document of its file; which keys apply is not known here.
+	// A template in a comment, or a condition that YAML folds into the value
+	// before it, can add or remove lines when it is rendered, so what such a
+	// file sets is not known, unless it holds Kubernetes objects only.
+	severalNode := (len(values) > 1 || leadingEmpty) && len(workspace.NodeConfigs) > 0
+	if severalNode || !allIdentified(values) && templateMarked(raw) {
+		workspace.UnreadNodes = append(workspace.UnreadNodes, Source{Display: display, Digest: digest, Item: -1})
+	}
+	// A render reads a file whole, so a mark of a template anywhere in a
+	// manifest leaves every document of it read in part; the omissions keep the
+	// rule of the file.
+	if templateMarked(raw) {
+		for index := range workspace.Documents {
+			workspace.Documents[index].CommentAction = true
+		}
+	}
 	if commentActionRE.Match(raw) {
 		for index := range workspace.Omissions {
 			workspace.Omissions[index].CommentAction = true
 		}
 	}
+	if nulls := explicitNulls(raw); nulls != nil {
+		for index := range workspace.Documents {
+			workspace.Documents[index].ExplicitNulls = nulls
+		}
+	}
+	file := Source{Display: display, Digest: digest, Item: -1}
+	var texts []string
+	for _, value := range values {
+		if !identified(value) {
+			eachString(value, 0, func(text string) { texts = append(texts, text) })
+		}
+	}
+	workspace.noteCarried(file, texts)
+	workspace.noteUnreadCluster(file, raw)
 	return workspace, nil
+}
+
+// renderMarkRE is the one predicate of a mark of a template: what can add,
+// remove or repeat lines when a renderer runs. In a text, comments included,
+// it matches a Jinja statement or comment mark, an ERB mark, a Terraform
+// template directive, a Go template action or comment, a Mustache or
+// Handlebars section or comment tag, each with or without its trim markers,
+// and any of {{, }}, {%, %}, <% or %> after a "#" on a line, which a comment
+// of a node file may render to. A "#" inside a quoted string counts too. A
+// shell variable or length, $VAR, ${VAR} or ${#VAR}, and a format string such
+// as %{http_code} are no marks: they fill in a value and cannot switch lines
+// on or off. One rule for the whole text of a node file, of a file searched as
+// text and of a manifest; a node file and a manifest add commentFormRE
+// (templateMarked).
+// templateActionRE alone still counts the actions a text leaves open.
+var renderMarkRE = regexp.MustCompile(`#[^\n]*(\{\{|\}\}|\{%|%\}|<%|%>)|\{%|<%|%\{~?\s*(if|else|endif|for|endfor)\b|(^|[^$])\{#|#\}|\{\{[-~]?\s*(/\*|[#^/!]|(if|range|with|define|block|else|end)\b)`)
+
+// commentFormRE matches, by its form, a comment that a template tool reads:
+// the sign directly after "#" is none of a space, a tab, the end of the line, a
+// letter, a digit, "#", "-", "!", "=" or a quote (ytt writes "#@"), or the comment
+// is a directive written without a space (Velocity writes "#if" and "#end"). A
+// line taken out of a file stays an ordinary comment. A tool whose conditions
+// look like words of a comment is not recognised: the scan reads rendered files.
+var commentFormRE = regexp.MustCompile(`(?m)(^|[ \t])#([^ \t\r\n\p{L}\p{N}#\-!="']|(if|elseif|else|end|foreach|set|macro)([ \t\r({]|$))`)
+
+// templateMarked reports a manifest or node file that holds a mark of a
+// template, by either predicate.
+func templateMarked(raw []byte) bool {
+	return renderMarkRE.Match(raw) || commentFormRE.Match(raw)
+}
+
+// allIdentified reports that there is at least one document and each is a
+// mapping that names an apiVersion or a kind.
+func allIdentified(values []any) bool {
+	for _, value := range values {
+		object, _ := value.(map[string]any)
+		_, api := object["apiVersion"]
+		_, kind := object["kind"]
+		if !api && !kind {
+			return false
+		}
+	}
+	return len(values) > 0
 }
 
 // add classifies one decoded top-level value.
@@ -236,6 +348,9 @@ func (w *Workspace) add(source Source, value any, listMetadata any, listAPI, ite
 	}
 	object, ok := value.(map[string]any)
 	if !ok {
+		if source.Item < 0 {
+			w.UnreadNodes = append(w.UnreadNodes, source)
+		}
 		// A document that is only template text may render to any object.
 		if valueHasTemplateSyntax(value) {
 			omit(ReasonTemplated)
@@ -264,19 +379,29 @@ func (w *Workspace) add(source Source, value any, listMetadata any, listAPI, ite
 	if kind == "Secret" {
 		stripSecret(object)
 	}
+	if source.Item < 0 && nodeUnread(object, apiOK || kindOK) {
+		w.UnreadNodes = append(w.UnreadNodes, source)
+	}
 	if !apiOK || !kindOK || api == "" || kind == "" {
 		// Template syntax in a document that declares apiVersion or kind, or
 		// in a key that may render to one, leaves it a template not read. A
 		// Chart.yaml or kustomization declares an apiVersion of its own.
 		_, declaresAPI := object["apiVersion"]
 		_, declaresKind := object["kind"]
-		declaresObject := declaresKind || !auxiliaryName(source.Display) && (declaresAPI || templatedKey(object))
+		// A configuration file of a node is an input a node reads: a value of
+		// it that is a template leaves what the node gets unknown, as a
+		// template document does, so it is dropped as one and says where.
+		declaresObject := declaresKind || nodeConfigFile(source.Display) && hasNodeKey(object) && templated || !auxiliaryName(source.Display) && (declaresAPI || templatedKey(object))
 		if templated && declaresObject {
 			omit(ReasonTemplated)
+			w.Omissions[len(w.Omissions)-1].Where = where
 		} else {
 			omit(ReasonNotKubernetesShaped)
 		}
 		w.retainAuxiliary(source, object, api, kind, templated)
+		if !apiOK && !kindOK {
+			w.retainNodeConfig(source, object)
+		}
 		if source.Item < 0 && HasSOPSMetadata(object) {
 			w.Encrypted = append(w.Encrypted, source)
 		}
@@ -530,12 +655,106 @@ func auxiliaryName(display string) bool {
 	return false
 }
 
+// nodeConfigFile reports whether a file is the configuration file of a k3s or
+// RKE2 node by its name and place: config.yaml, or a .yaml or .yml file of a
+// config.yaml.d directory. Any other mapping without a kind that carries the
+// keys of such a file may be anything else, a file of values of a chart
+// included, so it is not read as one.
+func nodeConfigFile(display string) bool {
+	if filepath.Base(display) == "config.yaml" {
+		return true
+	}
+	switch filepath.Ext(display) {
+	case ".yaml", ".yml":
+		return filepath.Base(filepath.Dir(display)) == "config.yaml.d"
+	}
+	return false
+}
+
 // retainAuxiliary keeps the value of a top-level object from a listed file.
 func (w *Workspace) retainAuxiliary(source Source, object map[string]any, api, kind string, templated bool) {
 	if templated || source.Item >= 0 || !auxiliaryName(source.Display) {
 		return
 	}
 	w.Auxiliary = append(w.Auxiliary, Document{Source: source, APIVersion: api, Kind: kind, Value: object})
+}
+
+// nodeConfigKeys are the keys of a k3s or RKE2 configuration file that are
+// kept; each may carry a "+" suffix.
+var nodeConfigKeys = []string{"kube-apiserver-arg", "kube-controller-manager-arg", "kube-scheduler-arg", "kubelet-arg", "kube-proxy-arg"}
+
+// nodeDisableKeys are the keys of such a file that stop k3s from running a
+// component, so that the component's list is not used.
+var nodeDisableKeys = []string{"disable-apiserver", "disable-controller-manager", "disable-scheduler", "disable-kube-proxy", "disable-agent"}
+
+// UnreadableValue stands in NodeConfigs for a list that has template syntax:
+// that the key is set is known, what it holds is not.
+type UnreadableValue struct{}
+
+// retainNodeConfig keeps the component option keys of a top-level object and,
+// of a disable key set to anything but false, that it is set, when the file is
+// a node configuration by its name and place. No other key and no value with
+// template syntax is kept; an encrypted file is not read. A mapping of any
+// other file that carries such keys may be a file of values that a template
+// turns into such a file: it is not read as one, and is noted as one that may
+// be, so it is named and holds a block.
+func (w *Workspace) retainNodeConfig(source Source, object map[string]any) {
+	if source.Item >= 0 || HasSOPSMetadata(object) {
+		return
+	}
+	kept := map[string]any{}
+	for _, key := range nodeConfigKeys {
+		for _, spelled := range []string{key, key + "+"} {
+			value, found := object[spelled]
+			switch {
+			case !found:
+			case valueHasTemplateSyntax(value):
+				kept[spelled] = UnreadableValue{}
+			default:
+				kept[spelled] = value
+			}
+		}
+	}
+	for _, key := range nodeDisableKeys {
+		for _, spelled := range []string{key, key + "+"} {
+			if value, found := object[spelled]; found && value != false && value != "false" {
+				kept[key] = true
+			}
+		}
+	}
+	if len(kept) == 0 {
+		return
+	}
+	if !nodeConfigFile(source.Display) {
+		w.noteNode(source)
+		return
+	}
+	w.NodeConfigs = append(w.NodeConfigs, Document{Source: source, Value: kept})
+}
+
+// nodeUnread reports a top-level mapping whose keys, as they apply to a k3s or
+// RKE2 node, are not read: it names an apiVersion or kind and holds such keys,
+// or names neither and is encrypted or has a templated key.
+func nodeUnread(object map[string]any, identified bool) bool {
+	if !identified {
+		return HasSOPSMetadata(object) || templatedKey(object)
+	}
+	return hasNodeKey(object)
+}
+
+// hasNodeKey reports a mapping that carries a key of a node file, with or
+// without its "+" suffix.
+func hasNodeKey(object map[string]any) bool {
+	for _, keys := range [][]string{nodeConfigKeys, nodeDisableKeys} {
+		for _, key := range keys {
+			_, plain := object[key]
+			_, added := object[key+"+"]
+			if plain || added {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // HasSOPSMetadata reports the metadata block SOPS adds to a file it encrypts:
