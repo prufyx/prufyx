@@ -210,8 +210,8 @@ What is read:
 
 | Project | Read from | Only when |
 |---|---|---|
-| `grafana` | `grafana.ini` of the ConfigMap mounted at `/etc/grafana/grafana.ini`; a literal `GF_ALERTING_ENABLED` wins over its `[alerting] enabled` and decides nothing without that key, because Grafana applies a variable only over a setting it already holds | the image is `grafana/grafana`, `grafana-oss` or `grafana-enterprise` of Docker Hub, tagged with the current or target version; no `command`, `args` or `envFrom`; no other variable that changes the setting or the file |
-| `loki` | the file named by `-config.file` in a mounted ConfigMap; `/etc/loki/local-config.yaml` only when the container has no `command` and no `args` | the image is `grafana/loki` of Docker Hub with such a tag; the only arguments are `-config.file`, `-target` and `-config.expand-env`, and any argument needs `-config.file` among them; an omitted `allow_structured_metadata` is never assumed |
+| `grafana` | `grafana.ini` of the ConfigMap mounted at `/etc/grafana/grafana.ini`; a literal `GF_ALERTING_ENABLED` wins over its `[alerting] enabled` and decides nothing without that key, because Grafana applies a variable only over a setting it already holds | the image is `grafana/grafana`, `grafana-oss` or `grafana-enterprise` of Docker Hub, tagged exactly with the current or target version; no `command`, `args` or `envFrom`; no other variable that changes the setting or the file |
+| `loki` | the file named by `-config.file` in a mounted ConfigMap; `/etc/loki/local-config.yaml` only when the container has no `command` and no `args` | the image is `grafana/loki` of Docker Hub tagged in the same way; the only arguments are `-config.file`, `-target` and `-config.expand-env`, and any argument needs `-config.file` among them; an omitted `allow_structured_metadata` is never assumed |
 | `mariadb-operator` | the `MariaDB` resources, for the field checks of the reviewed version pairs | the resource is in the input |
 
 The objects are read only from `apps/v1` Deployments, StatefulSets and
@@ -219,6 +219,21 @@ DaemonSets (and the `MariaDB` resources), with the ConfigMap in the same
 namespace. A field of a `MariaDB` resource set to null is not set, because the
 API server drops it. Nothing is read when an object is in the input more than
 once, or when the ConfigMap also gives the key in `stringData` or `binaryData`.
+
+**Every image of the project must be one the check reads.** An `image` anywhere
+in the input that is one of the project (also from another registry) holds the
+check back, and the gap names the file, unless it is a regular container of an
+`apps/v1` Deployment, StatefulSet or DaemonSet tagged exactly with the current
+or target version (for `grafana` and `loki`, of the Docker Hub repositories
+above). So another, floating or missing tag, a digest without a tag, a Job, a
+CronJob, a Pod or an init container all leave the check undecided. The images a
+MariaDB Operator resource names are not held.
+
+A `grafana.ini` is read as Grafana reads it: a byte order mark at its start is
+skipped. The check is undecided where that reading differs from a line by line
+one: a section header with spaces inside the brackets, a line that ends in `\`,
+a value that begins with `"""` or a backtick, and in `[alerting]` a quoted key
+or a `:` before the first `=`. `check project` reads the file the same way.
 
 **A project check blocks only when the whole input was read and is of kinds the
 check knows.** Any one of these holds every project check back, and the gap names
@@ -255,7 +270,8 @@ from manifests; the gap names the command.
 The Loki shared-store check reads the `compactor` mapping only. `shared_store`
 or `shared_store_key_prefix` under `storage_config.boltdb_shipper` or
 `storage_config.tsdb_shipper` is named in a gap as a setting that no reviewed
-check reads. With only `--to`, a project check is not run, and one gap says so.
+check reads. With only `--to`, a project check is not run, also when the
+manifests show the current version, and one gap says so.
 
 A name in none of these lists (a typing error such as `cillium`, or a project
 Prufyx does not list) is refused with exit 2, the whole call, and the three

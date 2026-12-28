@@ -389,8 +389,15 @@ func grafanaLegacyAlerting(raw []byte) (found, supported bool, err error) {
 // grafanaAlertingKey parses the native INI surface far enough to inspect
 // [alerting] enabled. Duplicate relevant sections/keys and malformed relevant
 // values are input errors; unrelated settings are not retained.
+//
+// Grafana reads the file with gopkg.in/ini.v1 and its default options. Where
+// that reading differs from the line by line one here, the file is unsupported:
+// a header with spaces inside names another section, a line that ends in a
+// backslash and a value that begins with """ or a backtick swallow the lines
+// that follow, and quotes and ":" change which key a line sets.
 func grafanaAlertingKey(raw []byte) (enabledTrue, present, supported bool, err error) {
-	scanner := bufio.NewScanner(bytes.NewReader(raw))
+	// The library skips one byte order mark at the start.
+	scanner := bufio.NewScanner(bytes.NewReader(bytes.TrimPrefix(raw, []byte("\ufeff"))))
 	scanner.Buffer(make([]byte, 4096), maxInputBytes)
 	section := ""
 	seenSection, seenKey, enabled := false, false, false
@@ -399,11 +406,19 @@ func grafanaAlertingKey(raw []byte) (enabledTrue, present, supported bool, err e
 		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
 			continue
 		}
+		// Past the start a byte order mark is part of the line it begins, and a
+		// backslash at the end joins the next line to this one.
+		if strings.HasPrefix(line, "\ufeff") || strings.HasSuffix(line, `\`) || opensMultiline(line) {
+			return false, false, false, nil
+		}
 		if strings.HasPrefix(line, "[") {
 			if !strings.HasSuffix(line, "]") || strings.Contains(line[1:len(line)-1], "[") {
 				return false, false, false, ErrInvalid
 			}
-			section = strings.TrimSpace(line[1 : len(line)-1])
+			section = line[1 : len(line)-1]
+			if strings.TrimSpace(section) != section {
+				return false, false, false, nil
+			}
 			if strings.EqualFold(section, "alerting") && section != "alerting" {
 				return false, false, false, nil
 			}
@@ -419,6 +434,10 @@ func grafanaAlertingKey(raw []byte) (enabledTrue, present, supported bool, err e
 			continue
 		}
 		key, value, ok := strings.Cut(line, "=")
+		// A quoted key loses its quotes and ":" ends a key as "=" does.
+		if strings.ContainsAny(line[:1], "\"'`") || strings.Contains(key, ":") {
+			return false, false, false, nil
+		}
 		if !ok {
 			return false, false, false, ErrInvalid
 		}
@@ -449,6 +468,21 @@ func grafanaAlertingKey(raw []byte) (enabledTrue, present, supported bool, err e
 		return false, false, false, ErrInvalid
 	}
 	return seenKey && enabled, seenKey, true, nil
+}
+
+// opensMultiline reports that the value of a line may continue over the lines
+// that follow: what stands after a delimiter begins with """ or a backtick.
+// Every "=" and ":" counts, since a quoted key may hold one.
+func opensMultiline(line string) bool {
+	for i := range len(line) {
+		if line[i] != '=' && line[i] != ':' {
+			continue
+		}
+		if value := strings.TrimSpace(line[i+1:]); strings.HasPrefix(value, `"""`) || strings.HasPrefix(value, "`") {
+			return true
+		}
+	}
+	return false
 }
 
 func stripInlineComment(value string) string {

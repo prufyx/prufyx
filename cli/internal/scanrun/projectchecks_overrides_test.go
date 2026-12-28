@@ -156,7 +156,7 @@ func TestScanProjectCheckRedactsTheFileItNames(t *testing.T) {
 	t.Parallel()
 	manifests := map[string]string{"a.yaml": grafanaBundle(grafanaLegacyINI), "private-name.yaml": "a: b\n"}
 	result := projectScan(t, manifests, append(append([]string{}, grafanaUpgrade...), "--redact")...)
-	requireUnread(t, result, notRendered+" or not read whole")
+	requireUnread(t, result, notRendered)
 	if text := projectGapText(result.Report); strings.Contains(text, "private-name") {
 		t.Fatalf("the file is named under --redact:\n%s", text)
 	}

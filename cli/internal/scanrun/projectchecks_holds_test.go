@@ -13,7 +13,7 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/scanreport"
 )
 
-const notRendered = "the input is not rendered"
+const notRendered = "is not rendered, or is not read whole"
 
 // A kustomization or a chart file that is present and not read holds the
 // blocker back, whatever the reason it was not read; so does an entry that may

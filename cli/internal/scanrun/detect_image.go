@@ -341,15 +341,8 @@ func judgeChartLabel(slug, version string, images []string, now time.Time) label
 func otherWorkloadImages(documents []intake.Document, slug, version string, repos map[string]bool, now time.Time) []Disagreement {
 	var out []Disagreement
 	listed := listedRepositories(slug)
-	suffixes := map[string]bool{}
-	for _, set := range []map[string]bool{listed, repos} {
-		for repo := range set {
-			if suffix := pathSuffix(repo); suffix != "" {
-				suffixes[suffix] = true
-			}
-		}
-	}
-	add := func(d Disagreement) {
+	suffixes := projectSuffixes(listed, repos)
+	add :=func(d Disagreement) {
 		for _, existing := range out {
 			if existing == d {
 				return
@@ -366,20 +359,9 @@ func otherWorkloadImages(documents []intake.Document, slug, version string, repo
 			// part that may be a credential.
 			printable := printableAddress(reference)
 			reference = normalizeReference(reference)
-			repo, imageVersion := "", ""
-			result := imageidentity.Match(reference, now)
-			switch {
-			case result.Kind == imageidentity.KindMatched && result.Project == slug:
-				repo, imageVersion = result.Repo, result.Version
-			case result.Kind == imageidentity.KindMatched, result.Kind == imageidentity.KindDistribution:
+			repo, imageVersion, belongs := imageOfProject(reference, slug, listed, repos, suffixes, now)
+			if !belongs {
 				continue
-			default:
-				candidate, ok := repositoryOf(reference)
-				if !ok || !(listed[candidate] || repos[candidate] || (pathSuffix(candidate) != "" && suffixes[pathSuffix(candidate)])) {
-					continue
-				}
-				repo = candidate
-				imageVersion, _ = plainTagVersion(reference)
 			}
 			if !printable {
 				repo = unshownImage
@@ -394,6 +376,38 @@ func otherWorkloadImages(documents []intake.Document, slug, version string, repo
 		}
 	}
 	return out
+}
+
+// projectSuffixes are the last two path segments of the repositories.
+func projectSuffixes(sets ...map[string]bool) map[string]bool {
+	suffixes := map[string]bool{}
+	for _, set := range sets {
+		for repo := range set {
+			if suffix := pathSuffix(repo); suffix != "" {
+				suffixes[suffix] = true
+			}
+		}
+	}
+	return suffixes
+}
+
+// imageOfProject reports whether a normalized image reference is one of the
+// project (see otherWorkloadImages), with its repository and the version it
+// gives, "" when it gives none.
+func imageOfProject(reference, slug string, listed, repos, suffixes map[string]bool, now time.Time) (repo, version string, belongs bool) {
+	result := imageidentity.Match(reference, now)
+	switch {
+	case result.Kind == imageidentity.KindMatched && result.Project == slug:
+		return result.Repo, result.Version, true
+	case result.Kind == imageidentity.KindMatched, result.Kind == imageidentity.KindDistribution:
+		return "", "", false
+	}
+	candidate, ok := repositoryOf(reference)
+	if !ok || !(listed[candidate] || repos[candidate] || (pathSuffix(candidate) != "" && suffixes[pathSuffix(candidate)])) {
+		return "", "", false
+	}
+	version, _ = plainTagVersion(reference)
+	return candidate, version, true
 }
 
 func joinSorted(set map[string]bool) string {

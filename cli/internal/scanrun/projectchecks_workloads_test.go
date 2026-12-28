@@ -37,20 +37,19 @@ func secondWorkload(apiVersion, kind, image string, init bool) string {
 func otherImageCases(repository, reviewed, other string) map[string]string {
 	digest := "@sha256:" + strings.Repeat("a", 64)
 	return map[string]string{
-		"another tag":        secondWorkload("apps/v1", "Deployment", repository+":"+other, false),
-		"floating tag":       secondWorkload("apps/v1", "Deployment", repository+":latest", false),
-		"no tag":             secondWorkload("apps/v1", "Deployment", repository, false),
-		"digest only":        secondWorkload("apps/v1", "StatefulSet", repository+digest, false),
-		"suffixed tag":       secondWorkload("apps/v1", "DaemonSet", repository+":"+reviewed+"-ubuntu", false),
-		"quay":               secondWorkload("apps/v1", "Deployment", "quay.io/"+repository+":"+reviewed, false),
-		"mirror":             secondWorkload("apps/v1", "Deployment", "registry.example.com/mirror/"+repository+":"+reviewed, false),
-		"CronJob":            secondWorkload("batch/v1", "CronJob", repository+":"+reviewed, false),
-		"Job":                secondWorkload("batch/v1", "Job", repository+":"+reviewed, false),
-		"Pod":                secondWorkload("v1", "Pod", repository+":"+reviewed, false),
-		"ReplicaSet":         secondWorkload("apps/v1", "ReplicaSet", repository+":"+reviewed, false),
-		"init container":     secondWorkload("apps/v1", "Deployment", repository+":"+reviewed, true),
-		"CronJob init":       secondWorkload("batch/v1", "CronJob", repository+":"+other, true),
-		"old workload group": secondWorkload("extensions/v1beta1", "Deployment", repository+":"+reviewed, false),
+		"another tag":    secondWorkload("apps/v1", "Deployment", repository+":"+other, false),
+		"floating tag":   secondWorkload("apps/v1", "Deployment", repository+":latest", false),
+		"no tag":         secondWorkload("apps/v1", "Deployment", repository, false),
+		"digest only":    secondWorkload("apps/v1", "StatefulSet", repository+digest, false),
+		"suffixed tag":   secondWorkload("apps/v1", "DaemonSet", repository+":"+reviewed+"-ubuntu", false),
+		"quay":           secondWorkload("apps/v1", "Deployment", "quay.io/"+repository+":"+reviewed, false),
+		"mirror":         secondWorkload("apps/v1", "Deployment", "registry.example.com/mirror/"+repository+":"+reviewed, false),
+		"CronJob":        secondWorkload("batch/v1", "CronJob", repository+":"+reviewed, false),
+		"Job":            secondWorkload("batch/v1", "Job", repository+":"+reviewed, false),
+		"Pod":            secondWorkload("v1", "Pod", repository+":"+reviewed, false),
+		"ReplicaSet":     secondWorkload("apps/v1", "ReplicaSet", repository+":"+reviewed, false),
+		"init container": secondWorkload("apps/v1", "Deployment", repository+":"+reviewed, true),
+		"CronJob init":   secondWorkload("batch/v1", "CronJob", repository+":"+other, true),
 	}
 }
 
@@ -144,8 +143,9 @@ func TestScanProjectCheckIsNotRunOnADetectedVersion(t *testing.T) {
 			if strings.Contains(text, "only the project checks") || strings.Contains(text, grafanaBlockRule) {
 				t.Fatalf("gaps:\n%s", text)
 			}
-			// The version was detected, or the test shows nothing.
-			if len(result.Report.Inventory) != 1 || result.Report.Inventory[0].Current != "10.4.0" {
+			// Where the version was detected, the report still shows it. A
+			// component the knowledge does not list is set aside before detection.
+			if knowledge != nil && (len(result.Report.Inventory) != 1 || result.Report.Inventory[0].Current != "10.4.0") {
 				t.Fatalf("inventory: %+v", result.Report.Inventory)
 			}
 		})

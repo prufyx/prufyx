@@ -18,6 +18,7 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/intake"
 	"github.com/prufyx/prufyx/cli/internal/projectcheck"
 	"github.com/prufyx/prufyx/cli/internal/projectprepare"
+	"github.com/prufyx/prufyx/cli/internal/scanconfig"
 	"github.com/prufyx/prufyx/cli/internal/scanreport"
 )
 
@@ -38,10 +39,12 @@ import (
 // or a value of the input.
 const (
 	unreadNotFed          = "scan does not read the facts of this check from manifests"
-	unreadNotRendered     = "the input is not rendered or not read whole, so what is applied is not known"
+	unreadNotRendered     = "the input holds something this check does not read, is not rendered, or is not read whole, so what is applied is not known"
+	unreadOtherImage      = "a workload or container runs an image of the project that scan does not read, so what runs is not known"
 	unreadGivenTwice      = "the mounted ConfigMap also gives that key in stringData or binaryData, so what is read is not known"
+	unreadItemsOmit       = "the items of the ConfigMap volume do not list the configuration file, so it is not read from that ConfigMap"
 	unreadRepeated        = "an object is in the input more than once, so which one is applied is not known"
-	unreadNoWorkload      = "no workload in the input runs the reviewed image at the current or the target version"
+	unreadNoWorkload      = "no workload in the input runs the reviewed image tagged exactly with the current or the target version"
 	unreadCommand         = "the container sets its own command or arguments, so what it reads is not known"
 	unreadEnvironment     = "the container environment can change what is read (envFrom, valueFrom or a configuration variable)"
 	unreadNotMounted      = "no ConfigMap is mounted at the configuration file the workload reads"
@@ -84,7 +87,7 @@ type projectRun struct {
 func noteProjectChecks(report *scanreport.Report, run projectRun, declared UnknownComponent, generic string) {
 	// Without a current version a check is named but not run, and its own gap
 	// says so.
-	if !run.named || declared.current == "" {
+	if !run.named || !declaredCurrent(declared) {
 		return
 	}
 	at := slices.IndexFunc(report.Gaps, func(g scanreport.Gap) bool {
@@ -103,6 +106,12 @@ func noteProjectChecks(report *scanreport.Report, run projectRun, declared Unkno
 		return
 	}
 	report.Gaps[at] = scanreport.NewGap(run.component, nil, key, run.component, spanOf(declared))
+}
+
+// declaredCurrent reports a current version the user gave. A project check runs
+// on a declared pair only: a version read from the manifests counts as none.
+func declaredCurrent(u UnknownComponent) bool {
+	return u.current != "" && u.currentSource != string(scanconfig.FromDetection)
 }
 
 // finishProjectChecks does what needs every component evaluated. A project
@@ -154,8 +163,8 @@ func runProjectChecks(report *scanreport.Report, manifests intake.Workspace, u U
 			rules = append(rules, identity)
 		}
 	}
-	if u.current == "" {
-		if !toTarget {
+	if !declaredCurrent(u) {
+		if !toTarget && len(rules) == 0 {
 			return run, nil
 		}
 		// One line says what happened: not the general "no knowledge" one.
@@ -201,7 +210,7 @@ func runProjectChecks(report *scanreport.Report, manifests intake.Workspace, u U
 	// fields are the settings the read configurations hold that no check reads.
 	fields := map[string]bool{}
 	for _, rule := range rules {
-		readings, unread := readProjectFacts(manifests, u, rule.RuleID, fields, redact)
+		readings, unread := readProjectFacts(manifests, u, rule.RuleID, fields, now, redact)
 		for _, reason := range unread {
 			leave(rule.RuleID, reason)
 		}
@@ -361,12 +370,16 @@ func projectCommand(u UnknownComponent, rule string) string {
 
 // readProjectFacts reads the facts of one rule from the manifests: the inputs
 // to evaluate, and why something could not be read.
-func readProjectFacts(manifests intake.Workspace, u UnknownComponent, rule string, fields map[string]bool, redact bool) ([]projectReading, []string) {
+func readProjectFacts(manifests intake.Workspace, u UnknownComponent, rule string, fields map[string]bool, now time.Time, redact bool) ([]projectReading, []string) {
 	var read func() ([]projectReading, []string)
+	// repositories are the images a workload of the project is read from.
+	var repositories []string
 	switch {
 	case u.Component == projectprepare.GrafanaProject:
+		repositories = grafanaRepositories
 		read = func() ([]projectReading, []string) { return readGrafana(manifests, u) }
 	case u.Component == projectprepare.LokiProject:
+		repositories = lokiRepositories
 		read = func() ([]projectReading, []string) { return readLoki(manifests, u, rule, fields) }
 	case u.Component == projectprepare.MariaDBOperatorProject && projectprepare.IsMariaDBOperatorCRDPair(u.current, u.target):
 		read = func() ([]projectReading, []string) { return readMariaDBResources(manifests, u) }
@@ -376,7 +389,80 @@ func readProjectFacts(manifests intake.Workspace, u UnknownComponent, rule strin
 	if file, held := unreadFile(manifests, u.Component); held {
 		return nil, []string{unreadNotRendered + namedFile(file, redact)}
 	}
+	if file, held := unreadImage(manifests, u, repositories, now); held {
+		return nil, []string{unreadOtherImage + namedFile(file, redact)}
+	}
 	return read()
+}
+
+var (
+	grafanaRepositories = []string{"docker.io/grafana/grafana", "docker.io/grafana/grafana-oss", "docker.io/grafana/grafana-enterprise"}
+	lokiRepositories    = []string{"docker.io/grafana/loki"}
+)
+
+// unreadImage reports an image of the project that no reader reads, and the
+// file that names it. Any "image" text of any document counts, so a workload of
+// another kind and an init container do; the project's images are recognised as
+// detection recognises them (see imageOfProject). What is read is a regular
+// container of an apps/v1 workload tagged with the current or the target
+// version: of one of the repositories, or, for a check that reads resources and
+// no workload, of any repository of the project. A resource of the checked
+// operator is one of those it reads, and the images it names are not workloads.
+func unreadImage(manifests intake.Workspace, u UnknownComponent, repositories []string, now time.Time) (file string, held bool) {
+	listed := listedRepositories(u.Component)
+	own := map[string]bool{}
+	for _, repository := range repositories {
+		own[repository] = true
+	}
+	suffixes := projectSuffixes(listed, own)
+	var unread func(value any, path string, workload bool) bool
+	unread = func(value any, path string, workload bool) bool {
+		switch typed := value.(type) {
+		case map[string]any:
+			for key, child := range typed {
+				image, isText := child.(string)
+				if key != "image" || !isText {
+					if unread(child, strings.TrimPrefix(path+"."+key, "."), workload) {
+						return true
+					}
+					continue
+				}
+				if _, _, belongs := imageOfProject(normalizeReference(image), u.Component, listed, own, suffixes, now); !belongs {
+					continue
+				}
+				repository, ok := repositoryOf(image)
+				read := workload && path == "spec.template.spec.containers" && ok && taggedWith(image, u) &&
+					(len(repositories) == 0 || own[repository])
+				if !read {
+					return true
+				}
+			}
+		case []any:
+			return slices.ContainsFunc(typed, func(child any) bool { return unread(child, path, workload) })
+		}
+		return false
+	}
+	for _, document := range manifests.Documents {
+		if u.Component == projectprepare.MariaDBOperatorProject && strings.HasPrefix(document.APIVersion, "k8s.mariadb.com/") {
+			continue
+		}
+		if unread(document.Value, "", document.APIVersion == "apps/v1" && workloadKinds[document.Kind]) {
+			return document.Source.Display, true
+		}
+	}
+	return "", false
+}
+
+// taggedWith reports an image tagged exactly with the current or the target
+// version.
+func taggedWith(image string, u UnknownComponent) bool {
+	name, _, _ := strings.Cut(image, "@")
+	colon := strings.LastIndexByte(name, ':')
+	if colon <= strings.LastIndexByte(name, '/') {
+		return false
+	}
+	tag := name[colon+1:]
+	return tag == u.current || tag == u.target
 }
 
 // namedFile words a file for a gap: a long path is cut from the left, so the
@@ -533,15 +619,7 @@ func runningContainers(manifests intake.Workspace, u UnknownComponent, repositor
 			container, _ := item.(map[string]any)
 			image, _ := container["image"].(string)
 			repository, ok := repositoryOf(image)
-			if !ok || !slices.Contains(repositories, repository) {
-				continue
-			}
-			name, _, _ := strings.Cut(image, "@")
-			colon := strings.LastIndexByte(name, ':')
-			if colon <= strings.LastIndexByte(name, '/') {
-				continue
-			}
-			if tag := name[colon+1:]; tag != u.current && tag != u.target {
+			if !ok || !slices.Contains(repositories, repository) || !taggedWith(image, u) {
 				continue
 			}
 			out = append(out, runningContainer{workload: document, container: container, pod: pod})
@@ -626,13 +704,18 @@ func mountedFile(manifests intake.Workspace, running runningContainer, target st
 			return "", source, unreadMounts
 		}
 		key = ""
+		listed := false
 		for _, item := range items {
 			if item["path"] == relative {
 				if key != "" {
 					return "", source, unreadMounts
 				}
+				listed = true
 				key, _ = item["key"].(string)
 			}
+		}
+		if !listed {
+			return "", source, unreadItemsOmit
 		}
 		if key == "" {
 			return "", source, unreadNoConfigMap
@@ -748,7 +831,7 @@ func grafanaAlertingVariable(container map[string]any) (value, reason string) {
 }
 
 func readGrafana(manifests intake.Workspace, u UnknownComponent) ([]projectReading, []string) {
-	containers := runningContainers(manifests, u, "docker.io/grafana/grafana", "docker.io/grafana/grafana-oss", "docker.io/grafana/grafana-enterprise")
+	containers := runningContainers(manifests, u, grafanaRepositories...)
 	return collect(manifests, containers, func(running runningContainer) (projectReading, string) {
 		_, command := running.container["command"]
 		arguments, ok := running.container["args"].([]any)
@@ -868,7 +951,7 @@ func lokiUnreadFields(content string, fields map[string]bool) {
 }
 
 func readLoki(manifests intake.Workspace, u UnknownComponent, rule string, fields map[string]bool) ([]projectReading, []string) {
-	containers := runningContainers(manifests, u, "docker.io/grafana/loki")
+	containers := runningContainers(manifests, u, lokiRepositories...)
 	return collect(manifests, containers, func(running runningContainer) (projectReading, string) {
 		file, ok := lokiConfigPath(running.container)
 		if !ok {
