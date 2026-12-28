@@ -27,6 +27,7 @@ The reviewed table of projects whose custom-resource versions Prufyx records
 | `chisel-operator` | community | `component.chisel_operator.custom_resource_versions_set` | `chisel-operator.io` |
 | `cilium` | CNCF | `component.cilium.custom_resource_versions_set` | `cilium.io` |
 | `cloudnativepg` | CNCF | `component.cloudnativepg.custom_resource_versions_set` | `postgresql.cnpg.io` |
+| `cloudtty` | community | `component.cloudtty.custom_resource_versions_set` | `cloudshell.cloudtty.io` |
 | `cluster-api` | community | `component.cluster_api.custom_resource_versions_set` | `cluster.x-k8s.io`, `clusterctl.cluster.x-k8s.io`, `runtime.cluster.x-k8s.io` |
 | `cluster-operator` | community | `component.cluster_operator.custom_resource_versions_set` | `rabbitmq.com` (RabbitmqCluster) |
 | `clusterpedia` | CNCF | `component.clusterpedia.custom_resource_versions_set` | `cluster.clusterpedia.io`, `policy.clusterpedia.io` |
@@ -127,6 +128,7 @@ The reviewed table of projects whose custom-resource versions Prufyx records
 | `substrate` | community | `component.substrate.custom_resource_versions_set` | `ate.dev` |
 | `tekton` | CNCF | `component.tekton.custom_resource_versions_set` | `resolution.tekton.dev`, `tekton.dev` |
 | `temporal-operator` | community | `component.temporal_operator.custom_resource_versions_set` | `temporal.io` |
+| `traefik-helm-chart` | community | `component.traefik_helm_chart.custom_resource_versions_set` | `hub.traefik.io` |
 | `trickster` | CNCF | `component.trickster.custom_resource_versions_set` | `trickstercache.org` |
 | `trivy-operator` | community | `component.trivy_operator.custom_resource_versions_set` | `aquasecurity.github.io` |
 | `valkey-operator` | community | `component.valkey_operator.custom_resource_versions_set` | `hyperspike.io` |
@@ -153,6 +155,7 @@ The reviewed table of projects whose custom-resource versions Prufyx records
 | `ceph-s3-operator` | ceph-s3-operator | https://github.com/snapp-incubator/ceph-s3-operator | [`GPL-3.0-only`](https://github.com/snapp-incubator/ceph-s3-operator/blob/8226785eb0b944a30493199816c3a07cd49adb65/LICENSE) |
 | `chaosblade-operator` | chaosblade-operator | https://github.com/chaosblade-io/chaosblade-operator | [`Apache-2.0`](https://github.com/chaosblade-io/chaosblade-operator/blob/e778bef0d9944b4ed70f39ee50e4b8f8fe1b069b/LICENSE) |
 | `chisel-operator` | chisel-operator | https://github.com/fyralabs/chisel-operator | [`GPL-3.0-only`](https://github.com/fyralabs/chisel-operator/blob/2ad5f1b18e4465a93401b23458bcaf20ac9f4da7/LICENSE.md) |
+| `cloudtty` | cloudtty | https://github.com/cloudtty/cloudtty | [`Apache-2.0`](https://github.com/cloudtty/cloudtty/blob/0a26dbb246398e011caa07af4db07b62306cdb29/LICENSE) |
 | `cluster-api` | Cluster API | https://github.com/kubernetes-sigs/cluster-api | [`Apache-2.0`](https://github.com/kubernetes-sigs/cluster-api/blob/560d4acf507bc7cac34b2da449fa5cd53eaeb149/LICENSE) |
 | `cluster-operator` | cluster-operator | https://github.com/rabbitmq/cluster-operator | [`MPL-2.0`](https://github.com/rabbitmq/cluster-operator/blob/3ad2b0ec0b43dbeb4b57c1142fc5c813a5716033/LICENSE.txt) |
 | `crownlabs` | crownlabs | https://github.com/netgroup-polito/crownlabs | [`Apache-2.0`](https://github.com/netgroup-polito/crownlabs/blob/f7a03610e2cbf82f2de8fcaeececffdf59fa01f3/LICENSE) |
@@ -211,6 +214,7 @@ The reviewed table of projects whose custom-resource versions Prufyx records
 | `spicedb-operator` | spicedb-operator | https://github.com/authzed/spicedb-operator | [`Apache-2.0`](https://github.com/authzed/spicedb-operator/blob/7a4292b85f17cc3da531643dd4fe9d2c434efd3a/LICENSE) |
 | `substrate` | substrate | https://github.com/agent-substrate/substrate | [`Apache-2.0`](https://github.com/agent-substrate/substrate/blob/16a64bfcacc70d0c151d3a4be810fe87632f34a5/LICENSE) |
 | `temporal-operator` | temporal-operator | https://github.com/alexandrevilain/temporal-operator | [`Apache-2.0`](https://github.com/alexandrevilain/temporal-operator/blob/0b07bcd4d922265b2f1e5d5d3c55397707189c7e/LICENSE) |
+| `traefik-helm-chart` | traefik-helm-chart | https://github.com/traefik/traefik-helm-chart | [`Apache-2.0`](https://github.com/traefik/traefik-helm-chart/blob/152b661fdf3ca06e017cf613d28d99afc1abc4e1/LICENSE) |
 | `trivy-operator` | trivy-operator | https://github.com/aquasecurity/trivy-operator | [`Apache-2.0`](https://github.com/aquasecurity/trivy-operator/blob/3d073500cfb4956371435fa4085f2f59b9ff6d57/LICENSE) |
 | `valkey-operator` | valkey-operator | https://github.com/hyperspike/valkey-operator | [`NOASSERTION`](https://github.com/hyperspike/valkey-operator/blob/36c1f2ea650d2a306b73029f3c94ae3326ebc241/LICENSE.md) |
 | `vault-secrets-operator` | vault-secrets-operator | https://github.com/ricoberger/vault-secrets-operator | [`MIT`](https://github.com/ricoberger/vault-secrets-operator/blob/98bf4bef7ec2a4a5bd57ba6780d9a96d824bff49/LICENSE) |
