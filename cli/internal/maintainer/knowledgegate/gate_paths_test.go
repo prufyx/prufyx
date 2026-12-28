@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/prufyx/prufyx/cli/internal/maintainer/coveragereport"
+	"github.com/prufyx/prufyx/cli/internal/maintainer/targetguard"
 )
 
 // gatePathFixture is a change that edits a workflow file, with an owner key
@@ -159,6 +160,118 @@ func TestRendererCodeFilesAreGatePaths(t *testing.T) {
 	if n == 0 {
 		t.Fatal("no renderer code file found; the guard reads the wrong directories")
 	}
+}
+
+// guardFixture is a change of guard.json alone, from the base entries to the
+// head entries.
+func guardFixture(t *testing.T, base, head []targetguard.Removal) gatePathFixture {
+	t.Helper()
+	f := newGatePathFixture(t, DefaultLayout().Onboarding.GuardPath)
+	writeGuard(t, f.base, base...)
+	writeGuard(t, f.head, head...)
+	return f
+}
+
+// A project entry of guard.json keeps the bot tier from adding a removed
+// project again: dropping or changing one needs the owner, adding is free.
+func TestGatePathsGuardProjectEntries(t *testing.T) {
+	t.Parallel()
+	entry := func(kind, project string) targetguard.Removal {
+		return targetguard.Removal{Kind: kind, Project: project, Reason: "Removed by hand after a wrong row."}
+	}
+	gone := entry(targetguard.KindProject, "gone")
+	other := entry(targetguard.KindProject, "other")
+	narrowed := entry(targetguard.KindNarrowed, "gone")
+	narrowed.Detail = "maxBefore:2.0.0"
+	reworded, renumbered, renamed, rekinded := gone, gone, gone, gone
+	reworded.Reason = "Another reason written over the first."
+	renumbered.Seq = 1
+	renamed.Project = "gone-too"
+	rekinded.Kind = targetguard.KindTarget
+	all := []targetguard.Removal{gone, other, narrowed}
+	for name, head := range map[string][]targetguard.Removal{
+		"dropped":                  {other, narrowed},
+		"all dropped":              {},
+		"reason changed":           {reworded, other, narrowed},
+		"seq changed":              {renumbered, other, narrowed},
+		"project renamed":          {renamed, other, narrowed},
+		"kind changed":             {rekinded, other, narrowed},
+		"dropped, another added":   {other, narrowed, entry(targetguard.KindProject, "new")},
+		"one of two copies dropped": {other, other, narrowed},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := guardFixture(t, all, head)
+			requireFail(t, f.run(t, "pr-42"), "guard.json")
+			f.sign(t, "pr-42")
+			requirePass(t, f.run(t, "pr-42"))
+		})
+	}
+	for name, head := range map[string][]targetguard.Removal{
+		"added":                  append(append([]targetguard.Removal{}, all...), entry(targetguard.KindProject, "new")),
+		"reordered":              {narrowed, other, gone},
+		"other kind dropped":     {gone, other},
+	} {
+		t.Run(name+" is free", func(t *testing.T) {
+			requirePass(t, guardFixture(t, all, head).run(t, "pr-42"))
+		})
+	}
+}
+
+// A head without a readable guard.json is refused, with or without a
+// signature; a base that cannot be read leaves the change to the owner.
+func TestGatePathsGuardUnreadable(t *testing.T) {
+	t.Parallel()
+	gone := targetguard.Removal{Kind: targetguard.KindProject, Project: "gone", Reason: "Removed by hand after a wrong row."}
+	path := filepath.FromSlash(DefaultLayout().Onboarding.GuardPath)
+	for name, content := range map[string]string{
+		"deleted":        "",
+		"not JSON":       "{",
+		"wrong schema":   `{"schema":"x","removals":[],"noTarget":[]}`,
+		"no removals":    `{"schema":"prufyx.io/custom-resource-guard/v1","noTarget":[]}`,
+		"duplicate list": `{"schema":"prufyx.io/custom-resource-guard/v1","removals":[],"removals":[],"noTarget":[]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := guardFixture(t, []targetguard.Removal{gone}, nil)
+			// A signature of a readable change does not carry over.
+			f.sign(t, "pr-42")
+			if content == "" {
+				if err := os.Remove(filepath.Join(f.head.Root, path)); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				writeFile(t, filepath.Join(f.head.Root, path), []byte(content))
+			}
+			requireFail(t, f.run(t, "pr-42"), "no readable guard.json")
+			if _, _, err := GatePathsApprovalSubject(DefaultLayout(), f.base, f.head, "pr-42"); err == nil {
+				t.Fatal("a subject to sign was offered")
+			}
+		})
+	}
+	t.Run("unreadable base", func(t *testing.T) {
+		f := guardFixture(t, nil, []targetguard.Removal{gone})
+		writeFile(t, filepath.Join(f.base.Root, path), []byte("{"))
+		requireFail(t, f.run(t, "pr-42"), "guard.json")
+		f.sign(t, "pr-42")
+		requirePass(t, f.run(t, "pr-42"))
+	})
+}
+
+// No bot-tier approval covers a dropped project entry.
+func TestGatePathsGuardRefusesBotApproval(t *testing.T) {
+	t.Parallel()
+	gone := targetguard.Removal{Kind: targetguard.KindProject, Project: "gone", Reason: "Removed by hand after a wrong row."}
+	f := guardFixture(t, []targetguard.Removal{gone}, nil)
+	l := newBotLab(t)
+	l.base, l.head = f.base, f.head
+	l.pin()
+	subject, _, err := GatePathsApprovalSubject(l.layout, l.base, l.head, "pr-42")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := ApprovalRecord{BaseDigest: ApprovalBaseAbsent, CandidateDigest: CandidateDigest(subject.Candidate), CandidateID: "pr-42", DecidedAt: rfc(gateNow.Add(-time.Hour)),
+		Decision: "approve", Identity: botG, Pack: GatePathsPack, RuleID: "pr-42", Scope: GatePathsScope, Subject: ApprovalSubjectGatePaths}
+	l.both(l.head, l.gate, rec)
+	requireFail(t, runGate(t, Options{Base: l.base, Head: l.head, CandidateID: "pr-42", BotBaseIsTip: true}), "allow-listed data files only")
 }
 
 // A change that touches no gate file is not affected.
