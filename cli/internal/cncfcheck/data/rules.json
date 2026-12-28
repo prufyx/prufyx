@@ -23102,7 +23102,7 @@
               "revision": "45c4f39487e1653e606307d3952a6259fb96acae",
               "contentDigest": "sha256:b502bfb98d141326673754206623dbda98b6c23e72daee4d18cfed706aaa45c1",
               "startLine": 1,
-              "endLine": 1175
+              "endLine": 1174
             },
             {
               "id": "thanos-v0-42-target-04-store-surface",
@@ -23110,7 +23110,7 @@
               "revision": "45c4f39487e1653e606307d3952a6259fb96acae",
               "contentDigest": "sha256:6722fdf515632f8d4a70ba2b10e3ccc43ea3915135697adae035b754c418875c",
               "startLine": 1,
-              "endLine": 597
+              "endLine": 596
             }
           ],
           "state": "active",
