@@ -1,0 +1,15 @@
+{
+  "schema": "prufyx.io/knowledge-approval/v2",
+  "record": {
+    "baseDigest": "sha256:5c9b37f3c7762f04ff2cd553d71f99c8ada2aa58b9d49366b45621c707b10949",
+    "candidateDigest": "sha256:726f1a4bfeddc0641860de66a04aa183244767a9adf0e1717648f54aa3bd6666",
+    "candidateId": "pr-1127",
+    "decidedAt": "2026-12-28T17:51:41Z",
+    "decision": "approve",
+    "identity": "airstand",
+    "pack": "cncf",
+    "ruleId": "thanos.receive-store-flags-target-argv.0-39-2-to-0-42-5"
+  },
+  "keyId": "sha256:a800a216a7a5ca9564d833eff2f59c71965e0d0772745e6e841f639600ba345e",
+  "signature": "MnGPK/Nu2c1EDTyImzUMnhms4vk6fFnlpg73z6Tdakd8///ME6DB6nQF09Z78OPKx1NnU5dvULN/NQs5ybzlCg=="
+}

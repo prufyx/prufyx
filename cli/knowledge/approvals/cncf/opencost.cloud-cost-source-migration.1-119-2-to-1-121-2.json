@@ -1,0 +1,15 @@
+{
+  "schema": "prufyx.io/knowledge-approval/v2",
+  "record": {
+    "baseDigest": "sha256:d1e1bf9246410bbe6b5cdddae60427cd6e8aa783442375de1eda64efbadcfc3f",
+    "candidateDigest": "sha256:e7f2fa4688ad87cb14a0e02af7047eb8e59ebf618d7b2b86d7161a8dbf84cf04",
+    "candidateId": "pr-1127",
+    "decidedAt": "2026-12-28T17:51:20Z",
+    "decision": "approve",
+    "identity": "airstand",
+    "pack": "cncf",
+    "ruleId": "opencost.cloud-cost-source-migration.1-119-2-to-1-121-2"
+  },
+  "keyId": "sha256:a800a216a7a5ca9564d833eff2f59c71965e0d0772745e6e841f639600ba345e",
+  "signature": "d54/uPYU9QX7uqP2bzUiSWfrZEPWTUBm/LMB44Z12OxmCzaggPs3kw0q4jvT2Tfi6HN5gRBmBb+o1PZpcJnrAw=="
+}

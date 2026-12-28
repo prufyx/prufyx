@@ -1,0 +1,15 @@
+{
+  "schema": "prufyx.io/knowledge-approval/v2",
+  "record": {
+    "baseDigest": "sha256:0f0ccf5ee0630243075360af6c4c49fcdcc2088bf9b8c201f167ae49a961f9fc",
+    "candidateDigest": "sha256:85ebebb2d65beda6310dc3b70011f80dda5e4c1ddfe30c3b88d41a0dac5dd75d",
+    "candidateId": "pr-1127",
+    "decidedAt": "2026-12-28T17:51:17Z",
+    "decision": "approve",
+    "identity": "airstand",
+    "pack": "cncf",
+    "ruleId": "kuma.deprecated-exclude-uid-flags-removed.2-8-to-2-9"
+  },
+  "keyId": "sha256:a800a216a7a5ca9564d833eff2f59c71965e0d0772745e6e841f639600ba345e",
+  "signature": "KPxI0/CuxdzwONqMQG/AoLMYjVnX2cUzFFvUec6tu84OGExejDYOH7mWceoLuh4n/SijEWV7cK7/kraU/eAPAg=="
+}

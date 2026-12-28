@@ -1,0 +1,15 @@
+{
+  "schema": "prufyx.io/knowledge-approval/v2",
+  "record": {
+    "baseDigest": "sha256:6a6edbec5b8cb6b5ad6f5398717ef103ab85b413cae22877cc2f8495178c4803",
+    "candidateDigest": "sha256:7c607070d7a286f3d7a34141ebcf26f25caf0c7c0c52803e4a1e096f00161ec6",
+    "candidateId": "pr-1127",
+    "decidedAt": "2026-12-28T17:51:14Z",
+    "decision": "approve",
+    "identity": "airstand",
+    "pack": "cncf",
+    "ruleId": "jaeger.explicit-config-required-for-non-memory.target.2-17-to-2-20"
+  },
+  "keyId": "sha256:a800a216a7a5ca9564d833eff2f59c71965e0d0772745e6e841f639600ba345e",
+  "signature": "qrYUPww18eYpyQFQ3Fh6oo1dHcndR7WjXCKKBiwRZywME5SCEtSESUnuy/Ol1t4WKtVb0g9xMYupVwyDdY/ADg=="
+}

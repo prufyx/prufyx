@@ -1,0 +1,15 @@
+{
+  "schema": "prufyx.io/knowledge-approval/v2",
+  "record": {
+    "baseDigest": "sha256:19c6897f489a9c8d350ef06c44e150b7d87f5f4f8f0a272f9b90fc348743ec5e",
+    "candidateDigest": "sha256:69d5de633024941bcafeeb01ad98c27897844d0c84850d2d8c1580b356510cd0",
+    "candidateId": "pr-1127",
+    "decidedAt": "2026-12-28T17:51:24Z",
+    "decision": "approve",
+    "identity": "airstand",
+    "pack": "cncf",
+    "ruleId": "openfga.oidc-required-fields.1-17-1-to-1-18-0"
+  },
+  "keyId": "sha256:a800a216a7a5ca9564d833eff2f59c71965e0d0772745e6e841f639600ba345e",
+  "signature": "EowIxiLUdaVjF6KzIH5X7Sqg/J2ZhEOsFQmpPlyc1q1rwBa/uSkOUFtaM4K66UY6hbKitVzjMgJy8pu4GGuiDQ=="
+}

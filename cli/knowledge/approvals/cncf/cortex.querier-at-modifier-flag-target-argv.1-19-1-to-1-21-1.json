@@ -1,0 +1,15 @@
+{
+  "schema": "prufyx.io/knowledge-approval/v2",
+  "record": {
+    "baseDigest": "sha256:964dab06a95aeaa4ae83cabee3a614996b9c95c84d4097f83c0cc6a6b03e429d",
+    "candidateDigest": "sha256:950a04ae10b8edc7c8ecd09d53d8c78aaafd2ba9443506843ae120c4d3fcc0f2",
+    "candidateId": "pr-1127",
+    "decidedAt": "2026-12-28T17:50:59Z",
+    "decision": "approve",
+    "identity": "airstand",
+    "pack": "cncf",
+    "ruleId": "cortex.querier-at-modifier-flag-target-argv.1-19-1-to-1-21-1"
+  },
+  "keyId": "sha256:a800a216a7a5ca9564d833eff2f59c71965e0d0772745e6e841f639600ba345e",
+  "signature": "CT9WunnG5FsI9rIMWrf3EWzHk3amFsPvk3JgAWfBy0gP/6IEGGT2CKQyGXoIVtRejCuuxyW8R7LQPy5PGYJHDg=="
+}

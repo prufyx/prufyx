@@ -1,0 +1,15 @@
+{
+  "schema": "prufyx.io/knowledge-approval/v2",
+  "record": {
+    "baseDigest": "sha256:7b54a3767c76174ee75de7c740eb3213c6fa1fa496836c42eb8ee37befe95bae",
+    "candidateDigest": "sha256:547f4fb3429a48eb265ac0690040f1a0677bda639ecfe2018ec3f53a55feb7f3",
+    "candidateId": "pr-1127",
+    "decidedAt": "2026-12-28T17:51:34Z",
+    "decision": "approve",
+    "identity": "airstand",
+    "pack": "cncf",
+    "ruleId": "rook.minimum-kubernetes.1-20-7"
+  },
+  "keyId": "sha256:a800a216a7a5ca9564d833eff2f59c71965e0d0772745e6e841f639600ba345e",
+  "signature": "NNXUKvY+wx7si9tOOnSltp8ZzJE1BRgVNDTUSYob+lGY3X7zjLAL0q6czLgOizKL42XLIMu/Rro+xdvf6UGMCA=="
+}

@@ -1,0 +1,15 @@
+{
+  "schema": "prufyx.io/knowledge-approval/v2",
+  "record": {
+    "baseDigest": "sha256:494c77eea9121e5a7b1826a141fc58fbb4f23ea4238faec17aa0c77b263c8e8c",
+    "candidateDigest": "sha256:4e5e7b74fc4bf286c86825d7d5b809797e0152618daa69205272f4fb208e6050",
+    "candidateId": "pr-1127",
+    "decidedAt": "2026-12-28T17:51:25Z",
+    "decision": "approve",
+    "identity": "airstand",
+    "pack": "cncf",
+    "ruleId": "opentelemetry.internal-telemetry-default-bind.0-110-to-0-111"
+  },
+  "keyId": "sha256:a800a216a7a5ca9564d833eff2f59c71965e0d0772745e6e841f639600ba345e",
+  "signature": "neY6tqybS7nFb2E2kEbwTSIOSCQXI5+u9mZF63dxL5+p6nbGzeNTwIfVw3hs0Vbdg8G+qtljwZ2JkdDR3vlEAQ=="
+}

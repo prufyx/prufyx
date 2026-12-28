@@ -1,0 +1,15 @@
+{
+  "schema": "prufyx.io/knowledge-approval/v2",
+  "record": {
+    "baseDigest": "sha256:a6478982e49f5a57a9a5f3b32f96b06bf6509875e223190336d04e50de517141",
+    "candidateDigest": "sha256:fc6f95bed0f20aa5a8bbf14f8e3de95190e85f140a44e8467028b27ffbd894cd",
+    "candidateId": "pr-1127",
+    "decidedAt": "2026-12-28T17:51:31Z",
+    "decision": "approve",
+    "identity": "airstand",
+    "pack": "cncf",
+    "ruleId": "prometheus.remote-write-http2-default.2-55-1-to-3-14-0"
+  },
+  "keyId": "sha256:a800a216a7a5ca9564d833eff2f59c71965e0d0772745e6e841f639600ba345e",
+  "signature": "vJFO7BzyP3salj9shN1Js9JELZnLeVqjVk33bxa1VGDsXS/nyG3DLWuoVjHf4osG6yA0/006vwpUZNhzqtbADw=="
+}

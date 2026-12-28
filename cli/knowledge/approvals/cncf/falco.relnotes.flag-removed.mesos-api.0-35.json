@@ -1,0 +1,15 @@
+{
+  "schema": "prufyx.io/knowledge-approval/v2",
+  "record": {
+    "baseDigest": "sha256:cf16bf9f9286b1aa95e97d71c2fdb5bfa2ddc8c0428fd12118e382b65a645f51",
+    "candidateDigest": "sha256:b74837d116b3a8d48ad98c98ea720467350029f7292815d7c5d2ba89d65aae47",
+    "candidateId": "pr-1127",
+    "decidedAt": "2026-12-28T17:51:08Z",
+    "decision": "approve",
+    "identity": "airstand",
+    "pack": "cncf",
+    "ruleId": "falco.relnotes.flag-removed.mesos-api.0-35"
+  },
+  "keyId": "sha256:a800a216a7a5ca9564d833eff2f59c71965e0d0772745e6e841f639600ba345e",
+  "signature": "VhAKvSqtdwuyEgw1s6/HPPEamj/SGoYQMRKxXLi/zvzz7Azrz9NwFZPYGkv9k6rbJK5bGz/RMie6ODx1GpxJDA=="
+}

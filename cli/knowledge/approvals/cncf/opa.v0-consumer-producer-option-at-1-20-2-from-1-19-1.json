@@ -1,0 +1,15 @@
+{
+  "schema": "prufyx.io/knowledge-approval/v2",
+  "record": {
+    "baseDigest": "sha256:657a7e7fc34a92f7c5ca632161357da6514697a0a396dc1a591b0a70f6fe60b8",
+    "candidateDigest": "sha256:8bae61d92184556e7cb4361417ccbc1ce4335f252bcf9308d6f32ff867304fed",
+    "candidateId": "pr-1127",
+    "decidedAt": "2026-12-28T17:51:19Z",
+    "decision": "approve",
+    "identity": "airstand",
+    "pack": "cncf",
+    "ruleId": "opa.v0-consumer-producer-option-at-1-20-2-from-1-19-1"
+  },
+  "keyId": "sha256:a800a216a7a5ca9564d833eff2f59c71965e0d0772745e6e841f639600ba345e",
+  "signature": "Or8X6vVGwBFkp7ehDT4WAZKDaxXJod+GE/Yusj/S7nD9gLIS2KtJrvl1yQ+y83WlQF0ro5HtkAssnuTrWwBuCA=="
+}

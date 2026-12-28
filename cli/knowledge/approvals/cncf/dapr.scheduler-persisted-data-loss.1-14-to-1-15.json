@@ -1,0 +1,15 @@
+{
+  "schema": "prufyx.io/knowledge-approval/v2",
+  "record": {
+    "baseDigest": "sha256:3dfd15ec4174330cd51321fc79896558e7b41665ee3d61b24c9e01add499ff53",
+    "candidateDigest": "sha256:b0b49e9c79245510a8b617f25c065d3a2ff58596a839d1a48428622cb4b9ba90",
+    "candidateId": "pr-1127",
+    "decidedAt": "2026-12-28T17:51:03Z",
+    "decision": "approve",
+    "identity": "airstand",
+    "pack": "cncf",
+    "ruleId": "dapr.scheduler-persisted-data-loss.1-14-to-1-15"
+  },
+  "keyId": "sha256:a800a216a7a5ca9564d833eff2f59c71965e0d0772745e6e841f639600ba345e",
+  "signature": "uP/1b6EbwjNWmybk+gjX70p2aPYpftpxeGmTHg/ZnP6iQ5PGv0eJLVlvQViUU21gyJq76Q7aps/3Yyf8D4C6Cw=="
+}

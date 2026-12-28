@@ -1,0 +1,15 @@
+{
+  "schema": "prufyx.io/knowledge-approval/v2",
+  "record": {
+    "baseDigest": "sha256:927f9d40b244cb59355ff6fc24e625680452ac80d3867a4dca9b0dddf3ebe431",
+    "candidateDigest": "sha256:73717791ced59546a5ecccb71a1551a50dd7a631e180a599d005433841b49de5",
+    "candidateId": "pr-1127",
+    "decidedAt": "2026-12-28T17:51:05Z",
+    "decision": "approve",
+    "identity": "airstand",
+    "pack": "cncf",
+    "ruleId": "falco.deprecated-cli-flags-removed.0-40-to-0-42"
+  },
+  "keyId": "sha256:a800a216a7a5ca9564d833eff2f59c71965e0d0772745e6e841f639600ba345e",
+  "signature": "7KQMTFlbCEKy72eJq4/Ra0C9ctg5mj4E9ObkdLX2rJCExzciP+jOJFVnwQzi+F6nJFs8QSukwaRVBE1rRyGwCA=="
+}

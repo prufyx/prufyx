@@ -1,0 +1,15 @@
+{
+  "schema": "prufyx.io/knowledge-approval/v2",
+  "record": {
+    "baseDigest": "sha256:1793572dd2fc7fe5a6abfd4099df892fc4a38b98396dd8aed468abd6a16b9d5c",
+    "candidateDigest": "sha256:fcc250fe2511b68bac44abd14f74d7dc604f2745589305d95f1d30c9044e0ba1",
+    "candidateId": "pr-1127",
+    "decidedAt": "2026-12-28T17:51:12Z",
+    "decision": "approve",
+    "identity": "airstand",
+    "pack": "cncf",
+    "ruleId": "fluentd.ruby-minimum-target.1-17-1-to-1-19-3"
+  },
+  "keyId": "sha256:a800a216a7a5ca9564d833eff2f59c71965e0d0772745e6e841f639600ba345e",
+  "signature": "eNaJzARWGoGQEy1hQCoFNi263/DUsUMpkgtsndJpN3axRXZh3plulx2D3QhCPPiYMVN//7M3xb83swHboF78CQ=="
+}
