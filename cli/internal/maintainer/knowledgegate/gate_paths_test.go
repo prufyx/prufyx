@@ -84,13 +84,15 @@ func TestGatePathsDefaultList(t *testing.T) {
 		"cli/internal/cncfcheck/subprojects_test.go", "cli/cmd/prufyx-maintainer/subprojects_test.go",
 		"cli/cmd/prufyx-maintainer/subprojects.go", "cli/internal/maintainer/knowledgepacket/classify.go",
 		"scripts/readme-coverage.sh", "scripts/publish-verify.sh", "scripts/action/run.sh", "scripts/brand-new.sh",
+		"cli/internal/cncfcheck/data/landscape-projects.json",
+		"cli/internal/localcollector/assets/component-configuration-adapters-v3.json",
 	} {
 		if !l.gatePath(p) {
 			t.Errorf("%s is not a gate path", p)
 		}
 	}
 	for _, p := range []string{"README.md", "cli/knowledge/approvals/cncf/x.json", ".github/ISSUE_TEMPLATE/a.md", ".github/workflowsx", "scriptsx/a.sh", "cli/gomod", "docs/action.md", "cli/internal/maintainer/releasenotesx/a.go", "cli/internal/maintainer/coveragereport.go",
-		"cli/internal/cncfcheck/data/landscape-projects.json", "cli/internal/cncfcheck/data/cncf-subprojects.json.bak"} {
+		"cli/internal/cncfcheck/data/cncf-subprojects.json.bak"} {
 		if l.gatePath(p) {
 			t.Errorf("%s is a gate path", p)
 		}
@@ -228,9 +230,10 @@ func TestGatePathsExtraComponentsNeedOwnerApproval(t *testing.T) {
 	})
 }
 
-// The removed-things table, the configuration adapter registry and the pinned
-// knowledge root with its loader decide what a shipped command reports and what
-// it trusts. Changing or deleting any of them needs an owner approval.
+// The removed-things table, the configuration adapter registries, the pinned
+// knowledge root with its loader and the landscape catalog (the anchor of the
+// bot tier's repository owner) decide what a shipped command reports, what it
+// trusts and what a bot batch may name. Changing or deleting any of them needs an owner approval.
 func TestGatePathsShippedDataAndPinNeedOwnerApproval(t *testing.T) {
 	t.Parallel()
 	for _, file := range []string{
@@ -238,6 +241,8 @@ func TestGatePathsShippedDataAndPinNeedOwnerApproval(t *testing.T) {
 		"cli/internal/localcollector/assets/component-configuration-adapters.json",
 		"cli/internal/knowledgepin/root.json",
 		"cli/internal/knowledgepin/pin.go",
+		"cli/internal/cncfcheck/data/landscape-projects.json",
+		"cli/internal/localcollector/assets/component-configuration-adapters-v3.json",
 	} {
 		t.Run(file+" changed", func(t *testing.T) {
 			f := newGatePathFixture(t, file)

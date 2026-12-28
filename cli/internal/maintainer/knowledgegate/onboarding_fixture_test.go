@@ -149,7 +149,7 @@ func onboardingRepoFiles(t *testing.T, tr Tree) {
 	if err != nil || len(names) == 0 {
 		t.Fatalf("targets: %v", err)
 	}
-	rels := []string{ol.TablePath, ol.DocsDir + "/" + docstables.CRDTargetsPath, ol.DocsDir + "/" + docstables.CustomResourcesPath}
+	rels := []string{ol.TablePath, ol.GuardPath, ol.DocsDir + "/" + docstables.CRDTargetsPath, ol.DocsDir + "/" + docstables.CustomResourcesPath}
 	for _, n := range names {
 		rels = append(rels, ol.TargetsDir+"/"+filepath.Base(n))
 	}
