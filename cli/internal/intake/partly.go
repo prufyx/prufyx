@@ -15,8 +15,9 @@ import (
 // commentActionRE matches an action of Go templates inside a comment. It sets
 // CommentAction on the omissions of the file, which the removed-API check
 // reads to leave a templated document out of its partly read ones, as it
-// always did. The documents of a manifest are marked per document by
-// renderMarkRE (manifest.go), the one predicate of a mark of a template.
+// always did. The documents of a manifest are marked, every one of a file
+// together, by renderMarkRE (manifest.go), the one predicate of a mark of a
+// template.
 var commentActionRE = regexp.MustCompile(`#[^\n]*\{\{-?\s*(if|range|with|define|block|else|end)\b`)
 
 const helmHookAnnotation = "helm.sh/hook"

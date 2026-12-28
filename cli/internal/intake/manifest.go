@@ -73,7 +73,7 @@ type Document struct {
 	Value      map[string]any
 	// ListMetadata is the metadata value of the containing List, when Source.Item >= 0.
 	ListMetadata any
-	// CommentAction is set when the text of the document holds a mark of a
+	// CommentAction is set when the file of the document holds a mark of a
 	// template, a comment included: a renderer may change or drop part of it.
 	CommentAction bool
 	// ExplicitNulls are the keys the file writes with a null.
@@ -305,8 +305,8 @@ func decodeFile(display string, raw []byte, bounds decodeOptions) (Workspace, er
 // of a node file may render to. A "#" inside a quoted string counts too. A
 // shell variable or length, $VAR, ${VAR} or ${#VAR}, and a format string such
 // as %{http_code} are no marks: they fill in a value and cannot switch lines
-// on or off. The predicate never spans lines. One rule for the whole text of a
-// node file, of a file searched as text and of a manifest. templateActionRE
+// on or off. One rule for the whole text of a node file, of a file searched as
+// text and of a manifest. templateActionRE
 // alone still counts the actions a text leaves open.
 var renderMarkRE = regexp.MustCompile(`#[^\n]*(\{\{|\}\}|\{%|%\}|<%|%>)|\{%|<%|%\{~?\s*(if|else|endif|for|endfor)\b|(^|[^$])\{#|#\}|\{\{[-~]?\s*(/\*|[#^/!]|(if|range|with|define|block|else|end)\b)`)
 
