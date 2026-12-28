@@ -23,6 +23,8 @@ func TestProjectCLIGrafanaINIForms(t *testing.T) {
 		"line without a key":   {"[server]\nnonsense\n[unified_alerting]\nenabled = true\n", ExitUnknown},
 		"empty section name":   {"[]\n[unified_alerting]\nenabled = true\n", ExitUnknown},
 		"empty key name":       {"[alerting]\n= true\n", ExitUnknown},
+		"child section":        {"[alerting]\nenabled = false\n[alerting.x]\nenabled = true\n", ExitUnknown},
+		"unified child":        {"[alerting]\nenabled = false\n[unified_alerting.screenshots]\nenabled = true\n", ExitOK},
 	} {
 		t.Run(name, func(t *testing.T) {
 			path := writePrivateProjectFixture(t, tc.body)

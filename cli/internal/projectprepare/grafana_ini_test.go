@@ -78,6 +78,46 @@ func TestPrepareGrafanaStillReadsOrdinaryINI(t *testing.T) {
 	}
 }
 
+// A key that a child section lacks is the key of its parent in ini.v1, so what
+// is written under [alerting.x] can change [alerting].
+func TestPrepareGrafanaDoesNotDecideChildSectionsOfAlerting(t *testing.T) {
+	t.Parallel()
+	for name, raw := range map[string]string{
+		"child turns it on":    "[alerting]\nenabled = false\n[alerting.x]\nenabled = true\n",
+		"child alone":          "[alerting.x]\nenabled = true\n",
+		"child turns it off":   "[alerting]\nenabled = true\n[alerting.x]\nenabled = false\n",
+		"child before parent":  "[alerting.x]\nenabled = true\n[alerting]\nenabled = false\n",
+		"deeper child":         "[alerting]\nenabled = false\n[alerting.a.b]\nenabled = true\n",
+		"nothing behind":       "[alerting]\nenabled = false\n[alerting.]\nenabled = true\n",
+		"child without a key":  "[alerting]\nenabled = false\n[alerting.x]\n",
+		"other letter case":    "[alerting]\nenabled = false\n[Alerting.x]\nenabled = true\n",
+		"upper case child":     "[ALERTING.X]\nenabled = true\n",
+		"child with other key": "[alerting]\nenabled = false\n[alerting.x]\nurl = a\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			prepareGrafanaINI(t, raw, nil)
+		})
+	}
+}
+
+func TestPrepareGrafanaStillDecidesUnifiedAlertingSections(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		raw  string
+		want bool
+	}{
+		"child, on":    {"[alerting]\nenabled = true\n[unified_alerting.screenshots]\nenabled = false\n", true},
+		"child, off":   {"[alerting]\nenabled = false\n[unified_alerting.screenshots]\nenabled = true\n", false},
+		"child alone":  {"[unified_alerting.screenshots]\nenabled = true\n", false},
+		"parent alone": {"[unified_alerting]\nenabled = true\n", false},
+		"other prefix": {"[alerting_x]\nenabled = true\n", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			prepareGrafanaINI(t, tc.raw, boolPointer(tc.want))
+		})
+	}
+}
+
 // These four texts were read differently by this check.
 func TestPrepareGrafanaReadsReportedFormsAsGrafanaDoes(t *testing.T) {
 	t.Parallel()
