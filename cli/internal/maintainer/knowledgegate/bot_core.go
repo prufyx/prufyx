@@ -16,10 +16,14 @@ import (
 // approval is admitted only when every one of them answers. A missing or
 // unreadable answer refuses.
 const (
-	// MaxBotCoreChangesInWindow is the cap of core gate changes a bot approval
-	// admits. The window is BotDayWindow plus BotApprovalMaxAge, so this is two
-	// core changes per four days, and every gatePaths ledger entry counts, data
-	// ones included (the entry does not say which it was).
+	// MaxBotCoreChangesInWindow refuses a bot approval of a core gate file when
+	// the base ledger holds this many gatePaths entries decided within
+	// BotDayWindow plus BotApprovalMaxAge (four days); every gatePaths entry
+	// counts, data ones included (the entry does not say which it was). The
+	// count goes by decidedAt, which may be up to BotApprovalMaxAge (three days)
+	// in the past at admission, so an entry can leave the count one day after it
+	// was admitted: this is not a limit of two per four days. The weekly cap of
+	// 10 gatePaths approvals (botCaps) holds besides.
 	MaxBotCoreChangesInWindow = 2
 
 	botCoreEventName = "pull_request_target"
