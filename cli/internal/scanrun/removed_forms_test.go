@@ -60,6 +60,11 @@ func TestLinesTakenOutStayComments(t *testing.T) {
 		file := "#kubelet-arg:\n#  - old=true\nkubelet-arg:\n  - logtostderr=true\n"
 		wantBlock(t, turnScan(t, map[string]string{"k3s/config.yaml": file}, "1.25.16", "1.26.15", "k3s"), "flag.kubelet.logtostderr")
 	})
+	t.Run("a banner", func(t *testing.T) {
+		t.Parallel()
+		file := "#=====\n# the node\n#=====\nkubelet-arg:\n  - logtostderr=true\n"
+		wantBlock(t, turnScan(t, map[string]string{"k3s/config.yaml": file}, "1.25.16", "1.26.15", "k3s"), "flag.kubelet.logtostderr")
+	})
 	t.Run("an item of a list", func(t *testing.T) {
 		t.Parallel()
 		pod := layoutServerHead + "    #- --insecure-port=0\n    args: [\"--insecure-port=8080\"]\n"
