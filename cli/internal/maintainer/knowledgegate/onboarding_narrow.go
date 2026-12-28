@@ -15,6 +15,7 @@ import (
 
 	"github.com/prufyx/prufyx/cli/internal/customresources"
 	"github.com/prufyx/prufyx/cli/internal/extract"
+	"github.com/prufyx/prufyx/cli/internal/extract/crdversions"
 )
 
 // The narrow bot tier: what a bot-signed onboarding batch may add beyond the
@@ -36,12 +37,24 @@ const (
 // row of the base stays as it is and the reserved list does not change; a new
 // row lists no kinds, no group another row or record holds and no group of a
 // reserved namespace, and the label before the last one of each of its groups
-// is the GitHub owner of the repository of its target.
+// is the GitHub owner of the repository of its target. A project the base
+// guard.json shows as removed is not added again, and the new target carries no
+// generation, maxBefore or literalKustomization.
 func botRowProblems(base, head onboardingSide) []string {
 	var problems []string
 	fail := func(format string, args ...any) { problems = append(problems, logSafe(fmt.Sprintf(format, args...))) }
 	if (len(base.reserved) != 0 || len(head.reserved) != 0) && !reflect.DeepEqual(base.reserved, head.reserved) {
 		fail("bot tier: the reserved group list changes")
+	}
+	removed := map[string]bool{}
+	if base.guard == nil {
+		fail("bot tier: the removals list of the base cannot be read")
+	} else {
+		for _, r := range base.guard.Removals {
+			if r.Kind == "project" {
+				removed[r.Project] = true
+			}
+		}
 	}
 	held := map[string]bool{}
 	for _, r := range base.reserved {
@@ -56,8 +69,9 @@ func botRowProblems(base, head onboardingSide) []string {
 			fail("bot tier: the change changes or removes the row of %s; only new rows are admitted", row.Slug)
 		}
 	}
-	owners := map[string]string{}
+	owners, targets := map[string]string{}, map[string]crdversions.Target{}
 	for _, t := range head.loaded {
+		targets[t.Project] = t
 		if repo, err := extract.ParseRepo(t.Repo); err == nil {
 			owners[t.Project], _ = repo.OwnerName()
 		}
@@ -71,6 +85,22 @@ func botRowProblems(base, head onboardingSide) []string {
 		// the landscape catalog (check, O4).
 		if row.Catalog != customresources.CatalogCNCF {
 			fail("bot tier: %s is not in the cncf catalog; only CNCF landscape projects are admitted", row.Slug)
+		}
+		if removed[row.Slug] {
+			fail("bot tier: %s was removed before (guard.json); only an owner-signed batch may add it again", row.Slug)
+		}
+		target := targets[row.Slug]
+		for _, field := range []struct {
+			name string
+			set  bool
+		}{
+			{"generation", len(target.Generation) != 0},
+			{"maxBefore", target.MaxBefore != [2]int{}},
+			{"literalKustomization", target.LiteralKustomization != nil},
+		} {
+			if field.set {
+				fail("bot tier: the new target of %s sets %s; it needs an owner-signed batch", row.Slug, field.name)
+			}
 		}
 		owner := owners[row.Slug]
 		for _, g := range row.Groups {
