@@ -91,10 +91,19 @@ func writeFakes(t *testing.T, dir string, fakes map[string]string) {
 	}
 }
 
-// racePlan runs the race plan script of the given workflow text for one event
-// and returns the selected packages, sorted. The fake git reports a workflow
-// change, which selects every package.
-func racePlan(t *testing.T, text, event, mergeBase string) []string {
+// raceMatrixEntry is one entry of the matrix the race plan step writes.
+type raceMatrixEntry struct {
+	Package        string `json:"package"`
+	TimeoutMinutes int    `json:"timeout_minutes"`
+	GoTimeout      string `json:"go_timeout"`
+	Shard          int    `json:"shard"`
+	Shards         int    `json:"shards"`
+}
+
+// racePlanMatrix runs the race plan script of the given workflow text for one
+// event and returns its matrix. The fake git reports a workflow change, which
+// selects every package.
+func racePlanMatrix(t *testing.T, text, event, mergeBase string) []raceMatrixEntry {
 	t.Helper()
 	dir := t.TempDir()
 	writeFakes(t, dir, map[string]string{"git": "#!/bin/bash\necho .github/workflows/ci.yml\n", "go": "#!/bin/bash\nexit 9\n"})
@@ -109,21 +118,33 @@ func racePlan(t *testing.T, text, event, mergeBase string) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var matrix []struct {
-		Package string `json:"package"`
-	}
 	line, ok := strings.CutPrefix(strings.TrimSpace(string(raw)), "matrix=")
 	if !ok {
 		t.Fatalf("%s: no matrix output: %s", event, raw)
 	}
+	var matrix []raceMatrixEntry
 	if err := json.Unmarshal([]byte(line), &matrix); err != nil {
 		t.Fatal(err)
 	}
-	var got []string
-	for _, m := range matrix {
-		got = append(got, m.Package)
+	return matrix
+}
+
+// racePlan is racePlanMatrix with every package once, sorted: a package the
+// plan spreads over shards has one entry per shard, and the selection is about
+// packages.
+func racePlan(t *testing.T, text, event, mergeBase string) []string {
+	t.Helper()
+	var names []string
+	for _, m := range racePlanMatrix(t, text, event, mergeBase) {
+		names = append(names, m.Package)
 	}
-	sort.Strings(got)
+	sort.Strings(names)
+	var got []string
+	for _, name := range names {
+		if len(got) == 0 || got[len(got)-1] != name {
+			got = append(got, name)
+		}
+	}
 	return got
 }
 
@@ -173,6 +194,139 @@ func TestCINightlyOnlyRacePackages(t *testing.T) {
 		}
 		if len(ciRaceSelectionProblems(t, mutated)) == 0 {
 			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+// The packages the race plan spreads over shards, and the budget of every
+// raced package, as they were before the shards.
+
+// raceShards is one package the race plan spreads over shards.
+type raceShards struct {
+	path   string
+	shards int
+}
+
+var ciRaceShards = []raceShards{
+	{"./internal/cncfcheck/", 4},
+	{"./internal/communityapp/", 2},
+	{"./internal/knowledge/", 2},
+	{"./internal/scanrun/", 2},
+}
+
+// raceBudget is the budget of one raced package: the minutes of the job and
+// the go test timeout.
+type raceBudget struct {
+	path      string
+	minutes   int
+	goTimeout string
+}
+
+var ciRaceBudgets = []raceBudget{
+	{"./internal/cncfcheck/", 80, "70m"},
+	{"./internal/communityapp/", 90, "85m"},
+	{"./internal/constraintengine/", 50, "40m"},
+	{"./internal/knowledge/", 80, "70m"},
+	{"./internal/knowledgeauto/", 50, "40m"},
+	{"./internal/maintainer/rulecheck/", 50, "40m"},
+	{"./internal/scanreport/", 50, "40m"},
+	{"./internal/scanrun/", 80, "70m"},
+}
+
+func raceShardsOf(path string) (int, bool) {
+	for _, s := range ciRaceShards {
+		if s.path == path {
+			return s.shards, true
+		}
+	}
+	return 0, false
+}
+
+func raceBudgetOf(path string) (raceBudget, bool) {
+	for _, b := range ciRaceBudgets {
+		if b.path == path {
+			return b, true
+		}
+	}
+	return raceBudget{}, false
+}
+
+// ciRaceShardProblems returns every way the race plan leaves a test without a
+// job or changes the budget of a package. The schedule event selects every
+// package: a package of the shard list gets exactly one entry per shard with
+// the budget it had, every other package one entry without a shard and with
+// its budget.
+func ciRaceShardProblems(t *testing.T, text string) []string {
+	t.Helper()
+	var problems []string
+	seen := map[string]map[int]bool{}
+	for _, e := range racePlanMatrix(t, text, "schedule", "") {
+		if seen[e.Package] == nil {
+			seen[e.Package] = map[int]bool{}
+		}
+		seen[e.Package][e.Shard] = true
+		if shards, ok := raceShardsOf(e.Package); ok {
+			if e.Shards != shards || e.Shard < 1 || e.Shard > shards {
+				problems = append(problems, fmt.Sprintf("%s: shard %d of %d, want 1..%d", e.Package, e.Shard, e.Shards, shards))
+			}
+		} else if e.Shard != 0 || e.Shards != 0 {
+			problems = append(problems, fmt.Sprintf("%s: shard %d of %d, want one entry without a shard", e.Package, e.Shard, e.Shards))
+		}
+		if want, ok := raceBudgetOf(e.Package); ok {
+			if e.TimeoutMinutes != want.minutes || e.GoTimeout != want.goTimeout {
+				problems = append(problems, fmt.Sprintf("%s: %d minutes and %s, want %d and %s", e.Package, e.TimeoutMinutes, e.GoTimeout, want.minutes, want.goTimeout))
+			}
+		} else {
+			problems = append(problems, e.Package+" has no known budget")
+		}
+	}
+	for _, s := range ciRaceShards {
+		if got := seen[s.path]; len(got) != s.shards {
+			problems = append(problems, fmt.Sprintf("%s: %d entries, want %d", s.path, len(got), s.shards))
+		} else {
+			for i := 1; i <= s.shards; i++ {
+				if !got[i] {
+					problems = append(problems, fmt.Sprintf("%s: no entry for shard %d", s.path, i))
+				}
+			}
+		}
+	}
+	for _, b := range ciRaceBudgets {
+		if _, sharded := raceShardsOf(b.path); sharded {
+			continue
+		}
+		if got := seen[b.path]; len(got) != 1 || !got[0] {
+			problems = append(problems, fmt.Sprintf("%s: %d entries, want one without a shard", b.path, len(got)))
+		}
+	}
+	return problems
+}
+
+// TestCIRaceShardsAreComplete: the race plan gives the packages too slow under
+// -race for one job one entry per shard (by the shard script every test of the
+// package is in exactly one shard), each with the budget the package had;
+// every other package keeps one entry and its budget. Nothing is raised.
+func TestCIRaceShardsAreComplete(t *testing.T) {
+	text := readCI(t)
+	for _, p := range ciRaceShardProblems(t, text) {
+		t.Error(p)
+	}
+	broken := []struct{ name, text string }{
+		{"cncfcheck in one shard", strings.Replace(text, "./internal/cncfcheck/) echo 4 ;;", "./internal/cncfcheck/) echo 1 ;;", 1)},
+		{"a package in three shards", strings.Replace(text, "scanrun/) echo 2 ;;", "scanrun/) echo 3 ;;", 1)},
+		{"a short package sharded", strings.Replace(text, "*) echo 1 ;;", "./internal/scanreport/) echo 2 ;;\n              *) echo 1 ;;", 1)},
+		{"the last shard dropped", strings.Replace(text, "range(1; $n + 1)", "range(1; $n)", 1)},
+		{"a sharded budget changed", strings.Replace(text, `go_timeout="70m"`, `go_timeout="60m"`, 1)},
+		{"a short budget changed", strings.Replace(text, `go_timeout="40m"`, `go_timeout="30m"`, 1)},
+		{"the minutes of a package lowered", strings.Replace(text, "minutes=90", "minutes=80", 1)},
+	}
+	for _, b := range broken {
+		if b.text == text {
+			t.Errorf("%s: the mutation changed nothing", b.name)
+			continue
+		}
+		if len(ciRaceShardProblems(t, b.text)) == 0 {
+			t.Errorf("%s: accepted", b.name)
 		}
 	}
 }

@@ -20,14 +20,14 @@ batch_root="$(mktemp -d)"
 cp examples/batch/kyverno.json examples/batch/loki.json "$batch_root/"
 chmod 600 "$batch_root/kyverno.json" "$batch_root/loki.json"
 prufyx check batch --plan examples/batch/embedded-mixed-plan.json \
-  --root "$batch_root" --now 2026-12-25T00:00:00Z --format human
+  --root "$batch_root" --now 2026-12-29T00:00:00Z --format human
 ```
 
 Run in the folder of the example files (`cli`), it prints and exits `11`:
 
 ```
 batch check: UNKNOWN_CLAIM
-evaluated at: 2026-12-25T00:00:00Z
+evaluated at: 2026-12-29T00:00:00Z
 knowledge: embedded_only
 item-001: UNKNOWN (UNKNOWN_CLAIM; RULE_EVIDENCE_WITHDRAWN; knowledge embedded)
 item-002: PASS (PASS; SCOPED_CLAIMS_PASS; knowledge embedded)

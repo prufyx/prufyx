@@ -1,15 +1,15 @@
 {
   "schema": "prufyx.io/knowledge-approval/v2",
   "record": {
-    "baseDigest": "absent",
-    "candidateDigest": "sha256:6b8d33bcb1a751ba90c968dadd5540bff69ce6c4cff0396edfd6a9cbc18afeaa",
-    "candidateId": "pr-348",
-    "decidedAt": "2026-10-31T14:16:53Z",
+    "baseDigest": "sha256:6b8d33bcb1a751ba90c968dadd5540bff69ce6c4cff0396edfd6a9cbc18afeaa",
+    "candidateDigest": "sha256:a76c9f27c209560be4b95a552702d28c2b260838ccde93f7f7649d0da8f3fe54",
+    "candidateId": "pr-1127",
+    "decidedAt": "2026-12-28T17:51:06Z",
     "decision": "approve",
     "identity": "airstand",
     "pack": "cncf",
     "ruleId": "falco.relnotes.config-key-removed.outputs-rate.0-37"
   },
   "keyId": "sha256:a800a216a7a5ca9564d833eff2f59c71965e0d0772745e6e841f639600ba345e",
-  "signature": "5V0NuyblkbKWDtFJ0AJfthxQr1TTAvBE8hbwxIbykcydhQjCGfShdhDu8xx61NnzVq3hc8cw+65XNjtCqVdHBQ=="
+  "signature": "/2IsgF9iUZc7DQsS5Eer5LzZMQ3Y7OXcm4Uh57hxYyeJfJjvaDztrYDdKddJdLwHoaw1dS4cv2BD/7JMi02QDQ=="
 }

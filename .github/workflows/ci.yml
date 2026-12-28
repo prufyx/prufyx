@@ -598,24 +598,47 @@ jobs:
               selected="${kept}"
               ;;
           esac
+          # Packages too slow under -race for one job are spread over shards
+          # in the race job, as knowledgegate is in race-knowledgegate: the
+          # plan gives them one entry per shard, each with the budget of its
+          # package (TestCIRaceShardsAreComplete). A package with one shard
+          # gets one entry without shard, and the race job runs it as before.
+          shards_of() {
+            case "$1" in
+              ./internal/knowledge/ | ./internal/communityapp/ | ./internal/scanrun/) echo 2 ;;
+              ./internal/cncfcheck/) echo 4 ;;
+              *) echo 1 ;;
+            esac
+          }
           matrix=$(for pkg in ${selected}; do
             # communityapp has the slowest end-to-end tests (one runs ~12 min under -race
             # on an idle 10-core host); it gets the same budget as the nightly package.
             if [ "${pkg}" = "./internal/communityapp/" ]; then
-              jq -cn --arg p "${pkg}" '{package: $p, timeout_minutes: 90, go_timeout: "85m"}'
+              minutes=90
+              go_timeout="85m"
             elif [ "${pkg}" = "./internal/knowledge/" ] || [ "${pkg}" = "./internal/scanrun/" ] || [ "${pkg}" = "./internal/cncfcheck/" ]; then
               # passing runs take 28-40 min, too close to the default 40m; scanrun
               # and cncfcheck timed out at 40m under load.
-              jq -cn --arg p "${pkg}" '{package: $p, timeout_minutes: 80, go_timeout: "70m"}'
+              minutes=80
+              go_timeout="70m"
             else
-              jq -cn --arg p "${pkg}" '{package: $p, timeout_minutes: 50, go_timeout: "40m"}'
+              minutes=50
+              go_timeout="40m"
             fi
+            # jq takes every argument as one JSON text: a number (--argjson) or a
+            # string (--arg); the expression builds the entry and one entry per
+            # shard only when the package has more than one.
+            jq -cn --arg p "${pkg}" --argjson m "${minutes}" --arg t "${go_timeout}" --argjson n "$(shards_of "${pkg}")" '
+              if $n > 1 then range(1; $n + 1) | {package: $p, timeout_minutes: $m, go_timeout: $t, shard: ., shards: $n}
+              else {package: $p, timeout_minutes: $m, go_timeout: $t} end'
           done | jq -cs '.')
           echo "race matrix: ${matrix}"
           echo "matrix=${matrix}" >> "${GITHUB_OUTPUT:-/dev/stdout}"
 
   race:
-    name: Race detector (${{ matrix.package }})
+    # The name tells the package and, for a package the plan gives shards to,
+    # the shard, as race-knowledgegate does.
+    name: Race detector (${{ matrix.package }}${{ matrix.shard && format(' {0}/{1}', matrix.shard, matrix.shards) || '' }})
     needs: race-plan
     if: needs.race-plan.outputs.matrix != '[]'
     runs-on: ubuntu-24.04
@@ -644,10 +667,19 @@ jobs:
           CGO_ENABLED: "1"
           RACE_PACKAGE: ${{ matrix.package }}
           RACE_TIMEOUT: ${{ matrix.go_timeout }}
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ matrix.shards }}
         # Published binaries stay CGO_ENABLED=0; only this job needs cgo for -race.
         # knowledgegate is raced by the race-knowledgegate job below (nightly
-        # and manual runs only).
-        run: go test -race -timeout "${RACE_TIMEOUT}" "${RACE_PACKAGE}"
+        # and manual runs only). An entry with a shard runs scripts/ci-test-shard.sh
+        # (every test of the package in exactly one shard); an entry without one
+        # runs the whole package as before.
+        run: |
+          if [ -n "${SHARD}" ]; then
+            ../scripts/ci-test-shard.sh "${SHARD}" "${SHARDS}" "${RACE_PACKAGE}" -- -race -timeout "${RACE_TIMEOUT}"
+          else
+            go test -race -timeout "${RACE_TIMEOUT}" "${RACE_PACKAGE}"
+          fi
 
   race-knowledgegate:
     # knowledgegate is too slow under -race for one job and for every commit,

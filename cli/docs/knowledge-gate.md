@@ -1557,9 +1557,12 @@ to one only when all of this holds; anything missing or unreadable refuses:
   digest, and the unsigned head commit;
 - the head commit has exactly that commit as its one parent and adds only the
   approval and its ledger entry;
-- at most two core changes per four days: the window is a day plus the three-day
-  age bound of a bot approval, and every `gatePaths` ledger entry counts in it,
-  data ones included;
+- the base ledger holds fewer than two `gatePaths` entries decided within the
+  last four days (a day plus the three-day age bound of a bot approval), data
+  ones included. The count goes by the approval's `decidedAt`, which may be up to
+  three days old at admission, so such an entry can leave the count one day after
+  it was admitted: this is not a limit of two changes per four days. The weekly
+  cap of 10 `gatePaths` approvals holds besides;
 - the change holds no trust material;
 - on the unsigned head, `Build, vet, test`, `Secret scan (gitleaks)` and
   `Merge policy` succeeded in their own Actions jobs and workflows, and the gate

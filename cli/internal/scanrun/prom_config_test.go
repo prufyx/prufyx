@@ -11,7 +11,8 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/scanreport"
 )
 
-const promTestNow = "2026-12-23T00:00:00Z"
+// promTestNow is later than the newest review of the rules these tests read.
+const promTestNow = "2026-12-28T00:00:00Z"
 
 const (
 	promOldJob = "scrape_configs:\n- job_name: a\n  scrape_classic_histograms: true\n"

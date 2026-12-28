@@ -2,8 +2,8 @@
   "schema": "prufyx.io/cncf-corpus-attestation/v1alpha1",
   "attestation": "COMPLETE_REVIEWED_RULES_FOR_LISTED_COMPONENTS",
   "revision": "cncf-2026-09-13.8",
-  "packDigest": "sha256:6a5893cd97de128a03f01ee6eaaf7f3cf84adb57de5099ea69341953f3a2ae23",
-  "ruleSetDigest": "sha256:60b8bf66d4a8c3e28b65340ab2031a76b87f05de7b417684a966c2aa333a9d31",
+  "packDigest": "sha256:e559ac338f32aa8d3525d401c255c5c9f14d802411f040cd3a2aa981b7fa665a",
+  "ruleSetDigest": "sha256:08a47f0a1c0de157a400147eeaa36291986a05f4dea6dfe9a75521a33ad16ba9",
   "ruleCount": 280,
   "components": [
     "pkg:generic/cni-configuration-spec",

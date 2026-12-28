@@ -21,8 +21,10 @@ import (
 // `kinds`), under caps counted from the base tree, a gate-side pause per kind,
 // and a ledger entry for every approval. The knowledge gate, not the signer,
 // is the boundary: the signer's own checks raise the cost of a mistake, never
-// of a forgery. Everything in this file is a core gate file (owner-signed
-// gatePaths only); no bot key may ever sign a change to it.
+// of a forgery. Everything in this file is a core gate file. Its change needs a
+// gatePaths approval: from an owner, or, only while the repository variable
+// KNOWLEDGE_BOT_CORE is "on", from the approval bot under the controls of
+// bot_core.go. So a bot approval can change this file.
 //
 // Nothing here is reachable until an owner-signed key file change registers an
 // approval-bot key, and the gate refuses every bot approval while the cap
@@ -268,10 +270,14 @@ var botCaps = map[string]botCap{
 	BotKindBatch:           {week: 2, change: 15},
 }
 
-// Gate files a bot key may approve under kind gatePaths: data only, exact
-// files, no directory prefix. Every Go file in the import closure of the gate
-// binary, every workflow, script, module file and this package are core and
-// owner-signed only: a bot-signed Go file would be part of the next gate.
+// Gate files a bot key may approve under kind gatePaths with no further
+// control than the caps and the ledger: data only, exact files, no directory
+// prefix. Every other gate file is core. A bot approval of a core file is
+// refused unless the repository variable KNOWLEDGE_BOT_CORE is "on"; then
+// botCoreAdmission (bot_core.go) can admit it, the gate's build closure, the
+// signer and this package included, so a bot-signed Go file can be part of the
+// next gate. Changes under .github/ or scripts/, trust material and attesting
+// targets are never admitted with a bot signature.
 // TestBotGatePathsAllowListIsDataOnly pins this list.
 //
 // The authority file is on the list under a row rule: a bot approval covers it

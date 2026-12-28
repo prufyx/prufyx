@@ -1,15 +1,15 @@
 {
   "schema": "prufyx.io/knowledge-approval/v2",
   "record": {
-    "baseDigest": "absent",
-    "candidateDigest": "sha256:c3f9283bfdd316ec623aa3f734f21eb751d890052b6a9e8f0d5ad60d229c6b90",
-    "candidateId": "pr-1113",
-    "decidedAt": "2026-12-28T13:02:14Z",
+    "baseDigest": "sha256:c3f9283bfdd316ec623aa3f734f21eb751d890052b6a9e8f0d5ad60d229c6b90",
+    "candidateDigest": "sha256:a909a80827659e8b2b8f1f0031eb75ec7837debe77bba74d10f25b14c44fc370",
+    "candidateId": "pr-1127",
+    "decidedAt": "2026-12-28T17:51:44Z",
     "decision": "approve",
     "identity": "airstand",
     "pack": "cncf",
     "ruleId": "thanos.receive-store-flags-target-argv.0-41-0-to-0-42-1"
   },
   "keyId": "sha256:a800a216a7a5ca9564d833eff2f59c71965e0d0772745e6e841f639600ba345e",
-  "signature": "YInv3a1gcwEFO8wDvlWFDM4PRSnr/lFMg2CjZcx9e2UoZgJPOsFN2yuxJR4EojHodZDzFEjlXlTIqYSy+9r0Cg=="
+  "signature": "18PEmf+Zp8ZeP/pXxvcUvdbPlNQuNi7gzHzpWUAc91ihg0K5sFT/CnYePBCJw6Ho3xY42CqYLknuoMMOCHa4BA=="
 }

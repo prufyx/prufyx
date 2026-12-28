@@ -37,7 +37,7 @@ var citeBytes = []byte("line one\nline two\n")
 type fakeUpstream struct {
 	kinds map[string]rulecheck.ObjectKind
 	files map[string][]byte
-	calls int
+	calls atomic.Int32
 	// unreachable lists commits GitHub serves that are not in the history;
 	// reachErr lists commits whose reachability lookup fails.
 	unreachable map[string]bool
@@ -45,7 +45,7 @@ type fakeUpstream struct {
 }
 
 func (f *fakeUpstream) RevisionReachable(_ context.Context, owner, repo, sha string) (bool, error) {
-	f.calls++
+	f.calls.Add(1)
 	if err := f.reachErr[sha]; err != nil {
 		return false, err
 	}
@@ -53,7 +53,7 @@ func (f *fakeUpstream) RevisionReachable(_ context.Context, owner, repo, sha str
 }
 
 func (f *fakeUpstream) ResolveRevision(_ context.Context, owner, repo, sha string) (rulecheck.ObjectKind, error) {
-	f.calls++
+	f.calls.Add(1)
 	if k, ok := f.kinds[owner+"/"+repo+"@"+sha]; ok {
 		return k, nil
 	}
@@ -61,7 +61,7 @@ func (f *fakeUpstream) ResolveRevision(_ context.Context, owner, repo, sha strin
 }
 
 func (f *fakeUpstream) FetchRawBlob(_ context.Context, rawURL string) ([]byte, error) {
-	f.calls++
+	f.calls.Add(1)
 	if b, ok := f.files[rawURL]; ok {
 		return b, nil
 	}
@@ -186,8 +186,8 @@ func TestGateCitationsOnlyForChangedRules(t *testing.T) {
 	rotten := &fakeUpstream{}
 	base, head := trees(t)
 	r := runGate(t, Options{Base: base, Head: head, Citations: rotten.verifier()})
-	if c := citationCheckOf(t, r); !c.OK || rotten.calls != 0 {
-		t.Fatalf("unchanged pack: %+v calls %d", c, rotten.calls)
+	if c := citationCheckOf(t, r); !c.OK || rotten.calls.Load() != 0 {
+		t.Fatalf("unchanged pack: %+v calls %d", c, rotten.calls.Load())
 	}
 	ids := readPack(t, base, cncfRulesPath).activeReviewed()
 	editPack(t, head, cncfRulesPath, func(p *packDoc) {
@@ -196,8 +196,8 @@ func TestGateCitationsOnlyForChangedRules(t *testing.T) {
 		ev["validUntil"] = shiftTime(t, ev["validUntil"], -24*time.Hour)
 	})
 	r = runGate(t, Options{Base: base, Head: head, Citations: rotten.verifier()})
-	if c := citationCheckOf(t, r); !c.OK || rotten.calls != 0 {
-		t.Fatalf("tightening change: %+v calls %d", c, rotten.calls)
+	if c := citationCheckOf(t, r); !c.OK || rotten.calls.Load() != 0 {
+		t.Fatalf("tightening change: %+v calls %d", c, rotten.calls.Load())
 	}
 	requirePass(t, r)
 }
