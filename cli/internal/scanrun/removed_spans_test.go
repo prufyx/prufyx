@@ -49,11 +49,15 @@ func TestOrdinaryFilesChangeNoAnswer(t *testing.T) {
 	} {
 		t.Run(name+"/clean", func(t *testing.T) {
 			t.Parallel()
-			extra := []string{"--fail-on", "blocked"}
-			without := turnScan(t, map[string]string{"other.yaml": otherObject}, "1.23.17", "1.24.0", "official_upstream", extra...)
-			with := turnScan(t, map[string]string{"other.yaml": otherObject, file[0]: file[1]}, "1.23.17", "1.24.0", "official_upstream", extra...)
-			if with.Exit != without.Exit {
-				t.Fatalf("exit %d with the file, %d without it\n%s", with.Exit, without.Exit, gapText(with.Report, ""))
+			request := Request{FailOn: FailOnBlocked}
+			exit := func(input map[string]string) (int, Result) {
+				result := turnScan(t, input, "1.23.17", "1.24.0", "official_upstream")
+				return request.ExitCode(result.Report, result.Exit), result
+			}
+			without, _ := exit(map[string]string{"other.yaml": otherObject})
+			with, result := exit(map[string]string{"other.yaml": otherObject, file[0]: file[1]})
+			if with != without {
+				t.Fatalf("exit %d with the file, %d without it\n%s", with, without, gapText(result.Report, ""))
 			}
 		})
 		t.Run(name+"/block", func(t *testing.T) {
