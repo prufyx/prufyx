@@ -38,8 +38,10 @@ type releasedClient struct{ version, commit string }
 
 // releasedClientsBelowThePin are the releases that no longer count as
 // supported: every publication names the oldest supported client as its
-// minimum, so these refuse it as too new. v0.1.0-beta.1 is the one release
-// that predates the listed family.
+// minimum, so these refuse the package, as too new, or before the minimum
+// (exit 3) when the table of the release lacks a project of the community
+// the package holds. v0.1.0-beta.1 is the one release that predates the
+// listed family.
 var releasedClientsBelowThePin = []releasedClient{
 	{"v0.1.0-beta.1", "6703b7bf4ae53d16a608bf737a1b55c2d5eaf76a"},
 	{"v0.1.0-beta.2", "aba49d835a1c25c10a42befd9ec38a033de415b7"},
@@ -241,6 +243,35 @@ func releasedClientSource(t *testing.T, c releasedClient) string {
 	return dest
 }
 
+// communityTableOfTree reads the table of custom resources of a source tree
+// (the directory that holds cli/, as releasedClientSource returns) and
+// returns, for every slug the table holds, whether it holds it as a project
+// of the community. A slug it does not hold reads false. The gate of a
+// released client on the keys of the targets role admits the community path
+// of a project only when its own table does, so this is what decides whether
+// the client reads a package or refuses it before the minimum.
+func communityTableOfTree(t *testing.T, src string) map[string]bool {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(src, "cli", "internal", "customresources", "table.json"))
+	if err != nil {
+		t.Fatalf("%s holds no custom-resource table: %v", src, err)
+	}
+	var table struct {
+		Projects []struct {
+			Slug    string `json:"slug"`
+			Catalog string `json:"catalog"`
+		} `json:"projects"`
+	}
+	if err := json.Unmarshal(raw, &table); err != nil {
+		t.Fatal(err)
+	}
+	held := map[string]bool{}
+	for _, p := range table.Projects {
+		held[p.Slug] = p.Catalog == cncfcheck.CatalogCommunity
+	}
+	return held
+}
+
 // builtClient is a released client with the package its own release code signs
 // (the control: a package that client accepts, so that its refusal of another
 // package is caused by that package and not by the harness).
@@ -359,9 +390,12 @@ func asPublication(t *testing.T, version string) func(cncfcheck.ExternalTarget) 
 //     turns the publication away would stop the feed for every supported
 //     client);
 //   - a client of this tree at the pin version reads it too;
-//   - every release below the pin (v0.1.0-beta.1 and v0.1.0-beta.2) refuses it
-//     as too new: exit 15 with "upgrade prufyx to >= <pin>", never an
-//     integrity failure (exit 3);
+//   - every release below the pin (v0.1.0-beta.1 and v0.1.0-beta.2) refuses
+//     it, never with exit 0. The package carries the project of every rule of
+//     the pack: when the table of a release holds every project of the
+//     community the package holds, it refuses it as too new, exit 15 with
+//     "upgrade prufyx to >= <pin>"; when its table lacks one, it refuses it
+//     before the minimum, exit 3, and the test logs the names;
 //   - the control, the package a client's own release code signs, is accepted
 //     by that client (exit 0 with VERIFIED), so the refusals above are caused by
 //     the content of the package and not by the root, the keys, the revision
@@ -410,6 +444,20 @@ func TestOldestClientRefusesListedFamilyTooNew(t *testing.T) {
 		t.Fatal(err)
 	}
 	familyTar := filepath.Join(o.OutputDir, "cncf-projects-"+o.Revision+".tar")
+	// The projects of the community the family package holds, read from its
+	// signed index (the keys of its targets under the community prefix): a
+	// released client refuses the package before the check of the minimum when
+	// its own table lacks one of them.
+	familyIndex, err := cncfcheck.ParseExternalIndex(writtenIndex(t, o))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var familyCommunity []string
+	for _, entry := range familyIndex.Entries() {
+		if entry.Catalog == cncfcheck.CatalogCommunity {
+			familyCommunity = append(familyCommunity, entry.Project)
+		}
+	}
 
 	t.Run("the pinned client accepts the publication", func(t *testing.T) {
 		pinned := buildReleasedClient(t, src, pinVersion, now, o)
@@ -439,10 +487,39 @@ func TestOldestClientRefusesListedFamilyTooNew(t *testing.T) {
 		released := released
 		t.Run("the release below the pin refuses it: "+released.version, func(t *testing.T) {
 			tree := releasedClientSource(t, released)
+			// The projects of the community the package holds that the table of
+			// this release does not hold: its gate on the keys of the targets
+			// role fails the package as an integrity failure before the check
+			// of the minimum, which stands after every target is downloaded.
+			held := communityTableOfTree(t, tree)
+			var lacks []string
+			for _, project := range familyCommunity {
+				if !held[project] {
+					lacks = append(lacks, project)
+				}
+			}
 			old := buildReleasedClient(t, tree, released.version, now, o)
 			got := runVerify(t, old.client, familyTar, o, o.Revision)
 			t.Logf("%s, family package naming %s: exit %d stderr=%q", released.version, pinVersion, got.code, strings.TrimSpace(got.stderr))
-			if got.code != 15 || !strings.Contains(got.stderr, "too new") || !strings.Contains(got.stderr, "upgrade prufyx to >= "+pinVersion) {
+			if len(lacks) > 0 {
+				t.Logf("%s: the family package holds %v, projects of the community its own table does not hold as such: such a package is refused before the minimum", released.version, lacks)
+				// Exit 3 is the refusal before the minimum: it names no minimum.
+				// Exit 15 must be the refusal as too new, with the minimum named:
+				// any other exit 15 (the capability mismatch, another unsupported
+				// reason) is not it. Exit 0 is a fault of the client: it read a
+				// project its own table does not hold as such.
+				if got.code == 0 {
+					t.Fatalf("%s ACCEPTED the family package although its own table lacks %v: exit 0 is a fault of the client, want a refusal; stdout=%q stderr=%q", released.version, lacks, got.stdout, got.stderr)
+				}
+				if got.code == 3 && strings.Contains(got.stderr, "upgrade prufyx to >=") {
+					t.Fatalf("%s on the family package exited 3 and names a minimum: the refusal before the minimum names none; stderr=%q", released.version, got.stderr)
+				}
+				tooNew := got.code == 15 && strings.Contains(got.stderr, "too new") &&
+					strings.Contains(got.stderr, "upgrade prufyx to >= "+pinVersion)
+				if got.code != 3 && !tooNew {
+					t.Fatalf("%s on the family package, which holds %v that its table lacks: exit %d, want 3 (refused before the minimum, no minimum named) or 15 with too new and the minimum %s; stdout=%q stderr=%q", released.version, lacks, got.code, pinVersion, got.stdout, got.stderr)
+				}
+			} else if got.code != 15 || !strings.Contains(got.stderr, "too new") || !strings.Contains(got.stderr, "upgrade prufyx to >= "+pinVersion) {
 				t.Fatalf("%s on the family package: exit %d, want 15 with too new and the minimum %s; stdout=%q stderr=%q", released.version, got.code, pinVersion, got.stdout, got.stderr)
 			}
 			got = runVerify(t, old.client, old.controlTar, o, o.Revision)
