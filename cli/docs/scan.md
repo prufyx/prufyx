@@ -680,8 +680,9 @@ repeat lines when a renderer runs: an action, a block or a section of an
 engine of templates (Go and Helm, Mustache, Handlebars, Jinja, ERB, a
 directive of Terraform). A shell variable or length, `$VAR`, `${VAR}` or
 `${#VAR}`, and a format string such as `%{http_code}` are no marks: they fill
-in a value and cannot switch lines on or off; where one stands as the value of
-a key the scan reads, the gap that names the key applies. In a manifest or a
+in a value and cannot switch lines on or off (in a comment, after a space, as
+in `# $VAR`; written directly after `#` it is a mark by its form); where one
+stands as the value of a key the scan reads, the gap that names the key applies. In a manifest or a
 node file a comment is also a mark by its form: the sign directly after `#` is
 not a space, a tab, the end of the line, a letter, a digit, `#`, `-`, `!` or a
 quote (as in `#@` of ytt), or it is `#if`, `#elseif`, `#else`, `#end`,
@@ -963,7 +964,8 @@ symlink, a special file, a file with `.yaml` or `.yml` inside another name, a
 file whose name ends in `.j2`, `.jinja`, `.jinja2`, `.tmpl`, `.tpl`, `.gotmpl`,
 `.tftpl`, `.erb`, `.ctmpl`, `.envsubst`, `.mustache`, `.template`, `.hbs`,
 `.liquid` or `.njk`, a file with `{{`, `}}`, `{%`, `%}`, `<%` or `%>` after a
-`#` on a line (a shell variable in a comment is no mark), a file with `{%`,
+`#` on a line (a shell variable after a space in a comment is no mark), a file
+with a comment that is a mark by its form (see above), a file with `{%`,
 `<%`, a `%{` directive of Terraform (`if`, `else`, `endif`, `for`, `endfor`),
 `{#` not after a `$`, `#}`, a Go template comment (`{{/*`), a Mustache section tag
 (`{{#`, `{{^`, `{{/`), a Mustache or Handlebars comment (`{{!`), any of these
