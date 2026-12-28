@@ -372,10 +372,11 @@ func marshalInputSides(component, from, to string, currentFacts, proposedFacts [
 // Grafana reads the file with gopkg.in/ini.v1 and its default options. Where
 // that reading differs from the line by line one here, or where that library
 // refuses the file, the file is unsupported: a header with spaces inside names
-// another section, a line that ends in a backslash and a value that begins with
-// """ or a backtick swallow the lines that follow, quotes and ":" change which
-// key a line sets, and an empty section name, an empty key name or a line that
-// sets no key stops the load.
+// another section, a child section of alerting can set a key of [alerting], a
+// line that ends in a backslash and a value that begins with """ or a backtick
+// swallow the lines that follow, quotes and ":" change which key a line sets,
+// and an empty section name, an empty key name or a line that sets no key stops
+// the load.
 func grafanaLegacyAlerting(raw []byte) (found, supported bool, err error) {
 	// The library skips one byte order mark at the start.
 	scanner := bufio.NewScanner(bytes.NewReader(bytes.TrimPrefix(raw, []byte("\ufeff"))))
@@ -401,6 +402,11 @@ func grafanaLegacyAlerting(raw []byte) (found, supported bool, err error) {
 				return false, false, nil
 			}
 			if strings.EqualFold(section, "alerting") && section != "alerting" {
+				return false, false, nil
+			}
+			// A key that a child section lacks is the key of its parent, so
+			// what stands under [alerting.x] can change [alerting].
+			if strings.HasPrefix(strings.ToLower(section), "alerting.") {
 				return false, false, nil
 			}
 			if section == "alerting" {
