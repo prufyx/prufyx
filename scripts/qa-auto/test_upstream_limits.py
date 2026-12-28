@@ -305,6 +305,15 @@ class Probes(unittest.TestCase):
                 self.assertTrue(out and all(c["error"] for c in out))
                 self.assertEqual(self.docs, [])
 
+    def test_a_project_name_that_is_no_slug_is_an_error_and_is_not_probed(self):
+        for name in ("../../etcd", "/etcd", "..", ".etcd", "et/cd", "Etcd", "etcd\n", "", None, 7):
+            entry = dict(rule("3.5.31", "3.6.0"), project=name)
+            with self.subTest(name=name):
+                out = self.run_cases([entry], code=0)
+                self.assertEqual([(c["key"], c["error"], c["wrongpass"]) for c in out],
+                                 [("limit|etcd|unreadable|%s|entry-0" % sf.RULES, True, False)])
+                self.assertEqual(self.docs, [])
+
     def test_no_clock_and_no_rules_are_errors(self):
         self.assertEqual([c["key"] for c in self.run_cases([rule("3.5.1", "3.6.0")], now="")], ["limit|no-clock"])
         with tempfile.TemporaryDirectory() as d:

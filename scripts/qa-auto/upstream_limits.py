@@ -320,9 +320,11 @@ def probes(data, project, rel, entries, attested_pairs, runner):
             if rule["subject"]["component"] != component or not can_pass(rule):
                 continue
             sf.coverage(rule)  # an unknown key or a chart subject cannot be probed
-            rules.setdefault(entry["project"], []).append(rule)
+            slug = entry["project"]  # it becomes part of a probe's file path
+            need(isinstance(slug, str) and sf.SLUG.fullmatch(slug), "bad project name: %r" % (slug,))
+            rules.setdefault(slug, []).append(rule)
             for pair in corners(rule):
-                pairs.setdefault(pair, set()).add(entry["project"])
+                pairs.setdefault(pair, set()).add(slug)
         except (ValueError, KeyError, TypeError, AttributeError) as e:
             out.append(error("%s|unreadable|%s|entry-%d" % (project["project"], rel, i), e))
     for (source, target), slugs in sorted(pairs.items()):
