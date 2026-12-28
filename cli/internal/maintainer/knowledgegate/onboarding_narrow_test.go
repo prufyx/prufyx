@@ -13,6 +13,7 @@ import (
 
 	"github.com/prufyx/prufyx/cli/internal/customresources"
 	"github.com/prufyx/prufyx/cli/internal/extract/crdversions"
+	"github.com/prufyx/prufyx/cli/internal/maintainer/targetguard"
 )
 
 func narrowRow(slug string, groups ...customresources.Group) customresources.Project {
@@ -79,6 +80,114 @@ func TestBotGateRefusesGroupSquat(t *testing.T) {
 	}
 	a.commitApproval(t)
 	requireFail(t, runGate(t, a.opts), "does not name the owner")
+}
+
+// A new target of a bot batch may not widen what the scan accepts or choose its
+// releases: generation, maxBefore and literalKustomization need the owner.
+func TestBotRowProblemsRefusesWideningTargets(t *testing.T) {
+	t.Parallel()
+	row := narrowRow("tempo", customresources.Group{Name: "tempo.grafana.com"})
+	for name, tc := range map[string]struct {
+		edit func(*crdversions.Target)
+		want string
+	}{
+		"generation": {func(tg *crdversions.Target) { tg.Generation = []crdversions.Generation{{}} }, "generation"},
+		"maxBefore":  {func(tg *crdversions.Target) { tg.MaxBefore = [2]int{2, 0} }, "maxBefore"},
+		"literalKustomization": {func(tg *crdversions.Target) {
+			tg.LiteralKustomization = &crdversions.LiteralKustomization{}
+		}, "literalKustomization"},
+	} {
+		target := crdversions.Target{Project: "tempo", Repo: "github.com/grafana/tempo"}
+		tc.edit(&target)
+		head := onboardingSide{projects: []customresources.Project{row}, loaded: []crdversions.Target{target}}
+		got := strings.Join(botRowProblems(onboardingSide{}, head), "; ")
+		if !strings.Contains(got, "bot tier: the new target of tempo sets "+tc.want) {
+			t.Errorf("%s: got %q", name, got)
+		}
+	}
+}
+
+// The release ceiling through the gate: the bot batch is refused, the owner's
+// batch is not.
+func TestBotGateRefusesReleaseCeiling(t *testing.T) {
+	t.Parallel()
+	ceiling := func(tg map[string]any) { tg["maxBefore"] = "2.0.0" }
+	t.Run("bot", func(t *testing.T) {
+		a, err := newAdmissionFixtureWith(t, admissionSetup{history: func(f *onboardingFixture, _ testApprovalKey) {
+			editTarget(t, f, ceiling)
+			f.refresh()
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.commitApproval(t)
+		requireFail(t, runGate(t, a.opts), "sets maxBefore")
+	})
+	t.Run("owner", func(t *testing.T) {
+		f := newOnboardingFixture(t)
+		editTarget(t, f, ceiling)
+		f.refresh()
+		f.sign(t, f.record(t))
+		requirePass(t, f.gate(t))
+	})
+}
+
+// A project the base removals list shows as removed comes back only with the
+// owner, whoever removed it; a list that cannot be read refuses the bot.
+func TestBotGateRefusesRemovedProject(t *testing.T) {
+	t.Parallel()
+	guardPath := func(tr Tree) string {
+		return filepath.Join(tr.Root, filepath.FromSlash(DefaultLayout().Onboarding.GuardPath))
+	}
+	raw := func(content string) func(*testing.T, Tree) {
+		return func(t *testing.T, tr Tree) { writeFile(t, guardPath(tr), []byte(content)) }
+	}
+	removal := func(kind, project string) func(*testing.T, Tree) {
+		return func(t *testing.T, tr Tree) {
+			writeGuard(t, tr, targetguard.Removal{Kind: kind, Project: project, Reason: "Removed by hand after a wrong row."})
+		}
+	}
+	const unread = "the removals list of the base cannot be read"
+	for name, tc := range map[string]struct {
+		guard func(*testing.T, Tree)
+		want  string
+	}{
+		"removed project": {removal(targetguard.KindProject, obSlug), "was removed before"},
+		"other project":   {removal(targetguard.KindProject, "another-project"), ""},
+		"removed target":  {removal(targetguard.KindTarget, obSlug), ""},
+		"not JSON":        {raw("{"), unread},
+		"wrong schema":    {raw(`{"schema":"x","removals":[],"noTarget":[]}`), unread},
+		"no removals":     {raw(`{"schema":"prufyx.io/custom-resource-guard/v1","noTarget":[]}`), unread},
+		"duplicate list":  {raw(`{"schema":"prufyx.io/custom-resource-guard/v1","removals":[{"kind":"project","project":"` + obSlug + `","detail":"","seq":0,"reason":"Removed by hand after a wrong row."}],"removals":[],"noTarget":[]}`), unread},
+		"missing": {func(t *testing.T, tr Tree) {
+			if err := os.Remove(guardPath(tr)); err != nil && !os.IsNotExist(err) {
+				t.Fatal(err)
+			}
+		}, unread},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, err := newAdmissionFixtureWith(t, admissionSetup{history: func(f *onboardingFixture, _ testApprovalKey) {
+				tc.guard(t, f.base)
+				tc.guard(t, f.head)
+			}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			a.commitApproval(t)
+			if tc.want == "" {
+				requirePass(t, runGate(t, a.opts))
+				return
+			}
+			requireFail(t, runGate(t, a.opts), tc.want)
+		})
+	}
+	t.Run("owner adds a removed project again", func(t *testing.T) {
+		f := newOnboardingFixture(t)
+		removal(targetguard.KindProject, obSlug)(t, f.base)
+		removal(targetguard.KindProject, obSlug)(t, f.head)
+		f.sign(t, f.record(t))
+		requirePass(t, f.gate(t))
+	})
 }
 
 // Attestation, exclusions and install channels stay closed to a bot batch.
