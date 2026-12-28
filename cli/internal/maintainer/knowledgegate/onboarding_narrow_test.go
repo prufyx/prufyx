@@ -28,7 +28,7 @@ func TestBotRowProblems(t *testing.T) {
 	}
 	old := narrowRow("loki", group("loki.grafana.com"))
 	side := func(reserved []customresources.ReservedGroup, rows ...customresources.Project) onboardingSide {
-		return onboardingSide{projects: rows, reserved: reserved, loaded: []crdversions.Target{
+		return onboardingSide{projects: rows, reserved: reserved, guard: &undoGuard{}, loaded: []crdversions.Target{
 			{Project: "tempo", Repo: "github.com/grafana/tempo"},
 			{Project: "loki", Repo: "github.com/grafana/loki"},
 		}}
@@ -100,7 +100,7 @@ func TestBotRowProblemsRefusesWideningTargets(t *testing.T) {
 		target := crdversions.Target{Project: "tempo", Repo: "github.com/grafana/tempo"}
 		tc.edit(&target)
 		head := onboardingSide{projects: []customresources.Project{row}, loaded: []crdversions.Target{target}}
-		got := strings.Join(botRowProblems(onboardingSide{}, head), "; ")
+		got := strings.Join(botRowProblems(onboardingSide{guard: &undoGuard{}}, head), "; ")
 		if !strings.Contains(got, "bot tier: the new target of tempo sets "+tc.want) {
 			t.Errorf("%s: got %q", name, got)
 		}

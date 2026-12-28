@@ -106,6 +106,9 @@ type onboardingSide struct {
 	// members are the pack's revision and registryDigest members (the
 	// revision is read to require that it does not change).
 	revision, registryDigest string
+	// guard is guard.json, read for the base only; nil when it cannot be
+	// read, which refuses a bot-tier batch (botRowProblems).
+	guard *undoGuard
 }
 
 // onboardingState is what an onboarding batch is checked against, computed
@@ -207,6 +210,9 @@ func newOnboardingState(layout Layout, base, head Tree, cls *Classification, cha
 	}
 	if st.head, err = readOnboardingSide(ol, head, cls.head[ol.Pack]); err != nil {
 		return nil, fmt.Errorf("head: %w", err)
+	}
+	if g, err := readUndoGuard(base, ol.GuardPath); err == nil {
+		st.base.guard = &g
 	}
 	raw, err := base.Read(ol.LandscapePath, MaxFileBytes)
 	if err != nil {

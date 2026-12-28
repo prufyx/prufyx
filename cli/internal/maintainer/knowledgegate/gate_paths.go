@@ -119,10 +119,14 @@ func defaultGatePaths() []string {
 		// Shipped data the commands report from (the removed Kubernetes APIs
 		// and features, the configuration adapters) and the pinned knowledge
 		// root with its loader. Every change is owner-signed.
+		"cli/internal/localcollector/assets/component-configuration-adapters-v3.json",
 		"cli/internal/scanrun/data/kubernetes-removed.json",
 		"cli/internal/localcollector/assets/component-configuration-adapters.json",
 		"cli/internal/knowledgepin/root.json",
 		"cli/internal/knowledgepin/pin.go",
+		// The landscape catalog: the bot tier takes a project's repository,
+		// and so the owner its group must name, from it.
+		"cli/internal/cncfcheck/data/landscape-projects.json",
 	}
 }
 
