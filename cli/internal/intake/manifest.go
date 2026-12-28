@@ -3,7 +3,6 @@
 package intake
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -267,15 +266,11 @@ func decodeFile(display string, raw []byte, bounds decodeOptions) (Workspace, er
 	if severalNode || !allIdentified(values) && renderMarkRE.Match(raw) {
 		workspace.UnreadNodes = append(workspace.UnreadNodes, Source{Display: display, Digest: digest, Item: -1})
 	}
-	// Each document of a manifest is read in part on its own when its text
-	// holds a mark of a template; the omissions keep the rule of the file.
-	firsts := make([]int, len(lines))
-	for index := range lines {
-		firsts[index] = lines[index].first
-	}
-	marked := documentsMarked(raw, firsts)
-	for index := range workspace.Documents {
-		if document := workspace.Documents[index].Source.Document; document >= 0 && document < len(marked) && marked[document] {
+	// A render reads a file whole, so a mark of a template anywhere in a
+	// manifest leaves every document of it read in part; the omissions keep the
+	// rule of the file.
+	if renderMarkRE.Match(raw) {
+		for index := range workspace.Documents {
 			workspace.Documents[index].CommentAction = true
 		}
 	}
@@ -304,66 +299,16 @@ func decodeFile(display string, raw []byte, bounds decodeOptions) (Workspace, er
 // renderMarkRE is the one predicate of a mark of a template: what can add,
 // remove or repeat lines when a renderer runs. In a text, comments included,
 // it matches a Jinja statement or comment mark, an ERB mark, a Terraform
-// template directive mark, a Go template action or comment, a Mustache or
+// template directive, a Go template action or comment, a Mustache or
 // Handlebars section or comment tag, each with or without its trim markers,
 // and any of {{, }}, {%, %}, <% or %> after a "#" on a line, which a comment
 // of a node file may render to. A "#" inside a quoted string counts too. A
-// shell variable, $VAR or ${VAR}, is no mark: it fills in a value and cannot
-// switch lines on or off. The predicate never spans lines. One rule in three
-// places: the whole text of a node file and of a file searched as text, and
-// each document of a manifest (documentsMarked). templateActionRE alone still
-// counts the actions a text leaves open.
-var renderMarkRE = regexp.MustCompile(`#[^\n]*(\{\{|\}\}|\{%|%\}|<%|%>)|\{%|<%|%\{|\{#|#\}|\{\{[-~]?\s*(/\*|[#^/!]|(if|range|with|define|block|else|end)\b)`)
-
-// documentMarkerRE matches a line that starts a document (---) or ends one
-// (...): inside a document every such line is indented.
-var documentMarkerRE = regexp.MustCompile(`^(---|\.\.\.)([ \t\r\n]|$)`)
-
-// documentsMarked reports, for each document whose first node stands on the
-// line of firsts, whether its text holds a mark of a template. The text of a
-// document runs from the marker that precedes its first node, or the first
-// line, to the line before the next marker, or the last line.
-func documentsMarked(raw []byte, firsts []int) []bool {
-	var lines [][]byte
-	for len(raw) > 0 {
-		end := bytes.IndexByte(raw, '\n')
-		if end < 0 {
-			end = len(raw)
-		} else {
-			end++
-		}
-		lines = append(lines, raw[:end])
-		raw = raw[end:]
-	}
-	var markers []int
-	for index, line := range lines {
-		if documentMarkerRE.Match(line) {
-			markers = append(markers, index+1)
-		}
-	}
-	marked := make([]bool, len(firsts))
-	for i, first := range firsts {
-		if first <= 0 || first > len(lines) {
-			continue
-		}
-		start, end := 1, len(lines)+1
-		for _, marker := range markers {
-			if marker <= first && marker > start {
-				start = marker
-			}
-			if marker > first && marker < end {
-				end = marker
-			}
-		}
-		for _, line := range lines[start-1 : end-1] {
-			if renderMarkRE.Match(line) {
-				marked[i] = true
-				break
-			}
-		}
-	}
-	return marked
-}
+// shell variable or length, $VAR, ${VAR} or ${#VAR}, and a format string such
+// as %{http_code} are no marks: they fill in a value and cannot switch lines
+// on or off. The predicate never spans lines. One rule for the whole text of a
+// node file, of a file searched as text and of a manifest. templateActionRE
+// alone still counts the actions a text leaves open.
+var renderMarkRE = regexp.MustCompile(`#[^\n]*(\{\{|\}\}|\{%|%\}|<%|%>)|\{%|<%|%\{~?\s*(if|else|endif|for|endfor)\b|(^|[^$])\{#|#\}|\{\{[-~]?\s*(/\*|[#^/!]|(if|range|with|define|block|else|end)\b)`)
 
 // allIdentified reports that there is at least one document and each is a
 // mapping that names an apiVersion or a kind.
@@ -431,7 +376,7 @@ func (w *Workspace) add(source Source, value any, listMetadata any, listAPI, ite
 		// A configuration file of a node is an input a node reads: a value of
 		// it that is a template leaves what the node gets unknown, as a
 		// template document does, so it is dropped as one and says where.
-		declaresObject := declaresKind || nodeConfigFile(source.Display) && templated || !auxiliaryName(source.Display) && (declaresAPI || templatedKey(object))
+		declaresObject := declaresKind || nodeConfigFile(source.Display) && hasNodeKey(object) && templated || !auxiliaryName(source.Display) && (declaresAPI || templatedKey(object))
 		if templated && declaresObject {
 			omit(ReasonTemplated)
 			w.Omissions[len(w.Omissions)-1].Where = where
@@ -779,6 +724,12 @@ func nodeUnread(object map[string]any, identified bool) bool {
 	if !identified {
 		return HasSOPSMetadata(object) || templatedKey(object)
 	}
+	return hasNodeKey(object)
+}
+
+// hasNodeKey reports a mapping that carries a key of a node file, with or
+// without its "+" suffix.
+func hasNodeKey(object map[string]any) bool {
 	for _, keys := range [][]string{nodeConfigKeys, nodeDisableKeys} {
 		for _, key := range keys {
 			_, plain := object[key]

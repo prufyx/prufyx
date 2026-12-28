@@ -678,9 +678,10 @@ A mark of a template in a YAML comment is not seen in a document that was
 read; pass rendered output to be sure. A mark is what can add, remove or
 repeat lines when a renderer runs: an action, a block or a section of an
 engine of templates (Go and Helm, Mustache, Handlebars, Jinja, ERB, a
-directive of Terraform). A shell variable, `$VAR` or `${VAR}`, is no mark: it
-fills in a value and cannot switch lines on or off; where it stands as the
-value of a key the scan reads, the gap that names the key applies.
+directive of Terraform). A shell variable or length, `$VAR`, `${VAR}` or
+`${#VAR}`, and a format string such as `%{http_code}` are no marks: they fill
+in a value and cannot switch lines on or off; where one stands as the value of
+a key the scan reads, the gap that names the key applies.
 Absence is never concluded from a partial set, so every other
 removed-API fact stays undecided, a rule that also depends on what the
 unreadable documents contain stays undecided, the unreadable documents are
@@ -779,12 +780,11 @@ comment included, is not read whole either: it is taken to carry such
 settings, a gap names it, and the exit stays `11` under `--fail-on blocked`.
 
 A block is also left out, and the gap says why (for a feature gate the
-component was seen to refuse as for an option), when the document of the object
+component was seen to refuse as for an option), when the file of the object
 holds a mark of a template anywhere, a comment included, by one rule for the
-marks of Go, Jinja, ERB, Terraform, Mustache and Handlebars (in a file of
-several documents only the document with the mark, and only for the removed
-options, gates and settings: an object at a removed API version in it still
-blocks on that version), when a kubeadm setting is written beside a `null` for
+marks of Go, Jinja, ERB, Terraform, Mustache and Handlebars (every document of
+the file, and only for the removed options, gates and settings: an object at a
+removed API version in it still blocks on that version), when a kubeadm setting is written beside a `null` for
 the same name, and when a templated cluster configuration may name another
 image registry.
 
@@ -956,7 +956,8 @@ file whose name ends in `.j2`, `.jinja`, `.jinja2`, `.tmpl`, `.tpl`, `.gotmpl`,
 `.tftpl`, `.erb`, `.ctmpl`, `.envsubst`, `.mustache`, `.template`, `.hbs`,
 `.liquid` or `.njk`, a file with `{{`, `}}`, `{%`, `%}`, `<%` or `%>` after a
 `#` on a line (a shell variable in a comment is no mark), a file with `{%`,
-`<%`, `%{`, `{#`, `#}`, a Go template comment (`{{/*`), a Mustache section tag
+`<%`, a `%{` directive of Terraform (`if`, `else`, `endif`, `for`, `endfor`),
+`{#` not after a `$`, `#}`, a Go template comment (`{{/*`), a Mustache section tag
 (`{{#`, `{{^`, `{{/`), a Mustache or Handlebars comment (`{{!`), any of these
 tags with Handlebars whitespace control (`{{~#`, `{{~^`, `{{~/`, `{{~!`) or a
 `{{` `if`, `range`, `with`, `define`, `block`, `else` or `end` action anywhere

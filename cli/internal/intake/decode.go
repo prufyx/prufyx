@@ -92,12 +92,9 @@ type decodeOptions struct {
 }
 
 // documentLines is where the apiVersion key of a document, and of each item
-// of a top-level items sequence, starts: a 1-based line, 0 when absent. first is
-// the line of the first node of the document, which tells its text apart from
-// that of the other documents of the file.
+// of a top-level items sequence, starts: a 1-based line, 0 when absent.
 type documentLines struct {
 	root  int
-	first int
 	items []int
 	// keepText is set in the rendered mode when every marker of the document
 	// stands where rendered text can hold it.
@@ -120,7 +117,7 @@ func apiVersionLine(node *yaml.Node) int {
 // linesOf records the apiVersion lines of a document root and of the items of
 // its top-level items sequence, the only list level intake flattens.
 func linesOf(root *yaml.Node) documentLines {
-	lines := documentLines{root: apiVersionLine(root), first: root.Line}
+	lines := documentLines{root: apiVersionLine(root)}
 	if root.Kind != yaml.MappingNode {
 		return lines
 	}
