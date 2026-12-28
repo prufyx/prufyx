@@ -684,7 +684,7 @@ in a value and cannot switch lines on or off (in a comment, after a space, as
 in `# $VAR`; written directly after `#` it is a mark by its form); where one
 stands as the value of a key the scan reads, the gap that names the key applies. In a manifest or a
 node file a comment is also a mark by its form: the sign directly after `#` is
-not a space, a tab, the end of the line, a letter, a digit, `#`, `-`, `!` or a
+not a space, a tab, the end of the line, a letter, a digit, `#`, `-`, `!`, `=` or a
 quote (as in `#@` of ytt), or it is `#if`, `#elseif`, `#else`, `#end`,
 `#foreach`, `#set` or `#macro` (Velocity). The scan reads rendered files:
 conditions that look like ordinary words in a comment, such as line statements

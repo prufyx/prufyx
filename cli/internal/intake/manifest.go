@@ -313,11 +313,11 @@ var renderMarkRE = regexp.MustCompile(`#[^\n]*(\{\{|\}\}|\{%|%\}|<%|%>)|\{%|<%|%
 
 // commentFormRE matches, by its form, a comment that a template tool reads:
 // the sign directly after "#" is none of a space, a tab, the end of the line, a
-// letter, a digit, "#", "-", "!" or a quote (ytt writes "#@"), or the comment
+// letter, a digit, "#", "-", "!", "=" or a quote (ytt writes "#@"), or the comment
 // is a directive written without a space (Velocity writes "#if" and "#end"). A
 // line taken out of a file stays an ordinary comment. A tool whose conditions
 // look like words of a comment is not recognised: the scan reads rendered files.
-var commentFormRE = regexp.MustCompile(`(?m)(^|[ \t])#([^ \t\r\n\p{L}\p{N}#\-!"']|(if|elseif|else|end|foreach|set|macro)([ \t\r({]|$))`)
+var commentFormRE = regexp.MustCompile(`(?m)(^|[ \t])#([^ \t\r\n\p{L}\p{N}#\-!="']|(if|elseif|else|end|foreach|set|macro)([ \t\r({]|$))`)
 
 // templateMarked reports a manifest or node file that holds a mark of a
 // template, by either predicate.
