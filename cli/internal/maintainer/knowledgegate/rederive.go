@@ -145,13 +145,22 @@ func rederiveGroup(ctx context.Context, src Source, catalog map[string]extractcl
 		return nil, nil, fmt.Errorf("validUntil %q", k.validUntil)
 	}
 	ex := spec.New(concurrency)
+	// A rule that names another identity than this binary ships can only
+	// fail: refuse it before anything is read upstream.
+	shipped, err := extractcli.Identity(ex)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := sameIdentity(k, shipped); err != nil {
+		return nil, nil, err
+	}
 	run, err := extractcli.Derive(ctx, ex, src, src, extract.Options{Repo: repo, DerivedAt: derived, Lease: until.Sub(derived)})
 	if err != nil {
 		return nil, nil, err
 	}
-	id := run.Manifest.Extractor
-	if id.ID != k.id || id.Version != k.version || id.CodeDigest != k.codeDigest {
-		return nil, nil, fmt.Errorf("the rule names extractor %s %s %s, this gate runs %s %s %s", k.id, k.version, k.codeDigest, id.ID, id.Version, id.CodeDigest)
+	// The identity the run recorded decides too.
+	if err := sameIdentity(k, run.Manifest.Extractor); err != nil {
+		return nil, nil, err
 	}
 	entries := run.Entries
 	attestations := map[string][]byte{}
@@ -167,6 +176,15 @@ func rederiveGroup(ctx context.Context, src Source, catalog map[string]extractcl
 		attestations[evidencerepin.LineAttestationRecordID(a.Component, a.FactFamily, a.Line)] = raw
 	}
 	return entries, attestations, nil
+}
+
+// sameIdentity requires the id, version and code digest a group of rules
+// names to be exactly id's.
+func sameIdentity(k rederiveKey, id constraintengine.Extractor) error {
+	if id.ID != k.id || id.Version != k.version || id.CodeDigest != k.codeDigest {
+		return fmt.Errorf("the rule names extractor %s %s %s, this gate runs %s %s %s", k.id, k.version, k.codeDigest, id.ID, id.Version, id.CodeDigest)
+	}
+	return nil
 }
 
 // attesterRun is one run of the extractor that attests a fact family for

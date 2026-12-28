@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -84,14 +85,17 @@ func TestWorkflowShape(t *testing.T) {
 	if len(wf.Permissions) != 1 || wf.Permissions["contents"] != "read" {
 		t.Fatalf("permissions %v, want contents: read only", wf.Permissions)
 	}
-	// The workflow names two secrets, once each: the alarm channel's token
-	// in the separate alarm job, and the private key of the read-only App
-	// in the gate job's token step (both checked below).
+	// The workflow names three secrets: the alarm channel's token in the
+	// separate alarm job and the private key of the read-only App in the gate
+	// job's token step, once each (both checked below), and the key of the
+	// check App in the two jobs of the environment gate-check
+	// (own_check_test.go).
 	code := yamlComment.ReplaceAllString(string(raw), "")
-	if len(secretRef.FindAllString(code, -1)) != 2 ||
+	if len(secretRef.FindAllString(code, -1)) != 4 ||
 		strings.Count(code, "secrets.OPS_ISSUES_TOKEN") != 1 ||
-		strings.Count(code, "secrets.KNOWLEDGE_GATE_APP_PRIVATE_KEY") != 1 {
-		t.Fatal("the only secrets the workflow may name are OPS_ISSUES_TOKEN and KNOWLEDGE_GATE_APP_PRIVATE_KEY, once each")
+		strings.Count(code, "secrets.KNOWLEDGE_GATE_APP_PRIVATE_KEY") != 1 ||
+		strings.Count(code, "secrets.KNOWLEDGE_CHECK_APP_PRIVATE_KEY") != 2 {
+		t.Fatal("the only secrets the workflow may name are OPS_ISSUES_TOKEN and KNOWLEDGE_GATE_APP_PRIVATE_KEY, once each, and KNOWLEDGE_CHECK_APP_PRIVATE_KEY twice")
 	}
 	for _, forbidden := range []string{"gh pr merge", "--auto", "pulls/merge", "enable-auto-merge"} {
 		if strings.Contains(string(raw), forbidden) {
@@ -102,8 +106,19 @@ func TestWorkflowShape(t *testing.T) {
 	if !ok {
 		t.Fatal("no gate job")
 	}
-	if len(job.Permissions) != 0 {
-		t.Fatal("the job must not widen permissions")
+	// Read rights only, exactly these: the last three are for the evidence of
+	// a bot approval of a core gate file.
+	if want := map[string]string{"contents": "read", "pull-requests": "read", "checks": "read", "actions": "read"}; !reflect.DeepEqual(job.Permissions, want) {
+		t.Fatalf("gate job permissions %v, want %v", job.Permissions, want)
+	}
+	announce, ok := wf.Jobs["announce"]
+	if !ok || !reflect.DeepEqual(announce.Permissions, map[string]string{"pull-requests": "write"}) {
+		t.Fatalf("the announce job may only write pull request comments: %v", announce.Permissions)
+	}
+	for _, s := range announce.Steps {
+		if s.Uses != "" || strings.Contains(s.Run, "prufyx-maintainer") || strings.Contains(s.Run, "git ") {
+			t.Fatal("the announce job runs no action, no gate and no code of the change")
+		}
 	}
 	// In the gate job the App key reaches only the pinned token action,
 	// which mints a read-only token; no run step sees the key.
@@ -380,6 +395,35 @@ func TestWorkflowChecksPinnedCitationsOnSchedule(t *testing.T) {
 	}
 	if !strings.Contains(string(raw), "if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'\n        working-directory: base\n        env:\n          GITHUB_TOKEN: ${{ steps.app-token.outputs.token || github.token }}\n        run: |\n          set -euo pipefail\n          baselines=()\n          if [ -f cli/knowledge/repin-baselines.json ]; then\n            baselines=(--baselines cli/knowledge/repin-baselines.json)\n          fi\n          \"${RUNNER_TEMP}/prufyx-maintainer\" evidence repin \\\n            --pinned-only") {
 		t.Error("the pinned check must run on schedule and manual runs only")
+	}
+}
+
+// The scheduled and manual runs re-derive a whole shard and get more time; a
+// run that judges a change keeps the short timeout.
+func TestWorkflowTimeoutIsLongerOnlyForScheduledRuns(t *testing.T) {
+	t.Parallel()
+	raw, err := os.ReadFile(workflowPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = "    timeout-minutes: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 180 || 60 }}\n"
+	if strings.Count(string(raw), want) != 1 {
+		t.Fatalf("the gate job must run 180 minutes on schedule and manual runs and 60 otherwise (%q)", want)
+	}
+}
+
+// Only the scheduled and manual runs read commits and trees over anonymous
+// git, together with the pass over unchanged records.
+func TestWorkflowReadsGitObjectsOnlyOnScheduledRuns(t *testing.T) {
+	t.Parallel()
+	raw, err := os.ReadFile(workflowPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = "          if [ \"${GITHUB_EVENT_NAME}\" = \"schedule\" ] || [ \"${GITHUB_EVENT_NAME}\" = \"workflow_dispatch\" ]; then\n            args+=(--rederive-all --shard \"${SHARD}\" --git-objects)\n          fi\n"
+	code := yamlComment.ReplaceAllString(string(raw), "")
+	if strings.Count(code, want) != 1 || strings.Count(code, "--git-objects") != 1 {
+		t.Fatal("--git-objects must be passed once, with --rederive-all, on schedule and manual runs only")
 	}
 }
 

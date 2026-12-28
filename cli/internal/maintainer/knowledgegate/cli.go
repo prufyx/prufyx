@@ -39,11 +39,15 @@ const usage = `usage:
                                   [--head-sha SHA] [--commits FILE] [--max-loosening N]
                                   [--trust-root-digest sha256:...] [--approval-keys-digest sha256:...]
                                   [--rerun-worklist FILE]
-                                  [--rederive-all [--shard all|i/n|day/n|least/n] [--shard-state FILE]] [--rest-budget N] [--cache-dir DIR] [--concurrency N] --now RFC3339
+                                  [--rederive-all [--shard all|i/n|day/n|least/n] [--shard-state FILE] [--git-objects]] [--rest-budget N] [--cache-dir DIR] [--concurrency N] --now RFC3339
                                   [--max-withdraw-percent N] [--max-withdraw-project N]
                                   [--daily-loosening-count N] [--max-daily-loosening N] [--shadow]
                                   [--report FILE] [--summary FILE]
-                                  [--metrics FILE] [--alarms FILE] [--alarms-markdown FILE]`
+                                  [--metrics FILE] [--alarms FILE] [--alarms-markdown FILE]
+                                  [--head-git-dir DIR] [--event-name NAME] [--core-evidence FILE]
+                                  [--announcer-app-id ID]
+  prufyx-maintainer gate paths-statement --base DIR --head DIR --head-commit SHA --candidate-id pr-N
+  prufyx-maintainer gate bot-ledger --approval FILE`
 
 // Main runs a "gate" subcommand (args exclude the word "gate"). getenv
 // supplies GITHUB_TOKEN or GH_TOKEN for the GitHub source. It returns 0
@@ -74,6 +78,10 @@ func mainWith(args []string, getenv func(string) string, stdout, stderr io.Write
 		code, err = cmdVerify(args[1:], layout, getenv, stdout)
 	case "queue-context":
 		code, err = cmdQueueContext(args[1:], stdout)
+	case "paths-statement":
+		code, err = cmdPathsStatement(args[1:], layout, stdout)
+	case "bot-ledger":
+		code, err = cmdBotLedger(args[1:], layout, stdout)
 	case "nightly":
 		code, err = cmdNightly(args[1:], stdout)
 	case "help", "-h", "--help":
@@ -269,18 +277,20 @@ func cmdVerify(args []string, layout Layout, getenv func(string) string, stdout 
 	var t treeFlags
 	var admission admissionFlags
 	var candidateID, source, author, sender, owner, bot, headSHA, commits, digest, keysDigest, rerun, now, report, summary string
-	var onboardingAdmission, admissionEvent, botPausedKinds string
+	var onboardingAdmission, admissionEvent, botPausedKinds, botCore, botReader string
 	var baseIsTip bool
 	var baseSHA, contentPause string
 	var contentPauseRead bool
 	var max, concurrency int
 	var citeTimeout time.Duration
-	var all, shadow, botPaused bool
+	var all, shadow, botPaused, gitObjects bool
 	var shardSpec, cacheDir, shardState string
 	var restBudget int64
 	var metricsFile, alarmsFile, alarmsMD string
 	var m monitorFlags
+	var bound botRunFlags
 	f := newFlags("gate verify", &t)
+	bound.register(f)
 	admission.register(f)
 	m.register(f)
 	f.StringVar(&onboardingAdmission, "onboarding-admission", "", "run-time lock of the onboarding admission: only the value inprocess turns it on (the compiled layout flag is the other lock); it carries no data and needs the complete authenticated admission context")
@@ -288,6 +298,8 @@ func cmdVerify(args []string, layout Layout, getenv func(string) string, stdout 
 	f.BoolVar(&shadow, "shadow", false, "shadow mode: compute everything, never be eligible for automatic merging")
 	f.BoolVar(&botPaused, "bot-signer-paused", false, "refuse every approval and onboarding batch signed with a bot-tier key")
 	f.StringVar(&botPausedKinds, "bot-signer-paused-kinds", "", "comma-separated bot kinds to pause (rule, lineAttestation, member, repinBaseline, pathPolicy, batch, gatePaths, onboarding, automation); empty pauses none, anything unreadable pauses all")
+	f.StringVar(&botCore, "bot-core", "", "\"on\" admits a bot approval of a core gate file; anything else refuses it")
+	f.StringVar(&botReader, "bot-reader-login", "", "the login the two readings of a bot approval of a core gate file come from, not the owner's or a bot's; without it none is admitted")
 	f.BoolVar(&baseIsTip, "base-is-tip", false, "state that the base is the tip of the branch the change merges into; without it no approval-bot signature and no content-bound approval is admitted")
 	f.StringVar(&baseSHA, "base-sha", "", "the base commit the run judged (40 lower-case hex digits); a content-bound approval is admitted only with one, and the report carries it")
 	f.Func("content-pause", "the raw value of the repository variable KNOWLEDGE_CONTENT_APPROVALS_PAUSED, empty value included; empty and false pause nothing, any other value pauses every content-bound approval, and a run that does not give the flag admits none", func(v string) error {
@@ -310,6 +322,7 @@ func cmdVerify(args []string, layout Layout, getenv func(string) string, stdout 
 	f.StringVar(&digest, "trust-root-digest", "", "pinned digest of the reattestation trust root")
 	f.StringVar(&rerun, "rerun-worklist", "", "worklist from this job's own evidence repin run")
 	f.BoolVar(&all, "rederive-all", false, "re-derive every active mechanical rule and mechanical line attestation")
+	f.BoolVar(&gitObjects, "git-objects", false, "with --rederive-all and --source github: read upstream commits and trees over anonymous git instead of the REST API")
 	f.StringVar(&shardSpec, "shard", "", "with --rederive-all: re-derive only one deterministic slice of the extractors: all, i/n (0 <= i < n) or day/n (slice = UTC day number mod n)")
 	f.StringVar(&shardState, "shard-state", "", "with --shard: file that records the last attempt and last success of each shard (read before, rewritten after the run); needed for least/n and for the shard-stale alarm")
 	f.Int64Var(&restBudget, "rest-budget", 0, "cap on api.github.com requests for this run (0: GitHub's own limit only); when it runs out the gate reports \"could not run\" and fails")
@@ -341,7 +354,7 @@ func cmdVerify(args []string, layout Layout, getenv func(string) string, stdout 
 	if now == "" {
 		return 2, errors.New("--now is required: the gate does not default to the host clock")
 	}
-	opts := Options{Layout: layout, Base: base, Head: head, CandidateID: candidateID, Author: author, Sender: sender, Owner: owner, BotLogin: bot, HeadSHA: headSHA, MaxLoosening: max, TrustRootDigest: digest, ApprovalKeysDigest: keysDigest, RederiveAll: all, Concurrency: concurrency, Shadow: shadow, BotSignerPaused: botPaused, BotSignerPausedKinds: botPausedKinds, BotBaseIsTip: baseIsTip, ContentBaseIsTip: baseIsTip, BaseSHA: baseSHA, ContentPause: contentPause, ContentPauseRead: contentPauseRead}
+	opts := Options{Layout: layout, Base: base, Head: head, CandidateID: candidateID, Author: author, Sender: sender, Owner: owner, BotLogin: bot, HeadSHA: headSHA, MaxLoosening: max, TrustRootDigest: digest, ApprovalKeysDigest: keysDigest, RederiveAll: all, Concurrency: concurrency, Shadow: shadow, BotSignerPaused: botPaused, BotSignerPausedKinds: botPausedKinds, BotBaseIsTip: baseIsTip, BotCore: botCoreOn(botCore), BotReaderLogin: botReader, ContentBaseIsTip: baseIsTip, BaseSHA: baseSHA, ContentPause: contentPause, ContentPauseRead: contentPauseRead}
 	opts.AdmissionRESTBudget = restBudget
 	opts.AdmissionEvent = admissionEvent
 	if opts.OnboardingAdmissionInProcess, err = parseOnboardingAdmissionFlag(onboardingAdmission, admission.gitDir); err != nil {
@@ -356,6 +369,7 @@ func cmdVerify(args []string, layout Layout, getenv func(string) string, stdout 
 		}
 	}
 	m.apply(&opts)
+	bound.apply(&opts)
 	if shardSpec != "" && !all {
 		return 2, errors.New("--shard needs --rederive-all")
 	}
@@ -408,6 +422,11 @@ func cmdVerify(args []string, layout Layout, getenv func(string) string, stdout 
 	if gh, ok := opts.Source.(*GitHubSource); ok {
 		gh.MaxRESTRequests, gh.CacheDir = restBudget, cacheDir
 		defer gh.Close()
+	}
+	if gitObjects {
+		if err := useGitObjects(opts.Source, all); err != nil {
+			return 2, err
+		}
 	}
 	if rerun != "" {
 		if opts.RerunWorklist, err = readBoundedFile(rerun, MaxFileBytes); err != nil {

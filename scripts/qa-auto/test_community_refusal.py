@@ -1,5 +1,6 @@
-"""A community project without data must be refused by the scan, exactly and after really running; one with data answers
-like any other project. Synthetic table, rule pack, envelope and scan answers only; no upstream, no candidate binary.
+"""A community project without data must be answered by the scan as not checked (UNKNOWN, exit 11), exactly and after
+really running; one with data answers like any other project. Synthetic table, rule pack, envelope and scan answers
+only; no upstream, no candidate binary.
 """
 import copy
 import json
@@ -44,13 +45,72 @@ WITH_DATA = {
 }
 
 
-def refusal(slug="sample", code=2, stdout="", stderr=None):
-    stderr = batch.REFUSAL % slug if stderr is None else stderr
-    return code, None, qalib.Tail(stdout, stderr)
+VERSIONS = ["1.0.0", "1.1.0"]
+
+
+def report(slug="sample", versions=VERSIONS, documents=1):
+    """The scan report of a listed community name scan has no knowledge for."""
+    return {
+        "schema": batch.REPORT_SCHEMA, "verdict": "UNKNOWN", "headline": batch.HEADLINE,
+        "summary": {"blockers": 0, "gaps": 1, "passes": 0, "componentsDetected": 1, "componentsCovered": 0,
+                    "componentsWithRules": 0, "hops": 0, "documentsRead": documents, "documentsOmitted": 0,
+                    "notices": 0, "leads": 0, "unsupported": 0},
+        "inventory": [{"name": slug, "current": versions[0], "currentSource": "flag", "target": versions[1],
+                       "targetSource": "flag", "catalog": "community", "covered": False}],
+        "paths": [], "findings": [], "passes": [], "notices": [], "leads": [], "unsupported": [], "omitted": [],
+        "gaps": [{"component": slug, "reason": batch.GAP_REASON, "action": "read its release notes by hand",
+                  "detail": batch.GAP_DETAIL % (slug, versions[0], versions[1])}],
+        "customResources": [{"component": slug, "status": "NOT_EVALUATED"}],
+        "omissions": [], "notes": [batch.COMMUNITY_NOTE % slug], "provenance": {}}
+
+
+def answer(value=None, code=11):
+    stdout = json.dumps(report() if value is None else value)
+    return code, None if code in (2, 3) else json.loads(stdout), qalib.Tail(stdout, "")
+
+
+def changed(*path, to):
+    value = report()
+    node = value
+    for key in path[:-1]:
+        node = node[key]
+    node[path[-1]] = to
+    return value
+
+
+# every one of these differs from the accepted report in one place
+NOT_THE_ANSWER = {
+    "schema": changed("schema", to="prufyx.io/report/v2"),
+    "verdict": changed("verdict", to="BLOCKED"),
+    "headline": changed("headline", to="UNKNOWN: something else"),
+    "another project": report("other"),
+    "another pair": report(versions=["1.0.0", "1.2.0"]),
+    "another reason": changed("gaps", 0, "reason", to="LINE_NOT_ATTESTED"),
+    "other words": changed("gaps", 0, "detail", to="sample: not checked"),
+    "gap of another component": changed("gaps", 0, "component", to="other"),
+    "no gap": changed("gaps", to=[]),
+    "two gaps": changed("gaps", to=report()["gaps"] * 2),
+    "a finding": changed("findings", to=[{"component": "sample"}]),
+    "a pass": changed("passes", to=[{"component": "sample"}]),
+    "a path": changed("paths", to=[{"component": "sample", "hops": []}]),
+    "a blocker counted": changed("summary", "blockers", to=1),
+    "a pass counted": changed("summary", "passes", to=1),
+    "covered": changed("inventory", 0, "covered", to=True),
+    "no community catalog": changed("inventory", 0, "catalog", to=""),
+    "two components": changed("inventory", to=report()["inventory"] * 2),
+    "no community note": changed("notes", to=[]),
+    "document not read": changed("summary", "documentsRead", to=0),
+    "document omitted": changed("omitted", to=[{"path": "x"}]),
+    "evaluated resource": changed("customResources", 0, "status", to="EVALUATED"),
+    "resource with a verdict": changed("customResources", 0, "verdict", to="PASS"),
+    "missing member": {k: v for k, v in report().items() if k != "findings"},
+    "count is a boolean": changed("summary", "blockers", to=False),
+}
 
 
 def refused_case(pair=PAIR, **over):
-    detail = dict(status=batch.REFUSED_STATUS, exit=2, stdout="", stderr=batch.REFUSAL % "sample", requested=1, proof_pair=pair)
+    detail = dict(status=batch.REFUSED_STATUS, exit=11, stdout=json.dumps(report()), versions=VERSIONS, requested=1,
+                  proof_pair=pair)
     detail.update(over)
     return qalib.case("crd", batch.proof_target("sample", pair), **detail)
 
@@ -84,27 +144,59 @@ class Decision(unittest.TestCase):
         base = (json.dumps({"projects": []}), json.dumps(pack()))
         self.assertTrue(batch.community_without_data("sample", json.dumps(table()), json.dumps(pack()), base))
 
-    def test_a_long_slug_is_cut_as_the_product_cuts_it(self):
-        slug = "a" * 60
-        self.assertTrue(batch.exact_refusal(slug, 2, "", batch.REFUSAL % ("a" * 48)))
-        self.assertFalse(batch.exact_refusal(slug, 2, "", batch.REFUSAL % slug))
+    def test_words_are_the_product_words(self):
+        package = HERE.parents[1] / "cli/internal/scanreport"
+        source = (package / "messages.go").read_text()
+        ordered = batch.GAP_DETAIL.replace("about %s", "about %[1]s").replace("upgrade from %s to %s", "upgrade%[2]s")
+        self.assertIn('GapNoScanKnowledge: {"%s",' % ordered, source)
+        self.assertIn('= "%s"' % batch.HEADLINE, source)
+        self.assertIn('const NoteCommunityCatalog = "%s"' % batch.COMMUNITY_NOTE, source)
+        self.assertIn('= "%s"' % batch.GAP_REASON, source)
+        self.assertIn('const Schema = "%s"' % batch.REPORT_SCHEMA, (package / "report.go").read_text())
 
-    def test_message_is_the_product_constant(self):
-        source = (HERE.parents[1] / "cli/internal/scanreport/messages.go").read_text()
-        constant = re.search(r'^const UsageCommunityComponent = "(.*)"$', source, re.M)[1]
-        self.assertEqual(batch.REFUSAL % "sample", "prufyx: " + constant.replace("%s", '"sample"') + "\n")
+    def test_only_the_whole_answer_is_accepted(self):
+        def accepted(value, code=11, versions=VERSIONS, requested=1):
+            return batch.exact_not_checked("sample", versions, code, json.dumps(value), requested)
+
+        self.assertTrue(accepted(report()))
+        without = {k: v for k, v in report().items() if k != "customResources"}
+        self.assertTrue(accepted(without))
+        for name, value in NOT_THE_ANSWER.items():
+            with self.subTest(name):
+                self.assertFalse(accepted(value))
+        for code in (0, 1, 2, 3, 10, "11", None):
+            with self.subTest(code=code):
+                self.assertFalse(accepted(report(), code=code))
+        for versions in (None, [], ["1.0.0"], ["1.0.0", ""], "ab"):
+            with self.subTest(versions=versions):
+                self.assertFalse(accepted(report(), versions=versions))
+        for requested in (0, None, True, 2):
+            with self.subTest(requested=requested):
+                self.assertFalse(accepted(report(), requested=requested))
+        duplicated = json.dumps(report())[:-1] + ', "verdict": "UNKNOWN"}'
+        for stdout in (None, "", "UNKNOWN", "[]", duplicated):
+            with self.subTest(stdout=stdout):
+                self.assertFalse(batch.exact_not_checked("sample", VERSIONS, 11, stdout, 1))
+
+    def test_versions_are_those_of_the_pair(self):
+        self.assertTrue(batch.versions_of_pair(VERSIONS, PAIR))
+        padded = dict(PAIR, fromTag="v25.08.0", toTag="v25.09.0")
+        self.assertTrue(batch.versions_of_pair(["25.8.0", "25.9.0"], padded))
+        for versions in (["1.0.0", "1.2.0"], ["1.1.0", "1.0.0"], ["", ""], None):
+            with self.subTest(versions=versions):
+                self.assertFalse(batch.versions_of_pair(versions, PAIR))
 
 
 class Oracle(unittest.TestCase):
-    def execute(self, answer, rules=None):
+    def execute(self, answer, rules=None, removed=(), tbl=None):
         with tempfile.TemporaryDirectory() as temp:
-            for rel, value in ((batch.TABLE_PATH, table()), (batch.RULES_PATH, rules or pack())):
+            for rel, value in ((batch.TABLE_PATH, tbl or table()), (batch.RULES_PATH, rules or pack())):
                 path = Path(temp, rel)
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(json.dumps(value))
             exact = batch.proof_target("sample", PAIR)
             plan = dict(proj="sample", prefs=["v"], catalog="community", metadata=set(), excluded=[],
-                        jobs=[(exact, "v1.0.0", "v1.1.0", SERVED, [], [])], proof_pairs={exact: PAIR})
+                        jobs=[(exact, "v1.0.0", "v1.1.0", SERVED, list(removed), [])], proof_pairs={exact: PAIR})
             with patch.dict(os.environ, QA_BASE=""), patch.object(crd, "SRC", temp), patch.object(
                     crd, "TMP", str(Path(temp, "tmp"))), patch.object(crd, "prufyx", return_value=answer) as scan:
                 cases, executed, omitted = crd.execute(plan)
@@ -113,42 +205,59 @@ class Oracle(unittest.TestCase):
             self.assertEqual(len(cases), 1)
             return cases[0], omitted
 
-    def test_the_exact_refusal_is_recorded_with_its_pair(self):
-        case, omitted = self.execute(refusal())
-        self.assertFalse(case["error"])
+    def test_the_exact_answer_is_recorded_with_its_pair(self):
+        case, omitted = self.execute(answer())
+        self.assertFalse(case["error"] or case["wrongpass"] or case["mismatch"])
         self.assertEqual(omitted, [])
-        self.assertEqual(case, dict(refused_case(), detail=case["detail"]))
+        self.assertEqual(case["key"], refused_case()["key"])
         for key, value in refused_case()["detail"].items():
             self.assertEqual(case["detail"][key], value, key)
 
     def test_any_other_answer_is_an_error(self):
-        report = dict(verdict="UNKNOWN", paths=[], findings=[], summary=dict(documentsRead=1, documentsOmitted=0), omitted=[])
-        answers = {
-            "wrong message": refusal(stderr="prufyx: \"sample\" is not in the catalog\n"),
-            "another project": refusal(slug="other"),
-            "extra line": refusal(stderr=batch.REFUSAL % "sample" + "more\n"),
-            "output": refusal(stdout="{}"),
-            "wrong exit": refusal(code=3),
+        old = 'prufyx: "sample" is in the community catalog: scan does not check community projects yet\n'
+        answers = {name: answer(value) for name, value in NOT_THE_ANSWER.items()}
+        answers.update({
+            "the old refusal": (2, None, qalib.Tail("", old)),
+            "a usage error": (2, None, qalib.Tail("", "prufyx: unknown flag\n")),
+            "unusable": answer(code=3),
             "not run": (124, None, "TimeoutExpired"),
-            "an answer": (11, report, qalib.Tail("{}", "")),
-        }
-        for name, answer in answers.items():
+        })
+        for name, got in answers.items():
             with self.subTest(name):
-                case, omitted = self.execute(answer)
+                case, omitted = self.execute(got)
                 self.assertTrue(case["error"])
                 self.assertNotIn("status", case["detail"])
                 self.assertEqual(len(omitted), 1)
 
     def test_a_pass_without_data_is_a_wrong_pass(self):
-        case, _ = self.execute((0, dict(verdict="SCOPE_COMPLETE_PASS"), qalib.Tail("{}", "")))
-        self.assertTrue(case["wrongpass"])
+        passes = changed("passes", to=[{"component": "sample"}])
+        for name, got in {"exit 0": answer(code=0), "exit 0, unreadable": (0, None, qalib.Tail("", "")),
+                          "a pass verdict": answer(changed("verdict", to="SCOPE_COMPLETE_PASS")),
+                          "a pass claimed": answer(passes)}.items():
+            with self.subTest(name):
+                case, _ = self.execute(got)
+                self.assertTrue(case["wrongpass"] and case["error"])
 
-    def test_a_project_with_data_that_refuses_is_an_error(self):
+    def test_a_block_without_data_is_a_mismatch(self):
+        for name, got in {"exit 10": answer(code=10), "a finding": answer(changed("findings", to=[{}]))}.items():
+            with self.subTest(name):
+                case, _ = self.execute(got)
+                self.assertTrue(case["mismatch"] and case["error"])
+                self.assertFalse(case["wrongpass"])
+
+    def test_a_project_with_data_is_not_satisfied_by_not_checked(self):
         for name, rules in WITH_DATA.items():
             with self.subTest(name):
-                case, _ = self.execute(refusal(), rules)
-                self.assertTrue(case["error"])
-                self.assertNotIn("status", case["detail"])
+                case, _ = self.execute(answer(), rules, removed=sorted(SERVED))
+                self.assertTrue(case["mismatch"])
+                self.assertNotEqual(case["detail"].get("status"), batch.REFUSED_STATUS)
+
+    def test_a_name_that_is_not_listed_gets_no_such_acceptance(self):
+        for name, got in {"not checked": answer(), "refused": (2, None, qalib.Tail("", "prufyx: unknown component\n"))}.items():
+            with self.subTest(name):
+                case, _ = self.execute(got, removed=sorted(SERVED), tbl={"schema": "t", "projects": []})
+                self.assertTrue(case["mismatch"] or case["error"])
+                self.assertNotEqual(case["detail"].get("status"), batch.REFUSED_STATUS)
 
 
 class Counted(unittest.TestCase):
@@ -179,7 +288,7 @@ def gate_runner():
         (output / (suite + ".scope.json")).write_text(json.dumps(scope))
     cases = [dict(suite=s, key="synthetic", wrongpass=False, mismatch=False, error=False, detail={})
              for s in ("k8s-range", "bp325", "review", "rules")]
-    over = {"wrong-exit": {"exit": 3}, "wrong-message": {"stderr": "refused\n"}}.get(mode, {})
+    over = {"wrong-exit": {"exit": 2}, "wrong-message": {"stdout": "{}"}}.get(mode, {})
     cases += [refused_case(pair, **over) for _, pair in pairs] if mode != "not-run" else []
     (output / "synthetic.cases.json").write_text(json.dumps(cases))
     write_seeded(output)
@@ -247,8 +356,9 @@ class Gate(unittest.TestCase):
         contract = self.frozen()
         pair = self.project["proof"]["pair"]
         self.assertEqual(self.validate(contract, refused_case(pair)), [])
-        wrong = "SCOPE_INCOMPLETE: project without data was not refused exactly as documented"
-        for name, over in (("exit", {"exit": 3}), ("message", {"stderr": "refused\n"}), ("output", {"stdout": "x"}),
+        wrong = "SCOPE_INCOMPLETE: project without data was not answered exactly as not checked"
+        for name, over in (("exit", {"exit": 2}), ("words", {"stdout": "{}"}), ("output", {"stdout": "x"}),
+                           ("versions", {"versions": ["1.0.0", "1.2.0"]}), ("no versions", {"versions": None}),
                            ("status", {"status": None}), ("requested", {"requested": 0}), ("pair", {"proof_pair": {}})):
             with self.subTest(name):
                 self.assertIn(wrong, self.validate(contract, refused_case(pair, **over)))
@@ -263,7 +373,7 @@ class Gate(unittest.TestCase):
         runner.write_text("#!/usr/bin/env python3\nimport sys\nsys.path.insert(0, " + repr(str(HERE)) +
                           ")\nfrom test_community_refusal import gate_runner\nraise SystemExit(gate_runner())\n")
         runner.chmod(0o700)
-        inexact = "SCOPE_INCOMPLETE: project without data was not refused exactly as documented"
+        inexact = "SCOPE_INCOMPLETE: project without data was not answered exactly as not checked"
         for mode, expected, reason in (("refused", 0, None), ("wrong-exit", 3, inexact), ("wrong-message", 3, inexact),
                                        ("not-run", 3, "SCOPE_INCOMPLETE: exact scan case missing or duplicated crd-proof|sample|")):
             with self.subTest(mode):

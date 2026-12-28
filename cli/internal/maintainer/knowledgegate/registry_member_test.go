@@ -143,6 +143,29 @@ func signRegistry(t *testing.T, key testApprovalKey, base, head Tree) []byte {
 	return raw
 }
 
+// signGatePaths writes the owner's approval of the gate files the change
+// touches into the head.
+func signGatePaths(t *testing.T, key testApprovalKey, base, head Tree, candidateID string) {
+	t.Helper()
+	subject, _, err := GatePathsApprovalSubject(DefaultLayout(), base, head, candidateID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keysRaw, err := base.Read(DefaultLayout().ApprovalKeysPath, MaxFileBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys, err := LoadApprovalKeys(keysRaw, pinnedDigest(keysRaw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _, err := SignApproval(SignApprovalOptions{Subject: subject, CandidateID: candidateID, Identity: "airstand", Keys: keys, Key: key.private, Now: gateNow.Add(-time.Hour)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(head.Root, filepath.FromSlash(gatePathsApprovalPath(DefaultLayout(), candidateID))), raw)
+}
+
 func registryApprovalFile(tr Tree) string {
 	return filepath.Join(tr.Root, filepath.FromSlash(registryApprovalPath(DefaultLayout(), evidencereattest.PackCNCF)))
 }
@@ -202,7 +225,11 @@ func TestGateRegistryAddition(t *testing.T) {
 		base, head := registryTrees(t, withAdded, addedDefinitions())
 		key.pinBoth(t, base, head, "airstand")
 		writeFile(t, registryApprovalFile(head), signRegistry(t, key, base, head))
-		r := runGate(t, Options{Base: base, Head: head})
+		// The registry source is code the gate is built from, so the change
+		// also needs the approval of a gate-file change.
+		requireFail(t, runGate(t, Options{Base: base, Head: head, CandidateID: "pr-42"}), cncfRegistrySource)
+		signGatePaths(t, key, base, head, "pr-42")
+		r := runGate(t, Options{Base: base, Head: head, CandidateID: "pr-42"})
 		requirePass(t, r)
 		c := registryChangeOf(t, r)
 		if !c.OK || c.Proof != ProofApproval {
@@ -364,7 +391,11 @@ func TestApprovalCLIRegistryAddition(t *testing.T) {
 	if r.code != 0 || !strings.HasPrefix(r.stdout, "approval OK") {
 		t.Fatalf("verify: %d %s %s", r.code, r.stdout, r.stderr)
 	}
-	requirePass(t, runGate(t, Options{Base: base, Head: head}))
+	// The registry source is code the gate is built from: the registry approval
+	// alone does not admit it.
+	requireFail(t, runGate(t, Options{Base: base, Head: head, CandidateID: "pr-42"}), cncfRegistrySource)
+	signGatePaths(t, key, base, head, "pr-42")
+	requirePass(t, runGate(t, Options{Base: base, Head: head, CandidateID: "pr-42"}))
 
 	// The same approval for another head is refused.
 	writeFile(t, filepath.Join(head.Root, filepath.FromSlash(cncfRegistrySource)), []byte(strings.Replace(withAdded(registrySource(t)), "synthetic_registry_addition", "synthetic_registry_addition_other", 1)))

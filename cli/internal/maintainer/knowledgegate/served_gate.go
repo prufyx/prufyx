@@ -68,6 +68,19 @@ func rederiveServed(ctx context.Context, src Source, changes []*Change) {
 		failAll(err.Error())
 		return
 	}
+	// A list that names another deriver than this binary ships can only
+	// fail: refuse it before anything is read upstream.
+	var current []*Change
+	for _, c := range changes {
+		if err := servedDeriver(shipped, c); err != nil {
+			c.fail("re-derivation failed: " + err.Error())
+			continue
+		}
+		current = append(current, c)
+	}
+	if changes = current; len(changes) == 0 {
+		return
+	}
 	tags, err := src.Tags(repo)
 	if err != nil {
 		failAll(fmt.Sprintf("tags of %s: %v", servedlists.Repo, err))
@@ -99,13 +112,21 @@ func rederiveServed(ctx context.Context, src Source, changes []*Change) {
 	}
 }
 
+// servedDeriver requires a list to name exactly the deriver shipped here.
+func servedDeriver(shipped constraintengine.Extractor, c *Change) error {
+	x := c.rhead.served.Evidence.Extractor
+	if x == nil || *x != shipped {
+		return fmt.Errorf("the list names deriver %s, this gate runs %s %s %s", logSafe(fmt.Sprintf("%+v", x)), shipped.ID, shipped.Version, shipped.CodeDigest)
+	}
+	return nil
+}
+
 // rederiveServedOne checks one record. upstream is true when the error is
 // the upstream's (a read that failed), not a finding about the record.
 func rederiveServedOne(src Source, repo extract.RepoRef, tags []extract.Tag, shipped constraintengine.Extractor, c *Change) (upstream bool, err error) {
 	rec := c.rhead.served
-	x := rec.Evidence.Extractor
-	if x == nil || *x != shipped {
-		return false, fmt.Errorf("the list names deriver %s, this gate runs %s %s %s", logSafe(fmt.Sprintf("%+v", x)), shipped.ID, shipped.Version, shipped.CodeDigest)
+	if err := servedDeriver(shipped, c); err != nil {
+		return false, err
 	}
 	if cncfcheck.ServedListNamesRemovedAPI(*rec) {
 		return false, errors.New("the list names an API version the removal table marks as removed at or before its line")
