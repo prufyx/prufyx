@@ -532,15 +532,15 @@ func TestScanRunsTheMariaDBOperatorFieldChecksOnTheResource(t *testing.T) {
 func TestScanNamesTheFlagOfACheckItCannotFeed(t *testing.T) {
 	t.Parallel()
 	for slug, test := range map[string]struct{ from, to, flag string }{
-		"airflow":    {"3.0.6", "3.1.0", "--effective-config FILE"},
+		"airflow": {"3.0.6", "3.1.0", "--effective-config FILE"},
 		// The server of every official chart takes its configuration from the
 		// environment, so scan does not read this check from manifests.
 		"argo-workflows": {"3.5.0", "3.6.0", "--workload FILE"},
-		"ceph":       {"17.2.7", "18.2.0", "--selected-osd-metadata FILE"},
-		"fluent-bit": {"3.2.0", "4.0.0", "--effective-config FILE"},
-		"kibana":     {"8.18.0", "9.0.0", "--effective-config FILE"},
-		"mariadb":    {"10.11.8", "11.4.2", "--effective-config FILE"},
-		"opensearch": {"2.19.7", "3.0.0", "--effective-config FILE"},
+		"ceph":           {"17.2.7", "18.2.0", "--selected-osd-metadata FILE"},
+		"fluent-bit":     {"3.2.0", "4.0.0", "--effective-config FILE"},
+		"kibana":         {"8.18.0", "9.0.0", "--effective-config FILE"},
+		"mariadb":        {"10.11.8", "11.4.2", "--effective-config FILE"},
+		"opensearch":     {"2.19.7", "3.0.0", "--effective-config FILE"},
 	} {
 		result := projectScan(t, map[string]string{"a.yaml": listedConfigMap}, "--from", slug+"="+test.from, "--to", slug+"="+test.to)
 		requireUnread(t, result, "prufyx check project --project "+slug+" "+test.flag, "--from "+test.from+" --to "+test.to)

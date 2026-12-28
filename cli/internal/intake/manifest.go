@@ -290,7 +290,8 @@ func (w *Workspace) add(source Source, value any, listMetadata any, listAPI, ite
 		if templated && declaresObject {
 			omit(ReasonTemplated)
 		} else {
-			omit(ReasonNotKubernetesShaped)		}
+			omit(ReasonNotKubernetesShaped)
+		}
 		w.retainAuxiliary(source, object, api, kind, templated)
 		if source.Item < 0 && HasSOPSMetadata(object) {
 			w.Encrypted = append(w.Encrypted, source)
