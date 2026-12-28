@@ -1,0 +1,17 @@
+{
+  "schema": "prufyx.io/crd-version-target/v1",
+  "target": {
+    "project": "cloudtty",
+    "catalog": "community",
+    "name": "cloudtty",
+    "repo": "github.com/cloudtty/cloudtty",
+    "component": "pkg:github/cloudtty/cloudtty",
+    "factProject": "cloudtty",
+    "tagPrefixes": ["v"],
+    "minFrom": "0.3",
+    "paths": [
+      {"path": "charts/cloudtty/_crds", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"}
+    ],
+    "exclude": []
+  }
+}
