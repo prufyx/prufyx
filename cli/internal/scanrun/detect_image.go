@@ -342,7 +342,7 @@ func otherWorkloadImages(documents []intake.Document, slug, version string, repo
 	var out []Disagreement
 	listed := listedRepositories(slug)
 	suffixes := projectSuffixes(listed, repos)
-	add :=func(d Disagreement) {
+	add := func(d Disagreement) {
 		for _, existing := range out {
 			if existing == d {
 				return
