@@ -681,7 +681,14 @@ engine of templates (Go and Helm, Mustache, Handlebars, Jinja, ERB, a
 directive of Terraform). A shell variable or length, `$VAR`, `${VAR}` or
 `${#VAR}`, and a format string such as `%{http_code}` are no marks: they fill
 in a value and cannot switch lines on or off; where one stands as the value of
-a key the scan reads, the gap that names the key applies.
+a key the scan reads, the gap that names the key applies. In a manifest or a
+node file a comment is also a mark by its form: the sign directly after `#` is
+not a space, a tab, the end of the line, a letter, a digit, `#`, `-`, `!` or a
+quote (as in `#@` of ytt), or it is `#if`, `#elseif`, `#else`, `#end`,
+`#foreach`, `#set` or `#macro` (Velocity). The scan reads rendered files:
+conditions that look like ordinary words in a comment, such as line statements
+of Jinja with a prefix of their own or delimiters of your own such as `[[ ]]`,
+are not recognised.
 Absence is never concluded from a partial set, so every other
 removed-API fact stays undecided, a rule that also depends on what the
 unreadable documents contain stays undecided, the unreadable documents are
@@ -782,7 +789,8 @@ settings, a gap names it, and the exit stays `11` under `--fail-on blocked`.
 A block is also left out, and the gap says why (for a feature gate the
 component was seen to refuse as for an option), when the file of the object
 holds a mark of a template anywhere, a comment included, by one rule for the
-marks of Go, Jinja, ERB, Terraform, Mustache and Handlebars (every document of
+marks of Go, Jinja, ERB, Terraform, Mustache and Handlebars, and by the form of
+a comment as above, ytt and Velocity among them (every document of
 the file, and only for the removed options, gates and settings: an object at a
 removed API version in it still blocks on that version), when a kubeadm setting is written beside a `null` for
 the same name, and when a templated cluster configuration may name another

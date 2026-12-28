@@ -263,13 +263,13 @@ func decodeFile(display string, raw []byte, bounds decodeOptions) (Workspace, er
 	// before it, can add or remove lines when it is rendered, so what such a
 	// file sets is not known, unless it holds Kubernetes objects only.
 	severalNode := (len(values) > 1 || leadingEmpty) && len(workspace.NodeConfigs) > 0
-	if severalNode || !allIdentified(values) && renderMarkRE.Match(raw) {
+	if severalNode || !allIdentified(values) && templateMarked(raw) {
 		workspace.UnreadNodes = append(workspace.UnreadNodes, Source{Display: display, Digest: digest, Item: -1})
 	}
 	// A render reads a file whole, so a mark of a template anywhere in a
 	// manifest leaves every document of it read in part; the omissions keep the
 	// rule of the file.
-	if renderMarkRE.Match(raw) {
+	if templateMarked(raw) {
 		for index := range workspace.Documents {
 			workspace.Documents[index].CommentAction = true
 		}
@@ -306,9 +306,24 @@ func decodeFile(display string, raw []byte, bounds decodeOptions) (Workspace, er
 // shell variable or length, $VAR, ${VAR} or ${#VAR}, and a format string such
 // as %{http_code} are no marks: they fill in a value and cannot switch lines
 // on or off. One rule for the whole text of a node file, of a file searched as
-// text and of a manifest. templateActionRE
-// alone still counts the actions a text leaves open.
+// text and of a manifest; a node file and a manifest add commentFormRE
+// (templateMarked).
+// templateActionRE alone still counts the actions a text leaves open.
 var renderMarkRE = regexp.MustCompile(`#[^\n]*(\{\{|\}\}|\{%|%\}|<%|%>)|\{%|<%|%\{~?\s*(if|else|endif|for|endfor)\b|(^|[^$])\{#|#\}|\{\{[-~]?\s*(/\*|[#^/!]|(if|range|with|define|block|else|end)\b)`)
+
+// commentFormRE matches, by its form, a comment that a template tool reads:
+// the sign directly after "#" is none of a space, a tab, the end of the line, a
+// letter, a digit, "#", "-", "!" or a quote (ytt writes "#@"), or the comment
+// is a directive written without a space (Velocity writes "#if" and "#end"). A
+// line taken out of a file stays an ordinary comment. A tool whose conditions
+// look like words of a comment is not recognised: the scan reads rendered files.
+var commentFormRE = regexp.MustCompile(`(?m)(^|[ \t])#([^ \t\r\n\p{L}\p{N}#\-!"']|(if|elseif|else|end|foreach|set|macro)([ \t\r({]|$))`)
+
+// templateMarked reports a manifest or node file that holds a mark of a
+// template, by either predicate.
+func templateMarked(raw []byte) bool {
+	return renderMarkRE.Match(raw) || commentFormRE.Match(raw)
+}
 
 // allIdentified reports that there is at least one document and each is a
 // mapping that names an apiVersion or a kind.
