@@ -1,0 +1,17 @@
+{
+  "schema": "prufyx.io/crd-version-target/v1",
+  "target": {
+    "project": "kubeorbit",
+    "catalog": "community",
+    "name": "kubeorbit",
+    "repo": "github.com/teamcode-inc/kubeorbit",
+    "component": "pkg:github/teamcode-inc/kubeorbit",
+    "factProject": "kubeorbit",
+    "tagPrefixes": ["v"],
+    "minFrom": "0.1",
+    "paths": [
+      {"path": "config/crd/bases", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"}
+    ],
+    "exclude": []
+  }
+}
