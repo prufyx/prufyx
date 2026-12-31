@@ -85,9 +85,9 @@ func TestRun(t *testing.T) {
 		code  int
 		says  string
 	}{
-		"usage":       {nil, r, 2, "usage"},
+		"usage":         {nil, r, 2, "usage"},
 		"key in a file": {goodArgs(out), file, 2, "pipe"},
-		"refused":     {goodArgs(out), r, 1, "refused: "},
+		"refused":       {goodArgs(out), r, 1, "refused: "},
 	} {
 		var so, se bytes.Buffer
 		if code := run(c.args, get, c.stdin, &so, &se); code != c.code || !strings.Contains(se.String(), c.says) {

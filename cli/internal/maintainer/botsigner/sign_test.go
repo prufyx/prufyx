@@ -29,8 +29,8 @@ var testNow = time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
 
 const testBatch = "ob-20261231-1"
 
-func h40(c string) string  { return strings.Repeat(c, 40) }
-func dig(s string) string  { return knowledgegate.CandidateDigest([]byte(s)) }
+func h40(c string) string      { return strings.Repeat(c, 40) }
+func dig(s string) string      { return knowledgegate.CandidateDigest([]byte(s)) }
 func stamp(t time.Time) string { return t.UTC().Format(timeLayout) }
 
 var (
@@ -285,10 +285,10 @@ func goodPull() PullRequest {
 }
 
 type edits struct {
-	setup  func(f *fixture)                                 // before the files and the frame are built
-	frame  func(r *knowledgegate.OnboardingReadiness)       // before the sample and the request digest
-	sealed func(r *knowledgegate.OnboardingReadiness)       // after them
-	built  func(f *fixture)                                 // after everything is built
+	setup  func(f *fixture)                           // before the files and the frame are built
+	frame  func(r *knowledgegate.OnboardingReadiness) // before the sample and the request digest
+	sealed func(r *knowledgegate.OnboardingReadiness) // after them
+	built  func(f *fixture)                           // after everything is built
 }
 
 // build lays the key file, the request files and the frame into the fakes. The
@@ -387,8 +387,8 @@ func runRefusals(t *testing.T, cases []refusalCase) {
 	}
 }
 
-func setup(fn func(f *fixture)) edits { return edits{setup: fn} }
-func built(fn func(f *fixture)) edits { return edits{built: fn} }
+func setup(fn func(f *fixture)) edits                             { return edits{setup: fn} }
+func built(fn func(f *fixture)) edits                             { return edits{built: fn} }
 func inFrame(fn func(r *knowledgegate.OnboardingReadiness)) edits { return edits{frame: fn} }
 
 func TestSignSignsAndOnlyThenReadsTheKey(t *testing.T) {
@@ -465,8 +465,8 @@ func TestSignSignsAndOnlyThenReadsTheKey(t *testing.T) {
 
 func TestSignAcceptsTheLimits(t *testing.T) {
 	cases := map[string]edits{
-		"other kinds paused": setup(func(f *fixture) { f.in.PausedKinds = "rule,gatePaths" }),
-		"five projects":      setup(func(f *fixture) { f.setProjects(5) }),
+		"other kinds paused":    setup(func(f *fixture) { f.in.PausedKinds = "rule,gatePaths" }),
+		"five projects":         setup(func(f *fixture) { f.setProjects(5) }),
 		"age exactly the limit": inFrame(func(r *knowledgegate.OnboardingReadiness) { setDecided(r, testNow.Add(-MaxFrameAge)) }),
 		"key with a little more than four days": setup(func(f *fixture) {
 			f.keys.Keys[1].NotAfter = stamp(testNow.Add(4*24*time.Hour + time.Second))
@@ -718,6 +718,17 @@ func otherSample(s []int, n int) []int {
 	return out
 }
 
+func TestSignRefusesAnUnreadableFrame(t *testing.T) {
+	f := newFixture(t)
+	f.build(edits{})
+	j := f.job()
+	j.Frame = func() ([]byte, error) { return f.frameRaw, errors.New("x") }
+	out, err := j.Sign()
+	if out != nil || !errors.Is(err, Refusal("frame: unreadable")) || f.stdin.reads != 0 {
+		t.Fatalf("got %v", err)
+	}
+}
+
 // Kind other than new, with a draft that agrees.
 func TestSignRefusesAProjectThatIsNotNew(t *testing.T) {
 	refused(t, "frame: projects", setup(func(f *fixture) {
@@ -789,11 +800,11 @@ func TestSignRefusesKey(t *testing.T) {
 		data []byte
 		err  error
 	}{
-		"nothing":       {},
-		"not a key":     {data: []byte("hello\n")},
-		"too long":      {data: bytes.Repeat([]byte("a"), knowledgegate.MaxApprovalKeyBytes+1)},
-		"another key":   {data: pemKey(t, other)},
-		"read failure":  {err: errors.New("x")},
+		"nothing":      {},
+		"not a key":    {data: []byte("hello\n")},
+		"too long":     {data: bytes.Repeat([]byte("a"), knowledgegate.MaxApprovalKeyBytes+1)},
+		"another key":  {data: pemKey(t, other)},
+		"read failure": {err: errors.New("x")},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFixture(t)
