@@ -1,0 +1,17 @@
+{
+  "schema": "prufyx.io/crd-version-target/v1",
+  "target": {
+    "project": "airunway",
+    "catalog": "community",
+    "name": "airunway",
+    "repo": "github.com/ai-runway/airunway",
+    "component": "pkg:github/ai-runway/airunway",
+    "factProject": "airunway",
+    "tagPrefixes": ["v"],
+    "minFrom": "0.3",
+    "paths": [
+      {"path": "controller/config/crd/bases", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"}
+    ],
+    "exclude": []
+  }
+}

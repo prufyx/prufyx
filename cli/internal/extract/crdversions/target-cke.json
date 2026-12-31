@@ -1,0 +1,17 @@
+{
+  "schema": "prufyx.io/crd-version-target/v1",
+  "target": {
+    "project": "cke",
+    "catalog": "community",
+    "name": "cke",
+    "repo": "github.com/cybozu-go/cke",
+    "component": "pkg:github/cybozu-go/cke",
+    "factProject": "cke",
+    "tagPrefixes": ["v"],
+    "minFrom": "1.33",
+    "paths": [
+      {"path": "mtest/trusted-rest-mapping-crd.yaml"}
+    ],
+    "exclude": []
+  }
+}

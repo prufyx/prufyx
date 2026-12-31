@@ -38,6 +38,24 @@
       ]
     },
     {
+      "slug": "airunway",
+      "catalog": "community",
+      "upstream": {
+        "name": "airunway",
+        "repository": "https://github.com/ai-runway/airunway",
+        "license": "NOASSERTION",
+        "licenseSource": "https://github.com/ai-runway/airunway/blob/a4dc9432ae73e3ffc07f549f9c06693244884a07/LICENSE.md"
+      },
+      "factProject": "airunway",
+      "component": "pkg:github/ai-runway/airunway",
+      "groups": [
+        {
+          "name": "airunway.ai",
+          "source": "https://github.com/ai-runway/airunway/blob/a4dc9432ae73e3ffc07f549f9c06693244884a07/controller/config/crd/bases/airunway.ai_modeldeployments.yaml"
+        }
+      ]
+    },
+    {
       "slug": "akri",
       "catalog": "cncf",
       "factProject": "akri",
@@ -169,6 +187,24 @@
         {
           "name": "awx.ansible.com",
           "source": "https://github.com/ansible/awx-operator/blob/e3c27206815f68b2c5ba75b019bc2bc1a940b311/config/crd/bases/awx.ansible.com_awxs.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "bevel-operator-fabric",
+      "catalog": "community",
+      "upstream": {
+        "name": "bevel-operator-fabric",
+        "repository": "https://github.com/hyperledger-bevel/bevel-operator-fabric",
+        "license": "NOASSERTION",
+        "licenseSource": "https://github.com/hyperledger-bevel/bevel-operator-fabric/blob/cd236ccc61d1d159b3dadb4625d08bb5682a8451/LICENSE"
+      },
+      "factProject": "bevel_operator_fabric",
+      "component": "pkg:github/hyperledger-bevel/bevel-operator-fabric",
+      "groups": [
+        {
+          "name": "hlf.kungfusoftware.es",
+          "source": "https://github.com/hyperledger-bevel/bevel-operator-fabric/blob/cd236ccc61d1d159b3dadb4625d08bb5682a8451/config/crd/bases/hlf.kungfusoftware.es_fabricpeers.yaml"
         }
       ]
     },
@@ -329,6 +365,24 @@
       ]
     },
     {
+      "slug": "cke",
+      "catalog": "community",
+      "upstream": {
+        "name": "cke",
+        "repository": "https://github.com/cybozu-go/cke",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/cybozu-go/cke/blob/a5f75cee952d4531b5ae7be12cc3491eb32aefa2/LICENSE"
+      },
+      "factProject": "cke",
+      "component": "pkg:github/cybozu-go/cke",
+      "groups": [
+        {
+          "name": "mtest.cybozu.com",
+          "source": "https://github.com/cybozu-go/cke/blob/a5f75cee952d4531b5ae7be12cc3491eb32aefa2/mtest/trusted-rest-mapping-crd.yaml"
+        }
+      ]
+    },
+    {
       "slug": "cloudnativepg",
       "catalog": "cncf",
       "factProject": "cloudnativepg",
@@ -337,6 +391,24 @@
         {
           "name": "postgresql.cnpg.io",
           "source": "https://github.com/cloudnative-pg/cloudnative-pg/blob/4b5e244a7d031f67e025c83c1555e7726ecbbfa1/config/crd/bases/postgresql.cnpg.io_subscriptions.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "cloudtty",
+      "catalog": "community",
+      "upstream": {
+        "name": "cloudtty",
+        "repository": "https://github.com/cloudtty/cloudtty",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/cloudtty/cloudtty/blob/0a26dbb246398e011caa07af4db07b62306cdb29/LICENSE"
+      },
+      "factProject": "cloudtty",
+      "component": "pkg:github/cloudtty/cloudtty",
+      "groups": [
+        {
+          "name": "cloudshell.cloudtty.io",
+          "source": "https://github.com/cloudtty/cloudtty/blob/0a26dbb246398e011caa07af4db07b62306cdb29/charts/cloudtty/_crds/cloudshell.cloudtty.io_cloudshells.yaml"
         }
       ]
     },
@@ -510,6 +582,24 @@
       ]
     },
     {
+      "slug": "db-operator",
+      "catalog": "community",
+      "upstream": {
+        "name": "db-operator",
+        "repository": "https://github.com/kloeckner-i/db-operator",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/kloeckner-i/db-operator/blob/88b17c4a9bbaff2f7cc2fbcc2ad7be496fbb8e80/LICENSE"
+      },
+      "factProject": "db_operator",
+      "component": "pkg:github/kloeckner-i/db-operator",
+      "groups": [
+        {
+          "name": "kci.rocks",
+          "source": "https://github.com/kloeckner-i/db-operator/blob/88b17c4a9bbaff2f7cc2fbcc2ad7be496fbb8e80/config/crd/bases/kci.rocks_dbusers.yaml"
+        }
+      ]
+    },
+    {
       "slug": "devfile",
       "catalog": "cncf",
       "factProject": "devfile",
@@ -530,6 +620,24 @@
         {
           "name": "dex.coreos.com",
           "source": "https://github.com/dexidp/dex/blob/05a275057112ba93e17db21f600b756f000f1c21/scripts/manifests/crds/authcodes.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "dynamic-environment",
+      "catalog": "community",
+      "upstream": {
+        "name": "dynamic-environment",
+        "repository": "https://github.com/riskified/dynamic-environment",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/riskified/dynamic-environment/blob/cec0f94e220019059e6b4def030bd420eeaaa7a6/LICENSE"
+      },
+      "factProject": "dynamic_environment",
+      "component": "pkg:github/riskified/dynamic-environment",
+      "groups": [
+        {
+          "name": "riskified.com",
+          "source": "https://github.com/riskified/dynamic-environment/blob/cec0f94e220019059e6b4def030bd420eeaaa7a6/config/crd/bases/riskified.com_dynamicenvs.yaml"
         }
       ]
     },
@@ -652,6 +760,24 @@
       ]
     },
     {
+      "slug": "enroute",
+      "catalog": "community",
+      "upstream": {
+        "name": "enroute",
+        "repository": "https://github.com/saarasio/enroute",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/saarasio/enroute/blob/59667db962e0a629180e04e076f1e700584fd768/LICENSE"
+      },
+      "factProject": "enroute",
+      "component": "pkg:github/saarasio/enroute",
+      "groups": [
+        {
+          "name": "enroute.saaras.io",
+          "source": "https://github.com/saarasio/enroute/blob/59667db962e0a629180e04e076f1e700584fd768/helm-chart/enroute/crds/enroute.saaras.io_tlscertificatedelegations.yaml"
+        }
+      ]
+    },
+    {
       "slug": "eraser",
       "catalog": "cncf",
       "factProject": "eraser",
@@ -660,6 +786,24 @@
         {
           "name": "eraser.sh",
           "source": "https://github.com/eraser-dev/eraser/blob/c60f83d04f89e6ed70a4dc88adbda0d7d7885d31/config/crd/bases/eraser.sh_imagelists.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "etcd-druid",
+      "catalog": "community",
+      "upstream": {
+        "name": "etcd-druid",
+        "repository": "https://github.com/gardener/etcd-druid",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/gardener/etcd-druid/blob/30bbc2f60413d2951ce8bcc5f45614c1967ede48/LICENSE"
+      },
+      "factProject": "etcd_druid",
+      "component": "pkg:github/gardener/etcd-druid",
+      "groups": [
+        {
+          "name": "druid.gardener.cloud",
+          "source": "https://github.com/gardener/etcd-druid/blob/30bbc2f60413d2951ce8bcc5f45614c1967ede48/api/core/v1alpha1/crds/druid.gardener.cloud_etcds.yaml"
         }
       ]
     },
@@ -1708,6 +1852,24 @@
       ]
     },
     {
+      "slug": "notaryproject-ratify",
+      "catalog": "community",
+      "upstream": {
+        "name": "ratify",
+        "repository": "https://github.com/notaryproject/ratify",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/notaryproject/ratify/blob/f3f6229dee1051e4beb580ec17ad68b7a45f23af/LICENSE"
+      },
+      "factProject": "notaryproject_ratify",
+      "component": "pkg:github/notaryproject/ratify",
+      "groups": [
+        {
+          "name": "config.ratify.deislabs.io",
+          "source": "https://github.com/notaryproject/ratify/blob/f3f6229dee1051e4beb580ec17ad68b7a45f23af/config/crd/bases/config.ratify.deislabs.io_verifiers.yaml"
+        }
+      ]
+    },
+    {
       "slug": "ollama-operator",
       "catalog": "community",
       "upstream": {
@@ -2098,6 +2260,24 @@
       ]
     },
     {
+      "slug": "sap-btp-service-operator",
+      "catalog": "community",
+      "upstream": {
+        "name": "sap-btp-service-operator",
+        "repository": "https://github.com/sap/sap-btp-service-operator",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/sap/sap-btp-service-operator/blob/423e57b87ff6c9cce9f22e67107e4738f8d69317/LICENSE"
+      },
+      "factProject": "sap_btp_service_operator",
+      "component": "pkg:github/sap/sap-btp-service-operator",
+      "groups": [
+        {
+          "name": "services.cloud.sap.com",
+          "source": "https://github.com/sap/sap-btp-service-operator/blob/423e57b87ff6c9cce9f22e67107e4738f8d69317/config/crd/bases/services.cloud.sap.com_serviceinstances.yaml"
+        }
+      ]
+    },
+    {
       "slug": "schemahero",
       "catalog": "cncf",
       "factProject": "schemahero",
@@ -2266,6 +2446,24 @@
       ]
     },
     {
+      "slug": "traefik-helm-chart",
+      "catalog": "community",
+      "upstream": {
+        "name": "traefik-helm-chart",
+        "repository": "https://github.com/traefik/traefik-helm-chart",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/traefik/traefik-helm-chart/blob/152b661fdf3ca06e017cf613d28d99afc1abc4e1/LICENSE"
+      },
+      "factProject": "traefik_helm_chart",
+      "component": "pkg:github/traefik/traefik-helm-chart",
+      "groups": [
+        {
+          "name": "hub.traefik.io",
+          "source": "https://github.com/traefik/traefik-helm-chart/blob/152b661fdf3ca06e017cf613d28d99afc1abc4e1/traefik/crds/hub.traefik.io_uplinks.yaml"
+        }
+      ]
+    },
+    {
       "slug": "trickster",
       "catalog": "cncf",
       "factProject": "trickster",
@@ -2310,6 +2508,24 @@
         {
           "name": "hyperspike.io",
           "source": "https://github.com/hyperspike/valkey-operator/blob/36c1f2ea650d2a306b73029f3c94ae3326ebc241/config/crd/bases/hyperspike.io_valkeyusers.yaml"
+        }
+      ]
+    },
+    {
+      "slug": "vals-operator",
+      "catalog": "community",
+      "upstream": {
+        "name": "vals-operator",
+        "repository": "https://github.com/digitalis-io/vals-operator",
+        "license": "Apache-2.0",
+        "licenseSource": "https://github.com/digitalis-io/vals-operator/blob/af28b047d9677da33038f43996d3e6e16af5097e/LICENSE"
+      },
+      "factProject": "vals_operator",
+      "component": "pkg:github/digitalis-io/vals-operator",
+      "groups": [
+        {
+          "name": "digitalis.io",
+          "source": "https://github.com/digitalis-io/vals-operator/blob/af28b047d9677da33038f43996d3e6e16af5097e/config/crd/bases/digitalis.io_valssecrets.yaml"
         }
       ]
     },

@@ -1,0 +1,19 @@
+{
+  "schema": "prufyx.io/crd-version-target/v1",
+  "target": {
+    "project": "dynamic-environment",
+    "catalog": "community",
+    "name": "dynamic-environment",
+    "repo": "github.com/riskified/dynamic-environment",
+    "component": "pkg:github/riskified/dynamic-environment",
+    "factProject": "dynamic_environment",
+    "tagPrefixes": ["v"],
+    "minFrom": "0.1",
+    "paths": [
+      {"path": "config/crd/bases", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"},
+      {"path": "e2e-testing/dependencies/cert-manager_1.8.yaml"},
+      {"path": "e2e-testing/dependencies/istio", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"}
+    ],
+    "exclude": []
+  }
+}
