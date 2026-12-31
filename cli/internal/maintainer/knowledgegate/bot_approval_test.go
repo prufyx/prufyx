@@ -375,7 +375,7 @@ func TestBotKindOutsideKinds(t *testing.T) {
 			key.Kinds = []string{kind}
 			err := keys.checkBotSigner(key, rec)
 			switch kind {
-			case BotKindRepinBaseline, BotKindLineAttestation, BotKindGatePaths:
+			case BotKindRule, BotKindRepinBaseline, BotKindLineAttestation, BotKindGatePaths:
 				if err == nil || !strings.Contains(err.Error(), "no approval-bot key signs kind "+kind+":") {
 					t.Fatalf("listed %s: %v", kind, err)
 				}
@@ -669,7 +669,7 @@ func TestKeyFileKindsRules(t *testing.T) {
 				t.Fatalf("identity %q: %v", who, err)
 			}
 		}
-		if err := keys.checkBotSigner(key, ApprovalRecord{Identity: botA}); err != nil {
+		if err := keys.checkBotSigner(key, ApprovalRecord{Subject: ApprovalSubjectServed, Identity: botA}); err != nil {
 			t.Fatal(err)
 		}
 	})

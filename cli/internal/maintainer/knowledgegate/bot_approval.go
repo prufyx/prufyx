@@ -215,6 +215,8 @@ func (k ApprovalKeys) checkBotSigner(key ApprovalKey, r ApprovalRecord) error {
 // botNeverSigns are the kinds that stay the owner's whatever a key file lists,
 // each with the reason.
 var botNeverSigns = map[string]string{
+	// Every change of a reviewed rule is an owner decision.
+	BotKindRule: "a reviewed rule is the owner's",
 	// Nothing in the gate checks the owner's choice of a tag.
 	BotKindRepinBaseline: "a baseline entry is the owner's",
 	// Removing an attestation needs no signature, so a bot that could add one

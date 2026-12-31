@@ -546,7 +546,7 @@ func admitRecord(c *Change, stmt statementResult, loadKeys func() (*ApprovalKeys
 		c.fail("a new reviewed path policy is admitted only with an owner approval for exactly this record: " + strings.Join(reasons, "; "))
 		return
 	}
-	c.fail("a reviewed line attestation may change only by renewal through a verified reattestation statement, or with an owner approval and the extractor cross-check: " + strings.Join(reasons, "; "))
+	c.fail("a reviewed line attestation may change only with an owner approval and the extractor cross-check: " + strings.Join(reasons, "; "))
 }
 
 // decodeApproval decodes an approval file without verifying it.

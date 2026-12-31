@@ -150,6 +150,13 @@ func (r *Report) breakerChecks(cls *Classification, opts Options) {
 // automatic merging; it is never read as zero.
 func (r *Report) dailyCheck(opts Options) {
 	d := DailyReport{Change: r.Totals.Loosening, Cap: opts.MaxDailyLoosening}
+	// Taking a batch back must not wait for a day with room. Only the rows of
+	// an undo this run admitted are left out.
+	excluded := ""
+	if r.undo != nil && r.undo.ok && r.undo.rows > 0 {
+		d.Change -= r.undo.rows
+		excluded = fmt.Sprintf(" (%d rows removed by the admitted undo not counted)", r.undo.rows)
+	}
 	if opts.DailyLoosening == nil {
 		d.OK = true
 		r.Daily = d
@@ -161,7 +168,7 @@ func (r *Report) dailyCheck(opts Options) {
 	// tightening must always be able to pass.
 	d.OK = d.Change == 0 || d.Before+d.Change <= d.Cap
 	r.Daily = d
-	r.add("limits/daily", d.OK, "%d merged in the last day plus %d in this change, cap %d", d.Before, d.Change, d.Cap)
+	r.add("limits/daily", d.OK, "%d merged in the last day plus %d in this change%s, cap %d", d.Before, d.Change, excluded, d.Cap)
 	if !d.OK {
 		r.alarm(AlarmDailyLimit, "daily loosening limit exceeded: %d merged in the last day plus %d in this change is above %d", d.Before, d.Change, d.Cap)
 	}
