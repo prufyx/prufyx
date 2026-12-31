@@ -15,6 +15,7 @@ import (
 var (
 	previousStateArtifact = regexp.MustCompile(`^knowledge-[0-9]+-[0-9a-f]{64}$`)
 	signedSecrets         = []string{"PASSPHRASE", "SNAPSHOT_KEY", "TARGETS_KEY", "TIMESTAMP_KEY"}
+	exactGoVersion        = regexp.MustCompile(`^1\.[0-9]+\.[0-9]+$`)
 )
 
 // signJobViolations is everything the job beside the signing keys is held to.
@@ -82,7 +83,7 @@ func signJobViolations(job publishJob) []string {
 			}
 		case "actions/setup-go":
 			v, _ := st.With["go-version"].(string)
-			if !regexp.MustCompile(`^1\.[0-9]+\.[0-9]+$`).MatchString(v) || st.With["go-version-file"] != nil || st.With["cache"] != false {
+			if !exactGoVersion.MatchString(v) ||st.With["go-version-file"] != nil || st.With["cache"] != false {
 				bad("setup-go")
 			}
 		case "actions/download-artifact":
@@ -164,6 +165,70 @@ func TestKnowledgePublishSignJobHoldsOnlyTheSigner(t *testing.T) {
 		job := cloneJob(sign)
 		edit(&job)
 		if len(signJobViolations(job)) == 0 {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+// rehearsalGoViolations holds the build job, which rehearses the signer, to the
+// Go version the sign job builds it with: one setup-go step in each, both with
+// the same exact version and neither reading it from a file.
+func rehearsalGoViolations(build, sign publishJob) []string {
+	var found []string
+	version := func(name string, job publishJob) string {
+		var versions []string
+		for _, st := range job.Steps {
+			if !strings.HasPrefix(st.Uses, "actions/setup-go@") {
+				continue
+			}
+			v, _ := st.With["go-version"].(string)
+			if !exactGoVersion.MatchString(v) || st.With["go-version-file"] != nil || st.If != "" {
+				found = append(found, name+": setup-go is not an unconditional exact version")
+			}
+			versions = append(versions, v)
+		}
+		if len(versions) != 1 {
+			found = append(found, fmt.Sprintf("%s: %d setup-go steps", name, len(versions)))
+			return ""
+		}
+		return versions[0]
+	}
+	if b, s := version("build", build), version("sign", sign); b != s {
+		found = append(found, fmt.Sprintf("build uses Go %q, sign uses %q", b, s))
+	}
+	return found
+}
+
+func TestKnowledgePublishRehearsesWithTheSigningGo(t *testing.T) {
+	wf, _ := loadPublishWorkflow(t)
+	build, sign := wf.Jobs["build"], wf.Jobs["sign"]
+	if found := rehearsalGoViolations(build, sign); len(found) != 0 {
+		t.Fatalf("%v", found)
+	}
+	setup := stepIndex(build.Steps, "Set up Go")
+	if setup < 0 {
+		t.Fatal("build has no step \"Set up Go\"")
+	}
+	for name, edit := range map[string]func(b, s *publishJob){
+		"build moves alone": func(b, _ *publishJob) { b.Steps[setup].With["go-version"] = "1.26.11" },
+		"sign moves alone": func(_, s *publishJob) {
+			s.Steps[stepIndex(s.Steps, "Set up Go")].With["go-version"] = "1.26.13"
+		},
+		"build from the module": func(b, _ *publishJob) {
+			b.Steps[setup].With = map[string]any{"go-version-file": "cli/go.mod", "cache": false}
+		},
+		"a file beside the version": func(b, _ *publishJob) { b.Steps[setup].With["go-version-file"] = "cli/go.mod" },
+		"both floating": func(b, s *publishJob) {
+			b.Steps[setup].With["go-version"] = "1.26"
+			s.Steps[stepIndex(s.Steps, "Set up Go")].With["go-version"] = "1.26"
+		},
+		"a conditional setup": func(b, _ *publishJob) { b.Steps[setup].If = "${{ inputs.force_sign }}" },
+		"a second setup":      func(b, _ *publishJob) { b.Steps = append(b.Steps, b.Steps[setup]) },
+		"no setup":            func(b, _ *publishJob) { b.Steps = slices.Delete(b.Steps, setup, setup+1) },
+	} {
+		b, s := cloneJob(build), cloneJob(sign)
+		edit(&b, &s)
+		if len(rehearsalGoViolations(b, s)) == 0 {
 			t.Errorf("%s: accepted", name)
 		}
 	}

@@ -56,6 +56,11 @@ func TestKnowledgePublishPinGuardJob(t *testing.T) {
 	if strings.Contains(run, "|| true") || strings.Contains(run, "|| exit 0") {
 		t.Error("guard step swallows its exit code")
 	}
+	// The override message promises no approval that is not there: the
+	// knowledge-release environment has no required reviewer.
+	if !strings.Contains(run, "has no required reviewer today") || strings.Contains(run, "Approve the") {
+		t.Error("the override message must say that knowledge-release has no required reviewer and ask for no approval")
+	}
 	// No trigger may skip it: the guard job has no event filter, and the
 	// workflow still runs on push, dispatch and schedule.
 	for _, ev := range []string{"push", "schedule", "workflow_dispatch"} {
