@@ -43,7 +43,8 @@ func TestScanDeletedByKustomizationIsNotBlocked(t *testing.T) {
 		"delete file nothing names":   {"cronjob.yaml": old, "delete.yaml": remove, "kustomization.yaml": head},
 		"patch with a target":         {"cronjob.yaml": old, "delete.yaml": remove, "kustomization.yaml": head + "patches: [{path: delete.yaml, target: {kind: CronJob}}]\n"},
 		"another object beside it":    {"cronjob.yaml": old + "---\napiVersion: batch/v1beta1\nkind: CronJob\nmetadata: {name: weekly}\n", "delete.yaml": remove, "kustomization.yaml": head + "patches: [{path: delete.yaml}]\n"},
-		"a second kustomization keeps": {"cronjob.yaml": old, "delete.yaml": remove, "kustomization.yaml": head + "patches: [{path: delete.yaml}]\n", "other/kustomization.yaml": "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources: [../cronjob.yaml]\n"},
+		"a second kustomization not read": {"cronjob.yaml": old, "delete.yaml": remove, "kustomization.yaml": head + "patches: [{path: delete.yaml}]\n", "other/kustomization.yaml": "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nnamespace: ${NS}\nresources: [../cronjob.yaml]\n"},
+		"a second kustomization keeps":    {"cronjob.yaml": old, "delete.yaml": remove, "kustomization.yaml": head + "patches: [{path: delete.yaml}]\n", "other/kustomization.yaml": "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources: [../cronjob.yaml]\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if result := scan(t, contents); result.Exit != scanreport.ExitBlocked {

@@ -6,7 +6,6 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
-	"strings"
 
 	"github.com/prufyx/prufyx/cli/internal/intake"
 )
@@ -15,9 +14,22 @@ import (
 // "$patch: delete" file that it names as a patch with no target, and the object
 // of that name in a file that it names as a resource. Neither is applied. An
 // object stays when another kustomization of the input takes its file without
-// deleting it. The kustomization itself still keeps the answer from passing.
+// deleting it. Nothing is left out beside an input that may be a kustomization
+// and was not read: a template, a file that does not parse, a link. The
+// kustomization itself still keeps the answer from passing.
 func withoutDeleted(workspace intake.Workspace) intake.Workspace {
 	type identity struct{ api, kind, namespace, name string }
+	isKustomization := func(display string) bool {
+		base := path.Base(filepath.ToSlash(display))
+		return base == "kustomization.yaml" || base == "kustomization.yml" || base == "Kustomization"
+	}
+	for _, o := range workspace.Omissions {
+		read := func(d intake.Document) bool { return d.Source.Display == o.Source.Display }
+		if o.Reason == intake.ReasonSymlinkNotFollowed || o.Reason == intake.ReasonNotRegularFile ||
+			isKustomization(o.Source.Display) && !slices.ContainsFunc(workspace.Auxiliary, read) {
+			return workspace
+		}
+	}
 	of := func(d intake.Document) identity { return identity{d.APIVersion, d.Kind, d.Namespace, d.Name} }
 	file := func(d intake.Document) string { return filepath.ToSlash(d.Source.Display) }
 
@@ -28,8 +40,7 @@ func withoutDeleted(workspace intake.Workspace) intake.Workspace {
 		deleted []identity
 	}
 	for _, k := range slices.Concat(workspace.Documents, workspace.Auxiliary) {
-		base := path.Base(file(k))
-		if !strings.EqualFold(base, "kustomization.yaml") && !strings.EqualFold(base, "kustomization.yml") && base != "Kustomization" {
+		if !isKustomization(k.Source.Display) {
 			continue
 		}
 		join := func(entry any) string {
@@ -68,6 +79,10 @@ func withoutDeleted(workspace intake.Workspace) intake.Workspace {
 				deleted []identity
 			}{join(entry), deleted})
 		}
+	}
+	// A file that is also taken as a resource is applied as it stands.
+	for _, resource := range resources {
+		delete(patches, resource.file)
 	}
 	if len(patches) == 0 {
 		return workspace
