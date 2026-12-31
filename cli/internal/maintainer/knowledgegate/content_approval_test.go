@@ -518,7 +518,7 @@ func TestContentFileRetention(t *testing.T) {
 	path := contentPath(item.ChangeDigest)
 	base := copyTree(t, f.head)
 	writeContent(t, base, item.ChangeDigest, raw)
-	opts := Options{Layout: DefaultLayout(), Base: base, Head: copyTree(t, f.base), Now: gateNow}
+	opts := Options{Layout: DefaultLayout(), Base: base, Head: copyTree(t, f.base), Now: gateNow, ApprovalKeysDigest: pinnedKeysDigest(t, base)}
 	if why := onboardingPathReason(opts, path, nil); !strings.Contains(why, "14 days") {
 		t.Fatalf("an unexpired content-bound file may be removed: %q", why)
 	}

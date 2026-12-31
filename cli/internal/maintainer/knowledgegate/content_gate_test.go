@@ -909,7 +909,7 @@ func TestContentReadersDispatch(t *testing.T) {
 	// Retention (onboarding_gate.go): the file stays 14 days after notAfter.
 	base := copyTree(t, f.head)
 	head := copyTree(t, f.base)
-	opts := Options{Layout: DefaultLayout(), Base: base, Head: head, Now: gateNow}
+	opts := Options{Layout: DefaultLayout(), Base: base, Head: head, Now: gateNow, ApprovalKeysDigest: pinnedKeysDigest(t, base)}
 	if why := onboardingPathReason(opts, contentPath(item.ChangeDigest), nil); !strings.Contains(why, "14 days") {
 		t.Fatalf("an unexpired content-bound file may be removed: %q", why)
 	}
