@@ -15,7 +15,8 @@ import (
 )
 
 // gateImportClosure is every package directory of the cli module the gate
-// binary imports, read from the source files of all build constraints.
+// binary or the onboarding signer imports, read from the source files of all
+// build constraints.
 func gateImportClosure(t *testing.T) []string {
 	t.Helper()
 	const module = "github.com/prufyx/prufyx/cli/"
@@ -52,6 +53,7 @@ func gateImportClosure(t *testing.T) []string {
 		}
 	}
 	walk("cli/cmd/prufyx-maintainer")
+	walk("cli/cmd/prufyx-bot-signer")
 	out := make([]string, 0, len(seen))
 	for d := range seen {
 		out = append(out, d)
