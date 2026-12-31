@@ -3671,13 +3671,13 @@
       "rule": {
         "evidence": {
           "basis": "mechanical",
-          "derivedAt": "2026-11-20T09:40:49Z",
+          "derivedAt": "2026-12-31T20:35:28Z",
           "extractor": {
-            "codeDigest": "sha256:e6ec0e0e1e6f58d6534b7d48779667d38a46e3a97ae4d976e1240858c3c73136",
+            "codeDigest": "sha256:a28809783a2c4ecd73087d036ceaddab82ce8c7e10874984086b77239f3ea456",
             "id": "crd.version-removal.crossplane",
-            "version": "2.16.0"
+            "version": "2.21.0"
           },
-          "reviewedAt": "2026-11-20T09:40:49Z",
+          "reviewedAt": "2026-12-31T20:35:28Z",
           "sources": [
             {
               "contentDigest": "sha256:0866ed25ba43e0606272bf9b8255e907d674c348a6297cf73dac99103b433569",
@@ -3697,7 +3697,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-28T09:40:49Z"
+          "validUntil": "2027-03-31T20:35:28Z"
         },
         "id": "crossplane.crd-version-removal.compositionrevisions-apiextensions-crossplane-io.1-20-0-to-2-0-0",
         "nextAction": "migrate CompositionRevision manifests/clients to apiextensions.crossplane.io/v1; for managed objects, follow supported controller migration or investigate before upgrade to 2.0.0",
@@ -3766,13 +3766,13 @@
       "rule": {
         "evidence": {
           "basis": "mechanical",
-          "derivedAt": "2026-11-20T09:40:49Z",
+          "derivedAt": "2026-12-31T20:35:28Z",
           "extractor": {
-            "codeDigest": "sha256:e6ec0e0e1e6f58d6534b7d48779667d38a46e3a97ae4d976e1240858c3c73136",
+            "codeDigest": "sha256:a28809783a2c4ecd73087d036ceaddab82ce8c7e10874984086b77239f3ea456",
             "id": "crd.version-removal.crossplane",
-            "version": "2.16.0"
+            "version": "2.21.0"
           },
-          "reviewedAt": "2026-11-20T09:40:49Z",
+          "reviewedAt": "2026-12-31T20:35:28Z",
           "sources": [
             {
               "contentDigest": "sha256:04279e2d7254b06c456916cb02a3d3a1100e9b279deabcecd4f903e17e74bebd",
@@ -3792,7 +3792,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-28T09:40:49Z"
+          "validUntil": "2027-03-31T20:35:28Z"
         },
         "id": "crossplane.crd-version-removal.environmentconfigs-apiextensions-crossplane-io.1-20-0-to-2-0-0",
         "nextAction": "migrate EnvironmentConfig manifests/clients to apiextensions.crossplane.io/v1beta1; for managed objects, follow supported controller migration or investigate before upgrade to 2.0.0",
