@@ -329,10 +329,10 @@ index cannot bump every project and move every rollback floor:
 
 - `--previous-index /absolute/index.json`: the index of the last release. The
   `knowledge-publish.yml` workflow takes it from the package of the last
-  successful sign run (see the recovery runbook); nothing is committed. The
+  successful publish run (see the recovery runbook); nothing is committed. The
   release writes the next index to `knowledge/cncf/index.v1.json` inside its
   output directory. The workflow refuses `first_release=true` when a
-  successful sign run on `main` exists.
+  successful run on `main` exists.
   Review duty: a hand-edited index (for example lowering a project's revision)
   could regress a project below client rollback floors. `release` checks only
   that the previous index parses under the compiled engine capability and that
@@ -496,35 +496,59 @@ dispatch from `main`. It is off until the repository variable
 `KNOWLEDGE_RELEASE_ENABLED` is exactly `true`, and it never runs pull request
 code.
 
-Two jobs keep the signing keys and the Pages deploy token apart:
+The signing keys meet only the signer, and neither they nor the Pages deploy
+token share a job with anything else that holds a secret. After the
+`pin_guard` job:
 
+- `build` holds no key. It checks the pinned root, finds and verifies the
+  previous state, runs the pin guard again, and writes the target files and the
+  index with revision N from the checked-out `main` commit
+  (`export-knowledge`). It then rehearses the whole publication with a root and
+  keys made for the run and thrown away (`knowledge-sign rehearsal-keys`):
+  the signer itself, the package, `prufyx db verify` and the
+  oldest-supported-client gate. It decides whether there is anything to publish
+  and uploads the target files. Nothing is signed that did not pass here. A
+  push or dispatch run is skipped when the content is unchanged and the last
+  publish is under 7 days old; the dispatch input `force_sign` turns the skip
+  off. The weekly scheduled run is never skipped: it always re-signs, so the
+  timestamp expiry moves every week (a skip near 7 days would leave the next run
+  on the 14-day expiry).
 - `sign` runs in the environment `knowledge-release`, which holds the three
   online role keys and their passphrase (`KNOWLEDGE_TARGETS_KEY`,
   `KNOWLEDGE_SNAPSHOT_KEY`, `KNOWLEDGE_TIMESTAMP_KEY`,
-  `KNOWLEDGE_KEY_PASSPHRASE`). It builds the package from the checked-out
-  `main` commit, signs it, verifies it with `prufyx db verify` against the
-  pinned root, and uploads it as the artifact `knowledge-<revision>-<sha256>`
-  (kept 90 days). All roles expire at the earlier of 14 days from now and the
-  earliest reviewed-evidence expiry; the weekly run leaves one missed run of
-  margin. The package digest is a job output, and the job summary logs the
-  revision and digest. A push or dispatch run is skipped when the signed content
-  is unchanged and the last publish is under 7 days old. The weekly scheduled run
-  is never skipped: it always re-signs, so the timestamp expiry moves every
-  week (a skip near 7 days would leave the next run on the 14-day expiry).
+  `KNOWLEDGE_KEY_PASSPHRASE`). It builds `cmd/prufyx-signer` with an exact Go
+  version and runs it over the target files. The signer makes the targets,
+  snapshot and timestamp metadata itself, checks the files against the index
+  and the keys against the pinned root, and reads no other metadata. All roles
+  expire at the earliest of 14 days from now and the earliest
+  reviewed-evidence expiry; the weekly run leaves one missed run of margin.
+  The job uploads the three signed files.
+- `check` holds no key. It resolves the pinned tag again, makes the package
+  with `knowledge-publish finalize-package`, verifies it with
+  `prufyx db verify` against the pinned root, runs the
+  oldest-supported-client gate on it, and uploads it as the artifact
+  `knowledge-<revision>-<sha256>` (kept 90 days).
 - `deploy` runs in the environment `github-pages` and holds no keys. It
-  downloads the artifact, checks its SHA-256 against the sign job's output,
+  downloads the artifact, checks its SHA-256 against the check job's output,
   verifies it again against the pinned root, refuses to run if a later run has
   already succeeded, and deploys `knowledge/cncf-projects.tar`,
   `knowledge/root.json` and `knowledge/status.json` with `actions/deploy-pages`.
   The last two files are informational and never trusted by clients.
 
+N is the run number of the workflow: the TUF version of all three roles and
+the index revision. A project whose target bytes did not change keeps its
+earlier revision. The signer refuses an index revision other than N, a project
+revision above N, a run attempt other than 1 and a number below the floor in
+its source (renaming the workflow file restarts the run number; the floor is
+only ever raised). `build` refuses a number that is not above the previous
+revision and TUF version.
+
 The previous revision, TUF version and index are read from the last successful
 run of this workflow on `main` (GitHub API, not the Pages CDN, which caches
 for about ten minutes). Its artifact is verified against the pinned root and
 the digest in its name, and one index member is extracted with a size cap.
-Revision and TUF version advance by one. With no previous run the workflow
-fails; the very first publish needs `first_release=true`, which itself fails
-when any successful run exists.
+With no previous run the workflow fails; the very first publish needs
+`first_release=true`, which itself fails when any successful run exists.
 
 The pinned root is `cli/internal/knowledgepin/root.json`. The workflow stops
 unless that file, the compiled-in pin and the repository variable
@@ -612,18 +636,18 @@ token; step 1 holds only the read-only workflow token it always had):
    client (`GOTOOLCHAIN=local`, no network) and run the same `db verify` against
    the pinned root of this tree and the digest in the artifact name. Only if it
    exits `0` with `VERIFIED` does the run continue, in mode `capability`.
-3. The release uses `--first-release` (fresh index layout) together with
-   `--previous-package` and its digest, and with revision and TUF version one above
-   the previous ones. Every project is released again at that revision, so the
-   revision floors and TUF versions of existing clients keep advancing. The cron
-   and the skip rule are unchanged; mode `capability` never skips.
+3. The targets are built without the previous index (a fresh index layout), at
+   revision and TUF version N, which must be above the previous ones. Every
+   project is released again at that revision, so the revision floors and TUF
+   versions of existing clients keep advancing. The cron and the skip rule are
+   unchanged; mode `capability` never skips.
 
 The oldest-supported-client gate then allows the pinned client to read the
 package (a client with an equal base capability does), or to refuse it, but only
 with exit `15` and the too-new text, and only if the same
 binary verifies the previous package. In this mode the gate proves the signature,
 role and metadata path of the pinned client; the content of the new package is
-covered by the self-verification of the signing step. The pin must therefore be
+covered by the self-verification of the package. The pin must therefore be
 a client that contains this mechanism (it maps a capability mismatch to exit `15`;
 older builds report an integrity failure, exit `3`, and the gate refuses), and in
 the refusing branch its capability must equal the previous package's. After a
@@ -651,7 +675,7 @@ One order, for every client release that moves the pin:
 3. Its merge triggers this workflow. A published release without a merged pin PR
    is safe: the feed keeps the last package and the new client reads it.
 
-The `pin_guard` job runs before the `sign` job on every push, dispatch and
+The `pin_guard` job runs before every other job on every push, dispatch and
 scheduled run (the token is read-only: `contents`, `actions`, `attestations`;
 no environment, no secret). It exits `21` and nothing is signed, uploaded or
 deployed unless all of these hold:
@@ -659,10 +683,10 @@ deployed unless all of these hold:
 - the pinned version is a published, non-draft release of this repository and
   the release is immutable (an unknown immutability state is refused);
 - the tag, resolved again now, points to the pinned 40-hex ref, and that ref is
-  an ancestor of `main`. The tag is resolved again, read-only, in the `sign` job
-  before anything is signed and in the `deploy` job before the package goes live
-  (exit `21`), so a tag moved after the guard job or during the approval wait
-  stops the run;
+  an ancestor of `main`. The tag is resolved again, read-only, in the `build`
+  job before anything is signed, in the `check` job before the package is
+  uploaded and in the `deploy` job before it goes live (exit `21`), so a tag
+  moved after the guard job or during an approval wait stops the run;
 - `SHA256SUMS` carries a provenance attestation of `release.yml` for
   `refs/tags/<tag>` at that commit (`gh attestation verify --signer-workflow
   --source-ref --source-digest`, hosted runners only), and it lists every other
@@ -670,12 +694,13 @@ deployed unless all of these hold:
 - the version is not lower than the pin of the last successful run of this
   workflow on `main` that deployed a package (runs whose jobs were all skipped do
   not count; floor `v0.1.0-beta.0`). Moving the pin back is the dispatch input
-  `allow_pin_downgrade` (off by default). It is honoured only by the `sign` job,
-  which runs in the `knowledge-release` environment (required reviewer: the
-  owner, a setting that must stay on); the `pin_guard` job never honours it, so
-  without that approval nothing is signed. The `pin_guard` job summary and the
-  `sign` job summary both print "OWNER OVERRIDE", and the release checks still
-  apply. A rollback that fails only this rule exits `22`.
+  `allow_pin_downgrade` (off by default). It is honoured only by the `build`
+  job; the `pin_guard` job never honours it. The guard needs `gh`, so it does
+  not run beside the keys: the `sign` job and its environment
+  `knowledge-release` come after it, and a required reviewer of that
+  environment, where one is configured, approves with the override already
+  applied. The `pin_guard` job summary prints "OWNER OVERRIDE", and the release
+  checks still apply. A rollback that fails only this rule exits `22`.
 
 The first-beta pin (`v0.1.0-beta.0`, the file as shipped) predates this
 procedure and is not checked against a release; an unchanged pin behaves as
@@ -689,8 +714,9 @@ excluded from the byte-identical test.
 
 ### Oldest-supported-client gate
 
-Before the package is uploaded, the `sign` job builds the oldest client that
-is still supported and runs `db verify` with it on the candidate package. The
+The `build` job builds the oldest client that is still supported and runs
+`db verify` with it on the rehearsal package, before anything is signed; the
+`check` job does the same on the signed package before it is uploaded. The
 client is pinned in `cli/knowledge/oldest-supported-client.txt`:
 
 ```
@@ -712,16 +738,15 @@ oldest client, and one below `cncfcheck.PublicationClientFloor`
 
 The steps "Read the oldest supported client pin", "Check out the oldest
 supported client" (a pinned `actions/checkout` of `ref` into `oldest/`, no
-persisted credentials), and "Verify with the oldest supported client" run
-after "Build, sign and verify" and before "Upload the signed package", only
-when a package was produced. The signing keys are already gone then (the
-signing step removes them on exit) and none of these steps has a secret. The
-client is built with `version` injected, so its version checks are real, and
-it verifies against its own compiled-in root with the package digest and
-revision of the candidate. If it refuses the package, or cannot be built, the
-job fails with "the oldest supported client (...) refuses this package", the
-upload and the deploy do not run, and the feed keeps the last package. An
-unverifiable gate counts as a failed gate.
+persisted credentials), and "Verify with the oldest supported client"
+(`scripts/knowledge-publish-oldest-gate.sh`) are in both jobs, which hold no
+key. The client is built with `version` injected, so its version checks are
+real, and it verifies against its own compiled-in root with the package digest
+and revision of the candidate; the rehearsal package is verified against the
+throwaway root instead. If it refuses the package, or cannot be built, the job
+fails with "the oldest supported client (...) refuses this package", nothing
+later runs, and the feed keeps the last package. An unverifiable gate counts as
+a failed gate.
 
 **Pinned client already behind the live feed.** In mode `state` only, a
 refusal of the candidate also passes when the same pinned binary refuses the
@@ -932,10 +957,17 @@ not truth. The controls that stand in the way:
 - The knowledge gate, an independent review of the exact head, and the
   maintainer's merge decision.
 - The environment `knowledge-release` accepts deployments from `main` only.
-- The `sign` job runs only the checked-out `main` commit, never pull request
-  code; user input reaches shell code only through environment variables;
-  every action is pinned by commit SHA; no Go build cache is restored and the
-  job token is not kept in the checkout.
+- The `sign` job runs only the signer, built from the checked-out `main`
+  commit, never pull request code. It takes no workflow input and nothing from
+  another job but the target files and the skip condition; every action is
+  pinned by commit SHA; the Go version is exact (its download has no digest of
+  ours); modules are held by `go.sum`; no Go build cache is restored and the job
+  token is not kept in the checkout.
+- What a bad `build` can still do: have wrong content signed (a client that
+  does not update keeps answering from what it took, up to the dates inside the
+  content) or refuse to build (the feed ends after 14 days and the self-check
+  reports it). It cannot take the keys, change the root or its roles, or move a
+  version or revision beyond N.
 
 ### Recovery runbook
 
@@ -968,6 +1000,7 @@ The deploy job refuses an old run once a later run has succeeded.
   Until then the weekly run and its failure notification are the guard.
 - **A publish failed.** The feed keeps serving the previous package until its
   timestamp expires, which is at most 14 days. Fix the cause and dispatch a
-  new run; the revision is recomputed, so nothing is lost.
+  new run (with `force_sign` when the last package is under 7 days old and the
+  content is unchanged); the new run has a higher number, so nothing is lost.
 - **Online keys rotated routinely.** Use a root transition as above; no
   binary change is needed.

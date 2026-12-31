@@ -18,17 +18,18 @@ import (
 // only in that case, and use a pinned checkout without credentials.
 func TestKnowledgePublishCapabilityChangeSteps(t *testing.T) {
 	wf, raw := loadPublishWorkflow(t)
-	steps := wf.Jobs["sign"].Steps
+	steps := wf.Jobs["build"].Steps
 	prev := stepIndex(steps, "Find and verify the previous state")
 	checkout := stepIndex(steps, "Check out the commit that produced the previous package")
 	verify := stepIndex(steps, "Verify the previous package with the client that produced it")
-	signed := stepIndex(steps, "Build, sign and verify")
+	targets := stepIndex(steps, "Build the targets")
+	rehearsal := stepIndex(steps, "Rehearse the signing")
 	gate := stepIndex(steps, "Verify with the oldest supported client")
-	if prev < 0 || checkout < 0 || verify < 0 || signed < 0 || gate < 0 {
-		t.Fatalf("missing step: prev=%d checkout=%d verify=%d sign=%d gate=%d", prev, checkout, verify, signed, gate)
+	if prev < 0 || checkout < 0 || verify < 0 || targets < 0 || rehearsal < 0 || gate < 0 {
+		t.Fatalf("missing step: prev=%d checkout=%d verify=%d targets=%d rehearsal=%d gate=%d", prev, checkout, verify, targets, rehearsal, gate)
 	}
-	if !(prev < checkout && checkout < verify && verify < signed && signed < gate) {
-		t.Errorf("order wrong: %d %d %d %d %d", prev, checkout, verify, signed, gate)
+	if !(prev < checkout && checkout < verify && verify < targets && targets < rehearsal && rehearsal < gate) {
+		t.Errorf("order wrong: %d %d %d %d %d %d", prev, checkout, verify, targets, rehearsal, gate)
 	}
 	for _, i := range []int{checkout, verify} {
 		st := steps[i]
@@ -67,29 +68,26 @@ func TestKnowledgePublishCapabilityChangeSteps(t *testing.T) {
 	if strings.Contains(run, "producing/cli/internal/knowledgepin") {
 		t.Error("the producing commit's root must not be used")
 	}
-	// The signing step reads the state of either step and uses the first-release
-	// layout in capability mode, with the next revision and TUF version.
-	sr := steps[signed].Run
-	if !strings.Contains(sr, `elif [ "${MODE}" = capability ]; then`) || !strings.Contains(sr, "layout=(--first-release)") {
-		t.Error("the signing step lacks the capability layout")
+	// The later steps read the state of either step. In capability mode the
+	// targets are built without the previous index (a fresh layout); the number
+	// is above the previous revision and TUF version in every mode but first.
+	tr := steps[targets].Run
+	if !strings.Contains(tr, "capability|first) layout=() ;;") {
+		t.Error("the targets step lacks the capability layout")
 	}
-	i := strings.Index(sr, `elif [ "${MODE}" = capability ]; then`)
-	j := strings.Index(sr[i:], "layout=(--first-release)")
-	if block := sr[i : i+j]; !strings.Contains(block, "revision=$((PREV_REVISION + 1))") || !strings.Contains(block, "version=$((PREV_TUF + 1))") {
-		t.Error("capability mode must continue the revision and the TUF version")
-	}
-	for _, k := range []string{"MODE", "PREV_REVISION", "PREV_TUF", "PREV_RULES", "PREV_CREATED", "PREV_INDEX"} {
-		want := "steps.prevcap.outputs."
-		if v := steps[signed].Env[k]; !strings.Contains(v, want) || !strings.Contains(v, "steps.prev.outputs.") {
-			t.Errorf("sign env %s = %q", k, v)
+	for name, keys := range map[int][]string{targets: {"MODE", "PREV_REVISION", "PREV_TUF", "PREV_INDEX"}, rehearsal: {"MODE", "PREV_RULES", "PREV_CREATED"}} {
+		for _, k := range keys {
+			if v := steps[name].Env[k]; !strings.Contains(v, "steps.prevcap.outputs.") || !strings.Contains(v, "steps.prev.outputs.") {
+				t.Errorf("%s env %s = %q", steps[name].Name, k, v)
+			}
 		}
 	}
 	// A capability change never skips: the skip decision needs mode state.
-	if !strings.Contains(sr, `[ "${MODE}" = state ]`) {
+	if !strings.Contains(steps[rehearsal].Run, `[ "${MODE}" = state ]`) {
 		t.Error("skip must stay limited to mode state")
 	}
 	// The gate accepts a clean refusal only, and only with a healthy old client.
-	gr := steps[gate].Run
+	gr := oldestGateScript(t)
 	for _, want := range []string{`[ "${MODE}" = capability ]`, `[ "${orc}" = 15 ]`, "too new for this prufyx", "KNOWLEDGE CAPABILITY MISMATCH", "${PREV_PKG}", "prev-receipt.json"} {
 		if !strings.Contains(gr, want) {
 			t.Errorf("gate run block lacks %q", want)

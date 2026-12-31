@@ -20,6 +20,7 @@ while [ $# -gt 0 ]; do
 done
 cat > "${out}" <<'CLIENT'
 #!/usr/bin/env bash
+echo "$*" >> "${CLIENT_LOG}"
 case "$3" in
   */artifact/cncf-projects.tar) rc="${CAND_RC}"; msg="${CAND_MSG}" ;;
   *) rc="${OLD_RC}"; msg="${OLD_MSG}" ;;
@@ -30,7 +31,7 @@ CLIENT
 chmod 700 "${out}"
 `
 
-// The gate step is run as written in the workflow. A refusal of the candidate
+// The gate script is run as the workflow runs it. A refusal of the candidate
 // passes in mode state only when the previous package is refused the same way.
 func TestKnowledgePublishOldestClientGateOutcomes(t *testing.T) {
 	for _, tool := range []string{"bash", "jq", "grep"} {
@@ -38,9 +39,7 @@ func TestKnowledgePublishOldestClientGateOutcomes(t *testing.T) {
 			t.Skip(tool + " not available")
 		}
 	}
-	wf, _ := loadPublishWorkflow(t)
-	steps := wf.Jobs["sign"].Steps
-	gate := steps[stepIndex(steps, "Verify with the oldest supported client")]
+	gate := oldestGateScript(t)
 
 	const mismatch = "prufyx: KNOWLEDGE CAPABILITY MISMATCH: built for a different engine capability"
 	const minClient = mismatch + "; upgrade prufyx to >= v0.1.0-beta.2"
@@ -105,12 +104,13 @@ func TestKnowledgePublishOldestClientGateOutcomes(t *testing.T) {
 			}
 			write("bin/go", fakeOldestGo, 0o700)
 			write("ws/oldest/cli/internal/knowledgepin/root.json", "{}", 0o600)
-			write("gate.sh", gate.Run, 0o600)
+			write("gate.sh", gate, 0o600)
 			summary := filepath.Join(dir, "summary")
 			cmd := exec.Command("bash", filepath.Join(dir, "gate.sh"))
 			cmd.Env = append(os.Environ(),
 				"PATH="+filepath.Join(dir, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"),
 				"RUNNER_TEMP="+filepath.Join(dir, "tmp"), "GITHUB_WORKSPACE="+filepath.Join(dir, "ws"), "GITHUB_STEP_SUMMARY="+summary,
+				"CLIENT_LOG="+filepath.Join(dir, "client.log"), "PACKAGE="+filepath.Join(dir, "tmp", "artifact", "cncf-projects.tar"), "CANDIDATE_ROOT=",
 				"OLDEST_REF="+strings.Repeat("0", 40), "OLDEST_VERSION=v0.1.0-beta.0", "PACKAGE_DIGEST=sha256:bb", "REVISION=13",
 				"MODE="+c.mode, "PREV_PKG="+c.prevPkg, "PREV_DIGEST="+c.prevDigest, "PREV_REVISION="+c.prevRevision,
 				"CAND_RC="+c.candRC, "CAND_MSG="+c.candMsg, "OLD_RC="+c.oldRC, "OLD_MSG="+c.oldMsg)
@@ -129,11 +129,66 @@ func TestKnowledgePublishOldestClientGateOutcomes(t *testing.T) {
 	}
 }
 
+// With a root of its own (the rehearsal), only the candidate is verified
+// against it; the previous package is always verified against the root the old
+// client carries.
+func TestKnowledgePublishOldestGateCandidateRoot(t *testing.T) {
+	for _, tool := range []string{"bash", "jq", "grep", "sha256sum"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skip(tool + " not available")
+		}
+	}
+	for _, c := range []struct {
+		name, candidateRoot string
+		pass                bool
+	}{{"rehearsal root", "throwaway/root.json", true}, {"missing rehearsal root", "throwaway/none.json", false}} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			for _, d := range []string{"bin", "tmp", "ws/oldest/cli/internal/knowledgepin", "throwaway"} {
+				if err := os.MkdirAll(filepath.Join(dir, d), 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for name, body := range map[string]string{"bin/go": fakeOldestGo, "ws/oldest/cli/internal/knowledgepin/root.json": "{}", "throwaway/root.json": "{ }", "gate.sh": oldestGateScript(t)} {
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cmd := exec.Command("bash", filepath.Join(dir, "gate.sh"))
+			cmd.Env = append(os.Environ(),
+				"PATH="+filepath.Join(dir, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"),
+				"RUNNER_TEMP="+filepath.Join(dir, "tmp"), "GITHUB_WORKSPACE="+filepath.Join(dir, "ws"), "GITHUB_STEP_SUMMARY="+filepath.Join(dir, "summary"),
+				"CLIENT_LOG="+filepath.Join(dir, "client.log"), "PACKAGE="+filepath.Join(dir, "artifact", "cncf-projects.tar"), "CANDIDATE_ROOT="+filepath.Join(dir, c.candidateRoot),
+				"OLDEST_REF="+strings.Repeat("0", 40), "OLDEST_VERSION=v0.1.0-beta.0", "PACKAGE_DIGEST=sha256:bb", "REVISION=13",
+				"MODE=state", "PREV_PKG=/state/previous.tar", "PREV_DIGEST=sha256:aa", "PREV_REVISION=12",
+				"CAND_RC=15", "CAND_MSG=KNOWLEDGE CAPABILITY MISMATCH", "OLD_RC=15", "OLD_MSG=KNOWLEDGE CAPABILITY MISMATCH")
+			out, err := cmd.CombinedOutput()
+			if (err == nil) != c.pass {
+				t.Fatalf("pass=%v, want %v: %s", err == nil, c.pass, out)
+			}
+			if !c.pass {
+				return
+			}
+			log, err := os.ReadFile(filepath.Join(dir, "client.log"))
+			lines := strings.Split(strings.TrimSpace(string(log)), "\n")
+			if err != nil || len(lines) != 2 {
+				t.Fatalf("client calls: %v %q", err, log)
+			}
+			if !strings.Contains(lines[0], filepath.Join(dir, c.candidateRoot)) || strings.Contains(lines[0], "oldest/cli/internal/knowledgepin") {
+				t.Errorf("candidate: %s", lines[0])
+			}
+			if !strings.Contains(lines[1], "oldest/cli/internal/knowledgepin/root.json") || strings.Contains(lines[1], c.candidateRoot) {
+				t.Errorf("previous: %s", lines[1])
+			}
+		})
+	}
+}
+
 // The previous package reaches the gate from the verified state, in mode state
 // only.
 func TestKnowledgePublishStatePreviousOutputs(t *testing.T) {
 	wf, _ := loadPublishWorkflow(t)
-	steps := wf.Jobs["sign"].Steps
+	steps := wf.Jobs["build"].Steps
 	run := steps[stepIndex(steps, "Find and verify the previous state")].Run
 	script := strings.Index(run, "bash \"${GITHUB_WORKSPACE}/scripts/knowledge-publish-state.sh\"")
 	guard := strings.Index(run, "if [ \"${mode}\" = state ]; then")
@@ -162,5 +217,24 @@ func TestKnowledgePublishStatePreviousOutputs(t *testing.T) {
 		if env[k] != want {
 			t.Errorf("gate env %s = %q, want %q", k, env[k], want)
 		}
+	}
+	// check gets the same previous package, as an artifact, and its identity
+	// from build.
+	check := wf.Jobs["check"].Steps
+	env = check[stepIndex(check, "Verify with the oldest supported client")].Env
+	for k, want := range map[string]string{
+		"MODE":          "${{ needs.build.outputs.mode }}",
+		"PREV_DIGEST":   "${{ needs.build.outputs.prev_digest }}",
+		"PREV_REVISION": "${{ needs.build.outputs.prev_revision }}",
+	} {
+		if env[k] != want {
+			t.Errorf("check gate env %s = %q, want %q", k, env[k], want)
+		}
+	}
+	upload := steps[stepIndex(steps, "Upload the previous package")]
+	download := check[stepIndex(check, "Download the previous package")]
+	if upload.With["path"] != "${{ steps.prevcap.outputs.pkg || steps.prev.outputs.state_pkg }}" || download.With["name"] != upload.With["name"] ||
+		download.With["path"] != "${{ runner.temp }}/previous" || download.If != "${{ needs.build.outputs.prev_digest != '' }}" {
+		t.Errorf("previous package hand-over: upload %v download %v %q", upload.With, download.With, download.If)
 	}
 }

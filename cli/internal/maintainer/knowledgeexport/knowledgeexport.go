@@ -31,6 +31,11 @@ type Options struct {
 	// community projects that client does not know too (an unknown client is
 	// refused), exactly as the release does, so both give the same digests.
 	OldestClient string
+	// Exclusions, when set, receives what a successful export left out.
+	Exclusions *cncfcheck.PublishExclusions
+	// listedCheck replaces the listed-family publish check. It is unexported,
+	// so only this package's tests can set it.
+	listedCheck func(index []byte, targets [][]byte, oldestClient string) error
 }
 
 // ProfileCNCFProjects exports the per-project layout: Output is a new
@@ -56,20 +61,32 @@ func writeProjects(options Options) error {
 	}
 	var index cncfcheck.ExternalTarget
 	var projects []cncfcheck.ExternalTarget
+	var excluded cncfcheck.PublishExclusions
 	var err error
 	if options.PreviousIndex == "" {
-		index, projects, _, err = cncfcheck.BuildEmbeddedExternalTargetsForClient(options.Revision, nil, options.OldestClient)
+		index, projects, excluded, err = cncfcheck.BuildEmbeddedExternalTargetsForClient(options.Revision, nil, options.OldestClient)
 	} else {
 		var previous []byte
 		if previous, err = readBounded(options.PreviousIndex); err != nil {
 			return ErrRejected
 		}
-		index, projects, _, err = cncfcheck.BuildEmbeddedExternalTargetsForClient(options.Revision, previous, options.OldestClient)
+		index, projects, excluded, err = cncfcheck.BuildEmbeddedExternalTargetsForClient(options.Revision, previous, options.OldestClient)
 	}
 	if err != nil {
 		// The cause stays in the chain so a caller can name a known client
 		// error; this package prints nothing.
 		return fmt.Errorf("%w: %w", ErrRejected, err)
+	}
+	check := options.listedCheck
+	if check == nil {
+		check = cncfcheck.CheckListedFamilyShipping
+	}
+	raws := make([][]byte, 0, len(projects))
+	for _, project := range projects {
+		raws = append(raws, project.Bytes)
+	}
+	if err := check(index.Bytes, raws, options.OldestClient); err != nil {
+		return fmt.Errorf("listed family: %w: %w", ErrRejected, err)
 	}
 	abs, err := filepath.Abs(options.Output)
 	if err != nil || filepath.Base(abs) == "." || filepath.Base(abs) == string(filepath.Separator) {
@@ -92,6 +109,9 @@ func writeProjects(options Options) error {
 		if err := writeTarget(root, target); err != nil {
 			return ErrRejected
 		}
+	}
+	if options.Exclusions != nil {
+		*options.Exclusions = excluded
 	}
 	return nil
 }

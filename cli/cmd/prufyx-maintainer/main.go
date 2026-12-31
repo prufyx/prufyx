@@ -103,7 +103,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 	case "package-knowledge":
 		return runPackageKnowledge(args[1:], stderr)
 	case "export-knowledge":
-		return runExportKnowledge(args[1:])
+		return runExportKnowledge(args[1:], stdout)
 	case "knowledge-publish":
 		return runKnowledgePublish(args[1:], stdout)
 	case "knowledge-targets":
@@ -487,7 +487,7 @@ func runPackageKnowledge(args []string, stderr io.Writer) error {
 	return nil
 }
 
-func runExportKnowledge(args []string) error {
+func runExportKnowledge(args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("export-knowledge", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	profile := flags.String("profile", "cncf-projects", "cncf-projects (default); single-target export is retired")
@@ -495,13 +495,21 @@ func runExportKnowledge(args []string) error {
 	output := flags.String("output", "", "new per-project targets directory")
 	previous := flags.String("previous-index", "", "cncf-projects: previously published index; unchanged projects keep their revision")
 	oldest := flags.String("oldest-client", "", exportOldestClientHelp)
+	report := flags.Bool("report", false, "print one JSON line naming what was left out of the targets")
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *profile == "" || *revision == "" || *output == "" {
 		return &commandError{code: 2, message: "export-knowledge: command rejected"}
 	}
-	if err := knowledgeexport.Write(knowledgeexport.Options{Profile: *profile, Revision: *revision, Output: *output, PreviousIndex: *previous, OldestClient: *oldest}); err != nil {
+	var excluded cncfcheck.PublishExclusions
+	if err := knowledgeexport.Write(knowledgeexport.Options{Profile: *profile, Revision: *revision, Output: *output, PreviousIndex: *previous, OldestClient: *oldest, Exclusions: &excluded}); err != nil {
 		return &commandError{code: 2, message: "export-knowledge: command rejected" + clientReason(err), err: err}
 	}
-	return nil
+	if !*report {
+		return nil
+	}
+	return printJSON(stdout, struct {
+		ListedAttestationsExcluded int      `json:"listedAttestationsExcluded"`
+		CommunityProjectsLeftOut   []string `json:"communityProjectsLeftOut,omitempty"`
+	}{excluded.ListedAttestations, excluded.CommunityProjects})
 }
 
 // exportOldestClientHelp is the help of --oldest-client of export-knowledge.

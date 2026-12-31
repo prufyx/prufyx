@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// The pin guard is its own job that sign needs: it runs on every trigger
+// The pin guard is its own job that build needs: it runs on every trigger
 // before anything is signed, with no environment, no secret and a read-only
 // token, and its refusal exit code reaches the job.
 func TestKnowledgePublishPinGuardJob(t *testing.T) {
@@ -16,15 +16,15 @@ func TestKnowledgePublishPinGuardJob(t *testing.T) {
 	if !ok {
 		t.Fatal("no pin_guard job")
 	}
-	sign := wf.Jobs["sign"]
-	if needs, _ := sign.Needs.(string); needs != "pin_guard" {
-		t.Errorf("sign needs = %v, want pin_guard", sign.Needs)
+	build := wf.Jobs["build"]
+	if needs, _ := build.Needs.(string); needs != "pin_guard" {
+		t.Errorf("build needs = %v, want pin_guard", build.Needs)
 	}
 	if guard.Environment != nil {
 		t.Errorf("pin_guard must have no environment: %v", guard.Environment)
 	}
-	if guard.If != sign.If {
-		t.Errorf("pin_guard if %q differs from sign if %q: it must run whenever sign would", guard.If, sign.If)
+	if guard.If != build.If {
+		t.Errorf("pin_guard if %q differs from build if %q: it must run whenever build would", guard.If, build.If)
 	}
 	if !samePermissions(guard.Permissions, map[string]string{"contents": "read", "actions": "read", "attestations": "read"}) {
 		t.Errorf("pin_guard permissions = %v", guard.Permissions)
@@ -51,7 +51,7 @@ func TestKnowledgePublishPinGuardJob(t *testing.T) {
 	}
 	// The override is never effective in the job that has no environment.
 	if strings.Contains(run, "--allow-downgrade") {
-		t.Error("pin_guard must not pass --allow-downgrade: the override belongs to the sign job")
+		t.Error("pin_guard must not pass --allow-downgrade: the override belongs to the build job")
 	}
 	if strings.Contains(run, "|| true") || strings.Contains(run, "|| exit 0") {
 		t.Error("guard step swallows its exit code")
@@ -72,21 +72,27 @@ func TestKnowledgePublishPinGuardJob(t *testing.T) {
 	}
 }
 
-// The override and the second tag resolution live in the sign job, which is
-// the owner-approved environment; the deploy job resolves the tag once more.
+// The override and the second tag resolution live in build, which needs gh and
+// runs before anything is signed; check and deploy resolve the tag again after
+// any approval wait.
 func TestKnowledgePublishPinGuardRerun(t *testing.T) {
 	wf, _ := loadPublishWorkflow(t)
-	sign := wf.Jobs["sign"]
-	if env, _ := sign.Environment.(string); env != "knowledge-release" {
-		t.Fatalf("sign environment = %v", sign.Environment)
+	build := wf.Jobs["build"]
+	i := stepIndex(build.Steps, "Re-run the pin guard before signing")
+	prev := stepIndex(build.Steps, "Find and verify the previous state")
+	targets := stepIndex(build.Steps, "Build the targets")
+	if i < 0 || prev < 0 || targets < 0 || !(i < prev && i < targets) {
+		t.Fatalf("order: rerun=%d prev=%d targets=%d", i, prev, targets)
 	}
-	i := stepIndex(sign.Steps, "Re-run the pin guard before signing")
-	prev := stepIndex(sign.Steps, "Find and verify the previous state")
-	signed := stepIndex(sign.Steps, "Build, sign and verify")
-	if i < 0 || prev < 0 || signed < 0 || !(i < prev && i < signed) {
-		t.Fatalf("order: rerun=%d prev=%d sign=%d", i, prev, signed)
+	st := build.Steps[i]
+	check := wf.Jobs["check"]
+	k := stepIndex(check.Steps, "Re-resolve the pinned tag before packaging")
+	if k < 0 {
+		t.Fatal("check does not resolve the tag again")
 	}
-	st := sign.Steps[i]
+	if run := check.Steps[k].Run; !strings.Contains(run, "--recheck-tag") || strings.Contains(run, "--allow-downgrade") || strings.Contains(run, "|| true") {
+		t.Errorf("check recheck is wrong: %q", run)
+	}
 	for k, v := range st.Env {
 		if secretsRef.MatchString(v) {
 			t.Errorf("env %s references secrets", k)

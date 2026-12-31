@@ -1,16 +1,26 @@
 # Publishes the signed knowledge database that `prufyx db update` fetches.
 #
-# Three jobs, so the signing keys and the Pages deploy token never share a job:
+# Five jobs. The signing keys meet only the signer, and neither they nor the
+# Pages deploy token share a job with anything else that holds a secret:
 #   pin_guard no environment, no secret, read-only token: refuses (exit 21)
 #           unless the oldest-supported-client pin names a published, attested
 #           release of this repository (see "Pin the oldest supported client"
 #           in cli/docs/knowledge-publisher.md). It runs on every push,
-#           dispatch and scheduled run, before the sign job exists.
-#   sign    environment knowledge-release: builds the package from the checked-out
-#           main commit, signs it with the online role keys, verifies it with the
-#           pinned root and uploads it as an Actions artifact.
+#           dispatch and scheduled run, before anything else.
+#   build   no key: checks the pinned root and the previous state, builds the
+#           target files and index with revision N, and rehearses the whole
+#           publication with throwaway keys (signer, package, `db verify`,
+#           oldest-client gate, skip decision). Uploads the target files.
+#   sign    environment knowledge-release: builds cmd/prufyx-signer only and
+#           runs it over those files. Uploads three signed metadata files.
+#   check   no key: makes the package from the files and the signatures,
+#           verifies it and runs the oldest-client gate again, uploads it.
 #   deploy  environment github-pages: no keys. Re-verifies the artifact against
-#           the digest the sign job reported, then deploys it to GitHub Pages.
+#           the digest the check job reported, then deploys it to GitHub Pages.
+#
+# N is the run number of this workflow: the TUF version of all three roles and
+# the index revision. Renaming this file restarts the count; the signer refuses
+# a number below the floor written in its source.
 #
 # The workflow runs only when the repository variable KNOWLEDGE_RELEASE_ENABLED
 # is exactly "true", and only from main. It never runs pull request code.
@@ -45,8 +55,13 @@ on:
     - cron: "17 5 * * 1"
   workflow_dispatch:
     inputs:
+      force_sign:
+        description: "Sign even when the knowledge is unchanged and the last publish is recent."
+        type: boolean
+        required: false
+        default: false
       first_release:
-        description: "Publish revision 1. Refused if any successful run of this workflow exists on main."
+        description: "Start with no previous package. Refused if any successful run of this workflow exists on main."
         type: boolean
         required: false
         default: false
@@ -66,7 +81,7 @@ on:
         required: false
         default: ""
       allow_pin_downgrade:
-        description: "Owner only: accept an oldest-supported-client pin lower than the last published pin. Off by default. It takes effect only in the sign job, after the knowledge-release approval (required reviewer: the owner); the pin_guard job never honours it."
+        description: "Owner only: accept an oldest-supported-client pin lower than the last published pin. Off by default. The build job applies it, before the sign job and its knowledge-release environment; the pin_guard job never honours it."
         type: boolean
         required: false
         default: false
@@ -82,7 +97,7 @@ env:
   MAX_INDEX_BYTES: "1048576"
 
 jobs:
-  # Runs before the sign job and holds nothing the signing job holds: no
+  # Runs before every other job and holds nothing the signing job holds: no
   # environment, no secret, and a token that can only read. A refusal leaves
   # the last published package in place (nothing is signed or deployed).
   pin_guard:
@@ -125,9 +140,8 @@ jobs:
           "${RUNNER_TEMP}/bin/prufyx-maintainer" "${args[@]}" > "${RUNNER_TEMP}/pin-guard.json" || rc=$?
           if [ "${rc}" = 22 ] && [ "${ALLOW_DOWNGRADE}" = "true" ]; then
             # Every other check passed; only the no-rollback rule failed. The
-            # override takes effect in the sign job, after the knowledge-release
-            # approval, never here.
-            echo "::warning::pin moved back: allow_pin_downgrade was requested; it applies only after the knowledge-release approval."
+            # override takes effect in the build job, never here.
+            echo "::warning::pin moved back: allow_pin_downgrade was requested; it applies in the build job, before the knowledge-release environment."
             echo "### Pin guard" >> "${GITHUB_STEP_SUMMARY}"
             echo "- OWNER OVERRIDE REQUESTED (allow_pin_downgrade): the pin is lower than the last published pin. Approve the knowledge-release environment only if this is intended." >> "${GITHUB_STEP_SUMMARY}"
             exit 0
@@ -145,11 +159,12 @@ jobs:
             jq -r '.notes[]? | "- " + .' "${RUNNER_TEMP}/pin-guard.json"
           } >> "${GITHUB_STEP_SUMMARY}"
 
-  sign:
-    name: Build and sign
+  # No key is in this job. Everything that can refuse a publication refuses
+  # here, before anything is signed.
+  build:
+    name: Build and rehearse
     needs: pin_guard
     if: ${{ github.ref == 'refs/heads/main' && vars.KNOWLEDGE_RELEASE_ENABLED == 'true' }}
-    environment: knowledge-release
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -157,10 +172,10 @@ jobs:
       actions: read
       attestations: read
     outputs:
-      skip: ${{ steps.sign.outputs.skip }}
-      package_digest: ${{ steps.sign.outputs.package_digest }}
-      artifact_name: ${{ steps.sign.outputs.artifact_name }}
-      revision: ${{ steps.sign.outputs.revision }}
+      skip: ${{ steps.rehearsal.outputs.skip }}
+      mode: ${{ steps.prevcap.outputs.mode || steps.prev.outputs.mode }}
+      prev_digest: ${{ steps.prevcap.outputs.digest || steps.prev.outputs.state_digest }}
+      prev_revision: ${{ steps.prevcap.outputs.revision || steps.prev.outputs.revision }}
     steps:
       - name: Check out main
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -207,11 +222,10 @@ jobs:
           mkdir -p "${RUNNER_TEMP}/bin"
           go build -trimpath -buildvcs=false -o "${RUNNER_TEMP}/bin/prufyx" ./cmd/prufyx-community
           go build -trimpath -buildvcs=false -o "${RUNNER_TEMP}/bin/prufyx-maintainer" ./cmd/prufyx-maintainer
+          CGO_ENABLED=0 go build -trimpath -buildvcs=false -o "${RUNNER_TEMP}/bin/prufyx-signer" ./cmd/prufyx-signer
 
-      # The pin guard again, inside the knowledge-release environment (so a
-      # pin rollback is effective only after the owner's approval) and after
-      # any approval wait: the tag is resolved once more before anything is
-      # signed. Token only; no secret is in this step's environment.
+      # The pin guard again, with the owner's downgrade override. It needs gh,
+      # so it runs here and not beside the keys. Token only; no secret.
       - name: Re-run the pin guard before signing
         env:
           GH_TOKEN: ${{ github.token }}
@@ -222,15 +236,19 @@ jobs:
           args=(knowledge-publish pin-guard --repo "${GH_REPO}" --pin-file "${GITHUB_WORKSPACE}/cli/knowledge/oldest-supported-client.txt")
           [ "${ALLOW_DOWNGRADE}" != "true" ] || args+=(--allow-downgrade)
           rc=0
-          "${RUNNER_TEMP}/bin/prufyx-maintainer" "${args[@]}" > "${RUNNER_TEMP}/pin-guard-sign.json" || rc=$?
+          "${RUNNER_TEMP}/bin/prufyx-maintainer" "${args[@]}" > "${RUNNER_TEMP}/pin-guard-build.json" || rc=$?
           if [ "${rc}" -ne 0 ]; then
             echo "::error::pin guard refused the pin before signing (exit ${rc}); nothing was signed and the feed keeps the last package."
             exit "${rc}"
           fi
           {
-            echo "### Pin guard (sign job)"
-            jq -r '.notes[]? | "- " + .' "${RUNNER_TEMP}/pin-guard-sign.json"
+            echo "### Pin guard (build job)"
+            jq -r '.notes[]? | "- " + .' "${RUNNER_TEMP}/pin-guard-build.json"
           } >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Read the oldest supported client pin
+        id: oldest
+        run: bash "${GITHUB_WORKSPACE}/scripts/knowledge-publish-oldest-pin.sh"
 
       # The previous revision, TUF version and index come from the last
       # successful run on main, found with the API (uncached), not from the
@@ -354,8 +372,7 @@ jobs:
       # Only after an engine capability change: the previous package is
       # verified with the client built from the commit that produced it (the
       # code that accepted it when it was published), against the pinned root
-      # of this tree and the digest in the artifact name. No secret is in the
-      # environment of these two steps.
+      # of this tree and the digest in the artifact name.
       - name: Check out the commit that produced the previous package
         if: ${{ steps.prev.outputs.mismatch == 'true' }}
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -397,169 +414,119 @@ jobs:
             echo "digest=${EXPECTED_DIGEST}"
           } >> "${GITHUB_OUTPUT}"
 
-      - name: Build, sign and verify
-        id: sign
+      # Revision N = the run number. It must be above everything published, so
+      # no client floor is ever moved back.
+      - name: Build the targets
         env:
-          TARGETS_KEY: ${{ secrets.KNOWLEDGE_TARGETS_KEY }}
-          SNAPSHOT_KEY: ${{ secrets.KNOWLEDGE_SNAPSHOT_KEY }}
-          TIMESTAMP_KEY: ${{ secrets.KNOWLEDGE_TIMESTAMP_KEY }}
-          PASSPHRASE: ${{ secrets.KNOWLEDGE_KEY_PASSPHRASE }}
-          ROOT_DIGEST: ${{ steps.pin.outputs.root_digest }}
           MODE: ${{ steps.prevcap.outputs.mode || steps.prev.outputs.mode }}
           PREV_REVISION: ${{ steps.prevcap.outputs.revision || steps.prev.outputs.revision }}
           PREV_TUF: ${{ steps.prevcap.outputs.tuf || steps.prev.outputs.tuf }}
+          PREV_INDEX: ${{ steps.prevcap.outputs.index || steps.prev.outputs.index }}
+          OLDEST_VERSION: ${{ steps.oldest.outputs.version }}
+        run: |
+          set -euo pipefail
+          umask 077
+          fail() { echo "::error::$*"; exit 1; }
+          number="${GITHUB_RUN_NUMBER}"
+          [[ "${number}" =~ ^[1-9][0-9]{0,9}$ ]] || fail "the run number is not a positive integer."
+          [ "${GITHUB_RUN_ATTEMPT}" = 1 ] || fail "only the first attempt of a run publishes; start a new run with workflow_dispatch."
+
+          # In capability mode the previous index no longer parses under this
+          # build, so every project is released again at N, as for a first
+          # release.
+          case "${MODE}" in
+            state|recovery)
+              [ -n "${PREV_INDEX}" ] || fail "mode ${MODE} needs the previous index."
+              layout=(--previous-index "${PREV_INDEX}") ;;
+            capability|first) layout=() ;;
+            *) fail "unknown state mode '${MODE}'; nothing was built." ;;
+          esac
+          if [ "${MODE}" != first ]; then
+            [[ "${PREV_REVISION}" =~ ^[1-9][0-9]{0,17}$ && "${PREV_TUF}" =~ ^[1-9][0-9]{0,17}$ ]] \
+              && [ "${number}" -gt "${PREV_REVISION}" ] && [ "${number}" -gt "${PREV_TUF}" ] \
+              || fail "run number ${number} is not above the previous revision (${PREV_REVISION}) and TUF version (${PREV_TUF}), or they are unknown."
+          fi
+
+          # The oldest supported client decides whether the listed-family
+          # attestations ship: below the floor they are left out and counted.
+          "${RUNNER_TEMP}/bin/prufyx-maintainer" export-knowledge --profile cncf-projects --revision "${number}" \
+            --oldest-client "${OLDEST_VERSION}" ${layout[@]+"${layout[@]}"} --report \
+            --output "${RUNNER_TEMP}/targets" > "${RUNNER_TEMP}/export.json" \
+            || fail "the targets were refused (revision not advancing or invalid input)."
+          excluded="$(jq -r '.listedAttestationsExcluded' "${RUNNER_TEMP}/export.json")"
+          [[ "${excluded}" =~ ^[0-9]+$ ]] || fail "the export does not report the listed attestation count."
+          echo "- listed attestations left out of the package (oldest supported client ${OLDEST_VERSION}): ${excluded}" >> "${GITHUB_STEP_SUMMARY}"
+
+      # The whole publication with a root and keys made here and thrown away:
+      # the signer itself, the package, `db verify`, and the decision whether
+      # there is anything to publish.
+      - name: Rehearse the signing
+        id: rehearsal
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          FORCE_SIGN: ${{ inputs.force_sign }}
+          MODE: ${{ steps.prevcap.outputs.mode || steps.prev.outputs.mode }}
           PREV_RULES: ${{ steps.prevcap.outputs.rules || steps.prev.outputs.rules }}
           PREV_CREATED: ${{ steps.prevcap.outputs.created_epoch || steps.prev.outputs.created_epoch }}
-          PREV_INDEX: ${{ steps.prevcap.outputs.index || steps.prev.outputs.index }}
-          EVENT_NAME: ${{ github.event_name }}
+          OLDEST_VERSION: ${{ steps.oldest.outputs.version }}
         run: |
           set -euo pipefail
           umask 077
           export LC_ALL=C
           fail() { echo "::error::$*"; exit 1; }
-          bin="${RUNNER_TEMP}/bin/prufyx"
           maint="${RUNNER_TEMP}/bin/prufyx-maintainer"
-          root="${GITHUB_WORKSPACE}/cli/internal/knowledgepin/root.json"
-          keys="$(mktemp -d "${RUNNER_TEMP}/knowledge-keys.XXXXXX")"
-          work="$(mktemp -d "${RUNNER_TEMP}/knowledge-build.XXXXXX")"
-          trap 'rm -rf "${keys}"' EXIT
-          printf '%s\n' "${TARGETS_KEY}" > "${keys}/targets.key.pem"
-          printf '%s\n' "${SNAPSHOT_KEY}" > "${keys}/snapshot.key.pem"
-          printf '%s\n' "${TIMESTAMP_KEY}" > "${keys}/timestamp.key.pem"
-          printf '%s' "${PASSPHRASE}" > "${keys}/passphrase"
-
-          if [ "${MODE}" = first ]; then
-            revision=1
-            version=1
-            layout=(--first-release)
-          elif [ "${MODE}" = capability ]; then
-            # The engine capability changed: the previous index no longer
-            # parses under this build, so every project is released again
-            # (--first-release layout) at the next revision and TUF version,
-            # which stay above everything published before.
-            revision=$((PREV_REVISION + 1))
-            version=$((PREV_TUF + 1))
-            layout=(--first-release)
-          else
-            revision=$((PREV_REVISION + 1))
-            version=$((PREV_TUF + 1))
-            layout=(--previous-index "${PREV_INDEX}")
-          fi
-
-          # The oldest supported client decides whether the listed-family
-          # attestations ship: below the floor the publisher leaves them out
-          # and counts them. An unreadable pin file stops the run.
-          pinfile="${GITHUB_WORKSPACE}/cli/knowledge/oldest-supported-client.txt"
-          [ -f "${pinfile}" ] && [ "$(stat -c %s "${pinfile}")" -le 1024 ] || fail "cli/knowledge/oldest-supported-client.txt is missing or too large; nothing was signed."
-          [ "$(grep -c '' "${pinfile}")" = 2 ] || fail "cli/knowledge/oldest-supported-client.txt must hold exactly the lines ref= and version=; nothing was signed."
-          pinver="$(sed -n '2p' "${pinfile}")"
-          [[ "${pinver}" =~ ^version=v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z]+\.[0-9]+)?$ ]] || fail "the version line of cli/knowledge/oldest-supported-client.txt is not vMAJOR.MINOR.PATCH[-pre.N]; nothing was signed."
-          pinver="${pinver#version=}"
-
+          work="$(mktemp -d "${RUNNER_TEMP}/knowledge-rehearsal.XXXXXX")"
+          keys="${work}/keys"
+          "${maint}" knowledge-sign rehearsal-keys --key-dir "${keys}" > "${work}/keys.json" || fail "the throwaway keys cannot be made."
+          root="${keys}/root.json"
+          root_digest="$(jq -r '.rootDigest' "${work}/keys.json")"
           now="$(date -u +%s)"
-          cap="$(date -u -d "@$((now + 14 * 86400))" +%Y-%m-%dT%H:%M:%SZ)"
+          asked="$(date -u -d "@$((now + 14 * 86400))" +%Y-%m-%dT%H:%M:%SZ)"
 
-          release() { # output-dir [extra flags]
-            local out="$1"; shift
-            "${maint}" knowledge-publish release --profile cncf-projects "${layout[@]}" \
-              --revision "${revision}" --version "${version}" \
-              --oldest-client "${pinver}" \
-              --root "${root}" --root-digest "${ROOT_DIGEST}" \
-              --targets-key "${keys}/targets.key.pem" \
-              --snapshot-key "${keys}/snapshot.key.pem" \
-              --timestamp-key "${keys}/timestamp.key.pem" \
-              --passphrase-file "${keys}/passphrase" \
-              --output-dir "${out}" "$@"
-          }
+          TARGETS_KEY="$(cat "${keys}/targets.key.pem")" SNAPSHOT_KEY="$(cat "${keys}/snapshot.key.pem")" \
+          TIMESTAMP_KEY="$(cat "${keys}/timestamp.key.pem")" PASSPHRASE="$(cat "${keys}/passphrase")" \
+            "${RUNNER_TEMP}/bin/prufyx-signer" --targets-dir "${RUNNER_TEMP}/targets" --root "${root}" --root-digest "${root_digest}" \
+            --number "${GITHUB_RUN_NUMBER}" --run-attempt "${GITHUB_RUN_ATTEMPT}" --expires "${asked}" \
+            --output-dir "${work}/signed" > "${work}/signer.json" \
+            || fail "the signer refuses these targets; nothing will be signed."
 
-          # Expiry is min(now + 14 days, earliest evidence expiry). The
-          # publisher refuses an --expires later than the evidence expiry and
-          # does not print that expiry beforehand, so a first pass without
-          # --expires learns it; it is used as-is when it is the earlier one.
-          release "${work}/probe" > "${work}/probe.json" || fail "the release was refused (evidence expired, revision not advancing or invalid input)."
-          expires="$(jq -r '.expires' "${work}/probe.json")"
-          final="${work}/probe"
-          if [[ "${expires}" > "${cap}" ]]; then
-            release "${work}/final" --expires "${cap}" > "${work}/final.json" || fail "the capped release was refused."
-            expires="$(jq -r '.expires' "${work}/final.json")"
-            final="${work}/final"
-          fi
-          listed_excluded="$(jq -r '.listedAttestationsExcluded' "${work}/$(basename "${final}").json")"
-          [[ "${listed_excluded}" =~ ^[0-9]+$ ]] || fail "the publish receipt does not carry the listed attestation count."
-          echo "- listed attestations left out of the package (oldest supported client ${pinver}): ${listed_excluded}" >> "${GITHUB_STEP_SUMMARY}"
-          [[ "${expires}" > "$(date -u -d "@$((now + 86400))" +%Y-%m-%dT%H:%M:%SZ)" ]] \
-            || fail "reviewed evidence expires within a day (${expires}); refresh the evidence before publishing."
-
-          pkg="${final}/cncf-projects-${revision}.tar"
-          hex="$(sha256sum "${pkg}" | cut -d' ' -f1)"
-          size="$(stat -c %s "${pkg}")"
-          [ "${size}" -le "${MAX_PACKAGE_BYTES}" ] || fail "the signed package is larger than the package limit."
-
-          # Self-verify with the client binary against the pinned root.
-          verified="$("${bin}" db verify "${pkg}" --profile cncf-projects \
-            --bootstrap-root "${root}" --bootstrap-root-digest "${ROOT_DIGEST}" \
-            --expected-package-digest "sha256:${hex}" --expected-revision "${revision}" --format json)" \
-            || fail "the signed package does not verify against the pinned root."
-          [ "$(jq -r '.timestamp.version' <<< "${verified}")" = "${version}" ] || fail "verified TUF version differs from the requested one."
-          rules="$(jq -r '.ruleDigest' <<< "${verified}")"
+          MAINT="${maint}" CLIENT="${RUNNER_TEMP}/bin/prufyx" TARGETS_DIR="${RUNNER_TEMP}/targets" METADATA_DIR="${work}/signed" \
+            ROOT="${root}" ROOT_DIGEST="${root_digest}" NUMBER="${GITHUB_RUN_NUMBER}" OLDEST_VERSION="${OLDEST_VERSION}" \
+            PACKAGE_DIR="${work}/package" MAX_PACKAGE_BYTES="${MAX_PACKAGE_BYTES}" \
+            bash "${GITHUB_WORKSPACE}/scripts/knowledge-publish-package.sh" \
+            || fail "the rehearsal package is refused; nothing will be signed."
+          rules="$(jq -r '.rules' "${work}/package/package.json")"
+          digest="$(jq -r '.packageDigest' "${work}/package/package.json")"
 
           # The weekly cron never skips: it always re-signs, so the timestamp
           # expiry moves every week (a skip at 6d23h would let the next run
-          # land on the 14-day expiry). Only push and dispatch can skip.
+          # land on the 14-day expiry). Only push and dispatch can skip, and a
+          # dispatch with force_sign does not.
           skip=false
-          if [ "${EVENT_NAME}" != schedule ] && [ "${MODE}" = state ] && [ "${rules}" = "${PREV_RULES}" ] && [ -n "${PREV_CREATED}" ] \
+          if [ "${FORCE_SIGN}" != true ] && [ "${EVENT_NAME}" != schedule ] && [ "${MODE}" = state ] && [ "${rules}" = "${PREV_RULES}" ] && [ -n "${PREV_CREATED}" ] \
              && [ $((now - PREV_CREATED)) -lt $((7 * 86400)) ]; then
             skip=true
           fi
 
           {
             echo "skip=${skip}"
-            echo "revision=${revision}"
-            echo "package_digest=sha256:${hex}"
-            echo "artifact_name=knowledge-${revision}-${hex}"
+            echo "root=${root}"
+            echo "package=${work}/package/cncf-projects.tar"
+            echo "package_digest=${digest}"
           } >> "${GITHUB_OUTPUT}"
           {
             if [ "${skip}" = true ]; then
               echo "### Knowledge publish skipped"
               echo "Bundle unchanged and the live metadata is under 7 days old (state of the previous run)."
             else
-              echo "### Knowledge package signed"
+              echo "### Rehearsal passed"
             fi
             echo ""
-            echo "- revision: ${revision}"
-            echo "- TUF version: ${version}"
-            echo "- package digest: sha256:${hex}"
-            echo "- roles expire: ${expires}"
+            echo "- revision and TUF version: ${GITHUB_RUN_NUMBER}"
           } >> "${GITHUB_STEP_SUMMARY}"
 
-          if [ "${skip}" != true ]; then
-            mkdir -m 700 "${RUNNER_TEMP}/artifact"
-            cp "${pkg}" "${RUNNER_TEMP}/artifact/cncf-projects.tar"
-          fi
-
-      # The signing keys are gone before these steps run: the keys directory of
-      # "Build, sign and verify" is removed by that step's EXIT trap, and none
-      # of the three steps below has a secret in its environment.
-      - name: Read the oldest supported client pin
-        id: oldest
-        if: ${{ steps.sign.outputs.skip == 'false' }}
-        run: |
-          set -euo pipefail
-          pinfile="${GITHUB_WORKSPACE}/cli/knowledge/oldest-supported-client.txt"
-          fail() { echo "::error::$*"; exit 1; }
-          [ -f "${pinfile}" ] && [ "$(stat -c %s "${pinfile}")" -le 1024 ] || fail "cli/knowledge/oldest-supported-client.txt is missing or too large; nothing was uploaded."
-          [ "$(grep -c '' "${pinfile}")" = 2 ] || fail "cli/knowledge/oldest-supported-client.txt must hold exactly the lines ref= and version=; nothing was uploaded."
-          ref="$(sed -n '1p' "${pinfile}")"
-          ver="$(sed -n '2p' "${pinfile}")"
-          [[ "${ref}" =~ ^ref=[0-9a-f]{40}$ ]] || fail "the ref line of cli/knowledge/oldest-supported-client.txt is not a 40-hex commit; nothing was uploaded."
-          [[ "${ver}" =~ ^version=v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z]+\.[0-9]+)?$ ]] || fail "the version line of cli/knowledge/oldest-supported-client.txt is not vMAJOR.MINOR.PATCH[-pre.N]; nothing was uploaded."
-          {
-            echo "ref=${ref#ref=}"
-            echo "version=${ver#version=}"
-          } >> "${GITHUB_OUTPUT}"
-
       - name: Check out the oldest supported client
-        if: ${{ steps.sign.outputs.skip == 'false' }}
+        if: ${{ steps.rehearsal.outputs.skip == 'false' }}
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ steps.oldest.outputs.ref }}
@@ -567,114 +534,256 @@ jobs:
           persist-credentials: false
           fetch-depth: 1
 
-      # An unverifiable gate is a failed gate: if the pinned client cannot be
-      # built, or refuses the candidate package, the run fails here, nothing
-      # is uploaded and the feed keeps the last package.
       - name: Verify with the oldest supported client
-        if: ${{ steps.sign.outputs.skip == 'false' }}
+        if: ${{ steps.rehearsal.outputs.skip == 'false' }}
         env:
           OLDEST_REF: ${{ steps.oldest.outputs.ref }}
           OLDEST_VERSION: ${{ steps.oldest.outputs.version }}
-          PACKAGE_DIGEST: ${{ steps.sign.outputs.package_digest }}
-          REVISION: ${{ steps.sign.outputs.revision }}
+          PACKAGE: ${{ steps.rehearsal.outputs.package }}
+          PACKAGE_DIGEST: ${{ steps.rehearsal.outputs.package_digest }}
+          REVISION: ${{ github.run_number }}
+          CANDIDATE_ROOT: ${{ steps.rehearsal.outputs.root }}
           MODE: ${{ steps.prevcap.outputs.mode || steps.prev.outputs.mode }}
           PREV_PKG: ${{ steps.prevcap.outputs.pkg || steps.prev.outputs.state_pkg }}
           PREV_DIGEST: ${{ steps.prevcap.outputs.digest || steps.prev.outputs.state_digest }}
           PREV_REVISION: ${{ steps.prevcap.outputs.revision || steps.prev.outputs.revision }}
-        run: |
-          set -euo pipefail
-          refuse() { echo "::error::the oldest supported client (${OLDEST_VERSION}, ${OLDEST_REF}) refuses this package or cannot be built; the feed keeps the last package. See cli/docs/knowledge-publisher.md."; exit 1; }
-          out="${RUNNER_TEMP}/oldest"
-          mkdir -m 700 "${out}"
-          oroot="${GITHUB_WORKSPACE}/oldest/cli/internal/knowledgepin/root.json"
-          [ -s "${oroot}" ] || refuse
-          (cd "${GITHUB_WORKSPACE}/oldest/cli" && GOTOOLCHAIN=local GOPROXY=off go build -trimpath -buildvcs=false \
-            -ldflags "-X github.com/prufyx/prufyx/cli/internal/buildidentity.Version=${OLDEST_VERSION}" \
-            -o "${out}/prufyx" ./cmd/prufyx-community) || refuse
-          obootstrap=(--bootstrap-root "${oroot}" --bootstrap-root-digest "sha256:$(sha256sum "${oroot}" | cut -d' ' -f1)")
-          if [ "${MODE}" = capability ]; then
-            # An engine capability change: the oldest client may refuse the
-            # package, but only cleanly (exit 15, the too-new text), never as an
-            # integrity or usage failure, and only if the same binary still
-            # verifies the previous package, which proves it builds and runs
-            # the whole signature and metadata path. The package content is
-            # checked by the self-verification of the signing step.
-            if "${out}/prufyx" db verify "${RUNNER_TEMP}/artifact/cncf-projects.tar" --profile cncf-projects \
-                "${obootstrap[@]}" --expected-package-digest "${PACKAGE_DIGEST}" --expected-revision "${REVISION}" --format json \
-                > "${out}/receipt.json" 2> "${out}/stderr.txt"; then
-              orc=0
-            else
-              orc=$?
-            fi
-            cat "${out}/stderr.txt" >&2
-            if [ "${orc}" = 0 ]; then
-              jq -e '.status == "VERIFIED"' "${out}/receipt.json" > /dev/null || refuse
-              echo "- oldest supported client ${OLDEST_VERSION} (${OLDEST_REF}) accepts the package" >> "${GITHUB_STEP_SUMMARY}"
-            else
-              # A package that names a minimum client (the listed family) must
-              # never be refused by the oldest client: only the capability
-              # cause is a clean refusal here.
-              ! grep -q "upgrade prufyx to >=" "${out}/stderr.txt" || refuse
-              [ "${orc}" = 15 ] && grep -q "too new for this prufyx\|KNOWLEDGE CAPABILITY MISMATCH" "${out}/stderr.txt" || refuse
-              [ -n "${PREV_PKG}" ] && [ -n "${PREV_DIGEST}" ] || refuse
-              "${out}/prufyx" db verify "${PREV_PKG}" --profile cncf-projects "${obootstrap[@]}" \
-                --expected-package-digest "${PREV_DIGEST}" --expected-revision "${PREV_REVISION}" --format json > "${out}/prev-receipt.json" || refuse
-              jq -e '.status == "VERIFIED"' "${out}/prev-receipt.json" > /dev/null || refuse
-              echo "- oldest supported client ${OLDEST_VERSION} (${OLDEST_REF}) refuses the package cleanly (engine capability change, exit 15) and verifies the previous package" >> "${GITHUB_STEP_SUMMARY}"
-            fi
-          else
-            if "${out}/prufyx" db verify "${RUNNER_TEMP}/artifact/cncf-projects.tar" --profile cncf-projects \
-                "${obootstrap[@]}" \
-                --expected-package-digest "${PACKAGE_DIGEST}" --expected-revision "${REVISION}" --format json \
-                > "${out}/receipt.json" 2> "${out}/stderr.txt"; then
-              orc=0
-            else
-              orc=$?
-            fi
-            cat "${out}/stderr.txt" >&2
-            if [ "${orc}" = 0 ]; then
-              jq -e '.status == "VERIFIED"' "${out}/receipt.json" > /dev/null || refuse
-              echo "- oldest supported client ${OLDEST_VERSION} (${OLDEST_REF}) accepts the package" >> "${GITHUB_STEP_SUMMARY}"
-            else
-              # Mode state only: the pinned client already cannot read the
-              # package that is live (the engine capability moved in an earlier
-              # run). Both the candidate and that previous package must be
-              # refused with exit 15 and the capability cause. If it still
-              # reads the previous package, refusing the candidate would take
-              # the feed away from it, and the run fails.
-              capability_refusal() { # exit-code stderr-file
-                [ "$1" = 15 ] && grep -q "KNOWLEDGE CAPABILITY MISMATCH" "$2" && ! grep -q "upgrade prufyx to >=" "$2"
-              }
-              [ "${MODE}" = state ] || refuse
-              capability_refusal "${orc}" "${out}/stderr.txt" || refuse
-              [ -n "${PREV_PKG}" ] && [ -n "${PREV_DIGEST}" ] && [ -n "${PREV_REVISION}" ] || refuse
-              if "${out}/prufyx" db verify "${PREV_PKG}" --profile cncf-projects "${obootstrap[@]}" \
-                  --expected-package-digest "${PREV_DIGEST}" --expected-revision "${PREV_REVISION}" --format json \
-                  > "${out}/prev-receipt.json" 2> "${out}/prev-stderr.txt"; then
-                prc=0
-              else
-                prc=$?
-              fi
-              cat "${out}/prev-stderr.txt" >&2
-              capability_refusal "${prc}" "${out}/prev-stderr.txt" || refuse
-              echo "::warning::the oldest supported client cannot read the live package or this one (engine capability, exit 15); the oldest-client gate proves nothing about this package."
-              echo "- WARNING: oldest supported client ${OLDEST_VERSION} (${OLDEST_REF}) refuses both the live previous package and this one (engine capability, exit 15); this gate proved nothing about the new package" >> "${GITHUB_STEP_SUMMARY}"
-            fi
-          fi
+        run: bash "${GITHUB_WORKSPACE}/scripts/knowledge-publish-oldest-gate.sh"
 
-      - name: Upload the signed package
-        if: ${{ steps.sign.outputs.skip == 'false' }}
+      # The previous package goes to the check job for its own run of the gate.
+      - name: Upload the previous package
+        if: ${{ steps.rehearsal.outputs.skip == 'false' && (steps.prevcap.outputs.digest || steps.prev.outputs.state_digest) != '' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: ${{ steps.sign.outputs.artifact_name }}
-          path: ${{ runner.temp }}/artifact/cncf-projects.tar
+          name: knowledge-previous
+          path: ${{ steps.prevcap.outputs.pkg || steps.prev.outputs.state_pkg }}
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Upload the target files
+        if: ${{ steps.rehearsal.outputs.skip == 'false' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: knowledge-targets
+          path: ${{ runner.temp }}/targets
+          retention-days: 30
+          if-no-files-found: error
+
+  # The only job that holds the keys. It builds one program, the signer, and
+  # runs it over the target files. Those files are the only input it does not
+  # get from main; the signer bounds and checks them before it opens a key.
+  # No workflow input, no other job's output but the skip condition, no cache,
+  # no expression inside a run text, secrets only in the signing step.
+  sign:
+    name: Sign
+    needs: build
+    if: ${{ github.ref == 'refs/heads/main' && vars.KNOWLEDGE_RELEASE_ENABLED == 'true' && needs.build.outputs.skip == 'false' }}
+    environment: knowledge-release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      GOENV: "off"
+      GOWORK: "off"
+      GOTOOLCHAIN: local
+      GOFLAGS: -mod=readonly
+      CGO_ENABLED: "0"
+    steps:
+      - name: Check out main
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      # An exact version. Its download has no digest of ours.
+      - name: Set up Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: "1.26.12"
+          cache: false
+
+      # The digest is taken before the download and compared when the keys are
+      # handed over.
+      - name: Build the signer
+        id: signer
+        working-directory: cli
+        run: |
+          set -euo pipefail
+          mkdir -p "${RUNNER_TEMP}/bin"
+          go build -trimpath -buildvcs=false -o "${RUNNER_TEMP}/bin/prufyx-signer" ./cmd/prufyx-signer
+          echo "digest=sha256:$(sha256sum "${RUNNER_TEMP}/bin/prufyx-signer" | cut -d' ' -f1)" >> "${GITHUB_OUTPUT}"
+
+      - name: Download the target files
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: knowledge-targets
+          path: ${{ runner.temp }}/targets
+
+      # All three roles expire at the earliest of 14 days from now and the
+      # reviewed-evidence expiry; the signer holds that.
+      - name: Sign the knowledge metadata
+        env:
+          TARGETS_KEY: ${{ secrets.KNOWLEDGE_TARGETS_KEY }}
+          SNAPSHOT_KEY: ${{ secrets.KNOWLEDGE_SNAPSHOT_KEY }}
+          TIMESTAMP_KEY: ${{ secrets.KNOWLEDGE_TIMESTAMP_KEY }}
+          PASSPHRASE: ${{ secrets.KNOWLEDGE_KEY_PASSPHRASE }}
+          ROOT_DIGEST: ${{ vars.KNOWLEDGE_ROOT_DIGEST }}
+          SIGNER_DIGEST: ${{ steps.signer.outputs.digest }}
+        run: |
+          set -euo pipefail
+          umask 077
+          fail() { echo "::error::$*"; exit 1; }
+          signer="${RUNNER_TEMP}/bin/prufyx-signer"
+          [ "sha256:$(sha256sum "${signer}" | cut -d' ' -f1)" = "${SIGNER_DIGEST}" ] || fail "the signer differs from the one built; nothing was signed."
+          asked="$(date -u -d '+14 days' +%Y-%m-%dT%H:%M:%SZ)"
+          receipt="$("${signer}" --targets-dir "${RUNNER_TEMP}/targets" \
+            --root "${GITHUB_WORKSPACE}/cli/internal/knowledgepin/root.json" --root-digest "${ROOT_DIGEST}" \
+            --number "${GITHUB_RUN_NUMBER}" --run-attempt "${GITHUB_RUN_ATTEMPT}" --expires "${asked}" \
+            --output-dir "${RUNNER_TEMP}/signed-metadata")" || fail "the signer refused; nothing was signed."
+          {
+            echo "### Knowledge metadata signed"
+            echo ""
+            echo "- ${receipt}"
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Upload the signed metadata
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: knowledge-signed-metadata
+          path: ${{ runner.temp }}/signed-metadata
+          retention-days: 1
+          if-no-files-found: error
+
+  # No key is in this job. The signed package is checked as the rehearsal
+  # package was, and only then uploaded.
+  check:
+    name: Check the signed package
+    needs: [build, sign]
+    if: ${{ github.ref == 'refs/heads/main' && vars.KNOWLEDGE_RELEASE_ENABLED == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      package_digest: ${{ steps.package.outputs.package_digest }}
+      artifact_name: ${{ steps.package.outputs.artifact_name }}
+      revision: ${{ steps.package.outputs.revision }}
+    steps:
+      - name: Check out main
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: cli/go.mod
+          cache: false
+
+      - name: Build the tools
+        working-directory: cli
+        run: |
+          set -euo pipefail
+          mkdir -p "${RUNNER_TEMP}/bin"
+          go build -trimpath -buildvcs=false -o "${RUNNER_TEMP}/bin/prufyx" ./cmd/prufyx-community
+          go build -trimpath -buildvcs=false -o "${RUNNER_TEMP}/bin/prufyx-maintainer" ./cmd/prufyx-maintainer
+
+      # After any approval wait of the sign job: the tag is resolved again.
+      - name: Re-resolve the pinned tag before packaging
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          "${RUNNER_TEMP}/bin/prufyx-maintainer" knowledge-publish pin-guard --recheck-tag --repo "${GH_REPO}" --pin-file "${GITHUB_WORKSPACE}/cli/knowledge/oldest-supported-client.txt" > /dev/null \
+            || { rc=$?; echo "::error::the pinned tag no longer resolves to the pinned ref (exit ${rc}); nothing was uploaded."; exit "${rc}"; }
+
+      - name: Read the oldest supported client pin
+        id: oldest
+        run: bash "${GITHUB_WORKSPACE}/scripts/knowledge-publish-oldest-pin.sh"
+
+      - name: Download the target files
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: knowledge-targets
+          path: ${{ runner.temp }}/targets
+
+      - name: Download the signed metadata
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: knowledge-signed-metadata
+          path: ${{ runner.temp }}/signed-metadata
+
+      - name: Download the previous package
+        if: ${{ needs.build.outputs.prev_digest != '' }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: knowledge-previous
+          path: ${{ runner.temp }}/previous
+
+      - name: Finalize and verify the signed package
+        id: package
+        env:
+          ROOT_DIGEST: ${{ vars.KNOWLEDGE_ROOT_DIGEST }}
+          OLDEST_VERSION: ${{ steps.oldest.outputs.version }}
+        run: |
+          set -euo pipefail
+          MAINT="${RUNNER_TEMP}/bin/prufyx-maintainer" CLIENT="${RUNNER_TEMP}/bin/prufyx" \
+            TARGETS_DIR="${RUNNER_TEMP}/targets" METADATA_DIR="${RUNNER_TEMP}/signed-metadata" \
+            ROOT="${GITHUB_WORKSPACE}/cli/internal/knowledgepin/root.json" ROOT_DIGEST="${ROOT_DIGEST}" \
+            NUMBER="${GITHUB_RUN_NUMBER}" OLDEST_VERSION="${OLDEST_VERSION}" \
+            PACKAGE_DIR="${RUNNER_TEMP}/package" MAX_PACKAGE_BYTES="${MAX_PACKAGE_BYTES}" \
+            bash "${GITHUB_WORKSPACE}/scripts/knowledge-publish-package.sh"
+          digest="$(jq -r '.packageDigest' "${RUNNER_TEMP}/package/package.json")"
+          {
+            echo "package_digest=${digest}"
+            echo "artifact_name=knowledge-${GITHUB_RUN_NUMBER}-${digest#sha256:}"
+            echo "revision=${GITHUB_RUN_NUMBER}"
+          } >> "${GITHUB_OUTPUT}"
+          {
+            echo "### Knowledge package checked"
+            echo ""
+            echo "- revision: ${GITHUB_RUN_NUMBER}"
+            echo "- TUF version: ${GITHUB_RUN_NUMBER}"
+            echo "- package digest: ${digest}"
+            echo "- roles expire: $(jq -r '.expires' "${RUNNER_TEMP}/package/package.json")"
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Check out the oldest supported client
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ steps.oldest.outputs.ref }}
+          path: oldest
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Verify with the oldest supported client
+        env:
+          OLDEST_REF: ${{ steps.oldest.outputs.ref }}
+          OLDEST_VERSION: ${{ steps.oldest.outputs.version }}
+          PACKAGE: ${{ runner.temp }}/package/cncf-projects.tar
+          PACKAGE_DIGEST: ${{ steps.package.outputs.package_digest }}
+          REVISION: ${{ steps.package.outputs.revision }}
+          MODE: ${{ needs.build.outputs.mode }}
+          PREV_DIGEST: ${{ needs.build.outputs.prev_digest }}
+          PREV_REVISION: ${{ needs.build.outputs.prev_revision }}
+        run: |
+          set -euo pipefail
+          export PREV_PKG=""
+          [ -z "${PREV_DIGEST}" ] || PREV_PKG="${RUNNER_TEMP}/previous/previous.tar"
+          bash "${GITHUB_WORKSPACE}/scripts/knowledge-publish-oldest-gate.sh"
+
+      - name: Upload the signed package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ steps.package.outputs.artifact_name }}
+          path: ${{ runner.temp }}/package/cncf-projects.tar
           retention-days: 90
           if-no-files-found: error
 
   deploy:
     name: Deploy to Pages
-    needs: sign
-    if: ${{ needs.sign.result == 'success' && needs.sign.outputs.skip == 'false' }}
+    needs: check
+    if: ${{ needs.check.result == 'success' }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -735,13 +844,13 @@ jobs:
       - name: Download the signed package
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: ${{ needs.sign.outputs.artifact_name }}
+          name: ${{ needs.check.outputs.artifact_name }}
           path: ${{ runner.temp }}/signed
 
       - name: Verify and assemble the site
         env:
-          PACKAGE_DIGEST: ${{ needs.sign.outputs.package_digest }}
-          REVISION: ${{ needs.sign.outputs.revision }}
+          PACKAGE_DIGEST: ${{ needs.check.outputs.package_digest }}
+          REVISION: ${{ needs.check.outputs.revision }}
           EXPECTED: ${{ vars.KNOWLEDGE_ROOT_DIGEST }}
         working-directory: cli
         run: |
@@ -755,7 +864,7 @@ jobs:
           [ "$(ls -A "${RUNNER_TEMP}/signed")" = "cncf-projects.tar" ] || fail "the artifact does not hold exactly cncf-projects.tar."
           [ -f "${pkg}" ] && [ ! -L "${pkg}" ] || fail "the package is not a regular file."
           [ "$(stat -c %s "${pkg}")" -le "${MAX_PACKAGE_BYTES}" ] || fail "the package is larger than the package limit."
-          [ "sha256:$(sha256sum "${pkg}" | cut -d' ' -f1)" = "${PACKAGE_DIGEST}" ] || fail "the artifact digest differs from the digest the sign job reported."
+          [ "sha256:$(sha256sum "${pkg}" | cut -d' ' -f1)" = "${PACKAGE_DIGEST}" ] || fail "the artifact digest differs from the digest the check job reported."
           go build -trimpath -buildvcs=false -o "${RUNNER_TEMP}/prufyx" ./cmd/prufyx-community
           receipt="$("${RUNNER_TEMP}/prufyx" db verify "${pkg}" --profile cncf-projects \
             --bootstrap-root "${root}" --bootstrap-root-digest "${root_digest}" \

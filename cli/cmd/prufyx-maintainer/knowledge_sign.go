@@ -4,14 +4,17 @@ package main
 
 import (
 	"bytes"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/prufyx/prufyx/cli/internal/currentbundle"
 	"github.com/prufyx/prufyx/cli/internal/maintainer/knowledgepublish"
@@ -26,6 +29,8 @@ func runKnowledgeSign(args []string, stdout, stderr io.Writer) error {
 	switch args[0] {
 	case "init":
 		return runKnowledgeSignInit(args[1:], stdout, stderr)
+	case "rehearsal-keys":
+		return runKnowledgeSignRehearsalKeys(args[1:], stdout)
 	case "sign-role":
 		return runKnowledgeSignRole(args[1:], stdout, stderr)
 	case "sign-root-transition":
@@ -33,7 +38,7 @@ func runKnowledgeSign(args []string, stdout, stderr io.Writer) error {
 	case "verify-key":
 		return runKnowledgeSignVerifyKey(args[1:], stdout, stderr)
 	case "help", "-h", "--help":
-		_, err := fmt.Fprintln(stdout, "usage: prufyx-maintainer knowledge-sign <init|sign-role|sign-root-transition|verify-key> [options]")
+		_, err := fmt.Fprintln(stdout, "usage: prufyx-maintainer knowledge-sign <init|rehearsal-keys|sign-role|sign-root-transition|verify-key> [options]")
 		return err
 	default:
 		return knowledgeSignError()
@@ -190,6 +195,71 @@ func runKnowledgeSignInit(args []string, stdout, stderr io.Writer) error {
 		return &commandError{code: 2, message: "knowledge-sign: receipt output failed"}
 	}
 	return nil
+}
+
+// rehearsalRootLifetime is the life of a throwaway root: too short to be of use
+// as anything else.
+const rehearsalRootLifetime = 48 * time.Hour
+
+// runKnowledgeSignRehearsalKeys makes a throwaway root and role keys for the
+// rehearsal of a publication, without a terminal. It takes no passphrase and no
+// expiry: both passphrases are random, the root ends after two days, and only
+// the passphrase of the three role keys is written, beside the keys. Real keys
+// are made with init.
+func runKnowledgeSignRehearsalKeys(args []string, stdout io.Writer) error {
+	flags := flag.NewFlagSet("knowledge-sign rehearsal-keys", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	keyDir := flags.String("key-dir", "", "new absolute private key directory outside a Git checkout")
+	if err := flags.Parse(args); err != nil {
+		if err == flag.ErrHelp {
+			_, writeErr := fmt.Fprintln(stdout, "usage: prufyx-maintainer knowledge-sign rehearsal-keys --key-dir ABSOLUTE_NEW_DIR (throwaway keys for a rehearsal only)")
+			return writeErr
+		}
+		return knowledgeSignError()
+	}
+	if flags.NArg() != 0 || *keyDir == "" {
+		return knowledgeSignError()
+	}
+	rootPassphrase, err1 := randomPassphrase()
+	passphrase, err2 := randomPassphrase()
+	if err1 != nil || err2 != nil {
+		return knowledgeSignError()
+	}
+	kept := bytes.Clone(passphrase)
+	defer wipeBytes(kept)
+	expires := time.Now().UTC().Add(rehearsalRootLifetime).Format(time.RFC3339)
+	result, err := knowledgesign.Init(knowledgesign.InitOptions{KeyDir: *keyDir, RootExpires: expires, RootPassphrase: rootPassphrase, Passphrase: passphrase})
+	if err != nil {
+		return knowledgeSignError()
+	}
+	file, err := os.OpenFile(filepath.Join(*keyDir, "passphrase"), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return knowledgeSignError()
+	}
+	_, writeErr := file.Write(kept)
+	if err := errors.Join(writeErr, file.Close()); err != nil {
+		return knowledgeSignError()
+	}
+	output, err := json.Marshal(struct {
+		Status     string `json:"status"`
+		RootDigest string `json:"rootDigest"`
+	}{"REHEARSAL", result.RootDigest})
+	if err != nil {
+		return knowledgeSignError()
+	}
+	if _, err := fmt.Fprintln(stdout, string(output)); err != nil {
+		return &commandError{code: 2, message: "knowledge-sign: receipt output failed"}
+	}
+	return nil
+}
+
+func randomPassphrase() ([]byte, error) {
+	raw := make([]byte, 32)
+	defer wipeBytes(raw)
+	if _, err := rand.Read(raw); err != nil {
+		return nil, err
+	}
+	return hex.AppendEncode(nil, raw), nil
 }
 
 func runKnowledgeSignRole(args []string, stdout, stderr io.Writer) error {

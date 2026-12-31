@@ -30,24 +30,25 @@ func repoRoot(t *testing.T) string {
 }
 
 // The weekly cron must re-sign every time, so the timestamp expiry moves
-// every week. The decision is executed from the workflow's own text.
+// every week; a forced dispatch signs too. The decision is executed from the
+// workflow's own text.
 func TestKnowledgePublishCronNeverSkips(t *testing.T) {
 	if _, err := exec.LookPath("bash"); err != nil {
 		t.Skip("bash not available")
 	}
 	wf, _ := loadPublishWorkflow(t)
 	var run string
-	for _, st := range wf.Jobs["sign"].Steps {
-		if st.Name == "Build, sign and verify" {
+	for _, st := range wf.Jobs["build"].Steps {
+		if st.Name == "Rehearse the signing" {
 			run = st.Run
 			if st.Env["EVENT_NAME"] != "${{ github.event_name }}" {
-				t.Errorf("sign step env EVENT_NAME = %q", st.Env["EVENT_NAME"])
+				t.Errorf("rehearsal step env EVENT_NAME = %q", st.Env["EVENT_NAME"])
 			}
 		}
 	}
 	start := strings.Index(run, "\nskip=false\n")
 	if start < 0 {
-		t.Fatal("skip decision block not found in the sign step")
+		t.Fatal("skip decision block not found in the rehearsal step")
 	}
 	end := strings.Index(run[start:], "\nfi\n")
 	if end < 0 {
@@ -55,16 +56,19 @@ func TestKnowledgePublishCronNeverSkips(t *testing.T) {
 	}
 	block := run[start : start+end+len("\nfi\n")]
 	for _, c := range []struct {
-		event string
-		want  string
-	}{{"schedule", "false"}, {"push", "true"}, {"workflow_dispatch", "true"}} {
-		script := "now=1000000; PREV_CREATED=999900; MODE=state; rules=r; PREV_RULES=r; EVENT_NAME=" + c.event + "\n" + block + "\necho \"${skip}\"\n"
+		event, force, mode string
+		want               string
+	}{
+		{"schedule", "", "state", "false"}, {"push", "", "state", "true"}, {"workflow_dispatch", "false", "state", "true"},
+		{"workflow_dispatch", "true", "state", "false"}, {"push", "", "capability", "false"}, {"push", "", "first", "false"}, {"push", "", "recovery", "false"},
+	} {
+		script := "now=1000000; PREV_CREATED=999900; MODE=" + c.mode + "; rules=r; PREV_RULES=r; EVENT_NAME=" + c.event + "; FORCE_SIGN=" + c.force + "\n" + block + "\necho \"${skip}\"\n"
 		out, err := exec.Command("bash", "-c", script).CombinedOutput()
 		if err != nil {
 			t.Fatalf("%s: %v: %s", c.event, err, out)
 		}
 		if got := strings.TrimSpace(string(out)); got != c.want {
-			t.Errorf("event %s: skip = %s, want %s (unchanged bundle, previous publish 100s old)", c.event, got, c.want)
+			t.Errorf("event %s force %q mode %s: skip = %s, want %s (unchanged bundle, previous publish 100s old)", c.event, c.force, c.mode, got, c.want)
 		}
 	}
 }

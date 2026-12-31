@@ -3,6 +3,7 @@
 package releaseworkflow
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -18,6 +19,8 @@ type publishJob struct {
 	Needs       any               `yaml:"needs"`
 	Environment any               `yaml:"environment"`
 	Permissions map[string]string `yaml:"permissions"`
+	Env         map[string]string `yaml:"env"`
+	Outputs     map[string]string `yaml:"outputs"`
 	Steps       []workflowStep    `yaml:"steps"`
 }
 
@@ -61,7 +64,8 @@ func samePermissions(got, want map[string]string) bool {
 }
 
 // The publish workflow holds the online TUF keys in one job and the Pages
-// deploy token in another; these properties keep the two apart.
+// deploy token in another; these properties keep the two apart. What the job
+// beside the keys may take in is held in knowledge_publish_jobs_test.go.
 func TestKnowledgePublishWorkflowIsHardened(t *testing.T) {
 	wf, raw := loadPublishWorkflow(t)
 	if wf.Permissions == nil || len(wf.Permissions) != 0 {
@@ -73,20 +77,23 @@ func TestKnowledgePublishWorkflowIsHardened(t *testing.T) {
 	if _, ok := wf.On["pull_request_target"]; ok {
 		t.Error("must not trigger on pull_request_target")
 	}
-	sign, deploy := wf.Jobs["sign"], wf.Jobs["deploy"]
-	if len(wf.Jobs) != 3 {
-		t.Errorf("jobs = %d, want pin_guard, sign and deploy", len(wf.Jobs))
+	deploy := wf.Jobs["deploy"]
+	if len(wf.Jobs) != 5 {
+		t.Errorf("jobs = %d, want pin_guard, build, sign, check and deploy", len(wf.Jobs))
 	}
-	if env, _ := sign.Environment.(string); env != "knowledge-release" {
-		t.Errorf("sign environment = %v, want knowledge-release", sign.Environment)
-	}
-	for _, want := range []string{"refs/heads/main", "KNOWLEDGE_RELEASE_ENABLED"} {
-		if !strings.Contains(sign.If, want) {
-			t.Errorf("sign if %q lacks %s", sign.If, want)
+	for name, job := range wf.Jobs {
+		if name != "deploy" {
+			for _, want := range []string{"refs/heads/main", "KNOWLEDGE_RELEASE_ENABLED"} {
+				if !strings.Contains(job.If, want) {
+					t.Errorf("%s if %q lacks %s", name, job.If, want)
+				}
+			}
 		}
 	}
-	if !samePermissions(sign.Permissions, map[string]string{"contents": "read", "actions": "read", "attestations": "read"}) {
-		t.Errorf("sign permissions = %v", sign.Permissions)
+	for name, want := range map[string]string{"pin_guard": "<nil>", "build": "<nil>", "sign": "knowledge-release", "check": "<nil>"} {
+		if got := fmt.Sprint(wf.Jobs[name].Environment); got != want {
+			t.Errorf("%s environment = %s, want %s", name, got, want)
+		}
 	}
 	if !samePermissions(deploy.Permissions, map[string]string{"pages": "write", "id-token": "write", "actions": "read", "contents": "read"}) {
 		t.Errorf("deploy permissions = %v", deploy.Permissions)
@@ -144,64 +151,78 @@ func stepIndex(steps []workflowStep, name string) int {
 	return -1
 }
 
-// The oldest-supported-client gate runs after the keys are gone, before the
-// upload, holds no secret, and builds a commit-pinned client.
+const oldestGateRun = `bash "${GITHUB_WORKSPACE}/scripts/knowledge-publish-oldest-gate.sh"`
+
+// oldestGateScript is the gate both jobs run.
+func oldestGateScript(t *testing.T) string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(repoRoot(t), "scripts", "knowledge-publish-oldest-gate.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+// The oldest-supported-client gate runs before every upload that follows a
+// package, holds no secret, and builds a commit-pinned client: in build on the
+// rehearsal package, in check on the signed one.
 func TestKnowledgePublishOldestClientGate(t *testing.T) {
 	wf, _ := loadPublishWorkflow(t)
-	steps := wf.Jobs["sign"].Steps
-	signed := stepIndex(steps, "Build, sign and verify")
-	read := stepIndex(steps, "Read the oldest supported client pin")
-	checkout := stepIndex(steps, "Check out the oldest supported client")
-	gate := stepIndex(steps, "Verify with the oldest supported client")
-	upload := stepIndex(steps, "Upload the signed package")
-	if signed < 0 || read < 0 || checkout < 0 || gate < 0 || upload < 0 {
-		t.Fatalf("missing step: sign=%d read=%d checkout=%d gate=%d upload=%d", signed, read, checkout, gate, upload)
-	}
-	if !(signed < read && read < checkout && checkout < gate && gate < upload) {
-		t.Errorf("step order wrong: sign=%d read=%d checkout=%d gate=%d upload=%d", signed, read, checkout, gate, upload)
-	}
-	for _, i := range []int{read, checkout, gate} {
-		st := steps[i]
-		if !strings.Contains(st.If, "steps.sign.outputs.skip == 'false'") {
-			t.Errorf("%q: if %q must be limited to runs that produce a package", st.Name, st.If)
+	for jobName, job := range map[string]string{"build": "Upload the target files", "check": "Upload the signed package"} {
+		steps := wf.Jobs[jobName].Steps
+		read := stepIndex(steps, "Read the oldest supported client pin")
+		checkout := stepIndex(steps, "Check out the oldest supported client")
+		gate := stepIndex(steps, "Verify with the oldest supported client")
+		upload := stepIndex(steps, job)
+		if read < 0 || checkout < 0 || gate < 0 || upload < 0 {
+			t.Fatalf("%s: missing step: read=%d checkout=%d gate=%d upload=%d", jobName, read, checkout, gate, upload)
 		}
-		if st.ContinueOnError != nil {
-			t.Errorf("%q: must not set continue-on-error", st.Name)
+		if !(read < checkout && checkout < gate && gate < upload) {
+			t.Errorf("%s: step order wrong: read=%d checkout=%d gate=%d upload=%d", jobName, read, checkout, gate, upload)
 		}
-		if strings.Contains(st.If, "||") {
-			t.Errorf("%q: if %q must not contain ||", st.Name, st.If)
-		}
-		for k, v := range st.Env {
-			if secretsRef.MatchString(v) {
-				t.Errorf("%q: env %s references secrets", st.Name, k)
+		for _, i := range []int{read, checkout, gate} {
+			st := steps[i]
+			if st.ContinueOnError != nil {
+				t.Errorf("%q: must not set continue-on-error", st.Name)
+			}
+			if strings.Contains(st.If, "||") {
+				t.Errorf("%q: if %q must not contain ||", st.Name, st.If)
+			}
+			for k, v := range st.Env {
+				if secretsRef.MatchString(v) {
+					t.Errorf("%q: env %s references secrets", st.Name, k)
+				}
+			}
+			for k, v := range st.With {
+				if s, ok := v.(string); ok && secretsRef.MatchString(s) {
+					t.Errorf("%q: with %s references secrets", st.Name, k)
+				}
+			}
+			if secretsRef.MatchString(st.Run) || strings.Contains(st.Run, "github.token") || strings.Contains(st.Run, "GH_TOKEN") {
+				t.Errorf("%q: run block touches a token or secret", st.Name)
 			}
 		}
-		for k, v := range st.With {
-			if s, ok := v.(string); ok && secretsRef.MatchString(s) {
-				t.Errorf("%q: with %s references secrets", st.Name, k)
-			}
+		co := steps[checkout]
+		if !regexp.MustCompile(`^actions/checkout@[0-9a-f]{40}$`).MatchString(co.Uses) {
+			t.Errorf("oldest checkout %q is not pinned by a 40-hex SHA", co.Uses)
 		}
-		if secretsRef.MatchString(st.Run) || strings.Contains(st.Run, "github.token") || strings.Contains(st.Run, "GH_TOKEN") {
-			t.Errorf("%q: run block touches a token or secret", st.Name)
+		if v, ok := co.With["persist-credentials"].(bool); !ok || v {
+			t.Error("oldest checkout must set persist-credentials: false")
+		}
+		if co.With["path"] != "oldest" {
+			t.Errorf("oldest checkout path = %v, want oldest", co.With["path"])
+		}
+		if ref, _ := co.With["ref"].(string); !strings.Contains(ref, "steps.oldest.outputs.ref") {
+			t.Errorf("oldest checkout ref = %q, must come from the pin file", ref)
+		}
+		if strings.TrimSpace(steps[gate].Run) != oldestGateRun && !strings.HasSuffix(strings.TrimSpace(steps[gate].Run), oldestGateRun) {
+			t.Errorf("%s gate step does not end in the gate script: %q", jobName, steps[gate].Run)
+		}
+		if _, own := steps[gate].Env["CANDIDATE_ROOT"]; own != (jobName == "build") {
+			t.Errorf("%s: only the rehearsal names another root for the candidate", jobName)
 		}
 	}
-	if steps[signed].ID != "sign" {
-		t.Errorf("signing step id = %q", steps[signed].ID)
-	}
-	co := steps[checkout]
-	if !regexp.MustCompile(`^actions/checkout@[0-9a-f]{40}$`).MatchString(co.Uses) {
-		t.Errorf("oldest checkout %q is not pinned by a 40-hex SHA", co.Uses)
-	}
-	if v, ok := co.With["persist-credentials"].(bool); !ok || v {
-		t.Error("oldest checkout must set persist-credentials: false")
-	}
-	if co.With["path"] != "oldest" {
-		t.Errorf("oldest checkout path = %v, want oldest", co.With["path"])
-	}
-	if ref, _ := co.With["ref"].(string); !strings.Contains(ref, "steps.oldest.outputs.ref") {
-		t.Errorf("oldest checkout ref = %q, must come from the pin file", ref)
-	}
-	run := steps[gate].Run
+	run := oldestGateScript(t)
 	for _, want := range []string{
 		"buildidentity.Version=${OLDEST_VERSION}",
 		"GOTOOLCHAIN=local",
