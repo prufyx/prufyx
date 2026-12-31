@@ -362,6 +362,65 @@ func TestHostileKindCapture(t *testing.T) {
 	})
 }
 
+// (A2) A batch that also changes a row main already holds.
+func TestHostileExistingRowChange(t *testing.T) {
+	t.Parallel()
+	f, _ := newHostileBatch(t, 1, ownGroup)
+	f.editTable(t, func(rows []customresources.Project) []customresources.Project {
+		for i := range rows {
+			if rows[i].Slug == "antrea" {
+				groups := append([]customresources.Group(nil), rows[i].Groups...)
+				extra := customresources.Group{Name: "zz-extra.antrea.io", Source: groups[0].Source}
+				groups = append(groups, extra)
+				sort.Slice(groups, func(a, b int) bool { return groups[a].Name < groups[b].Name })
+				rows[i].Groups = groups
+			}
+		}
+		return rows
+	})
+	f.refresh()
+	requireBotRefused(t, hostileAdmission(t, f), "changes or removes the row of antrea")
+}
+
+// (A3) A new project that brings its own ownership record for a group of a
+// reserved Kubernetes namespace, one batch for each namespace.
+func TestHostileReservedNamespace(t *testing.T) {
+	t.Parallel()
+	for _, namespace := range []string{"k8s.io", "x-k8s.io", "kubernetes.io"} {
+		t.Run(namespace, func(t *testing.T) {
+			t.Parallel()
+			f, picks := newHostileBatch(t, 1, ownGroup)
+			p := picks[0]
+			group := p.slug + "." + p.owner + "." + namespace
+			f.hostileUpstream(t, p, group)
+			ol := DefaultLayout().Onboarding
+			raw, err := f.head.Read(ol.TablePath, MaxFileBytes)
+			if err != nil {
+				t.Fatal(err)
+			}
+			rows, records, err := customresources.LoadTable(raw)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for i := range rows {
+				if rows[i].Slug == p.slug {
+					rows[i].Groups = []customresources.Group{{Name: group, Source: p.source()}}
+				}
+			}
+			records = append(records, customresources.ReservedGroup{Name: group, Owner: p.slug, Repository: "https://" + p.repo, Reason: "synthetic group defined by this repository alone"})
+			out, err := customresources.CanonicalTable(rows, sortReserved(records))
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, obHeadPath(f, ol.TablePath), out)
+			f.follow(t)
+			f.draft.Projects[0].Groups = []string{group}
+			f.refresh()
+			requireBotRefused(t, hostileAdmission(t, f), "the reserved group list changes", "lies in a reserved namespace")
+		})
+	}
+}
+
 // (B) Group squat: the row claims a whole, unlisted group whose label before
 // the last is not the GitHub owner of the project's repository, citing a copy
 // of a definition in that repository.

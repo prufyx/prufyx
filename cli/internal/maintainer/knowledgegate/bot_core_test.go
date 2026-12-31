@@ -123,7 +123,13 @@ func goodCheckRuns(head string) []BotCheckRun {
 
 func newCoreRun(t *testing.T, more ...func(base, head Tree)) *coreRun {
 	t.Helper()
-	f := newGatePathFixture(t, coreFile)
+	return newCoreRunOn(t, coreFile, more...)
+}
+
+// newCoreRunOn is newCoreRun for a change of file.
+func newCoreRunOn(t *testing.T, file string, more ...func(base, head Tree)) *coreRun {
+	t.Helper()
+	f := newGatePathFixture(t, file)
 	for _, prepare := range more {
 		prepare(f.base, f.head)
 	}
@@ -155,6 +161,30 @@ func newCoreRun(t *testing.T, more ...func(base, head Tree)) *coreRun {
 			c.reading("reader-two", "writer-one", "pass"),
 		}}
 	return c
+}
+
+// No bot approval covers the code of the gate, the code it is built from or the
+// signer, nor any other core file: with every other control answering, the
+// switch on included, the change is still the owner's.
+func TestBotNeverApprovesGateCodeOrSigner(t *testing.T) {
+	t.Parallel()
+	for _, file := range []string{
+		"cli/internal/maintainer/knowledgegate/bot_approval.go",
+		"cli/internal/maintainer/knowledgegate/bot_core.go",
+		"cli/internal/maintainer/knowledgegate/onboarding_bot.go",
+		"cli/internal/maintainer/knowledgegate/onboarding_narrow.go",
+		"cli/internal/strictjson/strictjson.go",
+		"cli/internal/maintainer/botsigner/signer.go",
+		"cli/cmd/prufyx-bot-signer/main.go",
+		coreFile,
+		"cli/internal/maintainer/mergepolicy/policy.go",
+		"cli/go.mod",
+	} {
+		t.Run(file, func(t *testing.T) {
+			t.Parallel()
+			newCoreRunOn(t, file).refused(t, "may cover allow-listed data files only", nil)
+		})
+	}
 }
 
 // sign writes the approval of candidate and its ledger entry into the head.
