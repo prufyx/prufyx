@@ -57,6 +57,9 @@ func ParseDailyCommits(raw []byte) ([]DailyCommit, error) {
 // exportedPaths are the repository paths Classify reads.
 func (l Layout) exportedPaths() []string {
 	out := []string{l.PausePath}
+	for _, f := range verdictDataFiles {
+		out = append(out, f.path)
+	}
 	for _, spec := range l.Packs {
 		out = append(out, spec.Path, l.ReattestDir+"/"+spec.Name+"/chain/")
 	}
