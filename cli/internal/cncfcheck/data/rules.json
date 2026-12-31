@@ -881,8 +881,8 @@
         ],
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-18T08:30:00Z",
-          "validUntil": "2027-02-01T08:30:00Z",
+          "reviewedAt": "2026-12-31T18:26:00Z",
+          "validUntil": "2027-03-23T12:00:00Z",
           "sources": [
             {
               "id": "source-e98f483bfd57-12",
@@ -2684,8 +2684,8 @@
         ],
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-18T09:49:59Z",
-          "validUntil": "2027-02-01T12:00:00Z",
+          "reviewedAt": "2026-12-31T18:26:00Z",
+          "validUntil": "2027-03-23T12:00:00Z",
           "sources": [
             {
               "id": "coredns-origin-1-13-2-version",
@@ -6808,7 +6808,7 @@
           "version": "3.2.0"
         },
         "evidence": {
-          "reviewedAt": "2026-11-18T09:49:59Z",
+          "reviewedAt": "2026-12-31T18:26:00Z",
           "sources": [
             {
               "contentDigest": "sha256:13202f2340e106d23a778ef830b145dbdd83ba46fe7c075bf6f32217c9bf9058",
@@ -6820,7 +6820,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-02-02T12:00:00Z"
+          "validUntil": "2027-03-23T12:00:00Z"
         },
         "id": "fluentd.ruby-minimum-target.1-15-3-to-1-19-3",
         "nextAction": "Use Ruby 3.2 or newer for the proposed official Fluentd 1.19.3 package; review custom packaging and plugin compatibility separately.",
@@ -7150,8 +7150,8 @@
         },
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-18T09:49:59Z",
-          "validUntil": "2027-02-01T12:00:00Z",
+          "reviewedAt": "2026-12-31T18:26:00Z",
+          "validUntil": "2027-03-23T12:00:00Z",
           "sources": [
             {
               "id": "old-literal-parser",
@@ -7797,8 +7797,8 @@
         "appliesWhen": [],
         "evidence": {
           "state": "withdrawn",
-          "reviewedAt": "2026-11-18T09:49:59Z",
-          "validUntil": "2027-01-12T12:00:00Z",
+          "reviewedAt": "2026-12-31T18:26:00Z",
+          "validUntil": "2027-03-30T12:00:00Z",
           "sources": [
             {
               "id": "harbor-v2-15-installer-guidance",
@@ -7947,8 +7947,8 @@
         "appliesWhen": [],
         "evidence": {
           "state": "withdrawn",
-          "reviewedAt": "2026-11-18T09:49:59Z",
-          "validUntil": "2027-01-23T12:00:00Z",
+          "reviewedAt": "2026-12-31T18:26:00Z",
+          "validUntil": "2027-03-30T12:00:00Z",
           "sources": [
             {
               "id": "harbor-v2-15-installer-guidance",
@@ -8357,8 +8357,8 @@
         "appliesWhen": [],
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-18T09:49:59Z",
-          "validUntil": "2027-02-02T12:00:00Z",
+          "reviewedAt": "2026-12-31T18:26:00Z",
+          "validUntil": "2027-03-23T12:00:00Z",
           "sources": [
             {
               "id": "harbor-v2-7-installer-parser",
@@ -11644,8 +11644,8 @@
         },
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-18T08:59:00Z",
-          "validUntil": "2027-02-01T08:59:00Z",
+          "reviewedAt": "2026-12-31T18:26:00Z",
+          "validUntil": "2027-03-30T12:00:00Z",
           "sources": [
             {
               "id": "source-4ce5a8954017-1002",
@@ -16531,8 +16531,8 @@
         ],
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-18T09:50:12Z",
-          "validUntil": "2027-02-01T09:50:12Z",
+          "reviewedAt": "2026-12-31T18:26:00Z",
+          "validUntil": "2027-03-30T12:00:00Z",
           "sources": [
             {
               "id": "source-526633fdeea3-36",
@@ -18187,8 +18187,8 @@
         ],
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-18T09:50:12Z",
-          "validUntil": "2027-02-02T09:50:12Z",
+          "reviewedAt": "2026-12-31T18:26:00Z",
+          "validUntil": "2027-03-30T12:00:00Z",
           "sources": [
             {
               "id": "source-7b004efe4a7c-134",
@@ -20084,7 +20084,7 @@
           "side": "proposed"
         },
         "evidence": {
-          "reviewedAt": "2026-11-18T09:50:12Z",
+          "reviewedAt": "2026-12-31T18:26:00Z",
           "sources": [
             {
               "contentDigest": "sha256:629498030714922f585aa2414bce578377b3fa9dc587f001fca658ae83c42a9a",
@@ -20128,7 +20128,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-02-02T09:50:12Z"
+          "validUntil": "2027-03-30T12:00:00Z"
         },
         "id": "prometheus.alertmanager-api-v1.target-config.3-13-3-to-3-14-0",
         "nextAction": "Replace api_version: v1 with v2 in the selected Alertmanager mapping, then separately verify target Alertmanager support, reachability, and alert delivery.",
@@ -23226,7 +23226,7 @@
           "side": "proposed"
         },
         "evidence": {
-          "reviewedAt": "2026-11-18T09:50:12Z",
+          "reviewedAt": "2026-12-31T18:26:00Z",
           "sources": [
             {
               "id": "thanos-v0-42-target-01-removed-flags",
@@ -23262,7 +23262,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-02-01T09:50:12Z"
+          "validUntil": "2027-03-30T12:00:00Z"
         },
         "id": "thanos.receive-store-flags-target-argv.0-40-1-to-0-42-4",
         "nextAction": "Remove the named Receive or Store argv flag, then separately review compaction, storage, and Thanos Query compatibility.",
