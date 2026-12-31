@@ -44,7 +44,7 @@ func (a admissionFlags) context() (*OnboardingGitContext, error) {
 			return nil, err
 		}
 	}
-	daily, err := ParseDailyCommits(raw)
+	daily, err := parseCommits(raw, maxAdmissionCommits)
 	if err != nil || daily == nil {
 		return nil, errors.New("complete daily history required")
 	}
