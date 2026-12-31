@@ -15,8 +15,8 @@ import (
 // the scan leaves out. The decision is made here, on the target file: a change
 // that adds or changes a target that attests is a gate change. It needs the
 // gate-paths approval, unless an onboarding batch of this change was admitted
-// (the batch lists the project and binds the file's bytes). A target is no
-// allow-listed data file, so a bot approval of such a change is refused.
+// (the batch lists the project and binds the file's bytes). No bot key signs a
+// gate-paths approval.
 
 // attestingTarget reports whether rel is a target file that attests in head,
 // read with the loader the extractor itself uses. A target that cannot be read

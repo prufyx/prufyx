@@ -492,17 +492,11 @@ func TestRepoAuthorityReplacementIsFreshOrLate(t *testing.T) {
 	}
 }
 
-// The authority file is a gate path and is on the list of data files a bot
-// gatePaths approval may cover; what such an approval may change of it is the
-// row rule (bot_authority_rows_test.go).
-func TestRepoAuthorityIsAGatePathOnTheBotAllowList(t *testing.T) {
+// The authority file is a gate path: every change of it is owner-signed.
+func TestRepoAuthorityIsAGatePath(t *testing.T) {
 	t.Parallel()
 	if !DefaultLayout().gatePath(authPath) {
 		t.Fatal("the authority file is not a gate path")
-	}
-	// A bot gatePaths approval covers it, under the row rule (bot_authority_rows_test.go).
-	if !botGatePathAllowed(authPath) {
-		t.Fatal("the authority file is not on the bot allow-list")
 	}
 }
 

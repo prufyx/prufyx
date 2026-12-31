@@ -283,8 +283,8 @@ const OnboardingRetention = 14 * 24 * time.Hour
 
 // onboardingRecordsCheck is the records rule of the onboarding directory,
 // run on every change: a file may be added only as the batch this run
-// admitted; a base file is never changed, and removed only
-// OnboardingRetention after it expired.
+// admitted; a base file is never changed, and removed only when an owner signed
+// it, OnboardingRetention after it expired.
 func (r *Report) onboardingRecordsCheck(opts Options, ob *onboardingResult) {
 	dir := opts.Layout.Onboarding.Dir
 	if dir == "" {
@@ -330,11 +330,25 @@ func onboardingPathReason(opts Options, p string, ob *onboardingResult) string {
 		if err != nil || opts.Now.Before(until.Add(OnboardingRetention)) {
 			return "an onboarding batch may not be removed until 14 days after it expired"
 		}
+		if !signedByPinnedOwner(opts, env.KeyID) {
+			return "a batch no pinned owner key signed is never removed: the owner undoes a bot batch from its file"
+		}
 		return ""
 	case ob == nil || !ob.ok || ob.path != p:
 		return "no onboarding batch admitted in this change is this file"
 	}
 	return ""
+}
+
+// signedByPinnedOwner reports whether keyID is an owner key of the base's key
+// file under the pinned digest. Anything it cannot establish is not.
+func signedByPinnedOwner(opts Options, keyID string) bool {
+	raw, err := opts.Base.Read(opts.Layout.ApprovalKeysPath, maxApprovalBytes*4)
+	if err != nil || pinnedDigest(raw) != opts.ApprovalKeysDigest {
+		return false
+	}
+	keys, err := ParseApprovalKeys(raw)
+	return err == nil && !approvalSignedByBot(&keys, keyID)
 }
 
 // onboardingOpts is what the cncf pack is admitted against once the batch

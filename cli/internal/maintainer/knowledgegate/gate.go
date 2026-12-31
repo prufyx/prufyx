@@ -14,7 +14,6 @@ import (
 
 	"github.com/prufyx/prufyx/cli/internal/constraintengine"
 	"github.com/prufyx/prufyx/cli/internal/extract/extractcli"
-	"github.com/prufyx/prufyx/cli/internal/lineattest"
 	"github.com/prufyx/prufyx/cli/internal/maintainer/evidencereattest"
 	"github.com/prufyx/prufyx/cli/internal/maintainer/knowledgetargets"
 	"github.com/prufyx/prufyx/cli/internal/maintainer/rulecheck"
@@ -511,7 +510,7 @@ func Verify(ctx context.Context, opts Options) (*Report, error) {
 	// against, made once per fact family and component at the gate's
 	// clock.
 	attesterRuns := map[[2]string]*attesterRun{}
-	crossCheck := func(pack string, rec *record, botSigned bool) error {
+	crossCheck := func(pack string, rec *record) error {
 		a := rec.attestation
 		if a == nil {
 			return errors.New("not a line attestation")
@@ -525,11 +524,6 @@ func Verify(ctx context.Context, opts Options) (*Report, error) {
 		}
 		if run.err != nil {
 			return run.err
-		}
-		if botSigned && run.floor != "" && lineattest.LineLess(a.Line, run.floor) {
-			// Before the extractor floor the approval alone decides, and a bot
-			// signature is not that decision: the owner key signs those.
-			return fmt.Errorf("line %s is before the extractor floor %s: only an owner approval decides it", logSafe(a.Line), logSafe(run.floor))
 		}
 		return crossCheckAttestation(run.out, run.floor, *a, cls.head[pack])
 	}

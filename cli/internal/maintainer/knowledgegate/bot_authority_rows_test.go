@@ -8,19 +8,15 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strings"
 	"testing"
 	"time"
 )
 
-// The bot gatePaths approval of the repository authority file: valid only when
-// the head APPENDS rows (every base row byte-identical, each new slug an unbound
-// entry of the base pin that the base landscape does not list, a source from the
-// code-pinned list, a repository that no base row, no bound base entry and no
-// project of the base landscape names, at most botAuthorityRowsCap new rows).
-// Every other change of the file needs the owner key.
+// Every change of the repository authority file needs the owner key: a bot
+// signature of one is refused, whatever the change.
 
-// botRowsCase is one change of the authority file, signed by a bot key.
+// botRowsCase is one change of the authority file, signed by the gate-paths bot
+// key or by the owner.
 type botRowsCase struct {
 	// baseAuth and headAuth are the files of the trees (nil: no file).
 	baseAuth, headAuth []byte
@@ -30,15 +26,11 @@ type botRowsCase struct {
 	// baseLandscape and headLandscape are slugs given a row in the landscape of
 	// the base or the head tree (a slug twice: listed twice).
 	baseLandscape, headLandscape []string
-	// wrongKind signs with the key of the rule kinds instead of the gatePaths key.
-	wrongKind bool
 	// owner signs with the owner key (identity obOwner) instead of a bot key.
 	owner bool
 	// alsoChanged is another file changed in the head before the approval is
 	// signed, so the approval binds it as well.
 	alsoChanged string
-	// afterSign edits the head after the approval was written.
-	afterSign func(t *testing.T, l *botLab)
 }
 
 // trees writes the base and head of the case.
@@ -70,18 +62,6 @@ func (c botRowsCase) trees(t *testing.T) *botLab {
 	return l
 }
 
-// mustFailRule holds the row rule itself on a case whose head landscape differs
-// from the base's: the rule reads the base alone and refuses with want, and the
-// gate refuses the change besides, the landscape being no bot's file.
-func (c botRowsCase) mustFailRule(t *testing.T, want string) {
-	t.Helper()
-	l := c.trees(t)
-	if _, err := botAuthorityRowsRule(l.base, l.head); err == nil || !strings.Contains(err.Error(), want) {
-		t.Fatalf("row rule: %v, want %q", err, want)
-	}
-	c.mustFail(t, "allow-listed data files only, not "+pinLandscapePath)
-}
-
 func (c botRowsCase) run(t *testing.T) *Report {
 	t.Helper()
 	l := c.trees(t)
@@ -90,9 +70,6 @@ func (c botRowsCase) run(t *testing.T) *Report {
 		t.Fatal(err)
 	}
 	identity, signer := botG, l.gate
-	if c.wrongKind {
-		identity, signer = botA, l.bot
-	}
 	if c.owner {
 		identity, signer = obOwner, l.owner
 	}
@@ -102,9 +79,6 @@ func (c botRowsCase) run(t *testing.T) *Report {
 		l.approve(l.head, signer, rec)
 	} else {
 		l.both(l.head, signer, rec)
-	}
-	if c.afterSign != nil {
-		c.afterSign(t, l)
 	}
 	return runGate(t, Options{Base: l.base, Head: l.head, CandidateID: "pr-42", BotBaseIsTip: true})
 }
@@ -119,11 +93,11 @@ func (c botRowsCase) mustFail(t *testing.T, want string) {
 // botFreeCount is the number of free entries the lab writes into its trees: the
 // cap tests need one more than the cap, two more are kept for the tests that
 // bind one and name another.
-const botFreeCount = botAuthorityRowsCap + 2
+const botFreeCount = projectRegistryRowsCap + 2
 
 // botFreeSlugs are the slugs of the entries the lab writes into both of its
 // trees (see addBotFreeEntries): carry no repository and are not listed by the
-// landscape, so a bot row may name them. They are typed here and written by the
+// landscape, so a row may name them. They are typed here and written by the
 // lab, never taken from the shipped pin, so the number the cap tests need does
 // not depend on how many shipped entries are unbound at the time (the re-pin
 // binds some of them). They sort ascending and between "a-base" and "zzz-base".
@@ -251,269 +225,30 @@ func manyRows(t *testing.T, n int) []authRow {
 	return rows
 }
 
-// fillerRows are n base rows for slugs the pin does not hold.
-func fillerRows(n int) []authRow {
-	rows := make([]authRow, 0, n)
-	for i := 0; i < n; i++ {
-		rows = append(rows, rowOf(fmt.Sprintf("p%03d", i), fmt.Sprintf("o/p%03d", i)))
-	}
-	return rows
-}
-
-func TestBotRowsCapIsNamed(t *testing.T) {
+func TestRegistryRowsCapIsNamed(t *testing.T) {
 	t.Parallel()
-	if botAuthorityRowsCap != 20 {
-		t.Fatalf("the per-change row cap is %d, the documentation states 20", botAuthorityRowsCap)
+	if projectRegistryRowsCap != 20 {
+		t.Fatalf("the per-change row cap is %d, the documentation states 20", projectRegistryRowsCap)
 	}
 }
 
-func TestBotMayAppendAuthorityRows(t *testing.T) {
+// Appending, replacing, removing a row and deleting the file: no bot signature
+// covers any of them (appending: TestBotSignsNoGateFile).
+func TestBotRowsRefusesEveryOtherChange(t *testing.T) {
 	t.Parallel()
-	t.Run("the file is on the bot allow-list", func(t *testing.T) {
-		if !botGatePathAllowed(authPath) {
-			t.Fatal("the authority file is not bot-signable")
-		}
-		if !botGatePathAllowed("cli/internal/cncfcheck/data/cncf-subprojects.json") {
-			t.Fatal("the sub-projects file left the allow-list")
-		}
-	})
-	t.Run("rows appended to an existing file", func(t *testing.T) {
-		f := botFreeSlugs(t)
-		requirePass(t, botRowsCase{
-			baseAuth: authFile(rowOf("beta", "o/beta")),
-			headAuth: sortedAuthFile(rowOf("beta", "o/beta"), rowOf(f[0], "o/"+f[0]), rowOf(f[1], "o/"+f[1])),
-		}.run(t))
-	})
-	t.Run("a row sorted between two base rows", func(t *testing.T) {
-		f := botFreeSlugs(t)
-		if f[0] <= "a-base" || f[0] >= "zzz-base" {
-			t.Fatalf("the free slug %s does not sort between the base rows", f[0])
-		}
-		requirePass(t, botRowsCase{
-			baseAuth: authFile(rowOf("a-base", "o/a-base"), rowOf("zzz-base", "o/zzz-base")),
-			headAuth: authFile(rowOf("a-base", "o/a-base"), rowOf(f[0], "o/"+f[0]), rowOf("zzz-base", "o/zzz-base")),
-		}.run(t))
-	})
-	t.Run("a first file from no base file", func(t *testing.T) {
-		f := botFreeSlugs(t)
-		requirePass(t, botRowsCase{headAuth: authFile(rowOf(f[0], "o/"+f[0]))}.run(t))
-	})
-	t.Run("a row for an unbound pin entry", func(t *testing.T) {
-		f := botFreeSlugs(t)
-		requirePass(t, botRowsCase{
-			basePinBound: true,
-			headPinBound: true,
-			baseAuth:     authFile(rowOf("a-base", "o/a-base")),
-			headAuth:     sortedAuthFile(rowOf("a-base", "o/a-base"), rowOf(f[1], "p/"+f[1])),
-		}.run(t))
-	})
-	t.Run("exactly the cap", func(t *testing.T) {
-		requirePass(t, botRowsCase{headAuth: authFile(manyRows(t, botAuthorityRowsCap)...)}.run(t))
-	})
-	t.Run("the cap counts new rows, not base rows", func(t *testing.T) {
-		f := botFreeSlugs(t)
-		base := fillerRows(botAuthorityRowsCap + 5)
-		head := append(append([]authRow{}, base...), rowOf(f[0], "o/"+f[0]))
-		requirePass(t, botRowsCase{baseAuth: sortedAuthFile(base...), headAuth: sortedAuthFile(head...)}.run(t))
-	})
-}
-
-func TestBotRowsRefusesReplacedRow(t *testing.T) {
-	t.Parallel()
-	botRowsCase{
-		baseAuth: authFile(rowOf("beta", "o/beta")),
-		headAuth: authFile(rowOf("beta", "evil/beta"), rowOf("delta", "o/delta")),
-	}.mustFail(t, "replaced by the change")
-}
-
-func TestBotRowsRefusesChangedProvenanceOfARow(t *testing.T) {
-	t.Parallel()
-	changed := rowOf("beta", "o/beta")
-	changed.Source = "another-source"
-	botRowsCase{
-		baseAuth: authFile(rowOf("beta", "o/beta")),
-		headAuth: authFile(changed, rowOf("delta", "o/delta")),
-	}.mustFail(t, "replaced by the change")
-}
-
-func TestBotRowsRefusesRemovedRow(t *testing.T) {
-	t.Parallel()
-	botRowsCase{
-		baseAuth: authFile(rowOf("beta", "o/beta"), rowOf("gamma", "o/gamma")),
-		headAuth: authFile(rowOf("gamma", "o/gamma"), rowOf("zeta", "o/zeta")),
-	}.mustFail(t, "removed by the change")
-}
-
-func TestBotRowsRefusesDeletedFile(t *testing.T) {
-	t.Parallel()
-	botRowsCase{baseAuth: authFile(rowOf("beta", "o/beta"))}.mustFail(t, "removed by the change")
-}
-
-func TestBotRowsRefusesRowForSlugWithBaseRow(t *testing.T) {
-	t.Parallel()
-	// The head repeats the slug of a base row with another repository next to
-	// the base row: the file is not strictly valid.
-	botRowsCase{
-		baseAuth: authFile(rowOf("beta", "o/beta")),
-		headAuth: authFile(rowOf("beta", "o/beta"), rowOf("beta", "evil/beta")),
-	}.mustFail(t, "listed more than once")
-}
-
-func TestBotRowsRefusesRowForSlugWithBoundPinEntry(t *testing.T) {
-	t.Parallel()
-	s := botFreeSlugs(t)
-	botRowsCase{
-		basePinBound: true,
-		headPinBound: true,
-		baseAuth:     authFile(rowOf("a-base", "o/a-base")),
-		headAuth:     sortedAuthFile(rowOf("a-base", "o/a-base"), rowOf(s[0], "evil/"+s[0])),
-	}.mustFail(t, "bound in the base pin")
-}
-
-func TestBotRowsHeadOnlyForgedBaseIsIgnored(t *testing.T) {
-	t.Parallel()
-	// The head pin drops the binding in the same change: the base pin decides.
-	s := botFreeSlugs(t)
-	botRowsCase{
-		basePinBound: true,
-		headAuth:     authFile(rowOf(s[0], "evil/"+s[0])),
-	}.mustFail(t, "bound in the base pin")
-	// The head file restates a base row it does not hold byte for byte.
-	restated := rowOf("beta", "o/beta")
-	restated.SourceDigest = "sha256:" + strings.Repeat("b", 64)
-	botRowsCase{
-		baseAuth: authFile(rowOf("beta", "o/beta")),
-		headAuth: authFile(restated),
-	}.mustFail(t, "replaced by the change")
-}
-
-// A new row names no repository that the base landscape resolves for another
-// slug: that repository is a project's already, and only the owner may point a
-// second project at it. The base landscape alone decides; the head's is never
-// read.
-func TestBotRowsRefusesARepositoryTheBaseLandscapeResolvesForAnotherSlug(t *testing.T) {
-	t.Parallel()
-	f := botFreeSlugs(t)
-	// addLandscapeRows gives beta the repository land/beta.
-	botRowsCase{
-		baseLandscape: []string{"beta"},
-		headLandscape: []string{"beta"},
-		headAuth:      authFile(rowOf(f[1], "land/beta")),
-	}.mustFail(t, "is already named by the base landscape row of beta")
-	// The landscape row exists in the base alone and the head drops it.
-	botRowsCase{
-		baseLandscape: []string{"beta"},
-		headAuth:      authFile(rowOf(f[1], "land/beta")),
-	}.mustFailRule(t, "is already named by the base landscape row of beta")
-	// The other spelling of the same repository (case): the code compares keys.
-	botRowsCase{
-		baseLandscape: []string{"beta"},
-		headLandscape: []string{"beta"},
-		headAuth:      authFile(rowOf(f[1], "Land/Beta")),
-	}.mustFail(t, "is already named by the base landscape row of beta")
-	// A repository no slug of the base landscape resolves to is free to name.
-	// The row rule alone is held here: a tree with an added landscape row is not
-	// admitted by the engine, so the whole gate cannot pass on it.
-	free := botRowsCase{
-		baseLandscape: []string{"beta"},
-		headAuth:      authFile(rowOf(f[1], "land/gamma")),
-	}.trees(t)
-	if _, err := botAuthorityRowsRule(free.base, free.head); err != nil {
-		t.Fatalf("the row rule refused a repository the base landscape does not name: %v", err)
-	}
-}
-
-func TestBotRowsRefusesOverTheCap(t *testing.T) {
-	t.Parallel()
-	botRowsCase{headAuth: authFile(manyRows(t, botAuthorityRowsCap+1)...)}.mustFail(t, "more than")
-}
-
-func TestBotRowsRefusesNonCanonicalFile(t *testing.T) {
-	t.Parallel()
-	canon := string(authFile(rowOf("beta", "o/beta"), rowOf("delta", "o/delta")))
-	botRowsCase{
-		baseAuth: authFile(rowOf("beta", "o/beta")),
-		headAuth: []byte(strings.ReplaceAll(canon, "  ", "    ")),
-	}.mustFail(t, "not in canonical form")
-}
-
-func TestBotRowsRefusesDuplicateSlug(t *testing.T) {
-	t.Parallel()
-	botRowsCase{
-		headAuth: authFile(rowOf("delta", "o/delta"), rowOf("delta", "p/delta")),
-	}.mustFail(t, "listed more than once")
-}
-
-func TestBotRowsRefusesUnsortedRows(t *testing.T) {
-	t.Parallel()
-	botRowsCase{
-		baseAuth: authFile(rowOf("beta", "o/beta")),
-		headAuth: authFile(rowOf("delta", "o/delta"), rowOf("beta", "o/beta")),
-	}.mustFail(t, "ascending order")
-}
-
-func TestBotRowsRefusesNotOnePlainGitHubURL(t *testing.T) {
-	t.Parallel()
-	for _, url := range []string{
-		"https://github.com/o",
-		"https://gitlab.com/o/delta",
-		"https://github.com/o/delta.git",
-		"https://github.com/o/delta/tree/main",
-		"https://github.com/o/delta.",
-		"https://github.com/o./delta",
-	} {
-		botRowsCase{headAuth: authFile(authRowOf("delta", url))}.mustFail(t, "plain GitHub repository URL")
-	}
-}
-
-func TestBotRowsRefusesInvalidBaseFile(t *testing.T) {
-	t.Parallel()
-	botRowsCase{
-		baseAuth: []byte("{}\n"),
-		headAuth: authFile(rowOf("delta", "o/delta")),
-	}.mustFail(t, "base authority file")
-}
-
-func TestBotRowsRefusesChangeThatAppendsNoRow(t *testing.T) {
-	t.Parallel()
-	botRowsCase{headAuth: authFile()}.mustFail(t, "appends no row")
-}
-
-func TestBotRowsApprovalOfTheWrongKind(t *testing.T) {
-	t.Parallel()
-	// A clean append, signed by the key of the rule kinds.
-	f := botFreeSlugs(t)
-	botRowsCase{headAuth: authFile(rowOf(f[0], "o/"+f[0])), wrongKind: true}.mustFail(t, checkGatePaths)
-}
-
-func TestBotRowsFileChangedWithACoreGateFileAfterSigning(t *testing.T) {
-	t.Parallel()
-	f := botFreeSlugs(t)
-	botRowsCase{
-		headAuth: authFile(rowOf(f[0], "o/"+f[0])),
-		afterSign: func(t *testing.T, l *botLab) {
-			writeFile(t, filepath.Join(l.head.Root, ".github/workflows/ci.yml"), []byte("name: added after signing\n"))
+	for name, c := range map[string]botRowsCase{
+		"replaced row": {baseAuth: authFile(rowOf("beta", "o/beta")), headAuth: authFile(rowOf("beta", "evil/beta"))},
+		"removed row": {
+			baseAuth: authFile(rowOf("beta", "o/beta"), rowOf("gamma", "o/gamma")),
+			headAuth: authFile(rowOf("gamma", "o/gamma")),
 		},
-	}.mustFail(t, "allow-listed data files only, not .github/workflows/ci.yml")
-}
-
-func TestBotRowsFileSignedTogetherWithACoreGateFile(t *testing.T) {
-	t.Parallel()
-	f := botFreeSlugs(t)
-	botRowsCase{
-		headAuth:    authFile(rowOf(f[0], "o/"+f[0])),
-		alsoChanged: ".github/workflows/ci.yml",
-	}.mustFail(t, "allow-listed data files only, not .github/workflows/ci.yml")
-}
-
-func TestBotRowsFileSignedTogetherWithTheOtherAllowListedFile(t *testing.T) {
-	t.Parallel()
-	// Both files are bot-signable alone; one bot approval does not cover both.
-	f := botFreeSlugs(t)
-	botRowsCase{
-		headAuth:    authFile(rowOf(f[0], "o/"+f[0])),
-		alsoChanged: "cli/internal/cncfcheck/data/cncf-subprojects.json",
-	}.mustFail(t, "authority file alone")
+		"deleted file": {baseAuth: authFile(rowOf("beta", "o/beta"))},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			c.mustFail(t, noBotGatePaths)
+		})
+	}
 }
 
 func TestBotRowsOwnerApprovalStillCoversEveryChangeOfTheFile(t *testing.T) {
@@ -523,27 +258,4 @@ func TestBotRowsOwnerApprovalStillCoversEveryChangeOfTheFile(t *testing.T) {
 	f.write(t, f.head, string(authFile(rowOf("beta", "evil/beta"))))
 	f.sign(t, "pr-42")
 	requirePass(t, f.run(t, "pr-42"))
-}
-
-func TestBotSubprojectsRouteIsUnchanged(t *testing.T) {
-	t.Parallel()
-	// The data file of the existing route is admitted as before, whatever the
-	// change of its content; the row rule never reads it.
-	const dataFile = "cli/internal/cncfcheck/data/cncf-subprojects.json"
-	l := newBotLab(t)
-	f := newGatePathFixture(t, dataFile)
-	l.base, l.head = f.base, f.head
-	l.pin()
-	subject, _, err := GatePathsApprovalSubject(l.layout, l.base, l.head, "pr-42")
-	if err != nil {
-		t.Fatal(err)
-	}
-	rec := ApprovalRecord{BaseDigest: ApprovalBaseAbsent, CandidateDigest: CandidateDigest(subject.Candidate), CandidateID: "pr-42", DecidedAt: rfc(gateNow.Add(-time.Hour)),
-		Decision: "approve", Identity: botG, Pack: GatePathsPack, RuleID: "pr-42", Scope: GatePathsScope, Subject: ApprovalSubjectGatePaths}
-	l.both(l.head, l.gate, rec)
-	r := runGate(t, Options{Base: l.base, Head: l.head, CandidateID: "pr-42", BotBaseIsTip: true})
-	requirePass(t, r)
-	if d := gatePathsDetail(t, r); !strings.Contains(d, "bot approval verified") || strings.Contains(d, "owner approval verified") {
-		t.Fatalf("a bot approval of the sub-projects file is not worded as the bot's: %s", d)
-	}
 }
