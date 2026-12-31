@@ -190,13 +190,13 @@ func TestGatePathsGuardProjectEntries(t *testing.T) {
 	rekinded.Kind = targetguard.KindTarget
 	all := []targetguard.Removal{gone, other, narrowed}
 	for name, head := range map[string][]targetguard.Removal{
-		"dropped":                  {other, narrowed},
-		"all dropped":              {},
-		"reason changed":           {reworded, other, narrowed},
-		"seq changed":              {renumbered, other, narrowed},
-		"project renamed":          {renamed, other, narrowed},
-		"kind changed":             {rekinded, other, narrowed},
-		"dropped, another added":   {other, narrowed, entry(targetguard.KindProject, "new")},
+		"dropped":                   {other, narrowed},
+		"all dropped":               {},
+		"reason changed":            {reworded, other, narrowed},
+		"seq changed":               {renumbered, other, narrowed},
+		"project renamed":           {renamed, other, narrowed},
+		"kind changed":              {rekinded, other, narrowed},
+		"dropped, another added":    {other, narrowed, entry(targetguard.KindProject, "new")},
 		"one of two copies dropped": {other, other, narrowed},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -207,9 +207,9 @@ func TestGatePathsGuardProjectEntries(t *testing.T) {
 		})
 	}
 	for name, head := range map[string][]targetguard.Removal{
-		"added":                  append(append([]targetguard.Removal{}, all...), entry(targetguard.KindProject, "new")),
-		"reordered":              {narrowed, other, gone},
-		"other kind dropped":     {gone, other},
+		"added":              append(append([]targetguard.Removal{}, all...), entry(targetguard.KindProject, "new")),
+		"reordered":          {narrowed, other, gone},
+		"other kind dropped": {gone, other},
 	} {
 		t.Run(name+" is free", func(t *testing.T) {
 			requirePass(t, guardFixture(t, all, head).run(t, "pr-42"))
