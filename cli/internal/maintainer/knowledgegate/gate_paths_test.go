@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -367,6 +368,22 @@ func TestGatePathsShippedDataAndPinNeedOwnerApproval(t *testing.T) {
 			}
 			if c := gatePathsCheckOf(t, r); !c.OK {
 				t.Fatalf("gate-paths: %s", c.Detail)
+			}
+			var failed []string
+			for _, c := range r.Checks {
+				if !c.OK {
+					failed = append(failed, c.Name)
+				}
+			}
+			for _, c := range r.Changes {
+				if !c.OK {
+					failed = append(failed, c.RuleID)
+				}
+			}
+			slices.Sort(failed)
+			want := []string{"admit/cncf", "attestation/cncf", "generated/cli/docs/generated/community-support-inventory.json"}
+			if !slices.Equal(failed, want) {
+				t.Fatalf("failed checks %v, want %v:\n%s", failed, want, strings.Join(failedChecks(r), "\n"))
 			}
 		}
 		t.Run(file+" changed", func(t *testing.T) {
