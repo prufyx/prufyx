@@ -14,12 +14,31 @@ import (
 // gatedDataFiles are the embedded data files that decide a verdict and that no
 // automation writes: a change needs the owner.
 var gatedDataFiles = []string{
+	"cli/internal/certmanagervalues/source-contract-v1-latest.json",
+	"cli/internal/certmanagervalues/source-contract-v1.json",
 	"cli/internal/chartidentity/data/chart-app-versions.json",
+	"cli/internal/cloudeventsstructuredjson/data/capability.json",
+	"cli/internal/cloudeventsstructuredjson/data/profile.json",
 	"cli/internal/cncfcheck/data/landscape-components.json",
 	"cli/internal/cncfcheck/data/landscape-projects.json",
+	"cli/internal/cncfcheck/data/priority-portfolio.json",
+	"cli/internal/cncfprepare/cloudcustodian_latest_source_contract.json",
+	"cli/internal/cncfprepare/opencost_latest_source_contract.json",
 	"cli/internal/extract/helmvalues/targets.json",
+	"cli/internal/extract/supersedefixture/reviewed-kubernetes-entries.json",
 	"cli/internal/imageidentity/data/image-sources.json",
+	"cli/internal/knowledgepin/root.json",
+	"cli/internal/localcollector/assets/component-configuration-adapters-v3.json",
+	"cli/internal/localcollector/assets/component-configuration-adapters.json",
+	"cli/internal/projectcheck/data/projects.json",
+	"cli/internal/prometheusmode/expected-vectors-v1.json",
+	"cli/internal/prometheusmode/source-contract-v1.json",
+	"cli/internal/scanlisted/data/readme-projects.json",
 	"cli/internal/scanrun/data/kubernetes-removed.json",
+	"cli/internal/spiffex509svid/data/capability.json",
+	"cli/internal/spiffex509svid/data/profile.json",
+	"cli/internal/tikvgcpv2/data/capability.json",
+	"cli/internal/tikvgcpv2/data/profile.json",
 }
 
 // ungatedEmbeds are the embedded files that are not gate paths, each with why.
@@ -31,7 +50,16 @@ var ungatedEmbeds = map[string]string{
 	"cli/internal/chartidentity/data/chart-sources.json": "written by the evidence renewal; a removed row is counted",
 	"cli/internal/customresources/table.json":            "written by onboarding; a removed row is counted",
 	"cli/internal/extract/changelogentries/targets.json": "written by the changelog rows lane; a removed row is counted",
+	"cli/internal/maintainer/coveragereport/data/declared-unknown.json":     "coverage report only, no verdict",
+	"cli/internal/maintainer/coveragereport/data/family-applicability.json": "coverage report only, no verdict",
+	"cli/internal/maintainer/coveragereport/data/tiers.json":                "coverage report only, no verdict",
+	"cli/internal/maintainer/onboardbundle/schema.json":                     "shape of an onboarding bundle, no verdict",
+	"cli/internal/tools/kindval/controls.json":                              "controls of a test tool, no verdict",
 }
+
+// crdTargets are the extractor targets: onboarding adds them, and one that
+// attests is a gate change (attest_paths.go).
+const crdTargets = "cli/internal/extract/crdversions/target-"
 
 // Every file the module embeds is a gate path or is on the list above with a
 // reason, so a new data file cannot arrive outside the gate unnoticed.
@@ -63,6 +91,9 @@ func TestEmbeddedDataIsGatedOrListed(t *testing.T) {
 			t.Fatal(err)
 		}
 		rel = filepath.ToSlash(rel)
+		if strings.HasPrefix(rel, crdTargets) {
+			continue
+		}
 		seen[rel] = true
 		listed := ungatedEmbeds[rel] != ""
 		switch {
