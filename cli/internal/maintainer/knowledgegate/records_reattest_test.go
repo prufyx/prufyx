@@ -216,15 +216,36 @@ func sectionRecord(doc map[string]any, section string, i int) map[string]any {
 	return doc[section].([]any)[i].(map[string]any)
 }
 
-// Acceptance 1 and 4: a bot renewal of a rule, a reviewed line attestation
-// and a reviewed path policy, with one verified statement, is admitted
-// record by record and is eligible; every renewal counts as loosening.
+const ownerRenewsAttestation = "a reviewed line attestation is renewed only with an owner approval"
+
+// requireOnlyAttestationRefused requires the reviewed attestation refused for
+// want of the owner and every other change admitted.
+func requireOnlyAttestationRefused(t *testing.T, r *Report) {
+	t.Helper()
+	for _, c := range r.Changes {
+		if c.RuleID != reviewedAttestationID && !c.OK {
+			t.Fatalf("refused: %+v", c)
+		}
+	}
+	if c := change(t, r, reviewedAttestationID); c.OK || !strings.Contains(c.Detail, ownerRenewsAttestation) {
+		t.Fatalf("attestation: %+v", c)
+	}
+}
+
+// Acceptance 1 and 4: a bot renewal of a rule and a reviewed path policy, with
+// one verified statement, is admitted record by record; every renewal counts
+// as loosening. The same statement renews no reviewed line attestation: that
+// is the owner's, with the cross-check.
 func TestGateRecordRenewal(t *testing.T) {
 	t.Parallel()
 	f := newRecordFixture(t, false)
 	r := runGate(t, f.opts())
-	requirePass(t, r)
-	for _, id := range []string{f.ruleID, reviewedAttestationID, reviewedPolicyID} {
+	requireFail(t, r, ownerRenewsAttestation)
+	requireOnlyAttestationRefused(t, r)
+	if r.AutoMerge.Eligible {
+		t.Fatal("eligible")
+	}
+	for _, id := range []string{f.ruleID, reviewedPolicyID} {
 		c := change(t, r, id)
 		if c.Class != ClassLoosening || !containsKind(c.Kinds, KindRenew) || c.Proof != ProofReattestation || !c.OK {
 			t.Fatalf("%s: %+v", id, c)
@@ -246,9 +267,6 @@ func TestGateRecordRenewal(t *testing.T) {
 	}
 	if ch, ok := check(r, "stagger/community/records"); !ok || !ch.OK {
 		t.Fatalf("record stagger check %+v", ch)
-	}
-	if !r.AutoMerge.Eligible {
-		t.Fatalf("not eligible: %v", r.AutoMerge.Reasons)
 	}
 
 	// The same renewal against a pack the gate does not read records of
@@ -348,7 +366,7 @@ func TestGateMechanicalRecordIsNeverRenewedByAStatement(t *testing.T) {
 			t.Fatal("the statement renews the mechanical attestation")
 		}
 	}
-	requirePass(t, runGate(t, f.opts()))
+	requireOnlyAttestationRefused(t, runGate(t, f.opts()))
 	editHeadPack(t, f, func(doc map[string]any) {
 		ev := sectionRecord(doc, "lineAttestations", 1)["evidence"].(map[string]any)
 		ev["reviewedAt"], ev["derivedAt"] = f.stmt.AttestedAt, f.stmt.AttestedAt
@@ -374,20 +392,23 @@ func TestAdmitRecordChecksTheStatement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var att *Change
+	var att, policy *Change
 	for _, c := range cls.Changes {
-		if c.RuleID == reviewedAttestationID {
+		switch c.RuleID {
+		case reviewedAttestationID:
 			att = c
+		case reviewedPolicyID:
+			policy = c
 		}
 	}
-	if att == nil || !att.renewal {
-		t.Fatalf("attestation change %+v", att)
+	if att == nil || !att.renewal || policy == nil || !policy.renewal {
+		t.Fatalf("record changes %+v %+v", att, policy)
 	}
-	good := statementResult{OK: true, Role: evidencereattest.RoleAutomation, Stem: "0001", Renewed: map[string]bool{reviewedAttestationID: true}, Statement: f.stmt}
+	good := statementResult{OK: true, Role: evidencereattest.RoleAutomation, Stem: "0001", Renewed: map[string]bool{reviewedAttestationID: true, reviewedPolicyID: true}, Statement: f.stmt}
 	noKeys := func() (*ApprovalKeys, error) { return nil, os.ErrNotExist }
 	noCheck := func(string, *record) error { return nil }
 	run := func(stmt statementResult, edit func(c *Change)) *Change {
-		c := *att
+		c := *policy
 		if edit != nil {
 			edit(&c)
 		}
@@ -398,6 +419,13 @@ func TestAdmitRecordChecksTheStatement(t *testing.T) {
 	if c := run(good, nil); !c.OK || c.Proof != ProofReattestation {
 		t.Fatalf("good statement: %+v", c)
 	}
+	// The same good statement does not renew the reviewed attestation.
+	a := *att
+	a.OK, a.Proof, a.Detail = false, "", ""
+	admitRecord(&a, good, noKeys, noCheck, &baseApprovals{opts: o}, nil, o)
+	if a.OK || !strings.Contains(a.Detail, ownerRenewsAttestation) {
+		t.Fatalf("attestation: admitted=%v detail %q", a.OK, a.Detail)
+	}
 	for name, tc := range map[string]struct {
 		stmt func(s statementResult) statementResult
 		edit func(c *Change)
@@ -405,7 +433,7 @@ func TestAdmitRecordChecksTheStatement(t *testing.T) {
 	}{
 		"statement not verified": {func(s statementResult) statementResult { s.OK, s.Detail = false, "V1: no"; return s }, nil, "reattestation: V1"},
 		"no statement":           {func(s statementResult) statementResult { return statementResult{} }, nil, "no reattestation statement"},
-		"record not renewed":     {func(s statementResult) statementResult { s.Renewed = map[string]bool{f.ruleID: true}; return s }, nil, "does not renew this record"},
+		"record not renewed": {func(s statementResult) statementResult { s.Renewed = map[string]bool{f.ruleID: true}; return s }, nil, "does not renew this record"},
 		"human statement":        {func(s statementResult) statementResult { s.Role = evidencereattest.RoleHuman; return s }, nil, "only by an automated statement"},
 		"not a pure renewal":     {nil, func(c *Change) { c.renewal = false }, "more than its evidence.reviewedAt"},
 		"other attestedAt": {func(s statementResult) statementResult {
@@ -415,7 +443,7 @@ func TestAdmitRecordChecksTheStatement(t *testing.T) {
 		"other validUntil": {func(s statementResult) statementResult {
 			s.Statement.Rules = append([]evidencereattest.RuleAttestation(nil), s.Statement.Rules...)
 			for i := range s.Statement.Rules {
-				if s.Statement.Rules[i].RuleID == reviewedAttestationID {
+				if s.Statement.Rules[i].RuleID == reviewedPolicyID {
 					s.Statement.Rules[i].ValidUntil = shiftTime(t, s.Statement.Rules[i].ValidUntil, time.Second)
 				}
 			}

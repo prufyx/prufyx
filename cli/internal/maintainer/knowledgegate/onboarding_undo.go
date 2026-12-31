@@ -517,6 +517,9 @@ type undoResult struct {
 	// headTable is what the onboarding pack is admitted against once the undo
 	// is admitted.
 	headTable []byte
+	// rows counts the table rows an admitted undo removes; the daily limit
+	// leaves them out.
+	rows int
 }
 
 func (u *undoResult) admitsMember(layout Layout, c *Change) bool {
@@ -575,6 +578,8 @@ func runUndo(opts Options, cls *Classification, changedPaths []string, loadKeys 
 		return fail("%s", logSafe(err.Error()))
 	}
 	res.ok, res.headTable = true, plan.head.table
+	// Never more than one row per removed project: any other row still counts.
+	res.rows = min(len(cls.DataRows), len(plan.removed))
 	res.detail = fmt.Sprintf("the onboarding batch %s is undone: %d rows and targets removed, the batch file stays", id, len(plan.removed))
 	return res
 }

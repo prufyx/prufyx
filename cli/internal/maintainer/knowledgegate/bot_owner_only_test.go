@@ -178,23 +178,34 @@ func TestUnreadableBatchFileIsNeverRemoved(t *testing.T) {
 }
 
 // The owner undoes a bot batch from its file, so no change removes one; a
-// batch the owner signed still goes after its retention.
+// batch the owner signed still goes after its retention. The owner's key over
+// a record that names no owner is not the owner's batch.
 func TestBotBatchFileIsNeverRemoved(t *testing.T) {
 	t.Parallel()
-	for name, bot := range map[string]bool{"a bot batch": true, "an owner batch": false} {
+	for name, tc := range map[string]struct{ botKey, ownerRecord, removable bool }{
+		"a bot batch":                       {botKey: true},
+		"an owner batch":                    {ownerRecord: true, removable: true},
+		"an owner key, a record of the bot": {},
+	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			f := newOnboardingFixture(t)
 			signer := f.pinBot(t, "2027-01-01T00:00:00Z")
-			if !bot {
+			if !tc.botKey {
 				signer = f.key
 			}
-			file, raw := botBaseBatch(t, f, signer, "ob-20260926-1", 2, gateNow.Add(-BotOnboardingWindow))
+			decided := gateNow.Add(-BotOnboardingWindow)
+			file, raw := botBaseBatch(t, f, signer, "ob-20260926-1", 2, decided)
+			if tc.ownerRecord {
+				rec := spread(t, f.record(t), 2, OnboardingKindNew)
+				rec.BatchID, rec.DecidedAt, rec.NotAfter = "ob-20260926-1", rfc(decided), rfc(decided.Add(MaxOnboardingValidity))
+				raw = signer.signOnboarding(t, rec)
+			}
 			f.writeBatch(t, f.base, file, raw)
 			opts := Options{Base: f.base, Head: f.head, Layout: DefaultLayout(), Now: gateNow.Add(400 * day), ApprovalKeysDigest: pinnedKeysDigest(t, f.base)}
 			p := DefaultLayout().Onboarding.Dir + "/" + file
 			why := onboardingPathReason(opts, p, nil)
-			if bot && why == "" || !bot && why != "" {
+			if tc.removable != (why == "") {
 				t.Fatalf("removal: %q", why)
 			}
 			// Without the configured digest nobody is known to be the owner.

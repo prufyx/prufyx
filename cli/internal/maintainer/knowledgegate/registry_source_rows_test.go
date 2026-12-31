@@ -45,6 +45,11 @@ func TestRegistryRowsOwnerSignedAppend(t *testing.T) {
 	t.Run("exactly the cap", func(t *testing.T) {
 		requirePass(t, botRowsCase{owner: true, headAuth: authFile(regRows(manyRows(t, projectRegistryRowsCap))...)}.run(t))
 	})
+	t.Run("the cap counts new rows, not base rows", func(t *testing.T) {
+		base := regRow("a-base", "o/a-base")
+		rows := append([]authRow{base}, regRows(manyRows(t, projectRegistryRowsCap))...)
+		requirePass(t, botRowsCase{owner: true, baseAuth: authFile(base), headAuth: sortedAuthFile(rows...)}.run(t))
+	})
 }
 
 func TestRegistryRowsOwnerSignedOverTheCapIsRefused(t *testing.T) {
@@ -96,6 +101,13 @@ func TestRegistryRowRefusesARepositoryAnotherSlugNames(t *testing.T) {
 			headLandscape: []string{"lands"},
 			headAuth:      authFile(regRow(f[0], "land/lands")),
 		}.mustFail(t, "a project-registry row may not name the repository github.com/land/lands")
+	})
+	t.Run("the same repository in other letter case", func(t *testing.T) {
+		botRowsCase{
+			owner:    true,
+			baseAuth: authFile(rowOf("a-base", "o/shared")),
+			headAuth: sortedAuthFile(rowOf("a-base", "o/shared"), regRow(f[0], "O/Shared")),
+		}.mustFail(t, "a project-registry row may not name the repository")
 	})
 	t.Run("another new row", func(t *testing.T) {
 		botRowsCase{

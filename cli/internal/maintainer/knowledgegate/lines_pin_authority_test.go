@@ -29,9 +29,8 @@ type authRow struct {
 	SourceDigest  string `json:"sourceDigest"`
 }
 
-// testRowSource is the one source token a bot row may carry, typed here as a
-// literal and not read from the code: a row of the tests carries it, so the
-// tests fail when the code pins another token.
+// testRowSource is the source token the rows of these tests carry, typed here
+// as a literal and not read from the code.
 const testRowSource = "import-catalogue"
 
 func authRowOf(slug, url string) authRow {
