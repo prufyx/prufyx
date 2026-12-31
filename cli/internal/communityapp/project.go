@@ -254,8 +254,10 @@ func (r runtime) project(args []string) int {
 		return r.fail("community project report integrity failure", ExitIntegrity)
 	}
 	removedKeyRoute := request.project == projectprepare.AirflowProject || request.project == projectprepare.OpenSearchProject || crdPairRoute
+	// A file of another layout is named in the answer, not only left unread.
+	showOmissions := removedKeyRoute || prepared.Reason == projectprepare.ReasonOtherLayout
 	if request.format == "json" {
-		if removedKeyRoute {
+		if showOmissions {
 			encoded = withPreparationOmissions(encoded, prepared.Omissions)
 		}
 		fmt.Fprintln(r.stdout, string(encoded))
@@ -281,7 +283,7 @@ func (r runtime) project(args []string) int {
 				route.preamble = append(route.preamble, "input qualification: omitted allow_structured_metadata used the reviewed target default under an explicit opt-in; this is source-derived, not observed")
 			}
 		}
-		if removedKeyRoute {
+		if showOmissions {
 			route.preamble = append(route.preamble, preparationQualifications(prepared.Omissions)...)
 		}
 		for _, rule := range report.NotEvaluated {
