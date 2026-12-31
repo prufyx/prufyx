@@ -127,10 +127,6 @@ func admitWithRows(ctx context.Context, opts Options, keys ApprovalKeys, rec Onb
 	if err != nil {
 		return OnboardingEnvelope{}, err
 	}
-	// The bot signs nothing the gate's row rule of its tier would refuse.
-	if problems := rowProblems(st.base, st.head); len(problems) > 0 {
-		return OnboardingEnvelope{}, fmt.Errorf("pre-key row rule: %s", strings.Join(problems, "; "))
-	}
 	prepared.Identity, prepared.Decision, prepared.DecidedAt, prepared.NotAfter = rec.Identity, rec.Decision, rec.DecidedAt, rec.NotAfter
 	rec = prepared
 	baseTree, err := admissionObject(ctx, g, g.BaseCommit+"^{tree}")
@@ -180,6 +176,10 @@ func admitWithRows(ctx context.Context, opts Options, keys ApprovalKeys, rec Onb
 	}
 	if why := st.checkEnvelopeDigests(e); why != "" {
 		return OnboardingEnvelope{}, errors.New(why)
+	}
+	// The bot signs nothing the gate's row rule of its tier would refuse.
+	if problems := rowProblems(st.base, st.head); len(problems) > 0 {
+		return OnboardingEnvelope{}, fmt.Errorf("pre-key row rule: %s", strings.Join(problems, "; "))
 	}
 	if opts.Source == nil {
 		return OnboardingEnvelope{}, errors.New("admission source missing")
