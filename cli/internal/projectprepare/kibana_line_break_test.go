@@ -29,8 +29,7 @@ func TestPrepareKibanaDoesNotReadOtherLineBreaks(t *testing.T) {
 				if prepared.State != "UNKNOWN" {
 					t.Fatalf("%s %q: state %s", label, raw, prepared.State)
 				}
-				assertCanonicalFact(t, prepared.CanonicalInputJSON, KibanaStatusBypassFact, nil)
-				assertCanonicalFact(t, prepared.CanonicalInputJSON, KibanaStatusAuthFact, nil)
+				assertCanonicalFacts(t, prepared.CanonicalInputJSON, map[string]*bool{KibanaStatusBypassFact: nil, KibanaStatusAuthFact: nil, KibanaFullStatusIntentFact: boolPointer(true)})
 			}
 			for _, raw := range []string{
 				"# note" + mark + "xpack.reporting.roles.allow: [a]\n",
