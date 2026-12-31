@@ -17,6 +17,7 @@ import (
 
 	"github.com/prufyx/prufyx/cli/internal/customresources"
 	"github.com/prufyx/prufyx/cli/internal/extract"
+	"github.com/prufyx/prufyx/cli/internal/maintainer/targetguard"
 )
 
 // Hostile bot-tier batches. Every case is a signed v2 batch that goes through
@@ -30,7 +31,8 @@ const (
 	wantWholeGroups = "only whole groups are admitted"
 	wantNameMatch   = "does not name the owner of its repository"
 	wantBatchCap    = "at most 5 bot-tier projects"
-	wantDailyCap    = "24 h"
+	wantDailyCap    = "at most 1 bot-tier batches in 24 hours"
+	wantRemoved     = "was removed before (guard.json)"
 )
 
 type hostileProject struct {
@@ -469,7 +471,7 @@ func TestHostileSecondBatchInADay(t *testing.T) {
 	t.Run("an unreadable batch on main", func(t *testing.T) {
 		f, _ := newHostileBatch(t, 1, ownGroup)
 		a := hostileAdmission(t, f, mainBatch{name: "ob-20260901-1.json", raw: []byte("{"), at: gateNow.Add(-2 * time.Hour)})
-		requireBotRefused(t, a, "unreadable historical batch ob-20260901-1.json", wantDailyCap)
+		requireBotRefused(t, a, "unreadable historical batch ob-20260901-1.json", "the batch ob-20260901-1.json of the last 24 hours cannot be read")
 	})
 }
 
@@ -515,6 +517,43 @@ func TestHostileNewTargetSettings(t *testing.T) {
 			}
 		})
 	}
+}
+
+// (G) A project main's guard.json records as removed, offered again: once with
+// the entry left in place, once with the batch taking the entry out itself,
+// which is also a gate change. The control records another project's removal.
+func TestHostileRemovedProjectAgain(t *testing.T) {
+	t.Parallel()
+	removal := func(slug string) targetguard.Removal {
+		return targetguard.Removal{Kind: targetguard.KindProject, Project: slug, Reason: "Removed by hand after a wrong row."}
+	}
+	build := func(t *testing.T, removed func(hostileProject) string, keep bool) admissionFixture {
+		t.Helper()
+		f, picks := newHostileBatch(t, 1, ownGroup)
+		entry := removal(removed(picks[0]))
+		writeGuard(t, f.base, entry)
+		if keep {
+			writeGuard(t, f.head, entry)
+		} else {
+			writeGuard(t, f.head)
+		}
+		return hostileAdmission(t, f)
+	}
+	itself := func(p hostileProject) string { return p.slug }
+	t.Run("another project's removal is admitted", func(t *testing.T) {
+		requireBotAdmitted(t, build(t, func(hostileProject) string { return "another-project" }, true), 1)
+	})
+	t.Run("the entry stays", func(t *testing.T) {
+		requireBotRefused(t, build(t, itself, true), wantRemoved)
+	})
+	t.Run("the batch takes the entry out", func(t *testing.T) {
+		a := build(t, itself, false)
+		requireBotRefused(t, a, wantRemoved)
+		c, ok := check(runGate(t, a.opts), checkGatePaths)
+		if !ok || c.OK || !strings.Contains(c.Detail, DefaultLayout().Onboarding.GuardPath) {
+			t.Fatalf("the gate-paths check does not hold the guard entry: %+v", c)
+		}
+	})
 }
 
 // The settings the v2 admission depends on are the gate's own: repository
