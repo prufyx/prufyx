@@ -56,6 +56,7 @@ func TestPrepareKibanaDoesNotCallAnUnreadFormAbsent(t *testing.T) {
 		"explicit key":                "? {xpack.reporting.roles.allow: [a]}\n: 1\n",
 		"unsplittable key":            "[xpack.reporting.roles.allow]: [a]\n",
 		"unclosed flow after comment": "# c\n{xpack.reporting.roles.allow: [a]\n",
+		"indented siblings":           "  a:\n  xpack.reporting.roles.allow: [a]\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			prepareKibanaYML(t, raw, nil)
