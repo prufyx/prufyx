@@ -224,6 +224,22 @@ func TestPromConfigContent(t *testing.T) {
 	}
 }
 
+// A mark in front of or inside api_version must not make the mapping read as one
+// without the key: the split entry writes such a mark as an escape, so the file
+// is judged before it is split.
+func TestPromConfigHiddenCharacterInAlertmanagerKeyIsNotAPass(t *testing.T) {
+	manifest := promDefaultManifest("2.55.1")
+	for name, config := range map[string]string{
+		"in front of the key": "alerting:\n  alertmanagers:\n  - \ufeffapi_version: v1\n",
+		"inside the key":      strings.Replace(promAMV1, "api_version", "api_\ufeffversion", 1),
+		"elsewhere":           promAMNone + "# a \ufeff note\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			promUndecided(t, promScan(t, manifest.yaml(config), "2.55.1", "3.14.0"), "rule prometheus.")
+		})
+	}
+}
+
 func TestPromConfigOmittedDocumentStopsPassNotBlock(t *testing.T) {
 	manifest := promDefaultManifest("2.55.1")
 	manifest.extra = "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: t, namespace: mon}\ndata: {x: \"{{ .Values.x }}\"}\n"
