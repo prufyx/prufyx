@@ -178,6 +178,58 @@ func (l Layout) gatePath(rel string) bool {
 	return false
 }
 
+func (l Layout) guardPath() string {
+	if l.Onboarding.GuardPath != "" {
+		return l.Onboarding.GuardPath
+	}
+	// A layout that names no file does not switch the rule off.
+	return defaultOnboardingLayout().GuardPath
+}
+
+// guardTakesProject reports whether rel is guard.json and a project entry of
+// the base is not in the head exactly: such an entry keeps the bot tier from
+// adding a removed project again, so taking one away or rewriting one is a
+// gate change. A side that cannot be read counts as taking one.
+func (l Layout) guardTakesProject(base, head Tree, rel string) bool {
+	if rel != l.guardPath() {
+		return false
+	}
+	b, err := readUndoGuard(base, rel)
+	if err != nil {
+		return true
+	}
+	h, err := readUndoGuard(head, rel)
+	if err != nil {
+		return true
+	}
+	left := map[undoGuardRemoval]int{}
+	for _, r := range h.Removals {
+		left[r]++
+	}
+	for _, r := range b.Removals {
+		if r.Kind != "project" {
+			continue
+		}
+		if left[r] == 0 {
+			return true
+		}
+		left[r]--
+	}
+	return false
+}
+
+// guardUnreadable refuses a change that leaves guard.json deleted or
+// unreadable: no approval admits it.
+func (l Layout) guardUnreadable(head Tree, rel string) error {
+	if rel != l.guardPath() {
+		return nil
+	}
+	if _, err := readUndoGuard(head, rel); err != nil {
+		return fmt.Errorf("no readable guard.json in the change: %s", logSafe(err.Error()))
+	}
+	return nil
+}
+
 // GatePathsChange is the statement an approval of subject gatePaths binds
 // (its canonical JSON is the candidate).
 type GatePathsChange struct {
@@ -201,14 +253,17 @@ func gatePathsStatement(layout Layout, base, head Tree, candidateID string) (Gat
 	if err != nil {
 		return GatePathsChange{}, nil, err
 	}
-	return gatePathsStatementOf(layout, head, candidateID, changed)
+	return gatePathsStatementOf(layout, base, head, candidateID, changed)
 }
 
-func gatePathsStatementOf(layout Layout, head Tree, candidateID string, changed []string) (GatePathsChange, []byte, error) {
+func gatePathsStatementOf(layout Layout, base, head Tree, candidateID string, changed []string) (GatePathsChange, []byte, error) {
 	st := GatePathsChange{Schema: GatePathsSchema, CandidateID: candidateID, Files: []GatePathsFile{}}
 	for _, p := range changed {
-		if !layout.gateChange(head, p) {
+		if !layout.gateChange(base, head, p) {
 			continue
+		}
+		if err := layout.guardUnreadable(head, p); err != nil {
+			return GatePathsChange{}, nil, err
 		}
 		raw, err := head.ReadOptional(p, MaxFileBytes)
 		if err != nil {
@@ -275,7 +330,7 @@ func gatePathsApprovalReason(name string, opts Options, changed []string, onboar
 	if !gateCandidateRE.MatchString(opts.CandidateID) || name != opts.CandidateID+".json" {
 		return "not the approval of this change (" + GatePathsPack + "/pr-<number>.json)"
 	}
-	if len(gateChanges(opts.Layout, opts.Head, changed, onboarded)) > 0 {
+	if len(gateChanges(opts.Layout, opts.Base, opts.Head, changed, onboarded)) > 0 {
 		return ""
 	}
 	return "a gate-paths approval without a change to a gate file"
@@ -289,25 +344,19 @@ func (r *Report) onboarded() bool { return r.onboarding != nil && r.onboarding.o
 // base's pinned owner keys and binds the exact bytes of every gate file the
 // change touches. It always runs and says what it saw.
 func (r *Report) gatePathCheck(opts Options, loadKeys func() (*ApprovalKeys, error)) {
-	touched := gateChanges(opts.Layout, opts.Head, r.ChangedPaths, r.onboarded())
+	touched := gateChanges(opts.Layout, opts.Base, opts.Head, r.ChangedPaths, r.onboarded())
 	if len(touched) == 0 {
 		r.add(checkGatePaths, true, "0 gate files changed")
 		return
 	}
-	unannounced := ""
-	if botTouchesCore(touched) {
-		if err := r.coreAnnouncement(opts, loadKeys); err != nil {
-			unannounced = "; no announcement for a bot approval can be made: " + logSafe(err.Error())
-		}
-	}
 	fail := func(why string) {
-		r.add(checkGatePaths, false, "%d gate files changed%s; they need an owner approval of subject gatePaths bound to this change: %s%s", len(touched), listDetail(touched), why, unannounced)
+		r.add(checkGatePaths, false, "%d gate files changed%s; they need an owner approval of subject gatePaths bound to this change: %s", len(touched), listDetail(touched), why)
 	}
 	if !gateCandidateRE.MatchString(opts.CandidateID) {
 		fail("the change has no reference (pr-<number>)")
 		return
 	}
-	_, statement, err := gatePathsStatementOf(opts.Layout, opts.Head, opts.CandidateID, r.ChangedPaths)
+	_, statement, err := gatePathsStatementOf(opts.Layout, opts.Base, opts.Head, opts.CandidateID, r.ChangedPaths)
 	if err != nil {
 		fail(logSafe(err.Error()))
 		return
@@ -326,13 +375,17 @@ func (r *Report) gatePathCheck(opts Options, loadKeys func() (*ApprovalKeys, err
 		fail(logSafe(err.Error()))
 		return
 	}
-	// A bot gatePaths approval covers allow-listed data files as before; a core
-	// gate file only when every binding check of bot_core.go holds.
+	// A bot gatePaths approval covers allow-listed data files only; every other
+	// gate file (core) needs an owner-tier signature.
 	bot := false
 	var appended []authorityRow
 	if env, derr := decodeApproval(raw); derr == nil && approvalSignedByBot(keys, env.KeyID) {
 		bot = true
 		for _, p := range touched {
+			if !botGatePathAllowed(p) {
+				fail("a bot-tier approval may cover allow-listed data files only, not " + logSafe(p))
+				return
+			}
 			if p != RepositoryAuthorityPath {
 				continue
 			}
@@ -348,7 +401,6 @@ func (r *Report) gatePathCheck(opts Options, loadKeys func() (*ApprovalKeys, err
 			appended = rows
 		}
 	}
-	core := bot && botTouchesCore(touched)
 	for _, p := range touched {
 		if p != RepositoryAuthorityPath {
 			continue
@@ -358,15 +410,6 @@ func (r *Report) gatePathCheck(opts Options, loadKeys func() (*ApprovalKeys, err
 			fail("the repository authority file: " + logSafe(err.Error()))
 			return
 		}
-	}
-	if core {
-		detail, err := botCoreAdmission(opts, keys, r.ChangedPaths, raw)
-		if err != nil {
-			fail(logSafe(err.Error()))
-			return
-		}
-		r.add(checkGatePaths, true, "%d gate files changed%s%s", len(touched), listDetail(touched), detail)
-		return
 	}
 	if err := VerifyRecordApproval(raw, *keys, GatePathsPack, ApprovalSubjectGatePaths, opts.CandidateID, GatePathsScope, nil, statement, opts.Now); err != nil {
 		fail(logSafe(err.Error()))

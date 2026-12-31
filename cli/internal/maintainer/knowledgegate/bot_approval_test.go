@@ -405,25 +405,25 @@ func TestBotGatePathsAllowList(t *testing.T) {
 		if mut != nil {
 			mut(f, l)
 		}
-		return runGate(t, Options{Base: l.base, Head: l.head, CandidateID: "pr-42", BotBaseIsTip: true, EventName: "pull_request_target", BotCore: true, BotReaderLogin: testReader})
+		return runGate(t, Options{Base: l.base, Head: l.head, CandidateID: "pr-42", BotBaseIsTip: true})
 	}
-	// A core file needs every binding check (bot_core_test.go); this run has
-	// the switch and the reader account and none of what the others read. A file
-	// under .github/ is refused before that.
-	const coreRefusal, ownChecksRefusal = "could not read the head commit", "touches .github/"
+	const coreRefusal = "a bot-tier approval may cover allow-listed data files only"
 	t.Run("allow-listed data file only is admitted", func(t *testing.T) {
 		requirePass(t, gateRun(t, dataFile, nil))
 	})
+	// The gate, the signer, the workflows and everything built into them are
+	// the owner's: the approval is signed with the right key and kind, over the
+	// right bytes, and is refused for the file it covers.
 	t.Run("one core file touched", func(t *testing.T) {
-		for _, file := range []string{".github/workflows/ci.yml", "scripts/merge-policy-queue.sh", "cli/internal/maintainer/knowledgegate/gate.go", "cli/go.mod", ".github/CODEOWNERS", "cli/internal/cncfcheck/subprojects.go", "cli/internal/maintainer/coveragereport/render.go", "cli/internal/maintainer/knowledgepacket/classify.go"} {
-			want := coreRefusal
-			switch {
-			case strings.HasPrefix(file, ".github/"):
-				want = ownChecksRefusal
-			case strings.HasPrefix(file, "scripts/"):
-				want = "touches scripts/"
-			}
-			requireFail(t, gateRun(t, file, nil), want)
+		for _, file := range []string{
+			".github/workflows/ci.yml", ".github/CODEOWNERS", "scripts/merge-policy-queue.sh", "cli/go.mod",
+			"cli/internal/maintainer/knowledgegate/gate.go", "cli/internal/maintainer/knowledgegate/bot_approval.go",
+			"cli/internal/maintainer/knowledgegate/onboarding_bot.go", "cli/internal/maintainer/knowledgegate/onboarding_narrow.go",
+			"cli/internal/strictjson/strictjson.go", "cli/internal/maintainer/botsigner/signer.go", "cli/cmd/prufyx-bot-signer/main.go",
+			"tools/bot-signer/release-check.sh", "cli/internal/maintainer/mergepolicy/policy.go", "cli/internal/cncfcheck/subprojects.go",
+			"cli/internal/maintainer/coveragereport/render.go", "cli/internal/maintainer/knowledgepacket/classify.go",
+		} {
+			requireFail(t, gateRun(t, file, nil), coreRefusal+", not "+file)
 		}
 	})
 	t.Run("all allow-listed at signing, a core file added after", func(t *testing.T) {
@@ -432,7 +432,7 @@ func TestBotGatePathsAllowList(t *testing.T) {
 			other.file = ".github/workflows/ci.yml"
 			other.write(t, l.head, "name: added after signing\n")
 		})
-		requireFail(t, r, ownChecksRefusal)
+		requireFail(t, r, coreRefusal+", not .github/workflows/ci.yml")
 	})
 	t.Run("gatePaths key signing another kind", func(t *testing.T) {
 		f := newBotRuleRun(t)
