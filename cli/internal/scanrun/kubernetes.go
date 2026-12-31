@@ -99,6 +99,7 @@ func (r *kubernetesRun) evaluate(from, to string) (err error) {
 	r.stepReasons = map[string][]stepReason{}
 	r.hopDigests = map[int]string{}
 	r.hopNeutral, r.wholeNeutral = map[int][]neutralRule{}, nil
+	r.workspace = withoutDeleted(r.workspace)
 	r.addPartlyRead()
 	r.rootGaps = r.componentGaps()
 	r.kubeletAheadGap(from)
