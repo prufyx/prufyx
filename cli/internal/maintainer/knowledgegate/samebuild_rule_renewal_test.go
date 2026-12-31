@@ -94,8 +94,8 @@ func TestGateRenewedMechanicalRulesSameBuild(t *testing.T) {
 	}{
 		"derivedAt older than 24h": {nil, 48 * time.Hour, "outside [now-24h, now+5m]"},
 		"derivedAt ahead of clock": {nil, -2 * time.Hour, "outside [now-24h, now+5m]"},
-		"source revision not the derived one": {func(e map[string]any) {
-			evidenceOf(e)["sources"].([]any)[0].(map[string]any)["revision"] = strings.Repeat("0", 40)
+		"source bytes not the derived ones": {func(e map[string]any) {
+			evidenceOf(e)["sources"].([]any)[0].(map[string]any)["contentDigest"] = "sha256:" + strings.Repeat("0", 64)
 		}, 0, "rule differs from what extractor"},
 	} {
 		t.Run(name, func(t *testing.T) {
