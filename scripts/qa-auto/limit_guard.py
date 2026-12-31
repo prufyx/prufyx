@@ -11,10 +11,9 @@ upstream does not allow. A static wrong PASS is cleared only when all of this ho
       a rule row: `check batch` and `check project`, safe facts declared, every claim UNKNOWN because the transition is
       not reviewed, the row's own rule among them (a missing fact, stale or withdrawn evidence does not count);
       a line review row: `check batch`, `check project`, `scan` and `plan`; a claim `check` holds is UNKNOWN in the same
-      way (it does not read line reviews, so it may hold none), and in `scan` the hop names the line review and has no
-      family result;
-  - for a line review row, `scan` of an allowed pair of the same review, on the same input, does decide the family PASS.
-    Without it a scan that says nothing would prove nothing.
+      way (it does not read line reviews, so it may hold none), and in `scan` the hop of the pair has no family result;
+  - for a line review row, `scan` of an allowed pair of the same review, on the same input, does consult that review and
+    decide the family PASS. Without it a scan that says nothing would prove nothing.
 
 Nothing is read from the program's own list of limits. A run that is missing, fails or cannot be read clears nothing.
 
@@ -109,8 +108,9 @@ def bound(row, floor, entries, attested):
     if len(found) != 1:
         return "the file does not hold this line review exactly once"
     review = found[0]
-    if review["factFamily"] != FAMILY or review["ruleIds"] != []:
-        return "the line review has another family or lists rules"
+    # With listed rules or install profiles the control pair would not speak for the forbidden pairs.
+    if review["factFamily"] != FAMILY or review["ruleIds"] != [] or "installProfiles" in review:
+        return "the line review has another family, lists rules or has install profiles"
     if not (same_versions(review["releases"]["from"], row["from"])
             and same_versions(review["releases"]["to"], row["to"])):
         return "the line review reads other releases than recorded"
@@ -177,22 +177,24 @@ def check_shown(route, code, stdout, project, rule):
     sf.need(rule is None or sum(c["ruleId"] == rule for c in claims) == 1, "no claim of the row's own rule")
 
 
-def scan_hop(report, project, source, target, line):
-    """The one hop of a scan answer for the pair; it must have consulted the review of the line."""
+def scan_hop(report, project, source, target):
+    """The one hop of a scan answer for the pair."""
     paths = [p for p in report["paths"] if p["component"] == project]
     sf.need(len(paths) == 1 and len(report["paths"]) == 1, "not one path of the component")
     hops = paths[0]["hops"]
     sf.need(len(hops) == 1, "not one hop")
     hop = hops[0]
     sf.need((hop["from"]["version"], hop["to"]["version"]) == (source, target), "the hop is for another pair")
-    sf.need(hop["attestation"]["line"] == line, "the hop does not name the review of line %s" % line)
     return hop
 
 
 def scan_shown(code, stdout, project, source, target, line):
     report = answer(code, stdout)
     sf.need(not report.get("passes"), "the scan lists passes")
-    sf.need(not scan_hop(report, project, source, target, line).get("families"), "the hop has a family result")
+    hop = scan_hop(report, project, source, target)
+    sf.need(not hop.get("families"), "the hop has a family result")
+    # The program does not consult a review for a step it refuses; one it names must be of this line.
+    sf.need("attestation" not in hop or hop["attestation"]["line"] == line, "the hop names another review")
 
 
 def plan_shown(code, stdout, project, source, target):
@@ -202,10 +204,12 @@ def plan_shown(code, stdout, project, source, target):
 
 
 def control_shown(code, stdout, project, source, target, line):
-    """The allowed pair: the same input does make scan decide the family."""
+    """The allowed pair: the same input does make scan consult the review of the line and decide the family."""
     sf.need(code == sf.UNKNOWN_EXIT, "exit %s, not %d" % (code, sf.UNKNOWN_EXIT))
     report = json.loads(stdout, object_pairs_hook=sf.unique)
-    families = scan_hop(report, project, source, target, line)["families"]
+    hop = scan_hop(report, project, source, target)
+    sf.need(hop["attestation"]["line"] == line, "the hop does not name the review of line %s" % line)
+    families = hop["families"]
     sf.need([(f["family"], f["line"], f["status"]) for f in families] == [(FAMILY, line, "PASS")],
             "the control pair does not get a family PASS")
 
