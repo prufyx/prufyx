@@ -272,7 +272,7 @@ func TestGatePathsGuardRefusesBotApproval(t *testing.T) {
 	rec := ApprovalRecord{BaseDigest: ApprovalBaseAbsent, CandidateDigest: CandidateDigest(subject.Candidate), CandidateID: "pr-42", DecidedAt: rfc(gateNow.Add(-time.Hour)),
 		Decision: "approve", Identity: botG, Pack: GatePathsPack, RuleID: "pr-42", Scope: GatePathsScope, Subject: ApprovalSubjectGatePaths}
 	l.both(l.head, l.gate, rec)
-	requireFail(t, runGate(t, Options{Base: l.base, Head: l.head, CandidateID: "pr-42", BotBaseIsTip: true}), "allow-listed data files only")
+	requireFail(t, runGate(t, Options{Base: l.base, Head: l.head, CandidateID: "pr-42", BotBaseIsTip: true}), noBotGatePaths)
 }
 
 // A change that touches no gate file is not affected.

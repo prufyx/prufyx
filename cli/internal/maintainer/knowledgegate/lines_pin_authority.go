@@ -17,8 +17,7 @@ import (
 // The repository authority: a base file that names, per project, the one GitHub
 // repository its release list is read from. It is read from the BASE tree
 // only, ahead of the landscape row, and it is a gate file: an approval of
-// subject gatePaths covers its change, the owner's for every change and a
-// bot's for an append of rows only (botAuthorityRowsRule).
+// subject gatePaths covers its change, signed with the owner key only.
 const (
 	// RepositoryAuthorityPath is the authority file.
 	RepositoryAuthorityPath = "cli/internal/maintainer/coveragereport/data/repository-authority.json"
@@ -242,7 +241,7 @@ func pinRepositories(t Tree) (map[string]pinRepo, error) {
 // landscapeRepositories reads the tree's landscape projects: the repository of
 // each slug it lists exactly once with one plain GitHub repository URL (resolved),
 // and every slug it lists at all (listed). It is the one place a project is
-// resolved through the landscape, for the re-pin and for the row rule of a bot.
+// resolved through the landscape, for the re-pin and for the row rules.
 func landscapeRepositories(t Tree) (resolved map[string]extract.RepoRef, listed map[string]bool, err error) {
 	raw, err := t.Read(pinLandscapeProjectsPath, MaxFileBytes)
 	if err != nil {

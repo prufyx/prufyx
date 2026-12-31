@@ -94,9 +94,6 @@ func TestGateListHoldsBotAndGateCode(t *testing.T) {
 		if !l.gatePath(p) {
 			t.Errorf("%s is not a gate path", p)
 		}
-		if botGatePathAllowed(p) {
-			t.Errorf("%s counts as data", p)
-		}
 	}
 	// Data and tests of the built packages stay outside, as does code no gate
 	// is built from.

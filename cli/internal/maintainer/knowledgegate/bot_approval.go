@@ -204,14 +204,24 @@ func (k ApprovalKeys) checkBotSigner(key ApprovalKey, r ApprovalRecord) error {
 	if ctx.pause.paused(kind) {
 		return fmt.Errorf("approval: the bot signer is paused for kind %s", kind)
 	}
-	// A baseline entry is the owner's choice of a tag, which nothing in the
-	// gate checks. Refused here and not where the key file is read: the pinned
-	// key file lists the kind, and refusing it there would refuse every
-	// approval.
-	if kind == BotKindRepinBaseline {
-		return errors.New("approval: no approval-bot key signs kind repinBaseline: a baseline entry is the owner's")
+	// Refused here and not where the key file is read: the pinned key file
+	// lists these kinds, and refusing them there would refuse every approval.
+	if why := botNeverSigns[kind]; why != "" {
+		return fmt.Errorf("approval: no approval-bot key signs kind %s: %s", kind, why)
 	}
 	return nil
+}
+
+// botNeverSigns are the kinds that stay the owner's whatever a key file lists,
+// each with the reason.
+var botNeverSigns = map[string]string{
+	// Nothing in the gate checks the owner's choice of a tag.
+	BotKindRepinBaseline: "a baseline entry is the owner's",
+	// Removing an attestation needs no signature, so a bot that could add one
+	// would replace the owner's in two changes. Mechanical ones are re-derived.
+	BotKindLineAttestation: "a reviewed line attestation is the owner's",
+	// The same for the data among the gate files.
+	BotKindGatePaths: "a gate file is the owner's",
 }
 
 // Pause. KNOWLEDGE_BOT_SIGNER_PAUSED pauses every bot kind; the kinds list
@@ -273,39 +283,6 @@ var botCaps = map[string]botCap{
 	BotKindPathPolicy:      {week: 5, change: 1},
 	BotKindGatePaths:       {week: 10, change: 1},
 	BotKindBatch:           {week: 2, change: 15},
-}
-
-// Gate files a bot key may approve under kind gatePaths with no further
-// control than the caps and the ledger: data only, exact files, no directory
-// prefix. Every Go file in the import closure of the gate binary, every
-// workflow, script, module file and this package are core and owner-signed
-// only. TestBotGatePathsAllowListIsDataOnly pins this list.
-//
-// The authority file is on the list under a row rule: a bot approval covers it
-// only as an append of rows (botAuthorityRowsRule), and only alone.
-var botGatePathsAllowList = []string{
-	"cli/internal/cncfcheck/data/cncf-subprojects.json",
-	RepositoryAuthorityPath,
-}
-
-// botAuthorityRowsCap is the most rows one bot-signed change may append to the
-// repository authority file. 20 is far above the 8 pin rows of the file's first
-// batch (the rows of its additions slugs are refused) and stays near the cap of 15 of the other row-bearing kinds; with
-// the gatePaths cap of 10 changes a week a bot adds at most 200 rows a week,
-// every one a new slug that no bound pin entry or base row names.
-const botAuthorityRowsCap = 20
-
-// botGatePathAllowed reports whether a bot gatePaths approval may cover rel.
-func botGatePathAllowed(rel string) bool {
-	if path.Clean(rel) != rel || strings.HasSuffix(rel, "/") || !strings.HasSuffix(rel, ".json") {
-		return false
-	}
-	for _, a := range botGatePathsAllowList {
-		if a == rel {
-			return true
-		}
-	}
-	return false
 }
 
 // botRuleKindRefusal says why a verified rule approval may not admit a change
