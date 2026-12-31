@@ -159,6 +159,24 @@ func pinnedKeysDigest(t *testing.T, tr Tree) string {
 	return ApprovalKeysDigest(raw)
 }
 
+// A base file that cannot be read may hold a bot batch, so it is not removed.
+func TestUnreadableBatchFileIsNeverRemoved(t *testing.T) {
+	t.Parallel()
+	f := newOnboardingFixture(t)
+	signer := f.pinBot(t, "2027-01-01T00:00:00Z")
+	name, raw := botBaseBatch(t, f, signer, "ob-20260926-1", 2, gateNow.Add(-BotOnboardingWindow))
+	for file, content := range map[string][]byte{
+		"ob-20260901-1.json": []byte("{"),
+		name:                 append(raw, '{'),
+	} {
+		f.writeBatch(t, f.base, file, content)
+		opts := Options{Base: f.base, Head: f.head, Layout: DefaultLayout(), Now: gateNow.Add(400 * day), ApprovalKeysDigest: pinnedKeysDigest(t, f.base)}
+		if why := onboardingPathReason(opts, DefaultLayout().Onboarding.Dir+"/"+file, nil); why == "" {
+			t.Errorf("%s: a file that cannot be read was removable", file)
+		}
+	}
+}
+
 // The owner undoes a bot batch from its file, so no change removes one; a
 // batch the owner signed still goes after its retention.
 func TestBotBatchFileIsNeverRemoved(t *testing.T) {

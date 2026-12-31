@@ -1138,6 +1138,24 @@ func TestBotPauseLevels(t *testing.T) {
 	})
 }
 
+// Before the extractor floor the approval alone decides, and the owner's does.
+func TestOwnerAttestationBeforeTheFloorIsAdmitted(t *testing.T) {
+	t.Parallel()
+	base, head := attestedTrees(t, []string{"1.22"}, []string{"1.22", "1.19"}, nil)
+	l := newBotLab(t)
+	l.base, l.head = base, head
+	l.pin()
+	id := attestationID("1.19")
+	rec := recordApproval(id, "1.19", ApprovalBaseAbsent, recordDigest(t, head, id))
+	rec.Identity = obOwner
+	l.approve(head, l.owner, rec)
+	r := runGate(t, Options{Base: base, Head: head, Source: fixtureSource, Author: DefaultBotLogin})
+	requireAdmittedButUnsplit(t, r)
+	if c := change(t, r, id); c.Proof != ProofApproval {
+		t.Fatalf("proof %q", c.Proof)
+	}
+}
+
 // A bot key changes nothing of an existing reviewed line attestation, a renewal
 // included; the owner's signature admits the same change.
 func TestBotLineAttestationRewrite(t *testing.T) {

@@ -31,6 +31,8 @@ type botRowsCase struct {
 	// alsoChanged is another file changed in the head before the approval is
 	// signed, so the approval binds it as well.
 	alsoChanged string
+	// baseUnpinned is a free entry taken out of the base tree's pin.
+	baseUnpinned string
 }
 
 // trees writes the base and head of the case.
@@ -57,6 +59,11 @@ func (c botRowsCase) trees(t *testing.T) *botLab {
 	}
 	if c.headPinBound {
 		bindFirstPinEntry(t, l.head)
+	}
+	if c.baseUnpinned != "" {
+		f := readPin(t, l.base)
+		delete(f.Projects, c.baseUnpinned)
+		writePin(t, l.base, f)
 	}
 	l.pin()
 	return l
