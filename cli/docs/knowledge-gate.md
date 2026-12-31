@@ -1579,9 +1579,10 @@ Besides the two data files, a bot key may approve only:
 - a member change (`registryDigest`, `servedAPIs`, `distributions`);
 - a narrow onboarding batch (below).
 
-It approves no other change of an existing line attestation, and no key file may
-give a bot key the kinds `repinBaseline`, `pathPolicy` or `batch`: an owner
-baseline entry, a path policy and a knowledge batch are the owner's.
+It approves no other change of an existing line attestation. An owner baseline
+entry, a path policy and a knowledge batch are the owner's: a bot signature of a
+baseline entry is refused even from a key that lists the kind `repinBaseline`,
+and no key file may give a bot key the kinds `pathPolicy` or `batch`.
 
 A bot approval of a line attestation or member needs the head commit to have one
 parent, to carry only approval and ledger files, and the candidate id to be
