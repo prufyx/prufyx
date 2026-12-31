@@ -87,6 +87,76 @@ func TestRenewRulesSameBuildRefusesTheWholeLine(t *testing.T) {
 	}
 }
 
+// laterEnd stores a rule of the same build with an end the run does not reach.
+func laterEnd(e map[string]any) {
+	earlierRun(e)
+	ruleEv(e)["validUntil"] = "2027-10-04T00:00:00Z"
+}
+
+// Rules whose stored end is later are reported as kept and nothing is written;
+// a line named alone then has nothing to renew.
+func TestRenewRulesSameBuildKeepsLaterEnd(t *testing.T) {
+	pack, run, pre, _ := ruleRenewSetup(t, laterEnd)
+	want := ruleIDs(t, run)
+	rep, err := renewApply(t, pack, run, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(want) == 0 || !equalStrings(rep.Kept, want) || len(rep.RenewedRules) != 0 || len(rep.Unchanged) != 0 || rep.Changed {
+		t.Fatalf("report %+v, want kept %v", rep, want)
+	}
+	assertUnchanged(t, pack, pre)
+	if _, err := onlyLineApply(pack, run, true, olLine1); !errors.Is(err, extractpack.ErrOnlyLine) {
+		t.Fatalf("err = %v, want ErrOnlyLine", err)
+	}
+	assertUnchanged(t, pack, pre)
+	if _, err := renewApply(t, pack, run, false); !errors.Is(err, extractpack.ErrCollision) {
+		t.Fatalf("without the flag: %v, want a collision", err)
+	}
+	assertUnchanged(t, pack, pre)
+}
+
+// A line with one rule to keep and others to renew: the kept entry keeps its
+// bytes, the others are renewed.
+func TestRenewRulesSameBuildKeepsOneRenewsTheRest(t *testing.T) {
+	var keptID string
+	pack, run, pre, _ := ruleRenewSetup(t, func(e map[string]any) {
+		if keptID == "" {
+			keptID = e["rule"].(map[string]any)["id"].(string)
+			laterEnd(e)
+			return
+		}
+		earlierRun(e)
+	})
+	rep, err := renewApply(t, pack, run, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !equalStrings(rep.Kept, []string{keptID}) || len(rep.RenewedRules) != len(ruleIDs(t, run))-1 || len(rep.RenewedRules) == 0 || !rep.Changed {
+		t.Fatalf("report %+v, want %s kept", rep, keptID)
+	}
+	after, _ := os.ReadFile(pack)
+	if b, a := entryBytes(t, pre)["rule "+keptID], entryBytes(t, after)["rule "+keptID]; b != a {
+		t.Fatalf("the kept rule changed:\n%s\n%s", b, a)
+	}
+}
+
+// An attestation of the same build with a later stored end is kept too.
+func TestRenewSameBuildKeepsAttestationWithLaterEnd(t *testing.T) {
+	pack, run, _, pre := renewSetup(t, func(m map[string]any) {
+		ev := evOf(m)
+		ev["derivedAt"], ev["reviewedAt"], ev["validUntil"] = "2026-10-01T00:00:00Z", "2026-10-01T00:00:00Z", "2027-10-04T00:00:00Z"
+	})
+	rep, err := renewApply(t, pack, run, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.AttKept) == 0 || len(rep.AttRenewed) != 0 || rep.Changed {
+		t.Fatalf("report %+v", rep)
+	}
+	assertUnchanged(t, pack, pre)
+}
+
 // ruleRenewSetup applies the argo-cd run, then ages every rule the run brought
 // through edit. It returns the pack, the run, the bytes before the renewal and
 // the rule ids in pack order.
@@ -221,9 +291,10 @@ func TestRenewRulesRefusals(t *testing.T) {
 			delete(ev, "extractor")
 			delete(ev, "derivedAt")
 		}},
-		{"same build, validUntil not later", true, func(e map[string]any) {
+		{"same build, later stored end, text changed", true, func(e map[string]any) {
 			earlierRun(e)
 			ruleEv(e)["validUntil"] = "2027-10-04T00:00:00Z"
+			e["rule"].(map[string]any)["nextAction"] = "something else"
 		}},
 		{"same build, longer lease", true, func(e map[string]any) {
 			earlierRun(e)

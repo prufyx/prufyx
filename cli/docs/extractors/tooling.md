@@ -82,7 +82,8 @@ merged into the pack:
   the same extractor derived earlier, at an earlier build or at the same one,
   replacing them in place under the conditions in
   [line attestations: renewal](../line-attestations.md#renewal). At the same
-  build a rule is renewed only when its dates alone differ.
+  build a rule is renewed only when its dates alone differ, and one that would
+  not end later is kept as stored.
   It does not combine with `--withdraw`, `--rules-only` or `--quiet-lines-only`.
   `--only-line 'COMPONENT LINE'` (repeatable, only with `--renew-attestations`)
   restricts the renewal to the named lines' attestations and the rules tied to

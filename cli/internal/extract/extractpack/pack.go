@@ -349,7 +349,11 @@ type Report struct {
 	// after and the extractor transition. The rule is in RenewedRules too.
 	RemediationRenewed []RemediationRecord
 	AttUnchanged       []string
-	AttSkipped         []string // "<key>: <reason>" for run attestations --quiet-lines-only left out
+	// Kept and AttKept are the rules and attestations a renewal left exactly as
+	// stored: only the dates differ and the run's end would not be later.
+	Kept               []string
+	AttKept            []string
+	AttSkipped       []string // "<key>: <reason>" for run attestations --quiet-lines-only left out
 	SchemaFrom         string
 	SchemaTo           string
 	Changed            bool
@@ -506,6 +510,8 @@ func Apply(opts Options) (*Report, error) {
 	sort.Strings(rep.AttAdded)
 	sort.Strings(rep.AttRenewed)
 	sort.Strings(rep.AttUnchanged)
+	sort.Strings(rep.Kept)
+	sort.Strings(rep.AttKept)
 	if rep.Changed {
 		if err := writeAtomic(opts.PackPath, out); err != nil {
 			return nil, err

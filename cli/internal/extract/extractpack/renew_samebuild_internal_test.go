@@ -86,6 +86,14 @@ func TestRenewableSameBuildTimeOnly(t *testing.T) {
 		{"same build, releases grew", sbAtt(nil), sbRenewed(func(a *lineattest.LineAttestation) {
 			a.Releases.To = append(a.Releases.To, lineattest.Release{Version: "1.2.1", Commit: "d"})
 		}), true},
+		{"same build, releases grew, validUntil earlier", sbAtt(nil), sbRenewed(func(a *lineattest.LineAttestation) {
+			a.Releases.To = append(a.Releases.To, lineattest.Release{Version: "1.2.1", Commit: "d"})
+			a.Evidence.ValidUntil = "2026-10-30T00:00:00Z"
+		}), false},
+		{"same build, releases grew, validUntil unparseable", sbAtt(nil), sbRenewed(func(a *lineattest.LineAttestation) {
+			a.Releases.To = append(a.Releases.To, lineattest.Release{Version: "1.2.1", Commit: "d"})
+			a.Evidence.ValidUntil = "soon"
+		}), false},
 		// Unchanged behaviour: a new build (version or digest) with equal releases.
 		{"new build, digest", sbAtt(nil), sbRenewed(func(a *lineattest.LineAttestation) { a.Evidence.Extractor.CodeDigest = "sha256:bb" }), true},
 		{"new build, version", sbAtt(nil), sbRenewed(func(a *lineattest.LineAttestation) { a.Evidence.Extractor.Version = "2" }), true},

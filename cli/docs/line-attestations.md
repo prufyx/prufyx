@@ -400,8 +400,10 @@ Attestations expire like rules, and must be renewed the same way.
   same order), the run's `derivedAt` is strictly later, its `reviewedAt`
   equals its `derivedAt`, its `validUntil` is later than the stored one (a
   renewal never shortens a lease), and every other field, `sources` included,
-  is equal. Anything else stays a collision, as without the flag; an
-  identical re-run at the same `derivedAt` changes nothing. `extract verify`
+  is equal. If everything else is equal and the run's `validUntil` is not
+  later, the stored attestation is kept as it is. Anything else stays a
+  collision, as without the flag; an identical re-run at the same `derivedAt`
+  changes nothing. `extract verify`
   proves the record is reproducible from the pinned bytes. A person does not
   renew a mechanical attestation. The gate does not rely on the line being
   unchanged. For an attestation with no rule ids ("no rule applies") it checks
@@ -418,8 +420,9 @@ Attestations expire like rules, and must be renewed the same way.
   version differs, or `releases` grew (at the same build at least one release
   is new). `releases` may only grow
   (every stored version and commit stays, in order; new patch releases are
-  appended); `sources` and the lease may change. Anything else stays a
-  collision, as without the flag. The
+  appended); `sources` and the lease may change, but at the same build the
+  run's `validUntil` is never earlier than the stored one. Anything else stays
+  a collision, as without the flag. The
   flag also renews rules (next item) and does not combine with `--withdraw`,
   `--rules-only` or `--quiet-lines-only`. The gate sees one loosening change
   per record and admits it only under the conditions of a new mechanical
@@ -455,7 +458,8 @@ Attestations expire like rules, and must be renewed the same way.
   Scheduled `--rederive-all` runs fail for a rule left at an old extractor
   digest, which is why such rules must be renewed after an extractor change.
 - **Mechanical rules, at the same extractor build**: run the same build again
-  with a new `--derived-at` and apply with the same flag. A rule whose id is
+  with a new `--derived-at` and a `--lease-days` no longer than the stored
+  lease (the default is 90 days), and apply with the same flag. A rule whose id is
   already in the pack is replaced in place if and only if both entries are
   active, mechanical rules of the same extractor id, version and code digest;
   the whole entries, `sources` in full included (ids, URLs, revisions, digests
@@ -464,9 +468,17 @@ Attestations expire like rules, and must be renewed the same way.
   run's `derivedAt` is strictly later than the stored one and its `reviewedAt`
   equals it; its `validUntil` is strictly later than the stored one; and its
   lease (`validUntil` − `derivedAt`) is not longer than the stored lease.
-  Anything else is a collision, and a collision refuses the whole merge: a run
-  with one rule that only needs new dates and one whose source moved writes
-  nothing. The gate treats each such rule as a loosening change (renew),
+  One case is left as it is: an entry equal to the run's but for those three
+  dates, whose run `validUntil` is not later than the stored one, is kept
+  exactly as stored. It is neither a renewal nor a collision nor a change, and
+  `extract apply` lists it as kept; the same holds for an attestation of the
+  same build whose releases, rule ids, scope and sources are equal. A line can
+  therefore hold records that end on different days: pick a `--lease-days` no
+  longer than the shortest stored lease, and the records that already end later
+  stay. Anything else is a collision, and a collision refuses the whole merge:
+  a run with one rule that only needs new dates and one whose source moved
+  writes nothing. With `--only-line`, a named line whose records are all kept
+  has nothing to renew and is refused. The gate treats each such rule as a loosening change (renew),
   re-derives it at its own build within 24 hours of `derivedAt`, and counts it
   toward the same caps. The gate re-derives with the entry's own lease; the
   lease condition above is checked by `extract apply`.

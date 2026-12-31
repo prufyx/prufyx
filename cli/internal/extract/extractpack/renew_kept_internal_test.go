@@ -152,6 +152,13 @@ func TestRenewKeepsEntriesWithLaterStoredEnd(t *testing.T) {
 			for _, n := range c.renewed {
 				renewed = append(renewed, keptPrefix+n)
 			}
+			var kept []string
+			for _, n := range c.kept {
+				kept = append(kept, keptPrefix+n)
+			}
+			if strings.Join(rep.Kept, " ") != strings.Join(kept, " ") || len(rep.AttKept) != 1 || len(rep.Unchanged) != 0 {
+				t.Fatalf("report %+v, want kept %v and the attestation", rep, kept)
+			}
 			if strings.Join(rep.RenewedRules, " ") != strings.Join(renewed, " ") || len(rep.AttRenewed) != 0 || len(rep.Added) != 0 || len(rep.AttAdded) != 0 {
 				t.Fatalf("report %+v, want renewed %v", rep, renewed)
 			}
@@ -204,6 +211,80 @@ func TestRenewKeptEntryMustMatch(t *testing.T) {
 				t.Fatalf("%+v %v, want a collision", rep, err)
 			}
 		})
+	}
+}
+
+func TestRuleKeptPredicate(t *testing.T) {
+	old := rEntry(nil) // 2026-10-01 to 2026-10-31
+	at := func(until string, mut func(rule, ev map[string]any)) json.RawMessage {
+		return rEntry(func(rule, ev map[string]any) {
+			ev["derivedAt"], ev["reviewedAt"], ev["validUntil"] = "2026-10-02T00:00:00Z", "2026-10-02T00:00:00Z", until
+			if mut != nil {
+				mut(rule, ev)
+			}
+		})
+	}
+	const same, earlier, later = "2026-10-31T00:00:00Z", "2026-10-30T00:00:00Z", "2026-11-01T00:00:00Z"
+	noDigest := func(_, ev map[string]any) { delete(ev["extractor"].(map[string]any), "codeDigest") }
+	set := func(k, v string) func(rule, ev map[string]any) { return func(_, ev map[string]any) { ev[k] = v } }
+	for _, c := range []struct {
+		name    string
+		old, nw json.RawMessage
+		kept    bool
+	}{
+		{"end equal", old, at(same, nil), true},
+		{"end earlier", old, at(earlier, nil), true},
+		{"end later", old, at(later, nil), false},
+		{"end unreadable", old, at("later", nil), false},
+		{"stored end unreadable", rEntry(set("validUntil", "x")), at(earlier, nil), false},
+		{"text", old, at(earlier, func(rule, _ map[string]any) { rule["severity"] = "low" }), false},
+		{"source", old, at(earlier, func(_, ev map[string]any) { ev["sources"] = ev["sources"].([]any)[:1] }), false},
+		{"new build", old, at(earlier, func(_, ev map[string]any) { ev["extractor"].(map[string]any)["codeDigest"] = "sha256:new" }), false},
+		{"no code digest", rEntry(noDigest), at(earlier, noDigest), false},
+		{"withdrawn both", rEntry(set("state", "withdrawn")), at(earlier, set("state", "withdrawn")), false},
+		{"reviewed both", rEntry(set("basis", "reviewed")), at(earlier, set("basis", "reviewed")), false},
+	} {
+		if got := ruleKept(c.old, c.nw); got != c.kept {
+			t.Errorf("%s: ruleKept = %v, want %v", c.name, got, c.kept)
+		}
+	}
+}
+
+func TestAttKeptPredicate(t *testing.T) {
+	at := func(mut func(a *lineattest.LineAttestation)) lineattest.LineAttestation {
+		return sbRenewed(func(a *lineattest.LineAttestation) {
+			a.Evidence.ValidUntil = "2026-10-31T00:00:00Z"
+			if mut != nil {
+				mut(a)
+			}
+		})
+	}
+	end := func(s string) func(a *lineattest.LineAttestation) {
+		return func(a *lineattest.LineAttestation) { a.Evidence.ValidUntil = s }
+	}
+	reviewed := func(a *lineattest.LineAttestation) { a.Evidence.Basis = "reviewed" }
+	noDigest := func(a *lineattest.LineAttestation) { a.Evidence.Extractor.CodeDigest = "" }
+	for _, c := range []struct {
+		name    string
+		old, nw lineattest.LineAttestation
+		kept    bool
+	}{
+		{"end equal", sbAtt(nil), at(nil), true},
+		{"end earlier", sbAtt(nil), at(end("2026-10-30T00:00:00Z")), true},
+		{"end later", sbAtt(nil), at(end("2026-11-01T00:00:00Z")), false},
+		{"end unreadable", sbAtt(nil), at(end("soon")), false},
+		{"sources", sbAtt(nil), at(func(a *lineattest.LineAttestation) { a.Evidence.Sources[0].Revision = "moved" }), false},
+		{"releases grew", sbAtt(nil), at(func(a *lineattest.LineAttestation) {
+			a.Releases.To = append(a.Releases.To, lineattest.Release{Version: "1.2.1", Commit: "d"})
+		}), false},
+		{"rule ids", sbAtt(nil), at(func(a *lineattest.LineAttestation) { a.RuleIDs = []string{"r.2"} }), false},
+		{"new build", sbAtt(nil), at(func(a *lineattest.LineAttestation) { a.Evidence.Extractor.CodeDigest = "sha256:bb" }), false},
+		{"no code digest", sbAtt(noDigest), at(noDigest), false},
+		{"reviewed both", sbAtt(reviewed), at(reviewed), false},
+	} {
+		if got := attKept(c.old, c.nw); got != c.kept {
+			t.Errorf("%s: attKept = %v, want %v", c.name, got, c.kept)
+		}
 	}
 }
 
