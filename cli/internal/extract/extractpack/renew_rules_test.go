@@ -145,7 +145,9 @@ func TestRenewRulesSameBuildKeepsOneRenewsTheRest(t *testing.T) {
 func TestRenewSameBuildKeepsAttestationWithLaterEnd(t *testing.T) {
 	pack, run, _, pre := renewSetup(t, func(m map[string]any) {
 		ev := evOf(m)
-		ev["derivedAt"], ev["reviewedAt"], ev["validUntil"] = "2026-10-01T00:00:00Z", "2026-10-01T00:00:00Z", "2027-10-04T00:00:00Z"
+		// Twelve hours later than the run, with the longest lease an
+		// attestation may have: the run's end is not later.
+		ev["derivedAt"], ev["reviewedAt"], ev["validUntil"] = "2026-10-04T12:00:00Z", "2026-10-04T12:00:00Z", "2027-01-02T12:00:00Z"
 	})
 	rep, err := renewApply(t, pack, run, true)
 	if err != nil {
