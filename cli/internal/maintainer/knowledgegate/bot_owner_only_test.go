@@ -75,8 +75,8 @@ func TestBotCannotReplaceAnOwnerAttestationInTwoChanges(t *testing.T) {
 		between []func(*packDoc) map[string]any // the states after the owner's record
 		added   func(*packDoc) map[string]any
 	}{
-		"the same text":                   {"1.25", []func(*packDoc) map[string]any{nil}, reviewed("1.25")},
-		"another text":                    {"1.25", []func(*packDoc) map[string]any{nil}, otherText("1.25")},
+		"the same text":                  {"1.25", []func(*packDoc) map[string]any{nil}, reviewed("1.25")},
+		"another text":                   {"1.25", []func(*packDoc) map[string]any{nil}, otherText("1.25")},
 		"a mechanical record in between": {"1.31", []func(*packDoc) map[string]any{mechanical, nil}, reviewed("1.31")},
 	} {
 		t.Run(name, func(t *testing.T) {
