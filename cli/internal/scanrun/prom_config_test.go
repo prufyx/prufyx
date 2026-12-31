@@ -12,7 +12,7 @@ import (
 )
 
 // promTestNow is later than the newest review of the rules these tests read.
-const promTestNow = "2026-12-28T00:00:00Z"
+const promTestNow = "2027-01-01T00:00:00Z"
 
 const (
 	promOldJob = "scrape_configs:\n- job_name: a\n  scrape_classic_histograms: true\n"

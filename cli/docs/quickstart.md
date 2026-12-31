@@ -114,7 +114,7 @@ If you forget the `chmod 600` step (for example the file is left at the
 default umask, `0644`), the check now tells you exactly that:
 
 ```
-$ prufyx check cncf --project etcd --native-resource applyset.json --from 3.5.17 --to 3.6.0 --now 2026-12-29T00:00:00Z --format json
+$ prufyx check cncf --project etcd --native-resource applyset.json --from 3.5.17 --to 3.6.0 --now 2027-01-01T00:00:00Z --format json
 prufyx: NATIVE_CNCF_RESOURCE_INPUT_INVALID: input file is readable or writable by group or others; prufyx requires owner-only permissions to protect its private contents; run `chmod 600 <file>` and retry
 ```
 
@@ -138,7 +138,7 @@ inside the window, or drop `--now` where the command allows it.
 /tmp/prufyx check cncf --project kubernetes --native-resource applyset.json \
   --from 1.24.0 --to 1.25.0 \
   --distribution official_upstream --target-api-apply-required --resource-scope-complete \
-  --now 2026-12-29T00:00:00Z --format human
+  --now 2027-01-01T00:00:00Z --format human
 ```
 
 Verified output (the complete human output; the six other removals
@@ -270,7 +270,7 @@ chmod 600 applyset.yaml
 /tmp/prufyx check cncf --project kubernetes --native-resource applyset.yaml \
   --from 1.24.0 --to 1.25.0 \
   --distribution official_upstream --target-api-apply-required --resource-scope-complete \
-  --now 2026-12-29T00:00:00Z --format human
+  --now 2027-01-01T00:00:00Z --format human
 ```
 
 Verified output:
@@ -308,7 +308,7 @@ line and exits `11`:
 /tmp/prufyx check cncf --project kubernetes --native-resource applyset.json \
   --from 1.21.0 --to 1.25.0 \
   --distribution official_upstream --target-api-apply-required --resource-scope-complete \
-  --now 2026-12-29T00:00:00Z --format human
+  --now 2027-01-01T00:00:00Z --format human
 ```
 
 ```
@@ -354,7 +354,7 @@ chmod 600 applyset-1-22.json
 /tmp/prufyx check cncf --project kubernetes --native-resource applyset-1-22.json \
   --from 1.21.0 --to 1.22.0 \
   --distribution official_upstream --target-api-apply-required --resource-scope-complete \
-  --now 2026-12-29T00:00:00Z --format human
+  --now 2027-01-01T00:00:00Z --format human
 ```
 
 Verified output:
@@ -390,7 +390,7 @@ the YAML file from step 5a:
 cd /tmp/prufyx-quickstart
 /tmp/prufyx scan applyset.yaml --from kubernetes=1.24.17 --to kubernetes=1.25.3 \
   --distribution official_upstream --resource-scope-complete --target-api-apply-required \
-  --now 2026-12-29T00:00:00Z
+  --now 2027-01-01T00:00:00Z
 ```
 
 Verified output:
@@ -410,7 +410,7 @@ NOT CHECKED (2)
 Read 2 documents over 1 hop; 1 of 1 component has rules (partially evaluated). 6 checks passed (--show-passes).
 Scope limits: node and kubelet version skew not evaluated; Kubernetes: only API versions in the supplied manifests are evaluated; live cluster objects, CRDs, stored versions, admission and component configuration are not.
 Evidence: every finding cites pinned upstream source (--verbose). No network used.
-evaluated at 2026-12-29T00:00:00Z; input sha256:cac5facf042643aa2ca473b53dbc8e3de6e3001562dc1a16c4a0d15115aa07b0; knowledge embedded cncf-2026-09-13.8 sha256:...
+evaluated at 2027-01-01T00:00:00Z; input sha256:cac5facf042643aa2ca473b53dbc8e3de6e3001562dc1a16c4a0d15115aa07b0; knowledge embedded cncf-2026-09-13.8 sha256:...
 ```
 
 The exit code is `10`, and the finding names the file, the line of the

@@ -194,7 +194,7 @@ YAML
 chmod 600 manifests.yaml
 ./prufyx check cncf --project strimzi --custom-resources manifests.yaml \
   --custom-resources-complete --from 0.51.0 --to 1.0.0 \
-  --now 2026-12-29T00:00:00Z
+  --now 2027-01-01T00:00:00Z
 ```
 
 With the knowledge of this release (it has a first and a last day: the answer

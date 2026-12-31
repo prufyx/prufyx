@@ -735,7 +735,7 @@ chmod 600 helm-input.json
 digest="$(shasum -a 256 helm-input.json | awk '{print $1}')"
 prufyx check cncf --project helm --input helm-input.json \
   --input-digest "sha256:${digest}" \
-  --now 2026-12-29T00:00:00Z --format json > helm-report.json
+  --now 2027-01-01T00:00:00Z --format json > helm-report.json
 chmod 600 helm-report.json
 ```
 
@@ -765,7 +765,7 @@ as private `0600` files and run:
 
 ```sh
 prufyx check cncf --project helm --input helm-input.json \
-  --now 2026-12-29T00:00:00Z \
+  --now 2027-01-01T00:00:00Z \
   --replay-report helm-report.json --format json
 ```
 
