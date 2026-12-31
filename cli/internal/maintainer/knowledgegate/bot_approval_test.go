@@ -266,11 +266,15 @@ func (f botRuleRun) run(t *testing.T, mut func(*Options)) *Report {
 
 // requireBotChecksPass wants the signature, the pause, the caps and the ledger
 // of the bot approval in order. The reviewed rule it names is refused all the
-// same (TestBotApprovalRefusesReviewedRule).
+// same (TestBotApprovalRefusesReviewedRule), and nothing else fails.
 func requireBotChecksPass(t *testing.T, r *Report) {
 	t.Helper()
 	if c, ok := check(r, CheckBotApprovals); !ok || !c.OK {
 		t.Fatalf("bot approvals check %+v", c)
+	}
+	const refusal = "a bot-tier approval may not admit a new change: only an owner approval decides it"
+	if failed := failedChecks(r); len(failed) != 1 || !strings.Contains(failed[0], refusal) {
+		t.Fatalf("want the reviewed rule refusal alone:\n%s", strings.Join(failed, "\n"))
 	}
 }
 
