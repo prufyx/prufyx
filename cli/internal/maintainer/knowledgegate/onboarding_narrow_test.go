@@ -287,6 +287,32 @@ func TestBotAdmissionRefusesSixProjects(t *testing.T) {
 	}
 }
 
+// The observations of a v2 admission cover four days, so they may hold the
+// commits of four days; the count of one day keeps its own bound.
+func TestAdmissionObservationsCoverTheirWindow(t *testing.T) {
+	t.Parallel()
+	list := func(n int) []byte {
+		entry := fmt.Sprintf(`{"sha":%q}`, strings.Repeat("a", 40))
+		return []byte("[" + strings.Repeat(entry+",", n-1) + entry + "]")
+	}
+	read := func(n int) error {
+		flags := admissionFlags{gitDir: "objects.git", base: "base", head: "head", observed: rfc(gateNow), paused: "false", dailyRaw: list(n)}
+		_, err := flags.context()
+		return err
+	}
+	for _, n := range []int{MaxDailyCommits + 1, 4 * MaxDailyCommits} {
+		if err := read(n); err != nil {
+			t.Errorf("%d observations refused: %v", n, err)
+		}
+	}
+	if err := read(4*MaxDailyCommits + 1); err == nil {
+		t.Error("more than four days of observations accepted")
+	}
+	if _, err := ParseDailyCommits(list(MaxDailyCommits + 1)); err == nil {
+		t.Error("the list of one day took more than its bound")
+	}
+}
+
 // A second batch is refused by main's commit time, whatever dates the signer
 // wrote, and admitted once that commit is a day old.
 func TestBotAdmissionSecondBatchInADay(t *testing.T) {

@@ -264,16 +264,22 @@ func (f botRuleRun) run(t *testing.T, mut func(*Options)) *Report {
 	return runGate(t, opts)
 }
 
-// The positive case: a rule approval of an approval-bot key with its ledger
-// entry is admitted by the whole gate, and the gate alarms.
-func TestBotApprovalAdmitsRule(t *testing.T) {
+// A bot key approves no reviewed rule: nothing checks that the cited lines say
+// what the rule claims. The same change with an owner approval is admitted, and
+// the bot approval still alarms.
+func TestBotApprovalRefusesReviewedRule(t *testing.T) {
 	t.Parallel()
+	owner := newBotRuleRun(t)
+	owner.approve(owner.head, owner.owner, owner.record(obOwner))
+	if c := change(t, owner.run(t, nil), owner.id); !c.OK || c.Proof != ProofApproval {
+		t.Fatalf("owner approval: %+v", c)
+	}
 	f := newBotRuleRun(t)
 	f.both(f.head, f.bot, f.record(botA))
 	r := f.run(t, nil)
-	requirePass(t, r)
-	if c := change(t, r, f.id); c.Proof != ProofApproval {
-		t.Fatalf("proof %q", c.Proof)
+	requireFail(t, r, "a bot-tier approval may not admit a new change: only an owner approval decides it")
+	if c := change(t, r, f.id); c.OK {
+		t.Fatalf("admitted: %+v", c)
 	}
 	found := false
 	for _, k := range r.alarmKinds {
@@ -1249,19 +1255,19 @@ func TestBotLineAttestationFloor(t *testing.T) {
 	})
 }
 
-// A bot-tier approval is an empty-subject rule approval; the gate reads the
-// change's kinds itself and admits only the allow-listed ones for a bot key.
+// A bot-tier approval is an empty-subject rule approval; the gate admits no
+// change of a reviewed rule with it, whatever the kind.
 func TestBotRuleKindRefusal(t *testing.T) {
 	t.Parallel()
 	l := newBotLab(t)
 	keys := l.ctxKeys(Options{BotBaseIsTip: true})
 	botRaw := l.bot.sign(t, l.rec("cncf", "r-1", gateNow.Add(-time.Hour), botA))
 	ownerRaw := l.owner.sign(t, l.rec("cncf", "r-1", gateNow.Add(-time.Hour), obOwner))
-	for _, k := range []string{KindWiden, KindRangeChange, KindBasis, KindReactivate, KindModify, KindNarrow, KindPin, KindRemediationText, "kind-added-later"} {
+	for _, k := range []string{KindNew, KindRenew, KindRepin, KindWithdraw, KindExpire, KindUnpin, KindWiden, KindRangeChange, KindBasis, KindReactivate, KindModify, KindNarrow, KindPin, KindRemediationText, "kind-added-later"} {
 		t.Run(k, func(t *testing.T) {
 			want := "a bot-tier approval may not admit a " + k + " change: only an owner approval decides it"
 			for name, raw := range map[string][]byte{"bot key": botRaw, "undecodable": []byte("{")} {
-				if got := botRuleKindRefusal(raw, &keys, []string{KindNew, k}); got != want {
+				if got := botRuleKindRefusal(raw, &keys, []string{k}); got != want {
 					t.Fatalf("%s: got %q, want %q", name, got, want)
 				}
 			}
@@ -1273,11 +1279,9 @@ func TestBotRuleKindRefusal(t *testing.T) {
 			}
 		})
 	}
-	t.Run("the kinds a bot key may admit", func(t *testing.T) {
-		for _, k := range []string{KindNew, KindRenew, KindRepin, KindWithdraw, KindExpire, KindUnpin} {
-			if got := botRuleKindRefusal(botRaw, &keys, []string{k}); got != "" {
-				t.Fatalf("%s refused: %q", k, got)
-			}
+	t.Run("no kind", func(t *testing.T) {
+		if got := botRuleKindRefusal(botRaw, &keys, nil); got == "" {
+			t.Fatal("a bot approval of a change without a kind was not refused")
 		}
 	})
 	t.Run("through the gate: a reactivation", func(t *testing.T) {
