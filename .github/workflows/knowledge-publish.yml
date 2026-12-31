@@ -143,7 +143,7 @@ jobs:
             # override takes effect in the build job, never here.
             echo "::warning::pin moved back: allow_pin_downgrade was requested; it applies in the build job, before the knowledge-release environment."
             echo "### Pin guard" >> "${GITHUB_STEP_SUMMARY}"
-            echo "- OWNER OVERRIDE REQUESTED (allow_pin_downgrade): the pin is lower than the last published pin. Approve the knowledge-release environment only if this is intended." >> "${GITHUB_STEP_SUMMARY}"
+            echo "- OWNER OVERRIDE REQUESTED (allow_pin_downgrade): the pin is lower than the last published pin. The knowledge-release environment has no required reviewer today, so no approval waits: the build job applies the override, and signing and deployment follow on their own. If this is not intended, cancel the run now." >> "${GITHUB_STEP_SUMMARY}"
             exit 0
           fi
           if [ "${rc}" -ne 0 ]; then
@@ -182,10 +182,12 @@ jobs:
         with:
           persist-credentials: false
 
+      # The exact version of the sign job, so the rehearsal runs a signer built
+      # as that job builds it. Change both together.
       - name: Set up Go
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
-          go-version-file: cli/go.mod
+          go-version: "1.26.12"
           cache: false
 
       - name: Check the pinned root

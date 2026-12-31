@@ -697,10 +697,11 @@ deployed unless all of these hold:
   `allow_pin_downgrade` (off by default). It is honoured only by the `build`
   job; the `pin_guard` job never honours it. The guard needs `gh`, so it does
   not run beside the keys: the `sign` job and its environment
-  `knowledge-release` come after it, and a required reviewer of that
-  environment, where one is configured, approves with the override already
-  applied. The `pin_guard` job summary prints "OWNER OVERRIDE", and the release
-  checks still apply. A rollback that fails only this rule exits `22`.
+  `knowledge-release` come after it. That environment has no required reviewer
+  today, so no approval waits: signing and deployment follow the override on
+  their own, and only cancelling the run stops them. The `pin_guard` job summary
+  prints "OWNER OVERRIDE", and the release checks still apply. A rollback that
+  fails only this rule exits `22`.
 
 The first-beta pin (`v0.1.0-beta.0`, the file as shipped) predates this
 procedure and is not checked against a release; an unchanged pin behaves as
@@ -920,7 +921,8 @@ gate step to unblock a publish.
    to the feed host.
 2. Create the environment `knowledge-release` with deployment branch `main`
    only and no required reviewer (a reviewer would stop the unattended
-   weekly run). Store the four signing secrets in that environment, and make
+   weekly run). It has no required reviewer today, so no run waits for an
+   approval. Store the four signing secrets in that environment, and make
    sure no repository-level secret has the same names.
    Upload each key file from the file itself, `gh secret set NAME --env
    knowledge-release < file.key.pem`, not by pasting into the web form: a key
