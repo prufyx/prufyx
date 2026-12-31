@@ -122,12 +122,11 @@ func (k ApprovalKey) hasKind(kind string) bool {
 
 // botKindKeyAdmissible reports whether an approval-bot key may name the kind.
 // pathPolicy and batch need a second, independent reviewer signature that no
-// code provides yet, and repinBaseline is the owner's choice of a tag, which
-// nothing in the gate checks: a key that names any of them does not parse. The
-// kinds stay known (pause tokens, ledger kinds, caps); only the key file
-// refuses them. The owner tier signs them as before.
+// code provides yet: a key that names either does not parse. The kinds stay
+// known (pause tokens, ledger kinds, caps); only the key file refuses them. The
+// owner tier signs them as before.
 func botKindKeyAdmissible(kind string) bool {
-	return kind != BotKindPathPolicy && kind != BotKindBatch && kind != BotKindRepinBaseline
+	return kind != BotKindPathPolicy && kind != BotKindBatch
 }
 
 // checkKeyTier is the key file's tier rules: kinds and identity belong to the
@@ -204,6 +203,13 @@ func (k ApprovalKeys) checkBotSigner(key ApprovalKey, r ApprovalRecord) error {
 	}
 	if ctx.pause.paused(kind) {
 		return fmt.Errorf("approval: the bot signer is paused for kind %s", kind)
+	}
+	// A baseline entry is the owner's choice of a tag, which nothing in the
+	// gate checks. Refused here and not where the key file is read: the pinned
+	// key file lists the kind, and refusing it there would refuse every
+	// approval.
+	if kind == BotKindRepinBaseline {
+		return errors.New("approval: no approval-bot key signs kind repinBaseline: a baseline entry is the owner's")
 	}
 	return nil
 }
