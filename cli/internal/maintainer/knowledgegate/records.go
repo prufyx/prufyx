@@ -534,6 +534,12 @@ func admitRecord(c *Change, stmt statementResult, loadKeys func() (*ApprovalKeys
 			if env, derr := decodeApproval(raw); derr != nil || approvalSignedByBot(keys, env.KeyID) {
 				botSigned = true
 			}
+			// What the owner wrote of an attestation stays: a bot key only
+			// renews it (c.renewal, the check path policies renew under).
+			if botSigned && c.rbase != nil && !c.renewal {
+				reasons = append(reasons, "a bot-tier approval may only renew an existing line attestation: only an owner approval changes it")
+				break
+			}
 			if err := crossCheck(c.Pack, h, botSigned); err != nil {
 				reasons = append(reasons, "cross-check with the extractor: "+err.Error())
 				break

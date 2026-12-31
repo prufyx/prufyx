@@ -1569,6 +1569,20 @@ A bot key approves no change of a reviewed rule, of any kind: nothing checks
 that the cited lines say what the rule claims. Mechanical rules are re-derived
 and need no approval.
 
+Besides the two data files, a bot key may approve only:
+
+- a new reviewed line attestation, for a line at or after the extractor's first
+  line, when the extractor cross-check passes;
+- the renewal of an existing reviewed line attestation: a later
+  `evidence.reviewedAt` and `evidence.validUntil` and no other change, again
+  with the cross-check;
+- a member change (`registryDigest`, `servedAPIs`, `distributions`);
+- a narrow onboarding batch (below).
+
+It approves no other change of an existing line attestation, and no key file may
+give a bot key the kinds `repinBaseline`, `pathPolicy` or `batch`: an owner
+baseline entry, a path policy and a knowledge batch are the owner's.
+
 A bot approval of a line attestation or member needs the head commit to have one
 parent, to carry only approval and ledger files, and the candidate id to be
 `pr-<number>-<parent>`. `gate bot-ledger` prints the ledger entry to commit with
