@@ -5,12 +5,14 @@ package knowledgegate
 import "path"
 
 // The code the gate is built from: every package of this module in the import
-// closure of the gate binary (cli/cmd/prufyx-maintainer). A change of their
-// code changes the next gate, so it is a gate change. Their data files are not
-// on the list: a data change is judged by the gate itself.
+// closure of the gate binary (cli/cmd/prufyx-maintainer) and of the onboarding
+// signer (cli/cmd/prufyx-bot-signer). A change of their code changes the next
+// gate or what the signer signs, so it is a gate change. Their data files are
+// not on the list: a data change is judged by the gate itself.
 // TestGateBuildDirsCoverTheGateBinary computes the closure from the imports and
 // fails when this list misses a package or names one that is not in it.
 var gateBuildDirs = []string{
+	"cli/cmd/prufyx-bot-signer",
 	"cli/cmd/prufyx-maintainer",
 	"cli/internal/buildidentity",
 	"cli/internal/chartidentity",
@@ -45,6 +47,7 @@ var gateBuildDirs = []string{
 	"cli/internal/knowledge",
 	"cli/internal/knowledgeage",
 	"cli/internal/lineattest",
+	"cli/internal/maintainer/botsigner",
 	"cli/internal/maintainer/chartversions",
 	"cli/internal/maintainer/contribution",
 	"cli/internal/maintainer/corpusattest",
