@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -96,7 +95,16 @@ func (c chain) refused(job, name string, env map[string]string, want string) {
 	}
 }
 
-func (c chain) on(temp string) chain { c.temp = temp; return c }
+// fresh is the same workspace on a new runner: its own temporary directory,
+// the same programs.
+func (c chain) fresh(t *testing.T) chain {
+	t.Helper()
+	c.t, c.temp = t, privateDir(t)
+	if err := os.Symlink(c.bin, filepath.Join(c.temp, "bin")); err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
 
 func copyInto(t *testing.T, from, to string) {
 	t.Helper()
@@ -165,7 +173,7 @@ func newChain(t *testing.T) chain {
 		t.Fatal(err)
 	}
 	c.rootDigest = made.RootDigest
-	copyInto(t, filepath.Join(c.keys, "root.json"),filepath.Join(c.workspace, "cli", "internal", "knowledgepin", "root.json"))
+	copyInto(t, filepath.Join(c.keys, "root.json"), filepath.Join(c.workspace, "cli", "internal", "knowledgepin", "root.json"))
 	return c
 }
 
@@ -288,7 +296,7 @@ func TestKnowledgePublishChain(t *testing.T) {
 	})
 
 	// The next publication, over the previous index.
-	next := c.on(privateDir(t))
+	next := c.fresh(t)
 	next.must("build", "Build the targets", func() map[string]string {
 		env := c.targetsEnv(oldest, map[string]string{"MODE": "state", "PREV_REVISION": "150", "PREV_TUF": "150", "PREV_INDEX": filepath.Join(targets, "knowledge", "cncf", "index.v1.json")})
 		env["GITHUB_RUN_NUMBER"] = "151"
@@ -315,10 +323,7 @@ func TestKnowledgePublishChain(t *testing.T) {
 			{"unusable number", map[string]string{"GITHUB_RUN_NUMBER": "0"}, "not a positive integer"},
 		} {
 			t.Run(bad.name, func(t *testing.T) {
-				sub := c.on(privateDir(t))
-				sub.t = t
-				sub.bin = c.bin
-				copyInto(t, filepath.Join(c.bin, "prufyx-maintainer"),filepath.Join(sub.temp, "bin", "prufyx-maintainer"))
+				sub := c.fresh(t)
 				sub.refused("build", "Build the targets", c.targetsEnv(oldest, bad.env), bad.want)
 				if _, err := os.Stat(filepath.Join(sub.temp, "targets")); !os.IsNotExist(err) {
 					t.Errorf("refused step left targets: %v", err)
@@ -328,17 +333,8 @@ func TestKnowledgePublishChain(t *testing.T) {
 	})
 
 	t.Run("the rehearsal refuses a number below the floor", func(t *testing.T) {
-		sub := c.on(privateDir(t))
-		sub.t = t
-		for _, name := range []string{"prufyx", "prufyx-maintainer", "prufyx-signer"} {
-			if err := os.MkdirAll(filepath.Join(sub.temp, "bin"), 0o700); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.Symlink(filepath.Join(c.bin, name), filepath.Join(sub.temp, "bin", name)); err != nil {
-				t.Fatal(err)
-			}
-		}
-		number := strconv.Itoa(140)
+		sub := c.fresh(t)
+		const number = "140"
 		env := c.targetsEnv(oldest, nil)
 		env["GITHUB_RUN_NUMBER"] = number
 		sub.must("build", "Build the targets", env)
@@ -350,16 +346,7 @@ func TestKnowledgePublishChain(t *testing.T) {
 	t.Run("the check refuses", func(t *testing.T) {
 		finalize := func(t *testing.T, want string, env map[string]string, edit func(temp string)) {
 			t.Helper()
-			sub := c.on(privateDir(t))
-			sub.t = t
-			for _, name := range []string{"prufyx", "prufyx-maintainer"} {
-				if err := os.MkdirAll(filepath.Join(sub.temp, "bin"), 0o700); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.Symlink(filepath.Join(c.bin, name), filepath.Join(sub.temp, "bin", name)); err != nil {
-					t.Fatal(err)
-				}
-			}
+			sub := c.fresh(t)
 			for _, dir := range []string{"targets", "signed-metadata"} {
 				if out, err := exec.Command("cp", "-R", filepath.Join(c.temp, dir), filepath.Join(sub.temp, dir)).CombinedOutput(); err != nil {
 					t.Fatalf("%v: %s", err, out)
