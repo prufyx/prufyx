@@ -50,7 +50,9 @@ func SplitPrometheusConfig(raw []byte) (PrometheusSections, bool) {
 			}
 		}
 	}
-	if alerting := prometheusMappingValue(root, "alerting"); alerting != nil && alerting.Kind == yaml.MappingNode {
+	// An entry is written out again, which turns a hidden character into an
+	// escape its reader cannot tell from a written one, so the file is judged.
+	if alerting := prometheusMappingValue(root, "alerting"); alerting != nil && alerting.Kind == yaml.MappingNode && !yamlHidesCharacters(raw) {
 		out.Alertmanagers, _ = prometheusEntries(prometheusMappingValue(alerting, "alertmanagers"))
 	}
 	out.RemoteWriteNames, _ = prometheusEntryNames(prometheusMappingValue(root, "remote_write"), "name")

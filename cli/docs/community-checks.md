@@ -573,6 +573,11 @@ object all remain `UNKNOWN` rather than a negative-presence PASS. Unrelated
 kinds inside the plan are ordinary install documents and do not disturb the
 observation.
 
+Only `apiextensions.k8s.io/v1` CRD documents are read. A plan that would
+otherwise pass is `UNKNOWN` when it also holds a `velero.io` CRD, or a CRD whose
+group cannot be read, under another `apiextensions` version; where the `v1`
+documents already stand in the wrong order the plan stays `BLOCKED`.
+
 On the `1.16.2` to `1.18.0` pair the direct transition is `BLOCKED` by
 the mandatory `1.17.x` intermediate regardless of the supplied plan. That gate
 is not bypassable by any native input: the same plan that scores a scoped PASS
