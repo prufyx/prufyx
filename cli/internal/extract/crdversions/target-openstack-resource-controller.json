@@ -1,0 +1,17 @@
+{
+  "schema": "prufyx.io/crd-version-target/v1",
+  "target": {
+    "project": "openstack-resource-controller",
+    "catalog": "community",
+    "name": "openstack-resource-controller",
+    "repo": "github.com/k-orc/openstack-resource-controller",
+    "component": "pkg:github/k-orc/openstack-resource-controller",
+    "factProject": "openstack_resource_controller",
+    "tagPrefixes": ["v"],
+    "minFrom": "2.1",
+    "paths": [
+      {"path": "config/crd/bases", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"}
+    ],
+    "exclude": []
+  }
+}

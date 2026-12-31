@@ -1,0 +1,19 @@
+{
+  "schema": "prufyx.io/crd-version-target/v1",
+  "target": {
+    "project": "etcd-druid",
+    "catalog": "community",
+    "name": "etcd-druid",
+    "repo": "github.com/gardener/etcd-druid",
+    "component": "pkg:github/gardener/etcd-druid",
+    "factProject": "etcd_druid",
+    "tagPrefixes": ["v", ""],
+    "minFrom": "0.35",
+    "paths": [
+      {"path": "api/core/v1alpha1/crds/druid.gardener.cloud_etcdcopybackupstasks.yaml"},
+      {"path": "api/core/v1alpha1/crds/druid.gardener.cloud_etcdopstasks.yaml"},
+      {"path": "api/core/v1alpha1/crds/druid.gardener.cloud_etcds.yaml"}
+    ],
+    "exclude": []
+  }
+}
