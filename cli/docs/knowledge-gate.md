@@ -67,8 +67,10 @@ Embedded data that decides a verdict and that no automation writes is a gate
 file: a change needs the owner's `gatePaths` approval. The three lists the
 automation writes (the custom-resource table, the chart sources and the
 changelog targets) are counted only: a removed or re-pointed row, group or
-kind is a loosening change under the loosening cap, the daily limit and the
-kill switch, and below those limits it passes without an approval.
+kind, and any change to a field of a changelog-target row (a field added
+included), is a loosening change under the loosening cap, the daily limit and
+the kill switch, and below those limits it passes without an approval. Added
+rows, groups and kinds are not counted.
 
 ### Proofs for loosening changes
 
