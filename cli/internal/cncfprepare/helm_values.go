@@ -291,6 +291,13 @@ type HelmValuesScan struct {
 	Members []string
 	// NullPaths are the key paths whose merged value is null.
 	NullPaths [][]string
+	// AbsentInputJSON is set only with ReasonHelmValuesUnderAnotherKey: the
+	// input whose set holds every named member found at any depth and is
+	// declared complete, so that a required member missing from it stands
+	// nowhere in the values and is missing in either layout. Only a BLOCKED
+	// answer of a require_set_member rule may be taken from it: it is no
+	// evidence for a PASS or for a forbidden member.
+	AbsentInputJSON []byte
 }
 
 // HelmUniverse is the set of members the rules that read a values-path set
@@ -378,8 +385,18 @@ func PrepareHelmValues(hop HelmChartHop, fact string, values map[string]any, uni
 		reason = ReasonHelmValuesNotDeclaredComplete
 	case len(scan.NullPaths) > 0:
 		reason = ReasonHelmValuesNullOverride
-	case helmValuesUnderAnotherKey(hop.Chart.Name, values, allowed):
+	default:
+		under, anywhere := helmValuesUnderAnotherKey(hop.Chart.Name, values, allowed)
+		if !under {
+			break
+		}
 		reason = ReasonHelmValuesUnderAnotherKey
+		found := setFact(fact, anywhere, true)
+		absent, err := marshalHelmChartInput(hop, &found)
+		if err != nil {
+			return HelmValuesScan{}, ErrInvalid
+		}
+		scan.AbsentInputJSON = absent
 	}
 	declared := setFact(fact, scan.Members, reason == ReasonHelmValuesComplete)
 	return finish(&declared, StatePrepared, reason)
@@ -388,19 +405,25 @@ func PrepareHelmValues(hop HelmChartHop, fact string, values map[string]any, uni
 // helmValuesUnderAnotherKey reports merged values that may hold this chart's
 // keys where they are not read: under a root key that is the chart's name, or
 // under any other key (an alias, "global") that has a named member's path
-// below it.
-func helmValuesUnderAnotherKey(chart string, values map[string]any, named map[string]bool) bool {
-	if _, under := values[chart]; under {
-		return true
-	}
+// below it. anywhere lists, sorted, the named members found at any depth, the
+// top included.
+func helmValuesUnderAnotherKey(chart string, values map[string]any, named map[string]bool) (under bool, anywhere []string) {
+	_, under = values[chart]
+	found := map[string]bool{}
 	for _, path := range helmvaluespath.ValuePaths(values) {
-		for from := 1; from < len(path); from++ {
+		for from := 0; from < len(path); from++ {
 			if member, ok := helmvaluespath.Member(path[from:]); ok && named[member] {
-				return true
+				found[member] = true
+				under = under || from > 0
 			}
 		}
 	}
-	return false
+	anywhere = make([]string, 0, len(found))
+	for member := range found {
+		anywhere = append(anywhere, member)
+	}
+	sort.Strings(anywhere)
+	return under, anywhere
 }
 
 type helmInputComponent struct {
