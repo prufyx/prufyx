@@ -391,7 +391,7 @@ func TestBotKindOutsideKinds(t *testing.T) {
 	})
 	// A pinned key that names pathPolicy or batch does not parse, so the whole
 	// key file is refused and no bot approval is admitted with it.
-	for _, kind := range []string{BotKindPathPolicy, BotKindBatch} {
+	for _, kind := range []string{BotKindPathPolicy, BotKindBatch, BotKindRepinBaseline} {
 		t.Run("a pinned key naming "+kind+" is refused by the gate", func(t *testing.T) {
 			f := newBotRuleRun(t)
 			f.keys.Keys[1].Kinds = []string{BotKindRule, kind}
@@ -637,6 +637,9 @@ func TestKeyFileKindsRules(t *testing.T) {
 		// A key that names a kind no code can admit yet must not parse at all.
 		"approval-bot naming pathPolicy": func(k []map[string]any) { k[1]["kinds"] = []string{"pathPolicy"} },
 		"approval-bot naming batch":      func(k []map[string]any) { k[1]["kinds"] = []string{"batch"} },
+		"approval-bot naming repinBaseline": func(k []map[string]any) {
+			k[1]["kinds"] = []string{"rule", "repinBaseline"}
+		},
 		"approval-bot naming both and others": func(k []map[string]any) {
 			k[1]["kinds"] = []string{"rule", "lineAttestation", "member", "repinBaseline", "pathPolicy", "batch"}
 		},
@@ -676,6 +679,7 @@ func TestKeyFileKindsRules(t *testing.T) {
 		"unknown tier":                          unknownTier,
 		"approval-bot naming pathPolicy":        needsReviewBot,
 		"approval-bot naming batch":             needsReviewBot,
+		"approval-bot naming repinBaseline":     needsReviewBot,
 		"approval-bot naming both and others":   needsReviewBot,
 		"gatePaths key naming pathPolicy":       needsReviewBot,
 	}
@@ -1270,6 +1274,95 @@ func TestBotLineAttestationFloor(t *testing.T) {
 			}
 		}
 	})
+}
+
+// A bot key may renew an existing reviewed line attestation and change nothing
+// else of it: whatever else differs from the base is the owner's decision.
+func TestBotLineAttestationRewrite(t *testing.T) {
+	t.Parallel()
+	const line = "1.25"
+	const refusal = "a bot-tier approval may only renew an existing line attestation: only an owner approval changes it"
+	// run changes the base's attestation of the line into the usual one.
+	run := func(t *testing.T, bot bool, base func(evidence map[string]any)) *Report {
+		t.Helper()
+		b, head := attestedTrees(t, []string{"1.22", line}, []string{"1.22", line}, nil)
+		editPack(t, b, cncfRulesPath, func(p *packDoc) {
+			older := reviewedAttestation(t, p, line)
+			base(older["evidence"].(map[string]any))
+			setAttestations(t, p, []map[string]any{reviewedAttestation(t, p, "1.22"), older})
+		})
+		l := newBotLab(t)
+		l.base, l.head = b, head
+		l.pin()
+		id := attestationID(line)
+		rec := recordApproval(id, line, recordDigest(t, b, id), recordDigest(t, head, id))
+		if bot {
+			rec.Identity, rec.CandidateID = botA, "pr-42-"+testParentSHA
+			l.both(head, l.bot, rec)
+		} else {
+			rec.Identity = obOwner
+			l.approve(head, l.owner, rec)
+		}
+		opts := Options{Base: b, Head: head, Source: fixtureSource, Author: DefaultBotLogin, BotBaseIsTip: true}
+		l.headBound(&opts)
+		return runGate(t, opts)
+	}
+	older := func(evidence map[string]any) {
+		evidence["reviewedAt"] = rfc(gateNow.Add(-30 * day))
+		evidence["validUntil"] = rfc(gateNow.Add(20 * day))
+	}
+	otherSource := func(evidence map[string]any) {
+		older(evidence)
+		evidence["sources"].([]any)[0].(map[string]any)["contentDigest"] = "sha256:" + strings.Repeat("c", 64)
+	}
+	expired := func(evidence map[string]any) {
+		otherSource(evidence)
+		evidence["reviewedAt"] = rfc(gateNow.Add(-80 * day))
+		evidence["validUntil"] = rfc(gateNow.Add(-day))
+	}
+	for name, base := range map[string]func(map[string]any){"bot rewrites a live attestation": otherSource, "bot rewrites an expired attestation": expired} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := run(t, true, base)
+			requireFail(t, r, refusal)
+			if c := change(t, r, attestationID(line)); c.OK {
+				t.Fatalf("admitted: %+v", c)
+			}
+		})
+		t.Run(name+", owner signature (control)", func(t *testing.T) {
+			t.Parallel()
+			if c := change(t, run(t, false, base), attestationID(line)); !c.OK || c.Proof != ProofApproval {
+				t.Fatalf("owner approval: %+v", c)
+			}
+		})
+	}
+	t.Run("bot renews and changes nothing else (control)", func(t *testing.T) {
+		t.Parallel()
+		r := run(t, true, older)
+		requireAdmittedButUnsplit(t, r)
+		if c := change(t, r, attestationID(line)); c.Proof != ProofApproval {
+			t.Fatalf("proof %q", c.Proof)
+		}
+	})
+}
+
+// The owner's choice of a baseline tag is the owner's alone: no approval-bot
+// key signs a repinBaseline, so a bot adds no entry.
+func TestBotAddsNoBaselineEntry(t *testing.T) {
+	t.Parallel()
+	l := newBotLab(t)
+	l.base, l.head = trees(t)
+	l.pin()
+	entry := baselineEntryAt("2026-10-03T10:00:00Z")
+	writeBaselines(t, l.head, entry)
+	rec := baselineRecord(entry, nil, gateNow.Add(-time.Hour))
+	rec.Identity = botA
+	l.both(l.head, l.bot, rec)
+	r := runGate(t, Options{Base: l.base, Head: l.head, BotBaseIsTip: true})
+	requireFail(t, r, "does not sign kind repinBaseline")
+	if c, ok := check(r, "repin-baselines"); !ok || c.OK {
+		t.Fatalf("the entry was admitted: %+v", c)
+	}
 }
 
 // A bot-tier approval is an empty-subject rule approval; the gate admits no
