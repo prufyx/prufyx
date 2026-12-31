@@ -67,10 +67,10 @@ type TreeEntry struct {
 
 // PullRequest is what the job reads of a pull request.
 type PullRequest struct {
-	Number                             int
-	State                              string
-	BaseRef, BaseRepo                  string
-	HeadRef, HeadRepo, HeadSHA         string
+	Number                     int
+	State                      string
+	BaseRef, BaseRepo          string
+	HeadRef, HeadRepo, HeadSHA string
 }
 
 // API reads the repository. Every error refuses.
