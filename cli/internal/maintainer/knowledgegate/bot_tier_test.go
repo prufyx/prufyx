@@ -460,9 +460,10 @@ func TestBotOnboardingRetentionEdge(t *testing.T) {
 	if why := onboardingPathReason(opts, p, nil); !strings.Contains(why, "14 days") {
 		t.Fatalf("removal inside retention: %q", why)
 	}
-	// Still removable only after notAfter + 14 days, when it is long out of the window.
+	// A bot's stays after it too (TestBotBatchFileIsNeverRemoved).
 	opts.Now = decided.Add(MaxOnboardingValidity + OnboardingRetention)
-	if why := onboardingPathReason(opts, p, nil); why != "" {
+	opts.ApprovalKeysDigest = pinnedKeysDigest(t, f.base)
+	if why := onboardingPathReason(opts, p, nil); !strings.Contains(why, "never removed") {
 		t.Fatalf("removal after retention: %q", why)
 	}
 	if OnboardingRetention < BotOnboardingWindow+MaxOnboardingValidity {

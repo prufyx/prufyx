@@ -148,6 +148,17 @@ func TestBotSignsNoGateFile(t *testing.T) {
 	})
 }
 
+// pinnedKeysDigest is the digest the gate is configured with for the tree's
+// key file.
+func pinnedKeysDigest(t *testing.T, tr Tree) string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(tr.Root, filepath.FromSlash(DefaultLayout().ApprovalKeysPath)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ApprovalKeysDigest(raw)
+}
+
 // The owner undoes a bot batch from its file, so no change removes one; a
 // batch the owner signed still goes after its retention.
 func TestBotBatchFileIsNeverRemoved(t *testing.T) {
@@ -162,14 +173,16 @@ func TestBotBatchFileIsNeverRemoved(t *testing.T) {
 			}
 			file, raw := botBaseBatch(t, f, signer, "ob-20260926-1", 2, gateNow.Add(-BotOnboardingWindow))
 			f.writeBatch(t, f.base, file, raw)
-			keys, err := os.ReadFile(filepath.Join(f.base.Root, filepath.FromSlash(DefaultLayout().ApprovalKeysPath)))
-			if err != nil {
-				t.Fatal(err)
-			}
-			opts := Options{Base: f.base, Head: f.head, Layout: DefaultLayout(), Now: gateNow.Add(400 * day), ApprovalKeysDigest: ApprovalKeysDigest(keys)}
-			why := onboardingPathReason(opts, DefaultLayout().Onboarding.Dir+"/"+file, nil)
+			opts := Options{Base: f.base, Head: f.head, Layout: DefaultLayout(), Now: gateNow.Add(400 * day), ApprovalKeysDigest: pinnedKeysDigest(t, f.base)}
+			p := DefaultLayout().Onboarding.Dir + "/" + file
+			why := onboardingPathReason(opts, p, nil)
 			if bot && why == "" || !bot && why != "" {
 				t.Fatalf("removal: %q", why)
+			}
+			// Without the configured digest nobody is known to be the owner.
+			opts.ApprovalKeysDigest = ""
+			if why := onboardingPathReason(opts, p, nil); why == "" {
+				t.Fatal("removed with no pinned key file")
 			}
 		})
 	}
