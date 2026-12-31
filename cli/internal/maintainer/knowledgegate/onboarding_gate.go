@@ -321,10 +321,7 @@ func onboardingPathReason(opts Options, p string, ob *onboardingResult) string {
 		}
 		env, err := decodeOnboardingFile(path.Base(p), raw)
 		if err != nil {
-			if contentProbe(raw) {
-				return "a content-bound onboarding file that cannot be read may not be removed"
-			}
-			return ""
+			return "an onboarding batch file that cannot be read may not be removed"
 		}
 		until, err := time.Parse(time.RFC3339, env.Record.NotAfter)
 		if err != nil || opts.Now.Before(until.Add(OnboardingRetention)) {
