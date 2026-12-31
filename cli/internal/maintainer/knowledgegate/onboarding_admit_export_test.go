@@ -39,7 +39,7 @@ func NewAdmitContract(t *testing.T) *AdmitContract {
 	return &AdmitContract{GitDir: g.GitDir, BaseCommit: g.BaseCommit, HeadCommit: g.HeadCommit,
 		BaseTree: gitIn(t, g.GitDir, "rev-parse", g.BaseCommit+"^{tree}"),
 		HeadTree: gitIn(t, g.GitDir, "rev-parse", g.HeadCommit+"^{tree}"),
-		BaseDir:  a.opts.Base.Root,Batch: a.f.draft.BatchID, CandidateID: a.f.draft.CandidateID,
+		BaseDir:  a.opts.Base.Root, Batch: a.f.draft.BatchID, CandidateID: a.f.draft.CandidateID,
 		KeysDigest: a.opts.ApprovalKeysDigest, Draft: draft, Export: exportRaw, BotKey: a.bot.pemKey(t),
 		Now: gateNow, Source: a.f.src, a: a}
 }
