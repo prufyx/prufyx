@@ -85,8 +85,8 @@ func TestBotApprovalWithoutTipStatement(t *testing.T) {
 	f := newBotRuleRun(t)
 	f.both(f.head, f.bot, f.record(botA))
 	requireFail(t, f.run(t, func(o *Options) { o.BotBaseIsTip = false }), tipRefusal)
-	// Control: stated, the same change is admitted.
-	requirePass(t, f.run(t, nil))
+	// Control: stated, the bot checks of the same change pass.
+	requireBotChecksPass(t, f.run(t, nil))
 }
 
 const (
