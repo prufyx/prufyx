@@ -68,14 +68,15 @@ func TestPrepareArgoCDExplicitConfigurationFeedsExistingRule(t *testing.T) {
 			if len(facts) != 2 || facts[0]["id"] != ArgoCDInheritanceDisabledFact || facts[1]["id"] != ArgoCDInheritedPermissionsFact {
 				t.Fatalf("facts=%v", facts)
 			}
-			got, err := cncfcheck.Check("argo-cd", prepared.CanonicalInputJSON, argoBetweenReviewsClock(t))
+			at, otherReason := argoScopedClock(t)
+			got, err := cncfcheck.Check("argo-cd", prepared.CanonicalInputJSON, at)
 			claims := map[string]struct{ status, reason string }{}
 			for _, claim := range got.Check.Claims {
 				claims[claim.RuleID] = struct{ status, reason string }{claim.Status, claim.ReasonCode}
 			}
 			rbac, rbacOK := claims["argo-cd.required-rbac-inheritance.3-0"]
 			exclusions, exclusionsOK := claims["argo-cd.resource-exclusions-v2-visibility-preservation.3-0"]
-			if err != nil || len(got.Check.Claims) != 2 || !rbacOK || rbac.status != tc.check || !exclusionsOK || exclusions.status != "UNKNOWN" || exclusions.reason != "RULE_EVIDENCE_CLOCK_BEFORE_REVIEW" || got.Check.Assessment != "UNKNOWN" {
+			if err != nil || len(got.Check.Claims) != 2 || !rbacOK || rbac.status != tc.check || !exclusionsOK || exclusions.status != "UNKNOWN" || exclusions.reason != otherReason || got.Check.Assessment != "UNKNOWN" {
 				t.Fatalf("check=%+v err=%v", got.Check, err)
 			}
 			if tc.name == "false preserves v2 predicate" && cncfcheck.ClaimExit(got) != 11 {
@@ -132,26 +133,33 @@ func TestPrepareArgoCDRejectsWrongResourceAndDuplicateKeys(t *testing.T) {
 	}
 }
 
-// argoBetweenReviewsClock is the clock of the scoped-predicate premise: the
+// argoScopedClock is the clock of the scoped-predicate premise: the
 // required-rbac-inheritance rule is in force and the resource-exclusions rule
-// is not yet reviewed. It is the later of one hour before the second rule's
-// review and the first rule's review, computed from the rule data; the test
-// stops if the data leave no such instant.
-func argoBetweenReviewsClock(t *testing.T) time.Time {
+// is outside its own evidence window. It also returns the one reason code that
+// rule must then give: not yet reviewed, or stale. Both are computed from the
+// rule data; the test stops if the data leave no such instant.
+func argoScopedClock(t *testing.T) (time.Time, string) {
 	t.Helper()
-	inForce, _ := testclock.RuleEvidence("argo-cd.required-rbac-inheritance.3-0")
-	notYet, _ := testclock.RuleEvidence("argo-cd.resource-exclusions-v2-visibility-preservation.3-0")
-	first, err1 := time.Parse(time.RFC3339, inForce)
-	second, err2 := time.Parse(time.RFC3339, notYet)
-	if err1 != nil || err2 != nil {
-		t.Fatalf("review times %q %q: %v %v", inForce, notYet, err1, err2)
+	parse := func(value string) time.Time {
+		at, err := time.Parse(time.RFC3339, value)
+		if err != nil {
+			t.Fatalf("evidence time %q: %v", value, err)
+		}
+		return at.UTC()
 	}
-	at := second.Add(-time.Hour)
+	rbacFrom, rbacUntil := testclock.RuleEvidence("argo-cd.required-rbac-inheritance.3-0")
+	otherFrom, otherUntil := testclock.RuleEvidence("argo-cd.resource-exclusions-v2-visibility-preservation.3-0")
+	first, last := parse(rbacFrom), parse(rbacUntil)
+	at, reason := parse(otherFrom).Add(-time.Hour), "RULE_EVIDENCE_CLOCK_BEFORE_REVIEW"
+	if !first.Before(parse(otherFrom)) {
+		at, reason = parse(otherUntil).Add(time.Hour), "RULE_EVIDENCE_STALE"
+	}
 	if at.Before(first) {
 		at = first
 	}
-	if !at.Before(second) {
-		t.Fatalf("no instant has the rbac rule in force (%s) and the exclusions rule not reviewed (%s)", inForce, notYet)
+	outside := at.Before(parse(otherFrom)) || at.After(parse(otherUntil))
+	if !outside || !at.Before(last) {
+		t.Fatalf("no instant has the rbac rule in force (%s to %s) and the exclusions rule outside its window (%s to %s)", rbacFrom, rbacUntil, otherFrom, otherUntil)
 	}
-	return at.UTC()
+	return at, reason
 }
