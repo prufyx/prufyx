@@ -181,20 +181,28 @@ type CRInstanceWrapper struct {
 // crInstanceWrappers is the reviewed wrapper list. A document of one of these
 // kinds, whatever its version, makes every project's sets incomplete: the
 // custom resources it carries are applied by another controller and are not
-// visible as documents. A kind is added here when its spec can carry or
+// visible as documents. The scan does not pass over one either: what it
+// applies was not checked. A kind is added here when its spec can carry or
 // generate an object of another group.
 var crInstanceWrappers = []CRInstanceWrapper{
 	{"helm.toolkit.fluxcd.io", "HelmRelease"},
 	{"kustomize.toolkit.fluxcd.io", "Kustomization"},
 	{"kustomize.config.k8s.io", "Kustomization"},
+	{"kustomize.config.k8s.io", "Component"},
 	{"argoproj.io", "Application"},
 	{"argoproj.io", "ApplicationSet"},
 	{"apiextensions.crossplane.io", "Composition"},
 	{"kubernetes.crossplane.io", "Object"},
+	{"kubernetes.m.crossplane.io", "Object"},
 	{"work.open-cluster-management.io", "ManifestWork"},
+	{"work.open-cluster-management.io", "ManifestWorkReplicaSet"},
+	{"addon.open-cluster-management.io", "AddOnTemplate"},
 	{"fleet.cattle.io", "Bundle"},
 	{"helm.cattle.io", "HelmChart"},
 	{"helm.cattle.io", "HelmChartConfig"},
+	{"template.openshift.io", "Template"},
+	// The older form of an OpenShift Template names no group.
+	{"", "Template"},
 }
 
 // CRInstanceWrapperKinds returns the reviewed wrapper list.
@@ -202,7 +210,9 @@ func CRInstanceWrapperKinds() []CRInstanceWrapper {
 	return append([]CRInstanceWrapper(nil), crInstanceWrappers...)
 }
 
-func crInstanceWrapper(group, kind string) bool {
+// IsCRInstanceWrapper reports whether the group and kind are on the reviewed
+// wrapper list.
+func IsCRInstanceWrapper(group, kind string) bool {
 	for _, w := range crInstanceWrappers {
 		if w.Group == group && w.Kind == kind {
 			return true
@@ -299,7 +309,7 @@ func collectCRInstanceFields(index customresources.Index, workspace intake.Works
 			// A Secret is refused at parse; it is not read here either.
 			continue
 		}
-		if crInstanceWrapper(group, kind) {
+		if IsCRInstanceWrapper(group, kind) {
 			global[CRWrapperKind]++
 		}
 		if customresources.KubernetesGroup(group) {

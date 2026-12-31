@@ -203,7 +203,11 @@ func TestCRInstanceWrapperKindsIncompleteForEveryProject(t *testing.T) {
 	allow := CRInstanceAllowlist{"proj": {Fields: []string{wk + "spec/replicas"}}, "other": {Fields: []string{"gadgets.example.io/Gadget/spec/x"}}}
 	for _, w := range CRInstanceWrapperKinds() {
 		t.Run(w.Group+"/"+w.Kind, func(t *testing.T) {
-			raw := widget("a", "  replicas: 1\n") + "---\n" + fmt.Sprintf("apiVersion: %s/v1\nkind: %s\nmetadata:\n  name: w\nspec:\n  anything: 1\n", w.Group, w.Kind)
+			api := "v1"
+			if w.Group != "" {
+				api = w.Group + "/v1"
+			}
+			raw := widget("a", "  replicas: 1\n") + "---\n" + fmt.Sprintf("apiVersion: %s\nkind: %s\nmetadata:\n  name: w\nspec:\n  anything: 1\n", api, w.Kind)
 			out := crCollect(t, crDecode(t, "m.yaml", raw), allow, true)
 			for project, facts := range out {
 				assertProperty(t, facts)
@@ -224,9 +228,10 @@ func TestCRInstanceWrapperListPinned(t *testing.T) {
 		got = append(got, w.Group+"/"+w.Kind)
 	}
 	want := []string{
-		"helm.toolkit.fluxcd.io/HelmRelease", "kustomize.toolkit.fluxcd.io/Kustomization", "kustomize.config.k8s.io/Kustomization",
-		"argoproj.io/Application", "argoproj.io/ApplicationSet", "apiextensions.crossplane.io/Composition", "kubernetes.crossplane.io/Object",
-		"work.open-cluster-management.io/ManifestWork", "fleet.cattle.io/Bundle", "helm.cattle.io/HelmChart", "helm.cattle.io/HelmChartConfig",
+		"helm.toolkit.fluxcd.io/HelmRelease", "kustomize.toolkit.fluxcd.io/Kustomization", "kustomize.config.k8s.io/Kustomization", "kustomize.config.k8s.io/Component",
+		"argoproj.io/Application", "argoproj.io/ApplicationSet", "apiextensions.crossplane.io/Composition", "kubernetes.crossplane.io/Object", "kubernetes.m.crossplane.io/Object",
+		"work.open-cluster-management.io/ManifestWork", "work.open-cluster-management.io/ManifestWorkReplicaSet", "addon.open-cluster-management.io/AddOnTemplate",
+		"fleet.cattle.io/Bundle", "helm.cattle.io/HelmChart", "helm.cattle.io/HelmChartConfig", "template.openshift.io/Template", "/Template",
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("wrapper list changed (review it): %v", got)
