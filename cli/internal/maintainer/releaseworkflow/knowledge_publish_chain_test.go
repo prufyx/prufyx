@@ -212,6 +212,32 @@ func (c chain) signEnv(signerDigest string, over map[string]string) map[string]s
 	return env
 }
 
+// buildAsTheSignJob runs the "Build the signer" step in cli with the sign job's
+// environment and returns the digest it reports.
+func buildAsTheSignJob(t *testing.T, wf publishWorkflow, runner string) string {
+	t.Helper()
+	job := wf.Jobs["sign"]
+	outputs := filepath.Join(runner, "outputs")
+	modules, err := exec.Command("go", "env", "GOMODCACHE").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("bash", "-c", job.Steps[stepIndex(job.Steps, "Build the signer")].Run)
+	cmd.Dir = filepath.Join(repoRoot(t), "cli")
+	cmd.Env = append(os.Environ(), "RUNNER_TEMP="+runner, "GITHUB_OUTPUT="+outputs, "GOMODCACHE="+strings.TrimSpace(string(modules)))
+	for k, v := range job.Env {
+		cmd.Env = append(cmd.Env, k+"="+v)
+	}
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("the sign job cannot build the signer: %v\n%s", err, out)
+	}
+	raw, err := os.ReadFile(outputs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimPrefix(strings.TrimSpace(string(raw)), "digest=")
+}
+
 // evidenceStillSigns skips when the reviewed evidence of this tree runs out
 // within two days: the signer then refuses by design.
 func evidenceStillSigns(t *testing.T, targets string) {
@@ -258,11 +284,18 @@ func TestKnowledgePublishChain(t *testing.T) {
 		t.Fatalf("rehearsal root: %v", err)
 	}
 
-	built, err := os.ReadFile(filepath.Join(c.bin, "prufyx-signer"))
-	if err != nil {
+	// The signer is built as the sign job builds it, under the job's own Go
+	// settings, into a runner of its own.
+	runner := privateDir(t)
+	signer := buildAsTheSignJob(t, wf, runner)
+	built, err := os.ReadFile(filepath.Join(runner, "bin", "prufyx-signer"))
+	if err != nil || signer != fmt.Sprintf("sha256:%x", sha256.Sum256(built)) {
+		t.Fatalf("signer digest %q: %v", signer, err)
+	}
+	// From here the signing runs that very program.
+	if err := os.WriteFile(filepath.Join(c.bin, "prufyx-signer"), built, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	signer := fmt.Sprintf("sha256:%x", sha256.Sum256(built))
 	// A signer that is not the one that was built is not run.
 	c.refused("sign", "Sign the knowledge metadata", c.signEnv("sha256:"+strings.Repeat("0", 64), nil), "differs from the one built")
 	c.refused("sign", "Sign the knowledge metadata", c.signEnv(signer, map[string]string{"ROOT_DIGEST": "sha256:" + strings.Repeat("0", 64)}), "nothing was signed")

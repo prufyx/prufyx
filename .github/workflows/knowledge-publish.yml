@@ -586,7 +586,9 @@ jobs:
       GOENV: "off"
       GOWORK: "off"
       GOTOOLCHAIN: local
-      GOFLAGS: -mod=readonly
+      # No flags: without any, a build never changes go.mod or go.sum. An
+      # explicit -mod=readonly also refuses the "go 1.26" line of go.mod.
+      GOFLAGS: ""
       CGO_ENABLED: "0"
     steps:
       - name: Check out main

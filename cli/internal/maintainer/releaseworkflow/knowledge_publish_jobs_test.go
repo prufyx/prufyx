@@ -34,7 +34,7 @@ func signJobViolations(job publishJob) []string {
 	if needs, _ := job.Needs.(string); needs != "build" {
 		bad("needs")
 	}
-	want := map[string]string{"GOENV": "off", "GOWORK": "off", "GOTOOLCHAIN": "local", "GOFLAGS": "-mod=readonly", "CGO_ENABLED": "0"}
+	want := map[string]string{"GOENV": "off", "GOWORK": "off", "GOTOOLCHAIN": "local", "GOFLAGS": "", "CGO_ENABLED": "0"}
 	if !maps.Equal(job.Env, want) {
 		bad("job env")
 	}
@@ -145,6 +145,7 @@ func TestKnowledgePublishSignJobHoldsOnlyTheSigner(t *testing.T) {
 		},
 		"no needs":            func(j *publishJob) { j.Needs = "pin_guard" },
 		"go environment":      func(j *publishJob) { delete(j.Env, "GOENV") },
+		"modules may change":  func(j *publishJob) { j.Env["GOFLAGS"] = "-mod=mod" },
 		"a workspace":         func(j *publishJob) { j.Env["GOWORK"] = "auto" },
 		"floating go":         func(j *publishJob) { j.Steps[setup].With["go-version"] = "1.26" },
 		"go from the module":  func(j *publishJob) { j.Steps[setup].With["go-version-file"] = "cli/go.mod" },
