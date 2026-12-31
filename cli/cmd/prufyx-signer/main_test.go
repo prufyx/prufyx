@@ -533,7 +533,11 @@ func TestRefusesTheIndex(t *testing.T) {
 		{name: "unsorted", want: "not sorted and unique", before: func(w *world) {
 			w.doc.Projects[0], w.doc.Projects[1] = w.doc.Projects[1], w.doc.Projects[0]
 		}},
-		{name: "a repeated project", want: "not sorted and unique", before: func(w *world) { w.doc.Projects[1] = w.doc.Projects[0]; delete(w.files, "knowledge/community/projects/beta.v1.json"); w.files["knowledge/cncf/projects/gamma.v1.json"] = []byte("{}") }},
+		{name: "a repeated project", want: "not sorted and unique", before: func(w *world) {
+			w.doc.Projects[1] = w.doc.Projects[0]
+			delete(w.files, "knowledge/community/projects/beta.v1.json")
+			w.files["knowledge/cncf/projects/gamma.v1.json"] = []byte("{}")
+		}},
 		{name: "another project", want: "disagree", before: entry(func(e *indexEntry) { e.Project = "aardvark" })},
 		{name: "another catalog", want: "disagree", before: entry(func(e *indexEntry) { e.Catalog = "community" })},
 		{name: "another path", want: "disagree", before: entry(func(e *indexEntry) { e.TargetPath = "knowledge/cncf/index.v1.json" })},
