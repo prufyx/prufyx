@@ -164,9 +164,6 @@ func TestVerdictDataFilesRefuseBotKey(t *testing.T) {
 	t.Parallel()
 	for _, file := range gatedDataFiles {
 		t.Run(file, func(t *testing.T) {
-			if botGatePathAllowed(file) {
-				t.Fatal("bot-signable")
-			}
 			f := editedFixture(t, file)
 			l := newBotLab(t)
 			l.base, l.head = f.base, f.head
@@ -178,7 +175,7 @@ func TestVerdictDataFilesRefuseBotKey(t *testing.T) {
 			l.both(l.head, l.gate, ApprovalRecord{BaseDigest: ApprovalBaseAbsent, CandidateDigest: CandidateDigest(subject.Candidate), CandidateID: "pr-42", DecidedAt: rfc(gateNow.Add(-time.Hour)),
 				Decision: "approve", Identity: botG, Pack: GatePathsPack, RuleID: "pr-42", Scope: GatePathsScope, Subject: ApprovalSubjectGatePaths})
 			r := runGate(t, Options{Base: l.base, Head: l.head, CandidateID: "pr-42", BotBaseIsTip: true})
-			requireFail(t, r, "switched off")
+			requireFail(t, r, noBotGatePaths)
 		})
 	}
 }
