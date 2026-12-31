@@ -41,6 +41,15 @@ func importProjectsInto(t *testing.T, root string, repoNow time.Time, revision s
 	return repo, err
 }
 
+// swappedStoreTemplate is a store of another repository at revision 7, built
+// once for the whole run: its root differs from the one of the default store.
+func swappedStoreTemplate(t *testing.T) *autoStoreTemplate {
+	t.Helper()
+	return stagedAutoStore(t, "swapped", func(t *testing.T, dir string) *autoStoreTemplate {
+		return newAutoStoreTemplate(t, dir, "7")
+	})
+}
+
 // B1: the store that is evaluated is the store that was verified. A store
 // swapped in after verification (or a concurrent db update) is refused.
 func TestAutoKnowledgeCheckRefusesStoreSwappedAfterVerification(t *testing.T) {
@@ -48,12 +57,13 @@ func TestAutoKnowledgeCheckRefusesStoreSwappedAfterVerification(t *testing.T) {
 	forceComparison(t, "2026-11-05T00:00:00Z", "2026-10-29T00:00:00Z", false)
 	fixture := installDefaultStore(t)
 	pinProjects(t, "") // the swapped store has another root: only the binding can stop it
+	swapped := swappedStoreTemplate(t)
 	old := autoOpenStore
-	swapped := false
+	swappedIn := false
 	autoOpenStore = func(req knowledge.SelectionRequest, projects []string) (knowledge.VerifiedRevision, error) {
 		selected, err := old(req, projects)
-		if err == nil && !swapped {
-			swapped = true
+		if err == nil && !swappedIn {
+			swappedIn = true
 			if rmErr := os.RemoveAll(fixture.root); rmErr != nil {
 				t.Fatal(rmErr)
 			}
@@ -61,26 +71,22 @@ func TestAutoKnowledgeCheckRefusesStoreSwappedAfterVerification(t *testing.T) {
 			if ensureErr != nil {
 				t.Fatal(ensureErr)
 			}
-			if _, impErr := importProjectsInto(t, root, time.Now().UTC().Truncate(time.Second), "7"); impErr != nil {
-				t.Fatal(impErr)
-			}
+			copyAutoStore(t, swapped.store, root)
 		}
 		return selected, err
 	}
 	t.Cleanup(func() { autoOpenStore = old })
 	for _, format := range []string{"human", "json"} {
 		code, stdout, stderr := runCNCFCLI(t, autoCheckArgs(t, "--format", format)...)
-		if !swapped || code != ExitIntegrity || stdout != "" {
-			t.Fatalf("%s: swapped=%v code=%d stdout=%q stderr=%q", format, swapped, code, stdout, stderr)
+		if !swappedIn || code != ExitIntegrity || stdout != "" {
+			t.Fatalf("%s: swapped=%v code=%d stdout=%q stderr=%q", format, swappedIn, code, stdout, stderr)
 		}
-		swapped = false
+		swappedIn = false
 		if err := os.RemoveAll(fixture.root); err != nil {
 			t.Fatal(err)
 		}
 		root, _ := knowledgeauto.EnsureRoot()
-		if _, err := importProjectsInto(t, root, time.Now().UTC().Truncate(time.Second), "5"); err != nil {
-			t.Fatal(err)
-		}
+		copyAutoStore(t, fixture.template.store, root)
 	}
 }
 

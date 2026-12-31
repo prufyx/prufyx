@@ -5,9 +5,13 @@ package communityapp
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -115,11 +119,126 @@ func TestKnowledgeUpdateSingleTargetProfileRejectsPerProjectPackageClearly(t *te
 // client the publisher is pinned to while the listed family is not shipped.
 const oldClientFloor = "v0.1.0-beta.0"
 
+// embeddedPack is one built per-project layout: the index and the project targets.
+type embeddedPack struct {
+	index    cncfcheck.ExternalTarget
+	projects []cncfcheck.ExternalTarget
+}
+
+// embeddedPacksBy holds the layouts built by buildEmbeddedForOldClient, once
+// per key for the whole run. The key is the revision and the digest of the rule
+// pack the build reads: the shipped pack, or the one of the current synthetic
+// generation under the synthetic tag. RULE: nothing built here is handed to a
+// test; every call returns its own copy (new project slice, new bytes), so a
+// caller that changes its part cannot change what another caller reads. The
+// mutex is held through the build, so one key is built once, also when
+// parallel tests ask at the same time.
+var (
+	embeddedPacksMu sync.Mutex
+	embeddedPacksBy = map[string]embeddedPack{}
+)
+
+// embeddedPackKey names what one build reads: the revision and the rule pack
+// of this process.
+func embeddedPackKey(revision string) (string, error) {
+	raw, err := cncfcheck.EmbeddedRulePack()
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(raw)
+	return revision + "|" + hex.EncodeToString(sum[:]), nil
+}
+
 // buildEmbeddedForOldClient builds the per-project layout the way the
 // publisher does while the oldest supported client is below the listed-family
 // floor: the real exclusion runs, so the package names no listed-family
-// minClientVersion.
+// minClientVersion. The layout is built once per revision and rule pack
+// (embeddedPacksBy); a failed build is not kept.
 func buildEmbeddedForOldClient(revision string) (cncfcheck.ExternalTarget, []cncfcheck.ExternalTarget, error) {
-	index, projects, _, err := cncfcheck.BuildEmbeddedExternalTargetsPinned(revision, nil, oldClientFloor)
-	return index, projects, err
+	key, err := embeddedPackKey(revision)
+	if err != nil {
+		return cncfcheck.ExternalTarget{}, nil, err
+	}
+	embeddedPacksMu.Lock()
+	defer embeddedPacksMu.Unlock()
+	built, ok := embeddedPacksBy[key]
+	if !ok {
+		index, projects, _, err := cncfcheck.BuildEmbeddedExternalTargetsPinned(revision, nil, oldClientFloor)
+		if err != nil {
+			return cncfcheck.ExternalTarget{}, nil, err
+		}
+		// The layout is kept only under the rule pack it read.
+		after, err := embeddedPackKey(revision)
+		if err != nil {
+			return cncfcheck.ExternalTarget{}, nil, err
+		}
+		if after != key {
+			return cncfcheck.ExternalTarget{}, nil, errors.New("the embedded rule pack changed while the per-project layout was built")
+		}
+		built = embeddedPack{index: index, projects: projects}
+		embeddedPacksBy[key] = built
+	}
+	index, projects := copyEmbeddedPack(built)
+	return index, projects, nil
+}
+
+// copyEmbeddedPack returns a copy of built that shares no slice with it: the
+// index bytes, the project slice and the bytes of every project are new; the
+// paths are strings and are shared as they are.
+func copyEmbeddedPack(built embeddedPack) (cncfcheck.ExternalTarget, []cncfcheck.ExternalTarget) {
+	index := cncfcheck.ExternalTarget{Path: built.index.Path, Bytes: append([]byte(nil), built.index.Bytes...)}
+	projects := make([]cncfcheck.ExternalTarget, len(built.projects))
+	for i, project := range built.projects {
+		projects[i] = cncfcheck.ExternalTarget{Path: project.Path, Bytes: append([]byte(nil), project.Bytes...)}
+	}
+	return index, projects
+}
+
+// TestBuildEmbeddedForOldClientHandsOutCopies: the layout is built once per
+// revision and rule pack and every caller gets its own copy, so a caller that
+// changes its part cannot change what another caller reads, also when callers
+// ask at the same time.
+func TestBuildEmbeddedForOldClientHandsOutCopies(t *testing.T) {
+	const revision = "77"
+	// Callers asking at the same time see one layout, and each changes its own.
+	seen := make([]string, 8)
+	var wg sync.WaitGroup
+	for i := range seen {
+		wg.Add(1)
+		go func(slot int) {
+			defer wg.Done()
+			index, projects, err := buildEmbeddedForOldClient(revision)
+			if err != nil || len(projects) == 0 || len(index.Bytes) == 0 || len(projects[0].Bytes) == 0 {
+				t.Errorf("layout: %v", err)
+				return
+			}
+			seen[slot] = cncfcheck.TargetDigest(index.Bytes) + cncfcheck.TargetDigest(projects[0].Bytes)
+			index.Bytes[0] ^= 1
+			projects[0].Bytes[0] ^= 1
+			projects[0] = cncfcheck.ExternalTarget{}
+		}(i)
+	}
+	wg.Wait()
+	// A caller after them sees the whole layout, as every one of them saw it.
+	index, projects, err := buildEmbeddedForOldClient(revision)
+	if err != nil || len(projects) == 0 {
+		t.Fatalf("layout: %v", err)
+	}
+	want := cncfcheck.TargetDigest(index.Bytes) + cncfcheck.TargetDigest(projects[0].Bytes)
+	for _, got := range seen {
+		if got != want {
+			t.Fatal("a caller saw a changed layout")
+		}
+	}
+	// The change on this copy is not seen by the next caller.
+	index.Bytes[0] ^= 1
+	projects[0].Bytes[0] ^= 1
+	projects[0] = cncfcheck.ExternalTarget{}
+	got, targets, err := buildEmbeddedForOldClient(revision)
+	if err != nil || len(targets) == 0 {
+		t.Fatalf("layout again: %v", err)
+	}
+	if again := cncfcheck.TargetDigest(got.Bytes) + cncfcheck.TargetDigest(targets[0].Bytes); again != want {
+		t.Fatal("the layout changed")
+	}
 }

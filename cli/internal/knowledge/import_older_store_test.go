@@ -3,6 +3,7 @@
 package knowledge
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -143,29 +144,12 @@ func installForeignCapability(t *testing.T, f *projectsFixture, revision, skewPr
 	}
 }
 
-var (
-	cachedTargetsMu sync.Mutex
-	cachedTargetsBy = map[string]map[string][]byte{}
-)
-
 // cachedTargets is projectsTargets, built once per revision and project
-// revisions for the whole run (building the pack is the slow step) and handed
-// out as a fresh map, so a caller may replace entries.
+// revisions for the whole run and handed out as a fresh map, so a caller may
+// replace entries.
 func cachedTargets(t *testing.T, revision string, projectRevisions map[string]string) map[string][]byte {
 	t.Helper()
-	key := fmt.Sprintf("%s|%v|%t", revision, projectRevisions, projectRevisions == nil)
-	cachedTargetsMu.Lock()
-	defer cachedTargetsMu.Unlock()
-	built, ok := cachedTargetsBy[key]
-	if !ok {
-		built = projectsTargets(t, revision, projectRevisions)
-		cachedTargetsBy[key] = built
-	}
-	out := make(map[string][]byte, len(built))
-	for name, raw := range built {
-		out[name] = append([]byte(nil), raw...)
-	}
-	return out
+	return projectsTargets(t, revision, projectRevisions)
 }
 
 // olderStores are the two ways a store is intact but unreadable here.
@@ -250,6 +234,133 @@ func olderTemplateRoot(t *testing.T) string {
 		olderRoot = dir
 	}
 	return olderRoot
+}
+
+// A staged store that many cases start from is built once for the whole run
+// as a template (stagedTemplate) and copied for each case (copyFixture): one
+// import under the race detector takes about eighteen seconds, and no case
+// needs a staging of its own unless the staging is what the case is about.
+
+// storeTemplate is a store built once for the whole run, in a folder of the
+// template root that TestMain removes. The kinds of template add what a case
+// reads beside the store.
+type storeTemplate struct {
+	f *projectsFixture
+}
+
+// copyTo hands out a copy of the template's store in dir (a folder of the
+// calling test).
+func (tpl *storeTemplate) copyTo(t *testing.T, dir string) *projectsFixture {
+	t.Helper()
+	return copyFixture(t, tpl.f, dir)
+}
+
+// copyFixture hands out a fixture on a copy of the store of f and of its
+// bootstrap root file, in dir: regular files and directories with the modes
+// the store writes, no file shared with f or with another copy. The repository
+// and the package version are shared, so a package the copy signs is the one
+// f would sign, at the clock of f.
+func copyFixture(t *testing.T, f *projectsFixture, dir string) *projectsFixture {
+	t.Helper()
+	out := &projectsFixture{repo: f.repo, dir: dir, version: f.version, unreadable: f.unreadable}
+	out.store = filepath.Join(dir, "projects-store")
+	copyTree(t, f.store, out.store)
+	out.root = copyFixtureFile(t, f.root, dir)
+	return out
+}
+
+// templateDir is a new folder of the template root.
+func templateDir(t *testing.T, prefix string) string {
+	t.Helper()
+	dir, err := os.MkdirTemp(olderTemplateRoot(t), prefix)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// templateCopy is copyFixture of a store that is a copy itself (an older
+// store) into a folder of the template root, for a template built on it.
+func templateCopy(t *testing.T, base *projectsFixture, prefix string) *projectsFixture {
+	t.Helper()
+	return copyFixture(t, base, templateDir(t, prefix))
+}
+
+// newTemplateFixture is newProjectsFixture whose store, root file and
+// packages live in a folder of the template root, for a store built once for
+// the whole run: the signing keys outlive the test that built it.
+func newTemplateFixture(t *testing.T, prefix string) *projectsFixture {
+	t.Helper()
+	f := newProjectsFixtureKeys(t, false)
+	f.dir = templateDir(t, prefix)
+	f.store = filepath.Join(f.dir, "projects-store")
+	f.root = copyFixtureFile(t, f.root, f.dir)
+	return f
+}
+
+var (
+	stagedMu sync.Mutex
+	stagedBy = map[string]any{}
+)
+
+// stagedTemplate returns the template named key, built by build at its first
+// use for the whole run. The mutex is held through the build, so one key is
+// built once, also when tests ask at the same time; a failed build is not
+// kept. The build runs under the calling test and puts the store in a folder
+// of the template root.
+func stagedTemplate[T any](t *testing.T, key string, build func(*testing.T) *T) *T {
+	t.Helper()
+	stagedMu.Lock()
+	defer stagedMu.Unlock()
+	if got, ok := stagedBy[key]; ok {
+		return got.(*T)
+	}
+	built := build(t)
+	stagedBy[key] = built
+	return built
+}
+
+// TestStoreTemplateCopiesShareNoFile: every helper that hands out a staged
+// store goes through copyFixture. Two copies of one template: a file of the
+// first is changed and two deleted; the second copy, the template and a third
+// copy taken afterwards keep the bytes and the digests they had, the root
+// file included.
+func TestStoreTemplateCopiesShareNoFile(t *testing.T) {
+	tpl := lockStoreTemplate(t, "fresh store")
+	want := treeDigest(t, tpl.f.store)
+	// The bootstrap root of a fixture is root.json in its folder.
+	rootWant := fileBytes(t, tpl.f.dir, "root.json")
+	first := tpl.copyTo(t, t.TempDir())
+	second := tpl.copyTo(t, t.TempDir())
+	requireSameTree(t, want, treeDigest(t, second.store))
+	rewrite(t, filepath.Join(first.store, "selection.json"), flipByte)
+	deleted := []string{"clock-floor.json", filepath.Join("trust", "current.json")}
+	for _, gone := range deleted {
+		if err := os.Remove(filepath.Join(first.store, gone)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(first.root, []byte("another root"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	after := treeDigest(t, first.store)
+	if after["selection.json"] == want["selection.json"] {
+		t.Fatal("the changed file of the first copy kept its digest")
+	}
+	for _, gone := range deleted {
+		if _, ok := after[gone]; ok {
+			t.Fatalf("%s is still in the first copy", gone)
+		}
+	}
+	requireSameTree(t, want, treeDigest(t, second.store))
+	requireSameTree(t, want, treeDigest(t, tpl.f.store))
+	third := tpl.copyTo(t, t.TempDir())
+	requireSameTree(t, want, treeDigest(t, third.store))
+	for _, dir := range []string{second.dir, tpl.f.dir, third.dir} {
+		if !bytes.Equal(fileBytes(t, dir, "root.json"), rootWant) {
+			t.Fatalf("the root file in %s changed", dir)
+		}
+	}
 }
 
 func TestMain(m *testing.M) {

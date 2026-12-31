@@ -4,6 +4,7 @@ package knowledge
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -25,21 +26,67 @@ import (
 
 func pastNow() time.Time { return time.Now().UTC().Truncate(time.Second).Add(-3 * time.Hour) }
 
-// storeWithOneUnfinished builds an intact older store and one stop that left
-// an unfinished directory (state.json plus the named files of the finished
-// directory). With keepMark false the mark of the stop is removed, as an
-// import that cleared it leaves the store.
-func storeWithOneUnfinished(t *testing.T, keepMark bool, keep ...string) (*projectsFixture, string) {
+// unfinishedTemplate is an intact older store after a stop that left one
+// unfinished directory (state.json of the first trust state of package 6),
+// the mark of the stop included, built once per hour of the past clock for
+// the whole run (buildOneUnfinishedTemplate) beside a completed import of the
+// same package: the files a case adds to the directory, and the state.json of
+// a stop a case runs itself, come from there.
+type unfinishedTemplate struct {
+	storeTemplate
+	completed string    // the same import, finished, in a copy
+	first     string    // the directory the stop left unfinished
+	pkg       string    // the package that was stopped
+	past      time.Time // the clock the older store and the stop were built at
+}
+
+func oneUnfinishedTemplate(t *testing.T, past time.Time) *unfinishedTemplate {
 	t.Helper()
-	past := pastNow()
-	f := buildOlderStoreAt(t, "capability", "", past)
+	return stagedTemplate(t, fmt.Sprintf("one unfinished|%d", past.Truncate(time.Hour).Unix()), func(t *testing.T) *unfinishedTemplate {
+		return buildOneUnfinishedTemplate(t, past)
+	})
+}
+
+// buildOneUnfinishedTemplate stops an import of package 6 into an older store
+// at past plus one hour, the moment the pending mark is published, and keeps
+// the first trust state directory of a completed import of the same package
+// beside it.
+func buildOneUnfinishedTemplate(t *testing.T, past time.Time) *unfinishedTemplate {
+	t.Helper()
+	f := templateCopy(t, buildOlderStoreAt(t, "capability", "", past), "unfinished-")
 	requireUnreadable(t, f)
 	pkg := f.write(t, knowledgefixture.ProjectsPackage{Targets: cachedTargets(t, "6", nil)})
-	dir := leaveUnfinishedDirectory(t, f, pkg, past.Add(time.Hour), keep...)
-	if !keepMark {
-		removeMark(t, f.store)
+	completed, first := completedImport(t, f, pkg, past.Add(time.Hour), filepath.Join(f.dir, "completed"))
+	cutStoppedImport(t, f, pkg, past.Add(time.Hour))
+	if !pendingExists(t, f.store) {
+		t.Fatal("the cut import left no mark")
 	}
-	return f, dir
+	writeUnfinished(t, f.store, completed, first)
+	return &unfinishedTemplate{storeTemplate: storeTemplate{f: f}, completed: completed, first: first, pkg: pkg, past: past}
+}
+
+// storeWithOneUnfinished hands out the store of a stop that left an unfinished
+// directory (state.json plus the named files of the finished directory) in an
+// intact older store, built once per hour of the past clock for the whole run.
+// With keepMark false the mark of the stop is removed from the copy, as an
+// import that cleared it leaves the store. Where the mark is the subject
+// (keepMark true) the stop is run on the copy itself, at the clock of the
+// template.
+func storeWithOneUnfinished(t *testing.T, keepMark bool, keep ...string) (*projectsFixture, string) {
+	t.Helper()
+	tpl := oneUnfinishedTemplate(t, pastNow())
+	if keepMark {
+		f := buildOlderStoreAt(t, "capability", "", tpl.past)
+		requireUnreadable(t, f)
+		f.version = tpl.f.version
+		cutStoppedImport(t, f, tpl.pkg, tpl.past.Add(time.Hour))
+		return f, writeUnfinished(t, f.store, tpl.completed, tpl.first, keep...)
+	}
+	// The build is the one that made the store unreadable (see buildOlderStoreAt).
+	withBuildVersion(t, "v0.1.0-beta.2")
+	f := tpl.copyTo(t, t.TempDir())
+	removeMark(t, f.store)
+	return f, writeUnfinished(t, f.store, tpl.completed, tpl.first, keep...)
 }
 
 func removeMark(t *testing.T, store string) {
@@ -76,6 +123,43 @@ func rewriteMark(t *testing.T, storeRoot string, change func(*importPending)) {
 	}
 }
 
+// twoStopsTemplate is an intact older store after two stops that each left
+// its own unfinished directory, the mark of the first stop included, built
+// once per hour of the past clock for the whole run.
+type twoStopsTemplate struct {
+	storeTemplate
+	first, second string // the directories the two stops left
+}
+
+// twoUnfinishedStops hands out a copy of the store of two stops (see
+// buildTwoStopsTemplate) and the two directories the stops left in the copy.
+func twoUnfinishedStops(t *testing.T) (*projectsFixture, string, string) {
+	t.Helper()
+	past := pastNow()
+	tpl := stagedTemplate(t, fmt.Sprintf("two stops|%d", past.Truncate(time.Hour).Unix()), func(t *testing.T) *twoStopsTemplate {
+		return buildTwoStopsTemplate(t, past)
+	})
+	// The build is the one that made the store unreadable (see buildOlderStoreAt).
+	withBuildVersion(t, "v0.1.0-beta.2")
+	f := tpl.copyTo(t, t.TempDir())
+	return f, filepath.Join(f.store, "trust", "states", tpl.first), filepath.Join(f.store, "trust", "states", tpl.second)
+}
+
+// buildTwoStopsTemplate runs the two stops: stop 1 leaves its directory and
+// its mark. Stop 2 is a stop of another package (the mark of stop 1 was
+// cleared in between, or replaced): only its directory is added.
+func buildTwoStopsTemplate(t *testing.T, past time.Time) *twoStopsTemplate {
+	t.Helper()
+	f := templateCopy(t, buildOlderStoreAt(t, "capability", "", past), "two-stops-")
+	requireUnreadable(t, f)
+	first := leaveUnfinishedDirectory(t, f, f.write(t, knowledgefixture.ProjectsPackage{Targets: cachedTargets(t, "6", nil)}), past.Add(30*time.Minute))
+	second := addUnfinishedDirectory(t, f, f.write(t, knowledgefixture.ProjectsPackage{Targets: cachedTargets(t, "7", nil)}), past.Add(time.Hour))
+	if first == second {
+		t.Fatal("the two stops left one directory")
+	}
+	return &twoStopsTemplate{storeTemplate: storeTemplate{f: f}, first: filepath.Base(first), second: filepath.Base(second)}
+}
+
 // Two stops, each leaving its own unfinished directory, then a good package.
 func TestTwoUnfinishedDirectoriesFromTwoStopsDoNotLockTheStore(t *testing.T) {
 	for _, keepMark := range []bool{false, true} {
@@ -84,17 +168,7 @@ func TestTwoUnfinishedDirectoriesFromTwoStopsDoNotLockTheStore(t *testing.T) {
 			name = "mark of the first stop"
 		}
 		t.Run(name, func(t *testing.T) {
-			past := pastNow()
-			f := buildOlderStoreAt(t, "capability", "", past)
-			requireUnreadable(t, f)
-			// Stop 1 leaves its directory and its mark. Stop 2 is a stop of
-			// another package (the mark of stop 1 was cleared in between, or
-			// replaced): only its directory is added.
-			first := leaveUnfinishedDirectory(t, f, f.write(t, knowledgefixture.ProjectsPackage{Targets: cachedTargets(t, "6", nil)}), past.Add(30*time.Minute))
-			second := addUnfinishedDirectory(t, f, f.write(t, knowledgefixture.ProjectsPackage{Targets: cachedTargets(t, "7", nil)}), past.Add(time.Hour))
-			if first == second {
-				t.Fatal("the two stops left one directory")
-			}
+			f, first, second := twoUnfinishedStops(t)
 			if !keepMark {
 				removeMark(t, f.store)
 			}

@@ -4,12 +4,15 @@ package knowledge
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -50,9 +53,65 @@ func newProjectsFixtureKeys(t *testing.T, clearKeys bool) *projectsFixture {
 	return &projectsFixture{repo: repo, dir: dir, store: filepath.Join(dir, "projects-store"), root: writeConstraintsFixtureFile(t, dir, "root.json", repo.Root)}
 }
 
+// projectsTargetsBy holds the packs built by projectsTargets, once per key for
+// the whole run. The key is the revision, the per-project revisions (and
+// whether there are any) and the digest of the rule pack the build reads: the
+// shipped pack, or the one of the current synthetic generation under the
+// synthetic tag. RULE: nothing built here is handed to a test; every call
+// returns a new map with new bytes, so a caller that changes an entry or a
+// byte of it cannot change what another caller reads. The mutex is held
+// through the build, so one key is built once, also when callers ask at the
+// same time.
+var (
+	projectsTargetsMu sync.Mutex
+	projectsTargetsBy = map[string]map[string][]byte{}
+)
+
+// projectsTargetsKey names what one build reads.
+func projectsTargetsKey(revision string, projectRevisions map[string]string) (string, error) {
+	pack, err := cncfcheck.EmbeddedRulePack()
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(pack)
+	return fmt.Sprintf("%s|%t|%v|%x", revision, projectRevisions == nil, projectRevisions, sum), nil
+}
+
 // projectsTargets builds the embedded pack as index plus project targets,
-// keyed by TUF target path.
+// keyed by TUF target path: once per revision, per-project revisions and rule
+// pack for the whole run (projectsTargetsBy), as a copy a caller may change.
+// A failed build is not kept.
 func projectsTargets(t *testing.T, revision string, projectRevisions map[string]string) map[string][]byte {
+	t.Helper()
+	key, err := projectsTargetsKey(revision, projectRevisions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	projectsTargetsMu.Lock()
+	defer projectsTargetsMu.Unlock()
+	built, ok := projectsTargetsBy[key]
+	if !ok {
+		built = buildProjectsTargets(t, revision, projectRevisions)
+		// The pack is kept only under the rule pack it read.
+		after, err := projectsTargetsKey(revision, projectRevisions)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if after != key {
+			t.Fatal("the embedded rule pack changed while the pack was built")
+		}
+		projectsTargetsBy[key] = built
+	}
+	out := make(map[string][]byte, len(built))
+	for name, raw := range built {
+		out[name] = append([]byte(nil), raw...)
+	}
+	return out
+}
+
+// buildProjectsTargets is projectsTargets without the cache: one build of the
+// embedded pack.
+func buildProjectsTargets(t *testing.T, revision string, projectRevisions map[string]string) map[string][]byte {
 	t.Helper()
 	var (
 		index    cncfcheck.ExternalTarget
@@ -621,4 +680,57 @@ func TestConstraintsProjectsEqualRevisionMustKeepTheExactDigest(t *testing.T) {
 	if _, err := f.importPackage(f.write(t, knowledgefixture.ProjectsPackage{Targets: projectsTargets(t, "6", map[string]string{projectOf(t, victim): "5"})})); err != nil {
 		t.Fatalf("equal revision with equal bytes rejected: %v", err)
 	}
+}
+
+// TestProjectsTargetsHandsOutCopies: the pack is built once per revision,
+// per-project revisions and rule pack, and every caller gets its own copy, so
+// a caller that changes an entry or a byte of it cannot change what another
+// caller reads, also when callers ask at the same time.
+func TestProjectsTargetsHandsOutCopies(t *testing.T) {
+	const revision = "77"
+	// Callers asking at the same time see one pack, and each changes its own.
+	seen := make([]string, 8)
+	var wg sync.WaitGroup
+	for i := range seen {
+		wg.Add(1)
+		go func(slot int) {
+			defer wg.Done()
+			targets := projectsTargets(t, revision, nil)
+			first, second := firstProjects(targets)
+			if first == "" || len(targets[ConstraintsProjectsIndexTargetPath]) == 0 || len(targets[second]) == 0 {
+				t.Error("empty pack")
+				return
+			}
+			seen[slot] = digestOf(targets, first, second)
+			targets[ConstraintsProjectsIndexTargetPath] = []byte("{}")
+			delete(targets, first)
+			targets[second][0] ^= 1
+		}(i)
+	}
+	wg.Wait()
+	// A caller after them sees the whole pack, as every one of them saw it.
+	targets := projectsTargets(t, revision, nil)
+	first, second := firstProjects(targets)
+	if first == "" || len(targets[second]) == 0 {
+		t.Fatal("empty pack")
+	}
+	want := digestOf(targets, first, second)
+	for _, got := range seen {
+		if got != want {
+			t.Fatal("a caller saw a changed pack")
+		}
+	}
+	// The change on this copy is not seen by the next caller.
+	targets[ConstraintsProjectsIndexTargetPath] = []byte("{}")
+	delete(targets, first)
+	targets[second][0] ^= 1
+	again := projectsTargets(t, revision, nil)
+	if got := digestOf(again, first, second); got != want {
+		t.Fatal("the pack changed")
+	}
+}
+
+// digestOf names the content of the index and of two project targets of a pack.
+func digestOf(targets map[string][]byte, first, second string) string {
+	return digestBytes(targets[ConstraintsProjectsIndexTargetPath]) + digestBytes(targets[first]) + digestBytes(targets[second])
 }

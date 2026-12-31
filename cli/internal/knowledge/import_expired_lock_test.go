@@ -22,22 +22,15 @@ var expiredRoles = []string{"timestamp", "snapshot", "targets"}
 // lockStores builds the four kinds of store an expired package may meet.
 var lockStores = []string{"fresh store", "store with expired metadata", "empty store", "older unreadable store"}
 
+// buildLockStore hands out the four kinds of store an expired package may
+// meet. The fresh store and the store with expired metadata are staged once
+// for the whole run (lockStoreTemplate) and copied; the older unreadable
+// store is a copy of a template already; the empty store is a directory.
 func buildLockStore(t *testing.T, kind string) *projectsFixture {
 	t.Helper()
-	past := time.Now().UTC().Truncate(time.Second).Add(-5 * 24 * time.Hour)
 	switch kind {
-	case "fresh store":
-		f := newProjectsFixture(t)
-		if _, err := f.importPackage(f.write(t, knowledgefixture.ProjectsPackage{Targets: cachedTargets(t, "4", nil)})); err != nil {
-			t.Fatal(err)
-		}
-		return f
-	case "store with expired metadata":
-		f := newProjectsFixture(t)
-		if _, err := f.importAtTime(f.write(t, knowledgefixture.ProjectsPackage{Targets: cachedTargets(t, "4", nil), SignedAt: past}), past); err != nil {
-			t.Fatal(err)
-		}
-		return f
+	case "fresh store", "store with expired metadata":
+		return lockStoreTemplate(t, kind).copyTo(t, t.TempDir())
 	case "empty store":
 		f := newProjectsFixture(t)
 		if err := os.MkdirAll(f.store, 0o700); err != nil {
@@ -49,6 +42,34 @@ func buildLockStore(t *testing.T, kind string) *projectsFixture {
 	}
 	t.Fatal(kind)
 	return nil
+}
+
+// lockStoreTemplate is the fresh store, or the store whose signed metadata
+// expired five days before it was built, built once for the whole run.
+func lockStoreTemplate(t *testing.T, kind string) *storeTemplate {
+	t.Helper()
+	return stagedTemplate(t, "lock store|"+kind, func(t *testing.T) *storeTemplate {
+		return buildLockStoreTemplate(t, kind)
+	})
+}
+
+func buildLockStoreTemplate(t *testing.T, kind string) *storeTemplate {
+	t.Helper()
+	f := newTemplateFixture(t, "lock-store-")
+	switch kind {
+	case "fresh store":
+		if _, err := f.importPackage(f.write(t, knowledgefixture.ProjectsPackage{Targets: cachedTargets(t, "4", nil)})); err != nil {
+			t.Fatal(err)
+		}
+	case "store with expired metadata":
+		past := time.Now().UTC().Truncate(time.Second).Add(-5 * 24 * time.Hour)
+		if _, err := f.importAtTime(f.write(t, knowledgefixture.ProjectsPackage{Targets: cachedTargets(t, "4", nil), SignedAt: past}), past); err != nil {
+			t.Fatal(err)
+		}
+	default:
+		t.Fatal(kind)
+	}
+	return &storeTemplate{f: f}
 }
 
 func pendingExists(t *testing.T, store string) bool {
