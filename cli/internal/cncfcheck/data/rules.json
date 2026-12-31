@@ -25995,12 +25995,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.cilium",
-          "version": "2.7.0",
-          "codeDigest": "sha256:82611e957f5828752600540eb0bceda3cafb7c88f6b26ea5b236ab49d8b42290"
+          "version": "2.21.0",
+          "codeDigest": "sha256:5c8cd0e98ba19e1f4bc8dd50ee6a67bb025e19a3b1b9ee8a78d699fc177379dc"
         },
-        "derivedAt": "2026-10-28T06:10:52Z",
-        "reviewedAt": "2026-10-28T06:10:52Z",
-        "validUntil": "2027-01-26T06:10:52Z",
+        "derivedAt": "2026-12-31T20:24:35Z",
+        "reviewedAt": "2026-12-31T20:24:35Z",
+        "validUntil": "2027-03-31T20:24:35Z",
         "sources": [
           {
             "id": "crds-1-15-0",
@@ -26193,12 +26193,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.cilium",
-          "version": "2.7.0",
-          "codeDigest": "sha256:82611e957f5828752600540eb0bceda3cafb7c88f6b26ea5b236ab49d8b42290"
+          "version": "2.21.0",
+          "codeDigest": "sha256:5c8cd0e98ba19e1f4bc8dd50ee6a67bb025e19a3b1b9ee8a78d699fc177379dc"
         },
-        "derivedAt": "2026-10-28T06:10:52Z",
-        "reviewedAt": "2026-10-28T06:10:52Z",
-        "validUntil": "2027-01-26T06:10:52Z",
+        "derivedAt": "2026-12-31T20:24:35Z",
+        "reviewedAt": "2026-12-31T20:24:35Z",
+        "validUntil": "2027-03-31T20:24:35Z",
         "sources": [
           {
             "id": "crds-1-16-0",
