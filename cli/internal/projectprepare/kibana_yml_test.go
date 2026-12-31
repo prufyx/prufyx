@@ -27,17 +27,17 @@ func prepareKibanaYML(t *testing.T, raw string, want *bool) {
 func TestPrepareKibanaReadsTheKeyAsKibanaDoes(t *testing.T) {
 	t.Parallel()
 	for name, raw := range map[string]string{
-		"byte order mark":                  "\ufeffxpack.reporting.roles.allow: [a]\n",
-		"byte order mark, nested":          "\ufeffxpack:\n  reporting:\n    roles:\n      allow: [a]\n",
-		"byte order mark and comment":      "\ufeff# c\nxpack.reporting.roles.allow: [a]\n",
-		"byte order mark, JSON":            "\ufeff{\"xpack.reporting.roles.allow\": [\"a\"]}\n",
-		"JSON after a comment":             "# c\n{\"xpack.reporting.roles.allow\": [\"a\"]}\n",
-		"flow after a comment":             "# c\n{xpack.reporting.roles.allow: [a]}\n",
-		"nested flow after comments":       "# c\n\n# d\n{xpack: {reporting: {roles: {allow: [a]}}}}\n",
-		"flow with quoted key after mark":  "\ufeff# c\n{'xpack.reporting.roles.allow': [a]}\n",
-		"flow over lines":                  "# c\n{server.port: 1,\n xpack.reporting.roles.allow: [a]}\n",
+		"byte order mark":                   "\ufeffxpack.reporting.roles.allow: [a]\n",
+		"byte order mark, nested":           "\ufeffxpack:\n  reporting:\n    roles:\n      allow: [a]\n",
+		"byte order mark and comment":       "\ufeff# c\nxpack.reporting.roles.allow: [a]\n",
+		"byte order mark, JSON":             "\ufeff{\"xpack.reporting.roles.allow\": [\"a\"]}\n",
+		"JSON after a comment":              "# c\n{\"xpack.reporting.roles.allow\": [\"a\"]}\n",
+		"flow after a comment":              "# c\n{xpack.reporting.roles.allow: [a]}\n",
+		"nested flow after comments":        "# c\n\n# d\n{xpack: {reporting: {roles: {allow: [a]}}}}\n",
+		"flow with quoted key after mark":   "\ufeff# c\n{'xpack.reporting.roles.allow': [a]}\n",
+		"flow over lines":                   "# c\n{server.port: 1,\n xpack.reporting.roles.allow: [a]}\n",
 		"comment ends at a carriage return": "# c\r{xpack.reporting.roles.allow: [a]}\n",
-		"lone carriage return":             "server.port: 1\rxpack.reporting.roles.allow: [a]\n",
+		"lone carriage return":              "server.port: 1\rxpack.reporting.roles.allow: [a]\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			prepareKibanaYML(t, raw, boolPointer(true))
