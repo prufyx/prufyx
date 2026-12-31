@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
-// Package botsigner holds the checks of the job that signs a batch of new
-// projects with the onboarding bot key. An earlier job admits the batch and
-// hands over a frame; this one checks the frame against its own answers from
-// the repository and only then reads the key.
+// Package botsigner holds the two jobs that sign a batch of new projects with
+// the onboarding bot key. The first admits the batch without a key and hands
+// over a frame; the second checks the frame against its own answers from the
+// repository and only then reads the key.
 package botsigner
 
 import (
