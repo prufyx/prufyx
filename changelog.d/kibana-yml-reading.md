@@ -1,0 +1,3 @@
+### Fixed
+
+- The Kibana check for `xpack.reporting.roles.allow` (8.18.0 to 9.0.0) could answer `PASS` although the file held the key: when `kibana.yml` started with a byte order mark, when it was written as a flow mapping `{...}` behind a comment line or a document mark, when its lines ended in a carriage return alone, or when the key stood beside an indented first line. Kibana reads these files. A byte order mark at the start is now skipped, a carriage return ends a line, and a flow mapping that holds the key answers `BLOCKED`. A second byte order mark and the other forms this check does not read answer `UNKNOWN`; a flow mapping that is not JSON and does not hold the key answers `UNKNOWN` behind a comment and is still refused otherwise.

@@ -495,12 +495,52 @@ func stripInlineComment(value string) string {
 // kibanaReportingRolesAllow accepts native kibana.yml in either documented
 // dotted-key form or a plain nested mapping. It deliberately declines YAML
 // features whose key identity cannot be established without a full YAML model.
+//
+// Kibana reads the file with js-yaml (safeLoad of 3.14 in 8.18, load of 4.1 in
+// 9.0; src/platform/packages/shared/kbn-config/src/raw/read_config.ts). Its
+// loader skips one byte order mark at the start, ends a line at a lone carriage
+// return and reads a flow mapping behind comment lines.
 func kibanaReportingRolesAllow(raw []byte) (found, supported bool, err error) {
-	trimmed := bytes.TrimSpace(raw)
-	if len(trimmed) > 0 && trimmed[0] == '{' {
-		return kibanaJSON(trimmed)
+	text := bytes.TrimPrefix(raw, []byte("\ufeff"))
+	trimmed := bytes.TrimSpace(text)
+	body := trimmed
+	for len(body) > 0 && body[0] == '#' {
+		end := bytes.IndexAny(body, "\r\n")
+		if end < 0 {
+			end = len(body)
+		}
+		body = bytes.TrimSpace(body[end:])
 	}
-	return kibanaYAML(trimmed)
+	if len(body) == 0 || body[0] != '{' {
+		// Not trimmed: the indentation of the first line counts.
+		return kibanaYAML(text)
+	}
+	found, supported, err = kibanaJSON(body)
+	switch {
+	case err == nil:
+		return found, supported, nil
+	case kibanaFlowHoldsKey(body):
+		return true, true, nil
+	case len(body) < len(trimmed):
+		return false, false, nil
+	default:
+		return false, false, err
+	}
+}
+
+// kibanaFlowHoldsKey reports the removed key in a flow mapping that is not
+// JSON. It only ever finds the key: it never shows that the key is absent.
+func kibanaFlowHoldsKey(raw []byte) bool {
+	var document map[string]any
+	if yaml.Unmarshal(raw, &document) != nil {
+		return false
+	}
+	encoded, err := json.Marshal(document)
+	if err != nil {
+		return false
+	}
+	found, supported, err := kibanaJSON(encoded)
+	return err == nil && supported && found
 }
 
 func kibanaJSON(raw []byte) (bool, bool, error) {
@@ -671,7 +711,8 @@ func decodeJSONValue(decoder *json.Decoder) (any, error) {
 }
 
 func kibanaYAML(raw []byte) (bool, bool, error) {
-	scanner := bufio.NewScanner(bytes.NewReader(raw))
+	// A lone carriage return ends a line too.
+	scanner := bufio.NewScanner(bytes.NewReader(bytes.ReplaceAll(raw, []byte("\r"), []byte("\n"))))
 	scanner.Buffer(make([]byte, 4096), maxInputBytes)
 	stack := map[int]string{}
 	seen := map[string]bool{}
@@ -693,6 +734,11 @@ func kibanaYAML(raw []byte) (bool, bool, error) {
 		if hasYAMLSpecialToken(content) {
 			return false, false, nil
 		}
+		// A flow collection, an explicit key or content behind a document mark
+		// is not read line by line.
+		if strings.ContainsAny(content[:1], "{[?") || strings.HasPrefix(content, "---") {
+			return false, false, nil
+		}
 		if strings.HasPrefix(content, "-") {
 			parentPath, complete := yamlStackPath(stack, indent)
 			if complete && parentPath == "xpack.reporting.roles.allow" {
@@ -705,7 +751,8 @@ func kibanaYAML(raw []byte) (bool, bool, error) {
 		}
 		key, value, ok := strings.Cut(content, ":")
 		key = strings.TrimSpace(key)
-		if !ok || key == "" || strings.ContainsAny(key, "'\"") {
+		// Past the start a byte order mark is part of the key it stands in.
+		if !ok || key == "" || strings.ContainsAny(key, "'\"\ufeff") {
 			return false, false, nil
 		}
 		for depth := range stack {
