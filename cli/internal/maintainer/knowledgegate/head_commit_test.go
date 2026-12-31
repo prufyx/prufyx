@@ -57,11 +57,7 @@ func TestBotHeadBinding(t *testing.T) {
 			}
 			r := runGate(t, opts)
 			if tc.want == "" {
-				// The approval itself is in order; the reviewed rule it names
-				// is refused elsewhere (TestBotApprovalRefusesReviewedRule).
-				if c, ok := check(r, CheckBotApprovals); !ok || !c.OK {
-					t.Fatalf("bot approvals check %+v", c)
-				}
+				requireBotChecksPass(t, r)
 				return
 			}
 			requireFail(t, r, tc.want)
