@@ -437,7 +437,7 @@ func otelSafeYAMLNode(node *yaml.Node) bool {
 			// The Collector reads "::" in a key as nesting (confmap.KeyDelimiter,
 			// confmap/confmap.go lines 23-37 at v0.111.0); such a key is not
 			// taken apart here.
-			if key.Kind != yaml.ScalarNode || key.ShortTag() != "!!str" || key.Anchor != "" || key.Alias != nil || key.Style&yaml.TaggedStyle != 0 || key.Value == "<<" || strings.Contains(key.Value, "::") ||strings.Contains(key.Value, "$") || strings.Contains(key.Value, "{{") || strings.Contains(key.Value, "{%") || seen[key.Value] || !otelSafeYAMLNode(value) {
+			if key.Kind != yaml.ScalarNode || key.ShortTag() != "!!str" || key.Anchor != "" || key.Alias != nil || key.Style&yaml.TaggedStyle != 0 || key.Value == "<<" || strings.Contains(key.Value, "::") || strings.Contains(key.Value, "$") || strings.Contains(key.Value, "{{") || strings.Contains(key.Value, "{%") || seen[key.Value] || !otelSafeYAMLNode(value) {
 				return false
 			}
 			seen[key.Value] = true
