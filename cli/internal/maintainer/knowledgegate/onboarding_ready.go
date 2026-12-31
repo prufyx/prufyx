@@ -36,22 +36,34 @@ type OnboardingReadinessExpected struct {
 	NotAfter    time.Time
 }
 
-func writeOnboardingReadiness(pipe *os.File, e OnboardingEnvelope) error {
-	if pipe == nil || e.binding == nil {
-		return errors.New("dedicated admission readiness pipe missing")
+// onboardingReadinessFrame is the one canonical line of an admitted envelope.
+func onboardingReadinessFrame(e OnboardingEnvelope) ([]byte, error) {
+	if e.binding == nil {
+		return nil, errors.New("admission readiness needs a version 2 envelope")
 	}
 	msg, err := signedOnboardingEnvelopeBytes(e)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	frame := OnboardingReadiness{Schema: onboardingReadySchema, KeyID: e.KeyID, Request: OnboardingRecordV2{AdmissionBinding: *e.binding, OnboardingRecord: e.Record}, RequestDigest: CandidateDigest(msg)}
 	raw, err := json.Marshal(frame)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	raw = append(raw, '\n')
 	if len(raw) > maxOnboardingReadyBytes {
-		return errors.New("admission readiness frame too large")
+		return nil, errors.New("admission readiness frame too large")
+	}
+	return raw, nil
+}
+
+func writeOnboardingReadiness(pipe *os.File, e OnboardingEnvelope) error {
+	if pipe == nil {
+		return errors.New("dedicated admission readiness pipe missing")
+	}
+	raw, err := onboardingReadinessFrame(e)
+	if err != nil {
+		return err
 	}
 	if err := pipe.SetWriteDeadline(time.Now().Add(10 * time.Second)); err != nil {
 		return err

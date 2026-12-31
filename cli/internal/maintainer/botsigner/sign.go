@@ -38,6 +38,7 @@ type draft struct {
 type pinned struct {
 	profile knowledgegate.PublishedGateProfile
 	public  ed25519.PublicKey
+	keys    []byte // the file as read, for the admission
 }
 
 // Sign checks the admitted frame and returns the signed batch file.
@@ -220,7 +221,7 @@ func (j *Job) keyEntry() (pinned, error) {
 	if err != nil {
 		return none, Refusal("key entry")
 	}
-	return pinned{profile: profile, public: public}, nil
+	return pinned{profile: profile, public: public, keys: raw}, nil
 }
 
 // frame reads the admit job's frame and compares it, field by field, with what
