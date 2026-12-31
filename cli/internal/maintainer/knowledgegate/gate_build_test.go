@@ -98,7 +98,7 @@ func TestGateListHoldsBotAndGateCode(t *testing.T) {
 	// Data and tests of the built packages stay outside, as does code no gate
 	// is built from.
 	for _, p := range []string{
-		"cli/internal/cncfcheck/data/rules.json", "cli/internal/projectcheck/data/rules.json","cli/internal/cncfcheck/x_test.go",
+		"cli/internal/cncfcheck/data/rules.json", "cli/internal/projectcheck/data/rules.json", "cli/internal/cncfcheck/x_test.go",
 		"cli/internal/localcollector/x.go", path.Join("cli", "internal", "onecommand", "x.go"), "docs/x.md",
 	} {
 		if l.gatePath(p) {
