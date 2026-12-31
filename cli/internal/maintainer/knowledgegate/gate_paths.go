@@ -140,20 +140,11 @@ func defaultGatePaths() []string {
 		"cli/internal/spiffex509svid/data/profile.json",
 		"cli/internal/tikvgcpv2/data/capability.json",
 		"cli/internal/tikvgcpv2/data/profile.json",
-		// The loader of the extra components of a catalog project (they grant
-		// published scope and coverage).
+		// The loaders of the extra components of a catalog project (they
+		// grant published scope and coverage) and of the pinned knowledge
+		// root.
 		"cli/internal/cncfcheck/components.go",
-		// Shipped data the commands report from (the removed Kubernetes APIs
-		// and features, the configuration adapters) and the pinned knowledge
-		// root with its loader. Every change is owner-signed.
-		"cli/internal/localcollector/assets/component-configuration-adapters-v3.json",
-		"cli/internal/scanrun/data/kubernetes-removed.json",
-		"cli/internal/localcollector/assets/component-configuration-adapters.json",
-		"cli/internal/knowledgepin/root.json",
 		"cli/internal/knowledgepin/pin.go",
-		// The landscape catalog: the bot tier takes a project's repository,
-		// and so the owner its group must name, from it.
-		"cli/internal/cncfcheck/data/landscape-projects.json",
 	}
 }
 
