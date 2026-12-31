@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"regexp"
 	"sort"
@@ -513,34 +514,59 @@ func kibanaReportingRolesAllow(raw []byte) (found, supported bool, err error) {
 	}
 	if len(body) == 0 || body[0] != '{' {
 		// Not trimmed: the indentation of the first line counts.
-		return kibanaYAML(text)
+		found, supported, err = kibanaYAML(text)
+		if err != nil || !supported || found {
+			return found, supported, err
+		}
+		// The line reader can take a line of a quoted value for a key, so the
+		// absence of the key also needs the YAML library to read the file.
+		holds, read := kibanaDocumentHoldsKey(text)
+		return holds, read, nil
 	}
 	found, supported, err = kibanaJSON(body)
-	switch {
-	case err == nil:
-		return found, supported, nil
-	case kibanaFlowHoldsKey(body):
-		return true, true, nil
-	case len(body) < len(trimmed):
-		return false, false, nil
-	default:
-		return false, false, err
+	if err != nil && !json.Valid(body) {
+		// A flow mapping that is not JSON: only the key being there is taken
+		// from it.
+		if holds, _ := kibanaDocumentHoldsKey(body); holds {
+			return true, true, nil
+		}
+		if len(body) < len(trimmed) {
+			return false, false, nil
+		}
 	}
+	return found, supported, err
 }
 
-// kibanaFlowHoldsKey reports the removed key in a flow mapping that is not
-// JSON. It only ever finds the key: it never shows that the key is absent.
-func kibanaFlowHoldsKey(raw []byte) bool {
+// kibanaDocumentHoldsKey reads the file with the YAML library and reports
+// whether the removed key stands in it, a dot in a key meaning nesting as
+// Kibana splits it. read is false where the library does not read the file.
+func kibanaDocumentHoldsKey(raw []byte) (holds, read bool) {
 	var document map[string]any
 	if yaml.Unmarshal(raw, &document) != nil {
-		return false
+		return false, false
 	}
-	encoded, err := json.Marshal(document)
-	if err != nil {
-		return false
+	return kibanaMappingHoldsKey(document, ""), true
+}
+
+func kibanaMappingHoldsKey(object map[string]any, prefix string) bool {
+	const selected = "xpack.reporting.roles.allow"
+	for key, value := range object {
+		path := prefix + key
+		if path == selected || strings.HasPrefix(path, selected+".") {
+			return true
+		}
+		child, ok := value.(map[string]any)
+		if mixed, other := value.(map[any]any); other {
+			child, ok = map[string]any{}, true
+			for name, item := range mixed {
+				child[fmt.Sprint(name)] = item
+			}
+		}
+		if ok && kibanaMappingHoldsKey(child, path+".") {
+			return true
+		}
 	}
-	found, supported, err := kibanaJSON(encoded)
-	return err == nil && supported && found
+	return false
 }
 
 func kibanaJSON(raw []byte) (bool, bool, error) {

@@ -102,7 +102,7 @@ func TestPrepareKibanaQuotedValueOverLines(t *testing.T) {
 	}
 	// Ordinary files stay decided.
 	for name, raw := range map[string]string{
-		"quoted over lines":   "server.name: \"a\n  b: c\"\n",
+		"quoted over lines":   "server.name: \"a\nb: c\"\nserver.host: d\n",
 		"dotted parent":       "xpack.reporting:\n  enabled: true\n",
 		"empty parent":        "xpack:\n  reporting:\nserver.port: 1\n",
 		"comments only":       "# c\n",
