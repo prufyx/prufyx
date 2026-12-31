@@ -433,7 +433,7 @@ func TestAdmitRecordChecksTheStatement(t *testing.T) {
 	}{
 		"statement not verified": {func(s statementResult) statementResult { s.OK, s.Detail = false, "V1: no"; return s }, nil, "reattestation: V1"},
 		"no statement":           {func(s statementResult) statementResult { return statementResult{} }, nil, "no reattestation statement"},
-		"record not renewed": {func(s statementResult) statementResult { s.Renewed = map[string]bool{f.ruleID: true}; return s }, nil, "does not renew this record"},
+		"record not renewed":     {func(s statementResult) statementResult { s.Renewed = map[string]bool{f.ruleID: true}; return s }, nil, "does not renew this record"},
 		"human statement":        {func(s statementResult) statementResult { s.Role = evidencereattest.RoleHuman; return s }, nil, "only by an automated statement"},
 		"not a pure renewal":     {nil, func(c *Change) { c.renewal = false }, "more than its evidence.reviewedAt"},
 		"other attestedAt": {func(s statementResult) statementResult {
