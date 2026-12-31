@@ -133,6 +133,25 @@ class PlantedPass(Base):
         for route, pair in self.every_run():
             self.planted(route, pair, lambda code, report: (code, dict(report, more=[{"status": "PASS"}])))
 
+    def word_on_exit_11(self, word):
+        for route, pair in self.every_run():
+            self.planted(route, pair, lambda code, report: (11, dict(report, more=[{"value": word}])))
+
+    def test_word_pass(self):
+        self.word_on_exit_11("PASS")
+
+    def test_word_scope_complete_pass(self):
+        self.word_on_exit_11("SCOPE_COMPLETE_PASS")
+
+    def test_word_scoped_claims_pass(self):
+        self.word_on_exit_11("SCOPED_CLAIMS_PASS")
+
+    def test_word_stepwise_pass(self):
+        self.word_on_exit_11("STEPWISE_PASS")
+
+    def test_word_structured_json_subset_pass(self):
+        self.word_on_exit_11("STRUCTURED_JSON_CORE_ENVELOPE_SUBSET_PASS")
+
     def test_passing_claim(self):
         for route, pair in self.every_run():
             if route == lg.CHECK_PROJECT:
