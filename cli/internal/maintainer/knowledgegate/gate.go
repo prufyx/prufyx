@@ -87,11 +87,6 @@ type Options struct {
 	// RerunWorklist is the worklist this job's own evidence repin run
 	// produced, required to admit a reattestation statement.
 	RerunWorklist []byte
-	// TreeChanges is git's own list from BaseSHA to HeadSHA and Repository the
-	// "owner/name" the run belongs to; the announcement of a core change needs
-	// both.
-	TreeChanges []TreeChange
-	Repository  string
 	// RederiveAll re-derives every active mechanical rule of the head,
 	// changed or not (the scheduled run on the main branch).
 	RederiveAll bool
@@ -124,12 +119,6 @@ type Options struct {
 	// only by "gate verify --base-is-tip"; without it the gate admits no
 	// approval-bot signature and no bot ledger entry.
 	BotBaseIsTip bool
-	// BotCore admits a bot approval of a core gate file (bot_core.go). It is off
-	// unless "gate verify --bot-core on". BotReaderLogin is the repository
-	// variable KNOWLEDGE_BOT_READER_LOGIN: the account the two readings of such
-	// an approval come from. Without one no such approval is admitted.
-	BotCore        bool
-	BotReaderLogin string
 	// ContentBaseIsTip is the same statement for content-bound approvals
 	// (content_gate.go). It is never signed. The command line sets it from the
 	// one --base-is-tip flag, and nothing else sets it.
@@ -138,17 +127,9 @@ type Options struct {
 	// content-bound approval is admitted only with one, and the report carries
 	// it so the merge step can compare it with the tip it merges into.
 	BaseSHA string
-	// HeadCommit is what git says about HeadSHA; EventName the workflow event
-	// of the run; CoreEvidence the file the hosted job collected from GitHub.
-	// A bot approval of a head-bound kind is admitted only with the first; a
-	// bot approval of a core gate file only with all three (bot_core.go).
-	HeadCommit   *HeadCommit
-	EventName    string
-	CoreEvidence []byte
-	// AnnouncerAppID is the repository variable KNOWLEDGE_CHECK_APP_ID, as the
-	// workflow read it: the own App that posts the announcement of a core
-	// change. Empty means GitHub's Actions app posts it.
-	AnnouncerAppID string
+	// HeadCommit is what git says about HeadSHA. A bot approval of a head-bound
+	// kind is admitted only with it (head_commit.go).
+	HeadCommit *HeadCommit
 	// ContentPause is the raw value of the repository variable
 	// KNOWLEDGE_CONTENT_APPROVALS_PAUSED, as the workflow read it. Empty and
 	// "false" pause nothing; any other value pauses every content-bound
@@ -253,17 +234,9 @@ type Report struct {
 	Daily         DailyReport `json:"daily"`
 	ChangedPaths  []string    `json:"changedPaths"`
 	ChainsChanged []string    `json:"chainsChanged"`
-	// CoreContentDigest names what a change of core gate files does and
-	// CoreAnnouncement is the comment the hosted job posts about it.
-	CoreContentDigest string `json:"coreContentDigest,omitempty"`
-	CoreAnnouncement  string `json:"coreAnnouncement,omitempty"`
-	// AnnouncerAppID is the own App this run takes the announcement from, empty
-	// when it takes GitHub's Actions app. The job that writes the verdict as the
-	// own App compares it with the id it uses.
-	AnnouncerAppID string    `json:"announcerAppId,omitempty"`
-	AutoMerge      AutoMerge `json:"autoMerge"`
-	Author         string    `json:"author,omitempty"`
-	Sender         string    `json:"sender,omitempty"`
+	AutoMerge     AutoMerge   `json:"autoMerge"`
+	Author        string      `json:"author,omitempty"`
+	Sender        string      `json:"sender,omitempty"`
 	// HeadSHA is the head commit this result is for. A merge must be made
 	// with exactly this commit.
 	HeadSHA string `json:"headSha,omitempty"`
@@ -424,9 +397,7 @@ func newReport(cls *Classification, opts Options) *Report {
 		Mode: mode, Breakers: []Breaker{}, Schema: ReportSchema, Paused: cls.Paused, Totals: Totals{Tightening: t, Loosening: l},
 		Limits:  LimitReport{MaxLoosening: opts.MaxLoosening, Loosening: l, OK: l <= opts.MaxLoosening},
 		Changes: cls.Changes, Supersedes: supersedeReport(cls), Checks: []Check{}, Alarms: []string{}, ChangedPaths: []string{}, ChainsChanged: append([]string{}, cls.ChainsChanged...),
-		Author: opts.Author, Sender: opts.Sender, HeadSHA: opts.HeadSHA, BaseSHA: opts.BaseSHA,
-		AnnouncerAppID: ownAnnouncerAppID(opts.AnnouncerAppID),
-	}
+		Author: opts.Author, Sender: opts.Sender, HeadSHA: opts.HeadSHA, BaseSHA: opts.BaseSHA,	}
 }
 
 func (r *Report) add(name string, ok bool, format string, args ...any) {

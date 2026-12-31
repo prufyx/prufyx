@@ -21,10 +21,8 @@ import (
 // `kinds`), under caps counted from the base tree, a gate-side pause per kind,
 // and a ledger entry for every approval. The knowledge gate, not the signer,
 // is the boundary: the signer's own checks raise the cost of a mistake, never
-// of a forgery. Everything in this file is a core gate file. Its change needs a
-// gatePaths approval: from an owner, or, only while the repository variable
-// KNOWLEDGE_BOT_CORE is "on", from the approval bot under the controls of
-// bot_core.go. So a bot approval can change this file.
+// of a forgery. Everything in this file is a core gate file (owner-signed
+// gatePaths only); no bot key may ever sign a change to it.
 //
 // Nothing here is reachable until an owner-signed key file change registers an
 // approval-bot key, and the gate refuses every bot approval while the cap
@@ -272,13 +270,9 @@ var botCaps = map[string]botCap{
 
 // Gate files a bot key may approve under kind gatePaths with no further
 // control than the caps and the ledger: data only, exact files, no directory
-// prefix. Every other gate file is core. A bot approval of a core file is
-// refused unless the repository variable KNOWLEDGE_BOT_CORE is "on"; then
-// botCoreAdmission (bot_core.go) can admit it, the gate's build closure, the
-// signer and this package included, so a bot-signed Go file can be part of the
-// next gate. Changes under .github/ or scripts/, trust material and attesting
-// targets are never admitted with a bot signature.
-// TestBotGatePathsAllowListIsDataOnly pins this list.
+// prefix. Every Go file in the import closure of the gate binary, every
+// workflow, script, module file and this package are core and owner-signed
+// only. TestBotGatePathsAllowListIsDataOnly pins this list.
 //
 // The authority file is on the list under a row rule: a bot approval covers it
 // only as an append of rows (botAuthorityRowsRule), and only alone.
@@ -309,23 +303,16 @@ func botGatePathAllowed(rel string) bool {
 
 // botRuleKindRefusal says why a verified rule approval may not admit a change
 // when a bot-tier key signed it: an empty-subject approval names the rule and
-// its digests, not what kind of loosening the change is, so the gate reads the
-// change's kinds itself. A bot key may admit a new rule, a renewal, a repin, a
-// withdrawal, an expiry or an unpin; every other kind (and any kind added to
-// the classifier later) is an owner decision. An approval that cannot be
-// decoded counts as a bot's. Empty means no objection.
+// its digests, not what kind of loosening the change is, and nothing checks
+// that the cited lines say what a reviewed rule claims. Bot keys approve
+// mechanical rules only, and those are re-derived and need no approval; so
+// every change of a reviewed rule, of any kind, is an owner decision. An
+// approval that cannot be decoded counts as a bot's. Empty means no objection.
 func botRuleKindRefusal(raw []byte, keys *ApprovalKeys, kinds []string) string {
 	if env, err := decodeApproval(raw); err == nil && !approvalSignedByBot(keys, env.KeyID) {
 		return ""
 	}
-	for _, k := range kinds {
-		switch k {
-		case KindNew, KindRenew, KindRepin, KindWithdraw, KindExpire, KindUnpin:
-			continue
-		}
-		return "a bot-tier approval may not admit a " + k + " change: only an owner approval decides it"
-	}
-	return ""
+	return "a bot-tier approval may not admit a " + strings.Join(kinds, ", ") + " change: only an owner approval decides it"
 }
 
 // approvalSignedByBot reports whether an approval file is signed by anything
