@@ -3,6 +3,7 @@
 package knowledgegate
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -229,6 +230,47 @@ var verdictDataCases = []struct {
 	{"targets field dropped", targetsPath, targetsFixture, `,"boundaryStyles":["x"]`, "", 1},
 	{"targets row added", targetsPath, targetsFixture, `"form":"post-tag"}`, `"form":"post-tag"},{"component":"d","repo":"github.com/o/d","form":"post-tag"}`, 0},
 	{"targets respaced", targetsPath, targetsFixture, `["x"]`, `[ "x" ]`, 0},
+	{"targets members reordered", targetsPath, targetsFixture, `"repo":"github.com/o/b","form":"post-tag"`, `"form":"post-tag","repo":"github.com/o/b"`, 0},
+	{"targets floor added", targetsPath, targetsFixture, `"form":"post-tag"}`, `"form":"post-tag","floor":"9.0.0"}`, 1},
+	{"targets floor changed", targetsPath, targetsFloorFixture, `"floor":"1.0.0"`, `"floor":"9.0.0"`, 1},
+	{"targets minimum added", targetsPath, targetsFixture, `"form":"post-tag"}`, `"form":"post-tag","minLocatedNewest":1}`, 1},
+	{"targets minimum changed", targetsPath, targetsFloorFixture, `"minLocatedNewest":9007199254740993`, `"minLocatedNewest":9007199254740992`, 1},
+}
+
+const targetsFloorFixture = `{"rows":[{"component":"a","floor":"1.0.0","minLocatedNewest":9007199254740993}]}`
+
+// The daily count reads main's history through an export limited to the paths
+// classification reads; the three counted files must be among them.
+func TestDailyCountCountsVerdictDataRows(t *testing.T) {
+	t.Parallel()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	for name, c := range map[string]struct {
+		file, base, old, new string
+		want                 int
+	}{
+		"table group":   {defaultTablePath, tableFixture, `{"name":"a.io","source":"s1"},`, "", 1},
+		"chart row":     {chartSourcesPath, chartFixture, `"chart":"a"`, `"chart":"c"`, 1},
+		"targets row":   {targetsPath, targetsFixture, `"component":"b"`, `"component":"c"`, 1},
+		"targets added": {targetsPath, targetsFixture, `"form":"post-tag"}`, `"form":"post-tag"},{"component":"d"}`, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			work, _ := trees(t)
+			f := gatePathFixture{file: c.file}
+			f.write(t, work, c.base)
+			gitIn(t, work.Root, "init", "-q")
+			root := commitAll(t, work.Root, "base")
+			f.write(t, work, strings.ReplaceAll(c.base, c.old, c.new))
+			head := commitAll(t, work.Root, "bot edits data")
+			bot := DefaultBotLogin
+			n, err := DailyCount(context.Background(), DefaultLayout(), filepath.Join(work.Root, ".git"),
+				[]DailyCommit{{SHA: head, Parent: &root, Author: &bot}}, DefaultBotLogin)
+			if err != nil || n != c.want {
+				t.Fatalf("count %d err %v, want %d", n, err, c.want)
+			}
+		})
+	}
 }
 
 func dataTrees(t *testing.T, file, base, head string) (Tree, Tree) {
