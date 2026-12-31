@@ -1250,7 +1250,9 @@ does not depend on unrelated values. A required key is confirmed only when:
 - `--helm-values-complete` is given (otherwise `DECLARATION_MISSING`), and
 - no key is left set to `null` after the merge: a null removes the chart's
   default at that key, so the set is not known completely
-  (`DOCUMENTS_NOT_EVALUATED`).
+  (`DOCUMENTS_NOT_EVALUATED`), and
+- no root key equals the chart name and no key the rules name sits under
+  another key: values written that way are not read.
 
 A forbidden key that is present blocks whether or not the set is complete. If
 the rules name more keys than one set can hold (256), or a rule reads the set
