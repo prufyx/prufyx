@@ -83,7 +83,7 @@ func signJobViolations(job publishJob) []string {
 			}
 		case "actions/setup-go":
 			v, _ := st.With["go-version"].(string)
-			if !exactGoVersion.MatchString(v) ||st.With["go-version-file"] != nil || st.With["cache"] != false {
+			if !exactGoVersion.MatchString(v) || st.With["go-version-file"] != nil || st.With["cache"] != false {
 				bad("setup-go")
 			}
 		case "actions/download-artifact":
