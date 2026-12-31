@@ -79,6 +79,9 @@ func PreparePrometheusAlertmanagerConfig(raw []byte, from, to string, complete, 
 }
 
 func prometheusAlertmanagerAPISelection(raw []byte) (string, bool) {
+	if yamlHidesCharacters(raw) {
+		return "", false
+	}
 	decoder := yaml.NewDecoder(bytes.NewReader(raw))
 	var document yaml.Node
 	if err := decoder.Decode(&document); err != nil || len(document.Content) != 1 {
