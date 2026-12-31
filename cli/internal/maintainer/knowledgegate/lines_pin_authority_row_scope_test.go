@@ -18,13 +18,18 @@ func TestBotRowsScopeAcceptsAnUnboundEntryTheLandscapeDoesNotResolve(t *testing.
 	f := botFreeSlugs(t)
 	// The positive control of the cases below: only what each case changes differs.
 	requirePass(t, botRowsCase{headAuth: authFile(rowOf(f[1], "o/"+f[1]))}.run(t))
-	// A landscape row that only the head holds changes nothing for the row: the
-	// rule reads the base landscape alone. The whole gate refuses that head all
-	// the same, by design: the landscape is a gate file of its own.
-	botRowsCase{
+	// A landscape row that only the head holds changes nothing for the row rule,
+	// which reads the base landscape alone. The gate refuses the change all the
+	// same: the landscape file is a gate file and no bot's.
+	c := botRowsCase{
 		headLandscape: []string{f[1]},
 		headAuth:      authFile(rowOf(f[1], "o/"+f[1])),
-	}.ruleWithHeadLandscapeChanged(t, "")
+	}
+	l := c.trees(t)
+	if _, err := botAuthorityRowsRule(l.base, l.head); err != nil {
+		t.Fatalf("the row rule refused a row the base landscape does not list: %v", err)
+	}
+	c.mustFail(t, "allow-listed data files only, not "+pinLandscapePath)
 }
 
 func TestBotRowsScopeRefusesASlugTheBaseLandscapeResolves(t *testing.T) {
@@ -40,7 +45,7 @@ func TestBotRowsScopeRefusesASlugTheBaseLandscapeResolves(t *testing.T) {
 	botRowsCase{
 		baseLandscape: []string{f[1]},
 		headAuth:      authFile(rowOf(f[1], "evil/"+f[1])),
-	}.ruleWithHeadLandscapeChanged(t, "is resolved by the base landscape")
+	}.mustFailRule(t, "is resolved by the base landscape")
 }
 
 func TestBotRowsScopeRefusesASlugTheBaseLandscapeListsWithoutOneRepository(t *testing.T) {
@@ -50,9 +55,8 @@ func TestBotRowsScopeRefusesASlugTheBaseLandscapeListsWithoutOneRepository(t *te
 	// about the project, so a bot row may not.
 	botRowsCase{
 		baseLandscape: []string{f[1], f[1]},
-		headLandscape: []string{f[1], f[1]},
 		headAuth:      authFile(rowOf(f[1], "evil/"+f[1])),
-	}.mustFail(t, "is listed in the base landscape without one GitHub repository")
+	}.mustFailRule(t, "is listed in the base landscape without one GitHub repository")
 }
 
 func TestBotRowsScopeRefusesASlugTheBasePinDoesNotHold(t *testing.T) {

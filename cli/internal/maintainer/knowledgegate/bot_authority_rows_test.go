@@ -41,7 +41,7 @@ type botRowsCase struct {
 	afterSign func(t *testing.T, l *botLab)
 }
 
-// trees writes the case's base and head.
+// trees writes the base and head of the case.
 func (c botRowsCase) trees(t *testing.T) *botLab {
 	t.Helper()
 	l := newBotLab(t)
@@ -66,13 +66,25 @@ func (c botRowsCase) trees(t *testing.T) *botLab {
 	if c.headPinBound {
 		bindFirstPinEntry(t, l.head)
 	}
+	l.pin()
 	return l
+}
+
+// mustFailRule holds the row rule itself on a case whose head landscape differs
+// from the base's: the rule reads the base alone and refuses with want, and the
+// gate refuses the change besides, the landscape being no bot's file.
+func (c botRowsCase) mustFailRule(t *testing.T, want string) {
+	t.Helper()
+	l := c.trees(t)
+	if _, err := botAuthorityRowsRule(l.base, l.head); err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("row rule: %v, want %q", err, want)
+	}
+	c.mustFail(t, "allow-listed data files only, not "+pinLandscapePath)
 }
 
 func (c botRowsCase) run(t *testing.T) *Report {
 	t.Helper()
 	l := c.trees(t)
-	l.pin()
 	subject, _, err := GatePathsApprovalSubject(l.layout, l.base, l.head, "pr-42")
 	if err != nil {
 		t.Fatal(err)
@@ -102,27 +114,6 @@ func (c botRowsCase) mustFail(t *testing.T, want string) {
 	r := c.run(t)
 	requireGatePathFail(t, r)
 	requireFail(t, r, want)
-}
-
-// aloneRefusal is what a bot approval of a change of the authority file and the
-// landscape meets: the landscape is a gate file of its own.
-const aloneRefusal = "covers the repository authority file alone"
-
-// ruleWithHeadLandscapeChanged is for a case whose landscape differs between
-// base and head: the gate refuses the two files before the row rule, so the
-// rule is asked directly what it makes of the same trees. An empty want means
-// the rule accepts the rows.
-func (c botRowsCase) ruleWithHeadLandscapeChanged(t *testing.T, want string) {
-	t.Helper()
-	c.mustFail(t, aloneRefusal)
-	l := c.trees(t)
-	_, err := botAuthorityRowsRule(l.base, l.head)
-	switch {
-	case want == "" && err != nil:
-		t.Fatalf("the row rule refused: %v", err)
-	case want != "" && (err == nil || !strings.Contains(err.Error(), want)):
-		t.Fatalf("the row rule said %v, want %q", err, want)
-	}
 }
 
 // botFreeCount is the number of free entries the lab writes into its trees: the
@@ -413,7 +404,7 @@ func TestBotRowsRefusesARepositoryTheBaseLandscapeResolvesForAnotherSlug(t *test
 	botRowsCase{
 		baseLandscape: []string{"beta"},
 		headAuth:      authFile(rowOf(f[1], "land/beta")),
-	}.ruleWithHeadLandscapeChanged(t, "is already named by the base landscape row of beta")
+	}.mustFailRule(t, "is already named by the base landscape row of beta")
 	// The other spelling of the same repository (case): the code compares keys.
 	botRowsCase{
 		baseLandscape: []string{"beta"},
@@ -421,16 +412,11 @@ func TestBotRowsRefusesARepositoryTheBaseLandscapeResolvesForAnotherSlug(t *test
 		headAuth:      authFile(rowOf(f[1], "Land/Beta")),
 	}.mustFail(t, "is already named by the base landscape row of beta")
 	// A repository no slug of the base landscape resolves to is free to name.
-	// (The whole gate refuses trees with an added landscape row by its CNCF
-	// check, so only the row rule's verdict is read.)
-	r := botRowsCase{
+	requirePass(t, botRowsCase{
 		baseLandscape: []string{"beta"},
 		headLandscape: []string{"beta"},
 		headAuth:      authFile(rowOf(f[1], "land/gamma")),
-	}.run(t)
-	if c, ok := check(r, checkGatePaths); !ok || !c.OK {
-		t.Fatalf("the row rule refused a free repository: %+v", c)
-	}
+	}.run(t))
 }
 
 func TestBotRowsRefusesOverTheCap(t *testing.T) {
@@ -504,7 +490,7 @@ func TestBotRowsFileChangedWithACoreGateFileAfterSigning(t *testing.T) {
 		afterSign: func(t *testing.T, l *botLab) {
 			writeFile(t, filepath.Join(l.head.Root, ".github/workflows/ci.yml"), []byte("name: added after signing\n"))
 		},
-	}.mustFail(t, "authority file alone")
+	}.mustFail(t, "allow-listed data files only")
 }
 
 func TestBotRowsFileSignedTogetherWithACoreGateFile(t *testing.T) {
@@ -513,7 +499,7 @@ func TestBotRowsFileSignedTogetherWithACoreGateFile(t *testing.T) {
 	botRowsCase{
 		headAuth:    authFile(rowOf(f[0], "o/"+f[0])),
 		alsoChanged: ".github/workflows/ci.yml",
-	}.mustFail(t, "authority file alone")
+	}.mustFail(t, "allow-listed data files only")
 }
 
 func TestBotRowsFileSignedTogetherWithTheOtherAllowListedFile(t *testing.T) {

@@ -264,6 +264,16 @@ func (f botRuleRun) run(t *testing.T, mut func(*Options)) *Report {
 	return runGate(t, opts)
 }
 
+// requireBotChecksPass wants the signature, the pause, the caps and the ledger
+// of the bot approval in order. The reviewed rule it names is refused all the
+// same (TestBotApprovalRefusesReviewedRule).
+func requireBotChecksPass(t *testing.T, r *Report) {
+	t.Helper()
+	if c, ok := check(r, CheckBotApprovals); !ok || !c.OK {
+		t.Fatalf("bot approvals check %+v", c)
+	}
+}
+
 // A bot key approves no reviewed rule: nothing checks that the cited lines say
 // what the rule claims. The same change with an owner approval is admitted, and
 // the bot approval still alarms.
@@ -1152,7 +1162,7 @@ func TestBotPauseLevels(t *testing.T) {
 				f.both(f.head, f.bot, f.record(botA))
 				r := f.run(t, c.mut)
 				if c.pass {
-					requirePass(t, r)
+					requireBotChecksPass(t, r)
 				} else {
 					requireFail(t, r, "paused")
 				}

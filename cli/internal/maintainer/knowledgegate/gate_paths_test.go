@@ -357,11 +357,23 @@ func TestGatePathsShippedDataAndPinNeedOwnerApproval(t *testing.T) {
 		"cli/internal/cncfcheck/data/landscape-projects.json",
 		"cli/internal/localcollector/assets/component-configuration-adapters-v3.json",
 	} {
+		// The landscape is bound in the CNCF check too: the gate refuses a
+		// head that rewrites it for that reason, whoever approved the file.
+		approved := func(t *testing.T, r *Report) {
+			t.Helper()
+			if file != "cli/internal/cncfcheck/data/landscape-projects.json" {
+				requirePass(t, r)
+				return
+			}
+			if c := gatePathsCheckOf(t, r); !c.OK {
+				t.Fatalf("gate-paths: %s", c.Detail)
+			}
+		}
 		t.Run(file+" changed", func(t *testing.T) {
 			f := newGatePathFixture(t, file)
 			requireGatePathFail(t, f.run(t, "pr-42"))
 			f.sign(t, "pr-42")
-			requirePass(t, f.run(t, "pr-42"))
+			approved(t, f.run(t, "pr-42"))
 		})
 		t.Run(file+" deleted", func(t *testing.T) {
 			f := newGatePathFixture(t, file)
@@ -370,7 +382,7 @@ func TestGatePathsShippedDataAndPinNeedOwnerApproval(t *testing.T) {
 			}
 			requireGatePathFail(t, f.run(t, "pr-42"))
 			f.sign(t, "pr-42")
-			requirePass(t, f.run(t, "pr-42"))
+			approved(t, f.run(t, "pr-42"))
 		})
 	}
 }
