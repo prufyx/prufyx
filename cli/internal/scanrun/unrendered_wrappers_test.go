@@ -19,7 +19,8 @@ func TestScanEveryCarrierOfObjectsHoldsThePass(t *testing.T) {
 	for name, object := range map[string]string{
 		"ManifestWork":           "apiVersion: work.open-cluster-management.io/v1\nkind: ManifestWork\nmetadata: {name: w}\nspec:\n  workload:\n    manifests:\n    - {" + inner + "}\n",
 		"ManifestWorkReplicaSet": "apiVersion: work.open-cluster-management.io/v1alpha1\nkind: ManifestWorkReplicaSet\nmetadata: {name: w}\n",
-		"Fleet Bundle":           "apiVersion: fleet.cattle.io/v1alpha1\nkind: Bundle\nmetadata: {name: b}\nspec:\n  resources:\n  - {name: c.yaml, content: \"" + inner + "\"}\n",
+		"AddOnTemplate":          "apiVersion: addon.open-cluster-management.io/v1alpha1\nkind: AddOnTemplate\nmetadata: {name: t}\nspec:\n  agentSpec:\n    workload:\n      manifests:\n      - {" + inner + "}\n",
+		"Fleet Bundle":         "apiVersion: fleet.cattle.io/v1alpha1\nkind: Bundle\nmetadata: {name: b}\nspec:\n  resources:\n  - {name: c.yaml, content: \"" + inner + "\"}\n",
 		"Crossplane Object":      "apiVersion: kubernetes.crossplane.io/v1alpha2\nkind: Object\nmetadata: {name: o}\nspec:\n  forProvider:\n    manifest: {" + inner + "}\n",
 		"Crossplane Object, namespaced group": "apiVersion: kubernetes.m.crossplane.io/v1alpha1\nkind: Object\nmetadata: {name: o}\nspec:\n  forProvider:\n    manifest: {" + inner + "}\n",
 		"Crossplane Composition": "apiVersion: apiextensions.crossplane.io/v1\nkind: Composition\nmetadata: {name: c}\n",

@@ -631,7 +631,7 @@ kustomize `Kustomization` or `Component`, a Flux `Kustomization` or
 `HelmRelease`, a k3s `HelmChart` or `HelmChartConfig`, an Argo CD
 `Application` or `ApplicationSet`, a Crossplane `Composition` or provider
 `Object`, an Open Cluster Management `ManifestWork` or
-`ManifestWorkReplicaSet`, a Fleet `Bundle` and an OpenShift `Template`. Their
+`ManifestWorkReplicaSet` or `AddOnTemplate`, a Fleet `Bundle` and an OpenShift `Template`. Their
 charts, patches, values and embedded objects are not followed. A Kubernetes
 upgrade over an input that holds one is never a pass. The list is closed: a
 carrier of another kind is not recognised. The `DOCUMENTS_NOT_EVALUATED` gap names the

@@ -196,6 +196,7 @@ var crInstanceWrappers = []CRInstanceWrapper{
 	{"kubernetes.m.crossplane.io", "Object"},
 	{"work.open-cluster-management.io", "ManifestWork"},
 	{"work.open-cluster-management.io", "ManifestWorkReplicaSet"},
+	{"addon.open-cluster-management.io", "AddOnTemplate"},
 	{"fleet.cattle.io", "Bundle"},
 	{"helm.cattle.io", "HelmChart"},
 	{"helm.cattle.io", "HelmChartConfig"},
