@@ -7,9 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
-	"sort"
-	"time"
 
 	"github.com/prufyx/prufyx/cli/internal/extract/changelogentries"
 	"github.com/prufyx/prufyx/cli/internal/strictjson"
@@ -18,64 +17,28 @@ import (
 // Three data files that decide a verdict are written by the automation: the
 // custom-resource table, the chart-source table and the changelog targets.
 // They are not gate paths, or every batch would need the owner. A row of one
-// that is removed or re-pointed (for a changelog target: changed in any field)
-// counts as a loosening change instead, so it is under the loosening caps and
-// the kill switch. Added rows are not counted.
+// that is added, removed or changed counts as a loosening change instead (an
+// added row can turn UNKNOWN into PASS), so it is under the loosening caps and
+// the kill switch.
 
 const chartSourcesTablePath = "cli/internal/chartidentity/data/chart-sources.json"
 
-// verdictRow is what one row asserts: the head row keeps it when it holds
-// every element and does not end earlier.
-type verdictRow struct {
-	elements []string
-	// until is the end of a row that has one.
-	until string
-}
-
-func (b verdictRow) lostIn(h verdictRow) bool {
-	for _, e := range b.elements {
-		if !slices.Contains(h.elements, e) {
-			return true
-		}
-	}
-	if b.until == h.until {
-		return false
-	}
-	bu, errB := time.Parse(time.RFC3339, b.until)
-	hu, errH := time.Parse(time.RFC3339, h.until)
-	return errB != nil || errH != nil || hu.Before(bu)
-}
-
-// rowsLost reports whether the head rows of one name drop something a base row
-// of that name asserts.
-func rowsLost(base, head []verdictRow) bool {
-	if len(head) == 0 {
-		return true
-	}
-	for _, b := range base {
-		for _, h := range head {
-			if b.lostIn(h) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
+// A rows function calls add once per row with the row's name and what the row
+// asserts, as a set.
 var verdictDataFiles = []struct {
 	path string
-	rows func(raw []byte, add func(key string, row verdictRow) error) error
+	rows func(raw []byte, add func(name string, asserted ...string) error) error
 }{
 	{defaultTablePath, tableRows},
 	{chartSourcesTablePath, chartSourceRows},
 	{changelogentries.TargetsPath, changelogTargetRows},
 }
 
-// verdictDataLoosening names every base row of the automation's data files
-// that the head removes or re-points. An unchanged file is not parsed; a
-// changed one that cannot be read is an error, never "no rows".
+// verdictDataLoosening names every row of the automation's data files that the
+// head adds, removes or changes. An unchanged file is not parsed; a changed one
+// that cannot be read is an error, never "no rows".
 func verdictDataLoosening(base, head Tree) ([]string, error) {
-	var lost []string
+	var changed []string
 	for _, f := range verdictDataFiles {
 		b, err := base.ReadOptional(f.path, MaxFileBytes)
 		if err != nil {
@@ -85,25 +48,33 @@ func verdictDataLoosening(base, head Tree) ([]string, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", f.path, err)
 		}
-		if b == nil || bytes.Equal(b, h) {
+		if bytes.Equal(b, h) {
 			continue
 		}
 		// A name may repeat: the table and pack checks say what is wrong
-		// with that. Here every head row of the name must keep every base
-		// row of it, so a weaker copy counts.
-		load := func(raw []byte) (map[string][]verdictRow, error) {
-			out := map[string][]verdictRow{}
+		// with that. Here a name holds the set of its distinct rows, so a
+		// different copy beside the original counts.
+		load := func(raw []byte) (map[string]map[string]bool, error) {
+			out := map[string]map[string]bool{}
 			if raw == nil {
 				return out, nil
 			}
 			if err := strictjson.Check(raw); err != nil {
 				return nil, fmt.Errorf("%s: %w", f.path, err)
 			}
-			err := f.rows(raw, func(key string, row verdictRow) error {
-				if key == "" {
+			err := f.rows(raw, func(name string, asserted ...string) error {
+				if name == "" {
 					return errors.New("a row has no name")
 				}
-				out[key] = append(out[key], row)
+				slices.Sort(asserted)
+				row, err := json.Marshal(slices.Compact(asserted))
+				if err != nil {
+					return err
+				}
+				if out[name] == nil {
+					out[name] = map[string]bool{}
+				}
+				out[name][string(row)] = true
 				return nil
 			})
 			if err != nil {
@@ -119,17 +90,22 @@ func verdictDataLoosening(base, head Tree) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		for key, rows := range baseRows {
-			if rowsLost(rows, headRows[key]) {
-				lost = append(lost, f.path+" "+key)
+		for name, rows := range baseRows {
+			if !maps.Equal(rows, headRows[name]) {
+				changed = append(changed, f.path+" "+name)
+			}
+		}
+		for name := range headRows {
+			if baseRows[name] == nil {
+				changed = append(changed, f.path+" "+name)
 			}
 		}
 	}
-	sort.Strings(lost)
-	return lost, nil
+	slices.Sort(changed)
+	return changed, nil
 }
 
-func tableRows(raw []byte, add func(string, verdictRow) error) error {
+func tableRows(raw []byte, add func(string, ...string) error) error {
 	var doc struct {
 		Projects []struct {
 			Slug, Catalog, FactProject, Component string
@@ -159,7 +135,7 @@ func tableRows(raw []byte, add func(string, verdictRow) error) error {
 		if p.Slug == "" {
 			return errors.New("a project has no slug")
 		}
-		if err := add("project "+p.Slug, verdictRow{elements: e}); err != nil {
+		if err := add("project "+p.Slug, e...); err != nil {
 			return err
 		}
 	}
@@ -167,14 +143,14 @@ func tableRows(raw []byte, add func(string, verdictRow) error) error {
 		if r.Name == "" {
 			return errors.New("a reserved group has no name")
 		}
-		if err := add("reserved "+r.Name, verdictRow{elements: []string{"owner=" + r.Owner, "repository=" + r.Repository}}); err != nil {
+		if err := add("reserved "+r.Name, "owner="+r.Owner, "repository="+r.Repository); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func chartSourceRows(raw []byte, add func(string, verdictRow) error) error {
+func chartSourceRows(raw []byte, add func(string, ...string) error) error {
 	var doc struct {
 		Records []struct {
 			RepoURL, Chart, Component, Project string
@@ -188,12 +164,12 @@ func chartSourceRows(raw []byte, add func(string, verdictRow) error) error {
 		if r.RepoURL == "" || r.Chart == "" {
 			return errors.New("a record has no repository or chart")
 		}
-		row := verdictRow{elements: []string{"component=" + r.Component, "project=" + r.Project}, until: r.Evidence.ValidUntil}
-		// A withdrawn row identifies nothing, as a removed one.
+		row := []string{"component=" + r.Component, "project=" + r.Project, "until=" + r.Evidence.ValidUntil}
+		// A withdrawn row identifies nothing.
 		if r.Evidence.State == "active" {
-			row.elements = append(row.elements, "active")
+			row = append(row, "active")
 		}
-		if err := add(r.RepoURL+" "+r.Chart, row); err != nil {
+		if err := add(r.RepoURL+" "+r.Chart, row...); err != nil {
 			return err
 		}
 	}
@@ -202,7 +178,7 @@ func chartSourceRows(raw []byte, add func(string, verdictRow) error) error {
 
 // A target row is one element, the whole row in canonical form: a field that
 // is dropped, changed or added (a floor, a minimum) all count.
-func changelogTargetRows(raw []byte, add func(string, verdictRow) error) error {
+func changelogTargetRows(raw []byte, add func(string, ...string) error) error {
 	var doc struct{ Rows []map[string]any }
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
@@ -215,7 +191,7 @@ func changelogTargetRows(raw []byte, add func(string, verdictRow) error) error {
 		if err != nil {
 			return err
 		}
-		if err := add(name, verdictRow{elements: []string{string(whole)}}); err != nil {
+		if err := add(name, string(whole)); err != nil {
 			return err
 		}
 	}
