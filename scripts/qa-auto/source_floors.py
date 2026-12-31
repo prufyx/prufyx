@@ -15,7 +15,8 @@ Static check (no binary, no clock): every entry of every "rules" file is read. A
 can PASS (any operator that is not a version block or a notice, evidence not withdrawn) must not cover any source below
 the floor with a target on the floored line, through its anchor pair, its range or its crossing; a line attestation of the
 floored line must not list a source release below the floor. Each violation is a wrong PASS. A rule or attestation of a
-floored component that cannot be read in full is an error.
+floored component that cannot be read in full is an error. The one exception to "each violation" is limit_guard.py: a
+row the oracle records itself is cleared when the built program is shown, pair by pair, not to PASS it.
 
 Probes: for each pinned pair, and for each rules entry of the component that reaches the target line from below the floor,
 the check route of the file that names the component runs with those facts (`check cncf`, or `check batch` with one
@@ -652,8 +653,9 @@ def run_probe(route, project, doc, name):
     return r.returncode, r.stdout, cmd
 
 
-def cases(src, floors_path=FLOORS, runner=run_probe):
+def cases(src, floors_path=FLOORS, runner=run_probe, row_runner=None):
     """Cases of suite "rules", keys "floor|...". Never empty: a defect is an error case."""
+    import limit_guard  # it imports this module
     def broken(key, why):
         return qalib.case("rules", "floor|" + key, error=True, why=why)
     try:
@@ -673,6 +675,8 @@ def cases(src, floors_path=FLOORS, runner=run_probe):
         out = unchecked + [c for c in out if c["wrongpass"] or c["error"]]
     if not qalib.NOW:
         return out + [broken("no-clock", "QA_NOW is not set")]
+    if not unchecked:  # a recorded static row is cleared only by runs of the built program
+        out = limit_guard.apply(out, floors, knowledge, runner=row_runner or limit_guard.run)
     for floor in floors:
         pinned = pinned_pairs(floor)
         routes = {}
