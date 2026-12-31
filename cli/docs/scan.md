@@ -641,6 +641,13 @@ the output. An output that still holds such an object, for example a
 versions in the other manifests still block. As with any `UNKNOWN`, `--fail-on
 blocked` exits `0` here unless something else fails the run.
 
+One thing is taken from a kustomization: a `$patch: delete` file that it names
+as a patch with no target is not applied and is left out, and so is the object
+of that name in a file it names as a resource. An object another kustomization
+of the input takes without deleting it still blocks, as does one deleted through
+a directory or by a patch written inside the kustomization. Nothing is left out
+when the input holds a link, or a kustomization file that was not read.
+
 A document with template syntax (`{{` or `${` in a string) is not read in full,
 nor is a file searched as text that holds a mark of a template.
 Every such document is named in the report with its file and line, and with its
