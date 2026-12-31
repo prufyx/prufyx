@@ -379,6 +379,12 @@ func marshalInputSides(component, from, to string, currentFacts, proposedFacts [
 // and an empty section name, an empty key name or a line that sets no key stops
 // the load.
 func grafanaLegacyAlerting(raw []byte) (found, supported bool, err error) {
+	// Lines are split at line feeds below. A NUL byte (UTF-16 without a mark)
+	// or a carriage return that no line feed follows means the text is not
+	// lines of that kind, so no key is called absent.
+	if bytes.IndexByte(raw, 0) >= 0 || bytes.Count(raw, []byte("\r")) != bytes.Count(raw, []byte("\r\n")) {
+		return false, false, nil
+	}
 	// The library skips one byte order mark at the start.
 	scanner := bufio.NewScanner(bytes.NewReader(bytes.TrimPrefix(raw, []byte("\ufeff"))))
 	scanner.Buffer(make([]byte, 4096), maxInputBytes)
