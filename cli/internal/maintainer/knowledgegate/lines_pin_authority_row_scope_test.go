@@ -12,13 +12,16 @@ import (
 func TestRegistryRowScopeReadsTheBaseAlone(t *testing.T) {
 	t.Parallel()
 	f := botFreeSlugs(t)
+	// The landscape is a gate file, so the whole gate refuses a batch that also
+	// changes it before the scope of a row: the rule is asked directly, as if
+	// the authority file were the only gate file of the change.
 	t.Run("the head drops the landscape row", func(t *testing.T) {
 		t.Parallel()
-		botRowsCase{
-			owner:         true,
-			baseLandscape: []string{f[1]},
-			headAuth:      authFile(regRow(f[1], "o/"+f[1])),
-		}.mustFail(t, "a project-registry row: slug "+f[1]+" is resolved by the base landscape")
+		l := botRowsCase{baseLandscape: []string{f[1]}, headAuth: authFile(regRow(f[1], "o/"+f[1]))}.trees(t)
+		want := "a project-registry row: slug " + f[1] + " is resolved by the base landscape"
+		if err := authorityRowSourceRules(l.base, l.head, 1); err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("%v", err)
+		}
 	})
 	t.Run("only the head pin holds the entry", func(t *testing.T) {
 		t.Parallel()
