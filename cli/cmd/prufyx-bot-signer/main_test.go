@@ -44,7 +44,7 @@ func TestParseRefuses(t *testing.T) {
 	get := func(k string) string { return env[k] }
 	good := goodArgs("o")
 	cases := map[string][]string{
-		"nothing": nil, "no mode": good[1:], "the admit mode": append([]string{"admit"}, good[1:]...),
+		"nothing": nil, "no mode": good[1:], "admit with the flags of sign": append([]string{"admit"}, good[1:]...),
 		"a trailing word": append(append([]string{}, good...), "x"),
 		"an unknown flag": append(append([]string{}, good...), "--key", "k"),
 	}
@@ -59,6 +59,67 @@ func TestParseRefuses(t *testing.T) {
 	env["GITHUB_TOKEN"] = ""
 	if _, err := parse(good, get); err == nil {
 		t.Error("no token accepted")
+	}
+}
+
+func goodAdmitArgs(out string) []string {
+	return []string{"admit", "--batch", "ob-20261231-1", "--checkout", "co", "--objects", "ob.git", "--daily-commits", "d.json",
+		"--observed-at", "2026-12-31T12:00:00Z", "--out", out}
+}
+
+func TestParseAdmit(t *testing.T) {
+	env := goodEnv()
+	get := func(k string) string { return env[k] }
+	o, err := parse(goodAdmitArgs("o"), get)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.mode != "admit" || o.in.Batch != "ob-20261231-1" || o.checkout != "co" || o.objects != "ob.git" || o.daily != "d.json" ||
+		o.observed.UTC().Format("2006-01-02T15:04:05Z") != "2026-12-31T12:00:00Z" || o.out != "o" || o.token != "t" ||
+		o.in.Paused != "true" || o.in.PausedKinds != "rule" || o.in.KeysDigest != "sha256:x" || o.in.FrameDigest != "" {
+		t.Fatalf("%+v", o)
+	}
+}
+
+// admit takes no key and asks nothing: it has no flag for either.
+func TestParseAdmitRefuses(t *testing.T) {
+	env := goodEnv()
+	get := func(k string) string { return env[k] }
+	good := goodAdmitArgs("o")
+	with := func(more ...string) []string { return append(append([]string{}, good...), more...) }
+	cases := map[string][]string{
+		"a key file": with("--key", "k"), "a key on standard input": with("--key-stdin"), "a confirmation": with("--confirm", "x"),
+		"a frame": with("--frame-dir", "f"), "a trailing word": with("x"),
+		"a time that is none": with("--observed-at", "yesterday"),
+		"a time with a zone":  with("--observed-at", "2026-12-31T12:00:00+01:00"),
+	}
+	for i := 1; i < len(good); i += 2 {
+		cases["without "+good[i]] = append(append([]string{}, good[:i]...), good[i+2:]...)
+	}
+	for name, args := range cases {
+		if _, err := parse(args, get); err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+}
+
+// A refused admission writes nothing and prints no digest. Standard input is
+// not looked at: a file there changes nothing.
+func TestRunAdmit(t *testing.T) {
+	env := goodEnv()
+	out := filepath.Join(t.TempDir(), "frame.json")
+	file, err := os.Create(filepath.Join(t.TempDir(), "in"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	var so, se bytes.Buffer
+	code := run(goodAdmitArgs(out), func(k string) string { return env[k] }, file, &so, &se)
+	if code != 1 || !strings.Contains(se.String(), "refused: build revision") || so.Len() != 0 {
+		t.Fatalf("code %d, %q, %q", code, so.String(), se.String())
+	}
+	if _, err := os.Lstat(out); !os.IsNotExist(err) {
+		t.Fatal("a frame was written")
 	}
 }
 

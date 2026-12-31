@@ -26,9 +26,12 @@ import (
 const usage = "usage: prufyx-bot-signer sign --batch ID --checkout DIR --frame-dir DIR --frame-digest DIGEST --out FILE"
 
 type options struct {
+	mode                    string
 	in                      botsigner.Inputs
 	token                   string
 	checkout, frameDir, out string
+	objects, daily          string
+	observed                time.Time
 }
 
 func parse(args []string, getenv func(string) string) (options, error) {

@@ -11,6 +11,8 @@ import (
 	"io"
 	"regexp"
 	"time"
+
+	"github.com/prufyx/prufyx/cli/internal/maintainer/knowledgegate"
 )
 
 const (
@@ -87,14 +89,19 @@ type Checkout interface {
 	ReadFile(rel string, max int64) ([]byte, error)
 }
 
-// Job is one signing. Every effect is a seam, so the order is testable.
+// Admission runs the gate's admission of one request and returns the frame.
+type Admission func(knowledgegate.OnboardingAdmitRequest) ([]byte, error)
+
+// Job is one admission or one signing. Every effect is a seam, so the order is
+// testable.
 type Job struct {
-	In       Inputs
-	API      API
-	Checkout Checkout
-	Frame    func() ([]byte, error) // the one file of the admit job's artifact
-	Now      func() time.Time
-	Key      io.Reader // standard input; read last
+	In        Inputs
+	API       API
+	Checkout  Checkout
+	Admission Admission              // admit only
+	Frame     func() ([]byte, error) // sign only: the one file of the artifact
+	Now       func() time.Time
+	Key       io.Reader // sign only: standard input, read last
 
 	parseKey func([]byte) (ed25519.PrivateKey, error) // nil: the gate's parser
 }
