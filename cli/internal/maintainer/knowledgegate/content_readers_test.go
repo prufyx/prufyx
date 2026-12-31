@@ -130,11 +130,11 @@ func TestUnknownContentSchemaThroughTheReaders(t *testing.T) {
 	if why := refuseOnboarding(envelopeOf(t, f.key, rec), map[string][]byte{name: raw}); why != "" {
 		t.Fatalf("an undecodable base file refused a replay: %q", why)
 	}
-	// Retention: removable even before its time, as any file that does not decode.
+	// Retention: never removed, as any file that does not decode.
 	base := copyTree(t, f.head)
 	writeFile(t, filepath.Join(base.Root, filepath.FromSlash(contentPath(item.ChangeDigest))), raw)
 	opts := Options{Layout: DefaultLayout(), Base: base, Head: copyTree(t, f.base), Now: gateNow}
-	if why := onboardingPathReason(opts, contentPath(item.ChangeDigest), nil); why != "" {
+	if why := onboardingPathReason(opts, contentPath(item.ChangeDigest), nil); why == "" {
 		t.Fatalf("retention of an unknown-schema file: %q", why)
 	}
 	// Caps: not counted.
