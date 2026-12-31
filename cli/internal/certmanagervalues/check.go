@@ -20,6 +20,8 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/currentbundle"
 )
 
+const chartName = "cert-manager"
+
 const (
 	CurrentVersion             = "1.20.3"
 	TargetVersion              = "1.21.1"
@@ -236,7 +238,17 @@ func parseValuesRoot(raw []byte, expectedDigest string) (string, map[string]json
 	return digest, root, nil
 }
 
+// inspectPaths reads the paths from the top of the values. A root key that is
+// the chart's own name means the file may be a parent chart's values, where
+// this chart's keys stand under that name and are not read: the shape is then
+// not resolved. A path found at the top still counts.
 func inspectPaths(root map[string]json.RawMessage, paths []string) ([]string, bool) {
+	matches, resolved := inspectTopPaths(root, paths)
+	_, underName := root[chartName]
+	return matches, resolved && !underName
+}
+
+func inspectTopPaths(root map[string]json.RawMessage, paths []string) ([]string, bool) {
 	if len(paths) == 0 {
 		return []string{}, true
 	}
@@ -328,7 +340,7 @@ func Evaluate(req Request) (Report, error) {
 func removedMonitorClaim(shapeResolved bool, matches []string, schemaValidation string, pathCount int, metricsPath, metricsPortName string) Claim {
 	claim := Claim{Status: "PASS", ReasonCode: "CERT_MANAGER_REMOVED_MONITOR_VALUES_ABSENT", Reason: fmt.Sprintf("none of the %s curated removed monitor values is present", countName(pathCount)), Remediation: "run full Helm schema validation and the remaining upgrade checks before deciding compatibility"}
 	if !shapeResolved {
-		claim = Claim{Status: "UNKNOWN", ReasonCode: "CERT_MANAGER_MONITOR_VALUES_SHAPE_UNRESOLVED", Reason: "a relevant prometheus or monitor parent is not a JSON object", Remediation: "provide the exact merged values with prometheus and monitor parents represented as JSON objects"}
+		claim = Claim{Status: "UNKNOWN", ReasonCode: "CERT_MANAGER_MONITOR_VALUES_SHAPE_UNRESOLVED", Reason: "a relevant prometheus or monitor parent is not a JSON object, or a root key is the chart name, as in a parent chart's values, and what stands under it is not read", Remediation: "provide this chart's own merged values, with its keys at the top level and prometheus and monitor parents represented as JSON objects"}
 	}
 	if len(matches) > 0 {
 		if schemaValidation == "required" {
