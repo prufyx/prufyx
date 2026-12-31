@@ -53,7 +53,9 @@ func TestEmbeddedDataIsGatedOrListed(t *testing.T) {
 	l := DefaultLayout()
 	seen := map[string]bool{}
 	for _, line := range strings.Split(string(out), "\n") {
-		if line == "" {
+		// The extractors embed their own Go sources to digest them; those
+		// are code, not data.
+		if line == "" || strings.HasSuffix(line, ".go") {
 			continue
 		}
 		rel, err := filepath.Rel(root, line)
