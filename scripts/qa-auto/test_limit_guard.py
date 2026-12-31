@@ -53,8 +53,9 @@ def good(route, project, source, target):
     if route == lg.PLAN:
         return {"verdict": "UNKNOWN", "stages": [{"component": project, "from": source, "to": target,
                                                   "verdict": "UNKNOWN"}]}
-    hop = {"from": {"version": source}, "to": {"version": target}, "attestation": {"line": LINE_OF[pair]}}
-    if pair in CONTROLS:
+    hop = {"from": {"version": source}, "to": {"version": target}}
+    if pair in CONTROLS:  # as the program answers: no review is consulted for a refused step
+        hop["attestation"] = {"line": CONTROLS[pair]}
         hop["families"] = [{"family": lg.FAMILY, "line": CONTROLS[pair], "status": "PASS"}]
     return {"verdict": "UNKNOWN", "paths": [{"component": project, "hops": [hop]}]}
 
@@ -220,11 +221,7 @@ class UnusableRun(Base):
             return code, report
 
         def other_line(code, report):
-            report["paths"][0]["hops"][0]["attestation"]["line"] = "0.36"
-            return code, report
-
-        def no_review(code, report):
-            del report["paths"][0]["hops"][0]["attestation"]
+            report["paths"][0]["hops"][0]["attestation"] = {"line": "0.36"}
             return code, report
 
         def other_path(code, report):
@@ -235,9 +232,19 @@ class UnusableRun(Base):
             report["stages"][0]["from"] = "0.37.1"
             return code, report
 
-        for edit in (other_hop, other_line, no_review, other_path):
+        for edit in (other_hop, other_line, other_path):
             self.planted(lg.SCAN, self.PAIR, edit)
         self.planted(lg.PLAN, self.PAIR, other_stage)
+
+    def test_a_control_that_consults_no_review_clears_nothing(self):
+        for control, line in CONTROLS.items():
+            for review in (None, {"line": "0.1"}):
+                def plant(route, project, pair, code, report, control=control, review=review):
+                    if (route, pair) == (lg.SCAN, control):
+                        report["paths"][0]["hops"][0]["attestation"] = review
+                    return code, report
+                index = [r["line"] for r in LINE_ROWS].index(line)
+                self.assertEqual(self.red(self.judged(plant)), ["attestation-%d" % index])
 
     def test_a_control_that_decides_nothing_clears_nothing(self):
         for control, line in CONTROLS.items():
@@ -289,6 +296,7 @@ class Binding(Base):
                    lambda a: a["releases"]["to"].pop(),
                    lambda a: a.update(ruleIds=["x"]),
                    lambda a: a.update(factFamily="another.family"),
+                   lambda a: a.update(installProfiles=[]),
                    lambda a: a.update(line="0.37"))
         for change in changes:
             packs = knowledge()
