@@ -1,0 +1,288 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package knowledgegate
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// gatedDataFiles are the embedded data files that decide a verdict and that no
+// automation writes: a change needs the owner.
+var gatedDataFiles = []string{
+	"cli/internal/chartidentity/data/chart-app-versions.json",
+	"cli/internal/cncfcheck/data/landscape-components.json",
+	"cli/internal/cncfcheck/data/landscape-projects.json",
+	"cli/internal/extract/helmvalues/targets.json",
+	"cli/internal/imageidentity/data/image-sources.json",
+	"cli/internal/scanrun/data/kubernetes-removed.json",
+}
+
+// ungatedEmbeds are the embedded files that are not gate paths, each with why.
+var ungatedEmbeds = map[string]string{
+	cncfRulesPath:  "judged rule by rule by the gate",
+	commRulesPath:  "judged rule by rule by the gate",
+	cncfAttestPath: "regenerated and compared by the gate",
+	commAttestPath: "regenerated and compared by the gate",
+	"cli/internal/chartidentity/data/chart-sources.json": "written by the evidence renewal; a removed row is counted",
+	"cli/internal/customresources/table.json":            "written by onboarding; a removed row is counted",
+	"cli/internal/extract/changelogentries/targets.json": "written by the changelog rows lane; a removed row is counted",
+}
+
+// Every file the module embeds is a gate path or is on the list above with a
+// reason, so a new data file cannot arrive outside the gate unnoticed.
+func TestEmbeddedDataIsGatedOrListed(t *testing.T) {
+	t.Parallel()
+	root, err := filepath.Abs(repoRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if root, err = filepath.EvalSymlinks(root); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("go", "list", "-f", "{{range .EmbedFiles}}{{$.Dir}}/{{.}}\n{{end}}", "./...")
+	cmd.Dir = filepath.Join(root, cliDir)
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("go list: %v", err)
+	}
+	l := DefaultLayout()
+	seen := map[string]bool{}
+	for _, line := range strings.Split(string(out), "\n") {
+		if line == "" {
+			continue
+		}
+		rel, err := filepath.Rel(root, line)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rel = filepath.ToSlash(rel)
+		seen[rel] = true
+		listed := ungatedEmbeds[rel] != ""
+		switch {
+		case l.gatePath(rel) && listed:
+			t.Errorf("%s is a gate path and also listed as ungated", rel)
+		case !l.gatePath(rel) && !listed:
+			t.Errorf("%s is embedded, not a gate path and not listed with a reason", rel)
+		}
+	}
+	for rel := range ungatedEmbeds {
+		if !seen[rel] {
+			t.Errorf("%s is listed but no package embeds it", rel)
+		}
+	}
+	for _, rel := range gatedDataFiles {
+		if !seen[rel] {
+			t.Errorf("%s is named as gated data but no package embeds it", rel)
+		}
+	}
+}
+
+// editedFixture is a change of one data file by a trailing newline: the bytes
+// differ and the content stays valid.
+func editedFixture(t *testing.T, file string) gatePathFixture {
+	t.Helper()
+	base, head := trees(t)
+	f := gatePathFixture{signFixture: pinFixture(t, base, head, "unused"), file: file}
+	raw, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(file)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.write(t, f.base, string(raw))
+	f.write(t, f.head, string(raw)+"\n")
+	return f
+}
+
+func gatePathCheckOK(t *testing.T, r *Report) bool {
+	t.Helper()
+	for _, c := range r.Checks {
+		if c.Name == checkGatePaths {
+			return c.OK
+		}
+	}
+	t.Fatal("no gate-paths check")
+	return false
+}
+
+func TestVerdictDataFilesNeedOwnerApproval(t *testing.T) {
+	t.Parallel()
+	for _, file := range gatedDataFiles {
+		t.Run(file, func(t *testing.T) {
+			f := editedFixture(t, file)
+			if gatePathCheckOK(t, f.run(t, "pr-42")) {
+				t.Fatal("admitted without an approval")
+			}
+			f.sign(t, "pr-42")
+			if !gatePathCheckOK(t, f.run(t, "pr-42")) {
+				t.Fatal("the owner approval is not accepted")
+			}
+		})
+	}
+}
+
+func TestVerdictDataFilesRefuseBotKey(t *testing.T) {
+	t.Parallel()
+	for _, file := range gatedDataFiles {
+		t.Run(file, func(t *testing.T) {
+			if botGatePathAllowed(file) {
+				t.Fatal("bot-signable")
+			}
+			f := editedFixture(t, file)
+			l := newBotLab(t)
+			l.base, l.head = f.base, f.head
+			l.pin()
+			subject, _, err := GatePathsApprovalSubject(l.layout, l.base, l.head, "pr-42")
+			if err != nil {
+				t.Fatal(err)
+			}
+			l.both(l.head, l.gate, ApprovalRecord{BaseDigest: ApprovalBaseAbsent, CandidateDigest: CandidateDigest(subject.Candidate), CandidateID: "pr-42", DecidedAt: rfc(gateNow.Add(-time.Hour)),
+				Decision: "approve", Identity: botG, Pack: GatePathsPack, RuleID: "pr-42", Scope: GatePathsScope, Subject: ApprovalSubjectGatePaths})
+			r := runGate(t, Options{Base: l.base, Head: l.head, CandidateID: "pr-42", BotBaseIsTip: true})
+			requireFail(t, r, "switched off")
+		})
+	}
+}
+
+const (
+	chartSourcesPath = "cli/internal/chartidentity/data/chart-sources.json"
+	targetsPath      = "cli/internal/extract/changelogentries/targets.json"
+
+	tableFixture = `{"projects":[
+{"slug":"a","catalog":"community","upstream":{"repository":"https://github.com/o/a","license":"x"},"factProject":"a","component":"pkg:a","groups":[{"name":"a.io","source":"s1"},{"name":"s.io","source":"s2","kinds":["K","L"]}]},
+{"slug":"b","catalog":"cncf","factProject":"b","component":"pkg:b","groups":[{"name":"b.io","source":"s3"}]}],
+"reserved":[{"name":"r.io","owner":"a","repository":"https://github.com/o/a","reason":"x"}]}`
+
+	chartFixture = `{"records":[
+{"repoURL":"https://c.example","chart":"a","component":"pkg:a","project":"a","evidence":{"state":"active","reviewedAt":"2026-01-01T00:00:00Z","validUntil":"2027-01-01T00:00:00Z","sources":["one"]}},
+{"repoURL":"https://c.example","chart":"b","component":"pkg:b","project":"b","evidence":{"state":"withdrawn","reviewedAt":"2026-01-01T00:00:00Z","validUntil":"2027-01-01T00:00:00Z","sources":["one"]}}]}`
+
+	targetsFixture = `{"rows":[
+{"component":"a","repo":"github.com/o/a","form":"changelog-file","path":"CHANGELOG.md","boundaryStyles":["x"]},
+{"component":"b","repo":"github.com/o/b","form":"post-tag"}]}`
+)
+
+// verdictDataCases are head edits of the three fixtures with the number of rows
+// each counts as loosened.
+var verdictDataCases = []struct {
+	name, file, base, old, new string
+	want                       int
+}{
+	{"table unchanged", defaultTablePath, tableFixture, "", "", 0},
+	{"table project removed", defaultTablePath, tableFixture, "},\n{\"slug\":\"b\",\"catalog\":\"cncf\",\"factProject\":\"b\",\"component\":\"pkg:b\",\"groups\":[{\"name\":\"b.io\",\"source\":\"s3\"}]}]", "}]", 1},
+	{"table group removed", defaultTablePath, tableFixture, `{"name":"a.io","source":"s1"},`, "", 1},
+	{"table kind removed", defaultTablePath, tableFixture, `["K","L"]`, `["K"]`, 1},
+	{"table whole group narrowed", defaultTablePath, tableFixture, `"source":"s1"}`, `"source":"s1","kinds":["K"]}`, 1},
+	{"table component re-pointed", defaultTablePath, tableFixture, `"component":"pkg:b"`, `"component":"pkg:z"`, 1},
+	{"table repository re-pointed", defaultTablePath, tableFixture, `"upstream":{"repository":"https://github.com/o/a"`, `"upstream":{"repository":"https://github.com/o/z"`, 1},
+	{"table reserved owner changed", defaultTablePath, tableFixture, `"owner":"a"`, `"owner":"b"`, 1},
+	{"table two rows", defaultTablePath, tableFixture, `"factProject"`, `"factProjectX"`, 2},
+	{"table kind added", defaultTablePath, tableFixture, `["K","L"]`, `["K","L","M"]`, 0},
+	{"table provenance changed", defaultTablePath, tableFixture, `"source":"s3"`, `"source":"s9"`, 0},
+	{"chart row removed", chartSourcesPath, chartFixture, `"chart":"a"`, `"chart":"c"`, 1},
+	{"chart re-pointed", chartSourcesPath, chartFixture, `"component":"pkg:a"`, `"component":"pkg:z"`, 1},
+	{"chart withdrawn", chartSourcesPath, chartFixture, `"state":"active"`, `"state":"withdrawn"`, 1},
+	{"chart expires earlier", chartSourcesPath, chartFixture, `"validUntil":"2027-01-01T00:00:00Z","sources":["one"]}},`, `"validUntil":"2026-02-01T00:00:00Z","sources":["one"]}},`, 1},
+	{"chart expiry unreadable", chartSourcesPath, chartFixture, `"validUntil":"2027-01-01T00:00:00Z","sources":["one"]}},`, `"validUntil":"never","sources":["one"]}},`, 1},
+	{"chart renewal", chartSourcesPath, chartFixture, `"reviewedAt":"2026-01-01T00:00:00Z","validUntil":"2027-01-01T00:00:00Z","sources":["one"]`, `"reviewedAt":"2026-06-01T00:00:00Z","validUntil":"2027-06-01T00:00:00Z","sources":["two"]`, 0},
+	{"targets row removed", targetsPath, targetsFixture, `"component":"b"`, `"component":"c"`, 1},
+	{"targets re-pointed", targetsPath, targetsFixture, `"path":"CHANGELOG.md"`, `"path":"NOTES.md"`, 1},
+	{"targets field dropped", targetsPath, targetsFixture, `,"boundaryStyles":["x"]`, "", 1},
+	{"targets row added", targetsPath, targetsFixture, `"form":"post-tag"}`, `"form":"post-tag"},{"component":"d","repo":"github.com/o/d","form":"post-tag"}`, 0},
+	{"targets respaced", targetsPath, targetsFixture, `["x"]`, `[ "x" ]`, 0},
+}
+
+func dataTrees(t *testing.T, file, base, head string) (Tree, Tree) {
+	t.Helper()
+	b, h := trees(t)
+	f := gatePathFixture{file: file}
+	f.write(t, b, base)
+	f.write(t, h, head)
+	return b, h
+}
+
+func TestVerdictDataRowsCountAsLoosening(t *testing.T) {
+	t.Parallel()
+	for _, c := range verdictDataCases {
+		t.Run(c.name, func(t *testing.T) {
+			head := c.base
+			if c.old != "" {
+				if !strings.Contains(c.base, c.old) {
+					t.Fatal("the edit does not apply")
+				}
+				head = strings.ReplaceAll(c.base, c.old, c.new)
+			}
+			b, h := dataTrees(t, c.file, c.base, head)
+			r, err := Limits(Options{Base: b, Head: h, Now: gateNow})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if r.Totals.Loosening != c.want || r.Limits.Loosening != c.want {
+				t.Fatalf("loosening %d, limit %d, want %d", r.Totals.Loosening, r.Limits.Loosening, c.want)
+			}
+		})
+	}
+}
+
+// What a counted row does: the cap, the daily cap and the kill switch refuse
+// it. Below them the gate passes without an approval.
+func TestVerdictDataLooseningLimits(t *testing.T) {
+	t.Parallel()
+	head := strings.ReplaceAll(targetsFixture, "github.com/o/", "github.com/z/")
+	limits := func(t *testing.T, mut func(Tree, *Options)) *Report {
+		b, h := dataTrees(t, targetsPath, targetsFixture, head)
+		o := Options{Base: b, Head: h, Now: gateNow}
+		if mut != nil {
+			mut(h, &o)
+		}
+		r, err := Limits(o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	if r := limits(t, nil); !r.Passed() || r.Totals.Loosening != 2 {
+		t.Fatalf("under the caps: pass %v, loosening %d", r.Passed(), r.Totals.Loosening)
+	}
+	requireFail(t, limits(t, func(_ Tree, o *Options) { o.MaxLoosening = 1 }), "limits")
+	day := DefaultMaxDailyLoosening - 1
+	requireFail(t, limits(t, func(_ Tree, o *Options) { o.DailyLoosening = &day }), "limits/daily")
+	requireFail(t, limits(t, func(h Tree, _ *Options) {
+		writeFile(t, filepath.Join(h.Root, filepath.FromSlash(DefaultLayout().PausePath)), []byte("x"))
+	}), "kill-switch")
+}
+
+// A changed data file the gate cannot read is refused, never counted as zero.
+func TestVerdictDataUnreadableRefused(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct{ file, base, head string }{
+		"not json":         {defaultTablePath, tableFixture, "nonsense"},
+		"repeated member":  {targetsPath, targetsFixture, `{"rows":[],"rows":[]}`},
+		"repeated row":     {chartSourcesPath, chartFixture, `{"records":[{"repoURL":"u","chart":"a"},{"repoURL":"u","chart":"a"}]}`},
+		"unreadable base":  {targetsPath, "nonsense", targetsFixture},
+		"row without name": {targetsPath, targetsFixture, `{"rows":[{"repo":"x"}]}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, h := dataTrees(t, c.file, c.base, c.head)
+			if _, err := Limits(Options{Base: b, Head: h, Now: gateNow}); err == nil {
+				t.Fatal("no error")
+			}
+		})
+	}
+	t.Run("file deleted", func(t *testing.T) {
+		b, h := dataTrees(t, chartSourcesPath, chartFixture, chartFixture)
+		if err := os.Remove(filepath.Join(h.Root, filepath.FromSlash(chartSourcesPath))); err != nil {
+			t.Fatal(err)
+		}
+		r, err := Limits(Options{Base: b, Head: h, Now: gateNow})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.Totals.Loosening != 2 {
+			t.Fatalf("loosening %d, want 2", r.Totals.Loosening)
+		}
+	})
+}
