@@ -1,0 +1,183 @@
+name: Onboarding sign
+
+# Signs one batch of new projects with the onboarding bot key. Two jobs, one
+# binary, each job builds it itself from the commit the run was started on:
+#
+#   admit  no environment and no secret. Reads the request and the proposed
+#          change as data, runs the admission and hands over one frame.
+#   sign   the environment onboarding-signer (main only), a clean runner.
+#          Checks the frame against its own answers from the repository and
+#          only then reads the key, from a pipe.
+#
+# Nothing of the proposed change is executed. Nothing is written to the
+# repository: the signed batch file is an artifact of the run. The pause
+# variables are read once, at the start of each job; the knowledge gate reads
+# them again before the merge.
+
+on:
+  workflow_dispatch:
+    inputs:
+      batch:
+        description: "Batch id (ob-YYYYMMDD-N)"
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: onboarding-signer
+  cancel-in-progress: false
+
+jobs:
+  admit:
+    name: Admit the batch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      BATCH: ${{ inputs.batch }}
+      KNOWLEDGE_BOT_SIGNER_PAUSED: ${{ vars.KNOWLEDGE_BOT_SIGNER_PAUSED }}
+      KNOWLEDGE_BOT_SIGNER_PAUSED_KINDS: ${{ vars.KNOWLEDGE_BOT_SIGNER_PAUSED_KINDS }}
+      WEB_APPROVAL_KEYS_DIGEST: ${{ vars.WEB_APPROVAL_KEYS_DIGEST }}
+    outputs:
+      digest: ${{ steps.frame.outputs.digest }}
+    steps:
+      # The time the variables were read: the admission refuses it when it is
+      # more than five minutes old.
+      - name: Check the batch id and note the time
+        run: |
+          set -euo pipefail
+          echo "ADMISSION_OBSERVED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "${GITHUB_ENV}"
+          if ! [[ "${BATCH}" =~ ^ob-[0-9]{8}-[1-9][0-9]{0,2}$ ]]; then
+            echo "The batch id must be ob-YYYYMMDD-N."
+            exit 1
+          fi
+
+      - name: Check out the commit of this run
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: cli/go.mod
+          cache: false
+
+      # The binary refuses to run unless it is stamped with this commit.
+      - name: Build the signer from this commit
+        working-directory: cli
+        env:
+          CGO_ENABLED: "0"
+        run: go build -buildvcs=true -trimpath -o "${RUNNER_TEMP}/prufyx-bot-signer" ./cmd/prufyx-bot-signer
+
+      - name: Fetch the change and the history of main as data
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          objects="${RUNNER_TEMP}/objects.git"
+          remote="https://github.com/${GITHUB_REPOSITORY}.git"
+          git init -q --bare "${objects}"
+          git -C "${objects}" fetch --no-tags --quiet "${remote}" "+${GITHUB_SHA}:refs/admission/base"
+          git -C "${objects}" fetch --no-tags --quiet "${remote}" "+refs/heads/factory/onboarding/${BATCH}:refs/admission/head"
+          since="$(date -u -d '4 days ago' +%Y-%m-%dT%H:%M:%SZ)"
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/commits?sha=${GITHUB_SHA}&since=${since}&per_page=100" \
+            --jq '.[] | {sha, parent: (.parents[0].sha // null), author: (.author.login // null)}' \
+            | jq -s '.' > "${RUNNER_TEMP}/admission-commits.json"
+
+      - name: Admit the batch
+        id: frame
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir "${RUNNER_TEMP}/frame"
+          digest="$("${RUNNER_TEMP}/prufyx-bot-signer" admit --batch "${BATCH}" --checkout "${GITHUB_WORKSPACE}" \
+            --objects "${RUNNER_TEMP}/objects.git" --daily-commits "${RUNNER_TEMP}/admission-commits.json" \
+            --observed-at "${ADMISSION_OBSERVED_AT}" --out "${RUNNER_TEMP}/frame/frame.json")"
+          if ! [[ "${digest}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "The admission gave no digest."
+            exit 1
+          fi
+          echo "digest=${digest}" >> "${GITHUB_OUTPUT}"
+
+      - name: Upload the frame
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: onboarding-frame
+          path: ${{ runner.temp }}/frame/frame.json
+          if-no-files-found: error
+          retention-days: 1
+
+  sign:
+    name: Sign the batch
+    needs: admit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # Holds the one secret and no variable; a variable there would hide the
+    # repository's of the same name.
+    environment: onboarding-signer
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      BATCH: ${{ inputs.batch }}
+      FRAME_DIGEST: ${{ needs.admit.outputs.digest }}
+      KNOWLEDGE_BOT_SIGNER_PAUSED: ${{ vars.KNOWLEDGE_BOT_SIGNER_PAUSED }}
+      KNOWLEDGE_BOT_SIGNER_PAUSED_KINDS: ${{ vars.KNOWLEDGE_BOT_SIGNER_PAUSED_KINDS }}
+      WEB_APPROVAL_KEYS_DIGEST: ${{ vars.WEB_APPROVAL_KEYS_DIGEST }}
+    steps:
+      - name: Check the batch id
+        run: |
+          set -euo pipefail
+          if ! [[ "${BATCH}" =~ ^ob-[0-9]{8}-[1-9][0-9]{0,2}$ ]]; then
+            echo "The batch id must be ob-YYYYMMDD-N."
+            exit 1
+          fi
+
+      - name: Check out the commit of this run
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: cli/go.mod
+          cache: false
+
+      - name: Build the signer from this commit
+        working-directory: cli
+        env:
+          CGO_ENABLED: "0"
+        run: go build -buildvcs=true -trimpath -o "${RUNNER_TEMP}/prufyx-bot-signer" ./cmd/prufyx-bot-signer
+
+      - name: Download the frame
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: onboarding-frame
+          path: ${{ runner.temp }}/frame
+
+      - name: Sign the batch
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ONBOARDING_BOT_KEY: ${{ secrets.ONBOARDING_BOT_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir "${RUNNER_TEMP}/batch"
+          printf '%s' "${ONBOARDING_BOT_KEY}" | env -u ONBOARDING_BOT_KEY "${RUNNER_TEMP}/prufyx-bot-signer" sign --batch "${BATCH}" \
+            --checkout "${GITHUB_WORKSPACE}" --frame-dir "${RUNNER_TEMP}/frame" --frame-digest "${FRAME_DIGEST}" \
+            --out "${RUNNER_TEMP}/batch/${BATCH}.json"
+
+      - name: Upload the signed batch
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: onboarding-batch
+          path: ${{ runner.temp }}/batch/
+          if-no-files-found: error
+          retention-days: 7
