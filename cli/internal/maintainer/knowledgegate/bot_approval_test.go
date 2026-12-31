@@ -272,7 +272,7 @@ func requireBotChecksPass(t *testing.T, r *Report) {
 	if c, ok := check(r, CheckBotApprovals); !ok || !c.OK {
 		t.Fatalf("bot approvals check %+v", c)
 	}
-	const records, refusal = "(no admitted change of this rule)", "a bot-tier approval may not admit a new change: only an owner approval decides it"
+	const records, refusal = "(no admitted change of this rule)", noBotRule
 	failed := failedChecks(r)
 	if len(failed) != 2 || !strings.HasPrefix(failed[0], "knowledge-records: 1 record files changed: ") ||
 		!strings.HasSuffix(failed[0], records) || !strings.Contains(failed[1], refusal) {
@@ -293,7 +293,7 @@ func TestBotApprovalRefusesReviewedRule(t *testing.T) {
 	f := newBotRuleRun(t)
 	f.both(f.head, f.bot, f.record(botA))
 	r := f.run(t, nil)
-	requireFail(t, r, "a bot-tier approval may not admit a new change: only an owner approval decides it")
+	requireFail(t, r, noBotRule)
 	if c := change(t, r, f.id); c.OK {
 		t.Fatalf("admitted: %+v", c)
 	}
@@ -852,14 +852,16 @@ func TestBotCapLedger(t *testing.T) {
 		l := newBotLab(t)
 		keys := l.ctxKeys(Options{BotBaseIsTip: true})
 		entry := []byte("entry")
-		ok := l.rec("cncf", "r-1", gateNow.Add(-72*time.Hour+time.Minute), botA)
-		ok.CandidateDigest = CandidateDigest(entry)
-		if err := VerifyApproval(l.bot.sign(t, ok), keys, "cncf", "r-1", nil, entry, gateNow); err != nil {
+		// A member record: a bot key signs no rule at any age.
+		verify := func(at time.Time) error {
+			r := l.rec("cncf", "r-1", at, botA)
+			r.CandidateDigest, r.Subject, r.Scope = CandidateDigest(entry), ApprovalSubjectServed, "r-1"
+			return VerifyRecordApproval(l.bot.sign(t, r), keys, "cncf", r.Subject, "r-1", r.Scope, nil, entry, gateNow)
+		}
+		if err := verify(gateNow.Add(-72*time.Hour + time.Minute)); err != nil {
 			t.Fatalf("2d23h: %v", err)
 		}
-		old := l.rec("cncf", "r-1", gateNow.Add(-72*time.Hour-time.Minute), botA)
-		old.CandidateDigest = CandidateDigest(entry)
-		if err := VerifyApproval(l.bot.sign(t, old), keys, "cncf", "r-1", nil, entry, gateNow); err == nil || !strings.Contains(err.Error(), "older than 3 days") {
+		if err := verify(gateNow.Add(-72*time.Hour - time.Minute)); err == nil || !strings.Contains(err.Error(), "older than 3 days") {
 			t.Fatalf("3d1m: %v", err)
 		}
 		// An owner approval keeps its 14 days.
@@ -1289,7 +1291,7 @@ func TestBotRuleKindRefusal(t *testing.T) {
 			rec.Identity = botA
 			f.both(f.head, f.bot, rec)
 			r := f.run(t, nil)
-			requireFail(t, r, "a bot-tier approval may not admit a reactivate change: only an owner approval decides it")
+			requireFail(t, r, noBotRule)
 			if c := change(t, r, id); c.OK {
 				t.Fatalf("admitted: %+v", c)
 			}
@@ -1321,7 +1323,7 @@ func TestBotRuleKindRefusal(t *testing.T) {
 			rec.Identity = botA
 			f.both(f.head, f.bot, rec)
 			r := f.run(t, nil)
-			requireFail(t, r, "a bot-tier approval may not admit a modify change: only an owner approval decides it")
+			requireFail(t, r, noBotRule)
 			if c := change(t, r, id); c.OK {
 				t.Fatalf("admitted: %+v", c)
 			}
