@@ -21,19 +21,19 @@ import (
 	"time"
 
 	"github.com/prufyx/prufyx/cli/internal/maintainer/knowledgepublish"
-	"github.com/secure-systems-lab/go-securesystemslib/cjson"
+	"github.com/prufyx/prufyx/cli/internal/maintainer/tufrole"
 	"github.com/secure-systems-lab/go-securesystemslib/encrypted"
 	"github.com/sigstore/sigstore/pkg/signature"
 	"github.com/theupdateframework/go-tuf/v2/metadata"
 )
 
 const (
-	EncryptedPEMType = "ENCRYPTED SIGSTORE PRIVATE KEY"
-	MaxPassphrase    = 1024
-	MinPassphrase    = 16
-	MaxKeyBytes      = 64 << 10
-	maxRootBytes     = 128 << 10
-	maxRoleBytes     = 512 << 10
+	EncryptedPEMType = tufrole.EncryptedPEMType
+	MaxPassphrase    = tufrole.MaxPassphrase
+	MinPassphrase    = tufrole.MinPassphrase
+	MaxKeyBytes      = tufrole.MaxKeyBytes
+	maxRootBytes     = tufrole.MaxRootBytes
+	maxRoleBytes     = tufrole.MaxRoleBytes
 )
 
 var ErrRejected = errors.New("knowledge signer input rejected")
@@ -158,11 +158,7 @@ func SignRole(options SignOptions) ([]byte, error) {
 		return nil, ErrRejected
 	}
 	defer wipe(private)
-	key, err := metadata.KeyFromPublicKey(private.Public())
-	if err != nil {
-		return nil, ErrRejected
-	}
-	keyID, err := key.ID()
+	keyID, err := tufrole.KeyID(private)
 	if err != nil {
 		return nil, ErrRejected
 	}
@@ -228,62 +224,19 @@ func DecryptPrivateKey(raw, passphrase []byte) (ed25519.PrivateKey, error) {
 }
 
 func decryptPrivateKey(raw, passphrase []byte) (ed25519.PrivateKey, error) {
-	block, rest := pem.Decode(raw)
-	if block == nil || len(rest) != 0 || block.Type != EncryptedPEMType || len(block.Headers) != 0 || !bytes.Equal(raw, pem.EncodeToMemory(block)) {
-		return nil, ErrRejected
-	}
-	plaintext, err := encrypted.Decrypt(block.Bytes, passphrase)
+	private, err := tufrole.DecryptPrivateKey(raw, passphrase)
 	if err != nil {
 		return nil, ErrRejected
 	}
-	defer wipe(plaintext)
-	parsed, err := x509.ParsePKCS8PrivateKey(plaintext)
-	if err != nil {
-		return nil, ErrRejected
-	}
-	private, ok := parsed.(ed25519.PrivateKey)
-	if !ok || len(private) != ed25519.PrivateKeySize {
-		return nil, ErrRejected
-	}
-	defer wipe(private)
-	return append(ed25519.PrivateKey(nil), private...), nil
+	return private, nil
 }
 
 func rolePayload(role string, raw []byte) ([]byte, error) {
-	switch role {
-	case metadata.TARGETS:
-		parsed, err := metadata.Targets().FromBytes(raw)
-		if err != nil || parsed == nil || len(parsed.Signatures) != 0 {
-			return nil, ErrRejected
-		}
-		canonical, err := parsed.ToBytes(false)
-		if err != nil || !bytes.Equal(canonical, raw) || parsed.Signed.Type != metadata.TARGETS {
-			return nil, ErrRejected
-		}
-		return cjson.EncodeCanonical(parsed.Signed)
-	case metadata.SNAPSHOT:
-		parsed, err := metadata.Snapshot().FromBytes(raw)
-		if err != nil || parsed == nil || len(parsed.Signatures) != 0 {
-			return nil, ErrRejected
-		}
-		canonical, err := parsed.ToBytes(false)
-		if err != nil || !bytes.Equal(canonical, raw) || parsed.Signed.Type != metadata.SNAPSHOT {
-			return nil, ErrRejected
-		}
-		return cjson.EncodeCanonical(parsed.Signed)
-	case metadata.TIMESTAMP:
-		parsed, err := metadata.Timestamp().FromBytes(raw)
-		if err != nil || parsed == nil || len(parsed.Signatures) != 0 {
-			return nil, ErrRejected
-		}
-		canonical, err := parsed.ToBytes(false)
-		if err != nil || !bytes.Equal(canonical, raw) || parsed.Signed.Type != metadata.TIMESTAMP {
-			return nil, ErrRejected
-		}
-		return cjson.EncodeCanonical(parsed.Signed)
-	default:
+	payload, err := tufrole.Payload(role, raw)
+	if err != nil {
 		return nil, ErrRejected
 	}
+	return payload, nil
 }
 
 // ValidateRoot checks bounded canonical self-signed root bytes and their declared digest.
@@ -472,9 +425,7 @@ func parseFutureUTC(value string) (time.Time, error) {
 	}
 	return parsed, nil
 }
-func validPassphrase(value []byte) bool {
-	return len(value) >= MinPassphrase && len(value) <= MaxPassphrase
-}
+func validPassphrase(value []byte) bool { return tufrole.ValidPassphrase(value) }
 func validRole(value string) bool {
 	return value == metadata.TARGETS || value == metadata.SNAPSHOT || value == metadata.TIMESTAMP
 }
@@ -485,8 +436,4 @@ func digest(raw []byte) string {
 	sum := sha256.Sum256(raw)
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
-func wipe(value []byte) {
-	for i := range value {
-		value[i] = 0
-	}
-}
+func wipe(value []byte) { tufrole.Wipe(value) }

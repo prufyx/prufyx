@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"sort"
 
+	"github.com/prufyx/prufyx/cli/internal/maintainer/tufrole"
 	"github.com/secure-systems-lab/go-securesystemslib/cjson"
 	"github.com/theupdateframework/go-tuf/v2/metadata"
 	"github.com/theupdateframework/go-tuf/v2/metadata/trustedmetadata"
@@ -227,37 +228,7 @@ func validateRootContributions(trusted, successor *metadata.Metadata[metadata.Ro
 }
 
 func rootPolicy(root *metadata.Metadata[metadata.RootType], signed bool) error {
-	if root == nil || root.Signed.Type != metadata.ROOT || root.Signed.Version < 1 || !validVersion(root.Signed.Version) || root.Signed.Expires.IsZero() || !root.Signed.ConsistentSnapshot || len(root.UnrecognizedFields) != 0 || len(root.Signed.UnrecognizedFields) != 0 || len(root.Signed.Roles) != 4 || !bytes.HasPrefix([]byte(root.Signed.SpecVersion), []byte("1.0.")) {
-		return ErrRejected
-	}
-	for _, name := range []string{metadata.ROOT, metadata.TARGETS, metadata.SNAPSHOT, metadata.TIMESTAMP} {
-		role := root.Signed.Roles[name]
-		if role == nil || role.Threshold < 1 || role.Threshold > len(role.KeyIDs) || len(role.KeyIDs) > 32 || len(role.UnrecognizedFields) != 0 {
-			return ErrRejected
-		}
-		ids := map[string]bool{}
-		for _, id := range role.KeyIDs {
-			key := root.Signed.Keys[id]
-			if ids[id] || !keyIDRE.MatchString(id) || key == nil || key.Type != metadata.KeyTypeEd25519 || key.Scheme != metadata.KeySchemeEd25519 || len(key.UnrecognizedFields) != 0 || len(key.Value.UnrecognizedFields) != 0 {
-				return ErrRejected
-			}
-			got, e := key.ID()
-			if e != nil || got != id {
-				return ErrRejected
-			}
-			ids[id] = true
-		}
-	}
-	for id, key := range root.Signed.Keys {
-		if key == nil || !keyIDRE.MatchString(id) || key.Type != metadata.KeyTypeEd25519 || key.Scheme != metadata.KeySchemeEd25519 || len(key.UnrecognizedFields) != 0 || len(key.Value.UnrecognizedFields) != 0 {
-			return ErrRejected
-		}
-		computed, err := key.ID()
-		if err != nil || computed != id {
-			return ErrRejected
-		}
-	}
-	if signed && root.VerifyDelegate(metadata.ROOT, root) != nil {
+	if tufrole.RootPolicy(root, signed) != nil {
 		return ErrRejected
 	}
 	return nil

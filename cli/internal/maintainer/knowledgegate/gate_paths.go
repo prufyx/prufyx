@@ -67,6 +67,10 @@ func defaultGatePaths() []string {
 		"cli/internal/maintainer/botsigner/",
 		"cli/cmd/prufyx-bot-signer/",
 		"tools/bot-signer/",
+		// The feed signer, the code that meets the signing keys, and the
+		// package it signs with: tests included.
+		"cli/cmd/prufyx-signer/",
+		"cli/internal/maintainer/tufrole/",
 		// The renderers behind the blocks and counts the gates compare.
 		// Their tests, testdata/ and data/ are left out on purpose: a data
 		// change is judged by the gate itself. A new code file there must be

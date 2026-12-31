@@ -20,6 +20,7 @@ import (
 
 	"github.com/prufyx/prufyx/cli/internal/cncfcheck"
 	"github.com/prufyx/prufyx/cli/internal/knowledge"
+	"github.com/prufyx/prufyx/cli/internal/maintainer/tufrole"
 	"github.com/secure-systems-lab/go-securesystemslib/cjson"
 	"github.com/theupdateframework/go-tuf/v2/metadata"
 )
@@ -28,8 +29,8 @@ const (
 	SignatureEnvelopeSchema = "prufyx.io/external-tuf-signatures/v1"
 	SigningRequestSchema    = "prufyx.io/tuf-signing-request/v1"
 	FinalReceiptSchema      = "prufyx.io/knowledge-publisher-finalization/v1"
-	MaxRootBytes            = 128 << 10
-	MaxRoleBytes            = 512 << 10
+	MaxRootBytes            = tufrole.MaxRootBytes
+	MaxRoleBytes            = tufrole.MaxRoleBytes
 	MaxTargetBytes          = 1 << 20
 	MaxEnvelopeBytes        = 128 << 10
 )
@@ -155,14 +156,13 @@ func PrepareTargets(opts TargetsOptions) (Preparation, error) {
 	if err != nil || !validVersion(opts.Version) {
 		return Preparation{}, ErrRejected
 	}
-	role := metadata.Targets(expires)
-	role.Signed.Version = opts.Version
+	files := make([]tufrole.File, 0, len(set.files))
 	for _, file := range set.files {
-		targetInfo, err := metadata.TargetFile().FromBytes(file.Path, file.Raw, "sha256")
-		if err != nil {
-			return Preparation{}, fmt.Errorf("target identity: %w", ErrRejected)
-		}
-		role.Signed.Targets[file.Path] = targetInfo
+		files = append(files, tufrole.File(file))
+	}
+	role, err := tufrole.NewTargets(expires, opts.Version, files)
+	if err != nil {
+		return Preparation{}, fmt.Errorf("target identity: %w", ErrRejected)
 	}
 	return prepare(metadata.TARGETS, root, rootDigest, role, set.digest, "")
 }
@@ -185,9 +185,7 @@ func PrepareSnapshot(opts SnapshotOptions) (Preparation, error) {
 	if err != nil || !validVersion(opts.Version) {
 		return Preparation{}, ErrRejected
 	}
-	role := metadata.Snapshot(expires)
-	role.Signed.Version = opts.Version
-	role.Signed.Meta["targets.json"] = metaIdentity(targets.Signed.Version, opts.Targets)
+	role := tufrole.NewSnapshot(expires, opts.Version, opts.Targets, targets.Signed.Version)
 	return prepare(metadata.SNAPSHOT, root, rootDigest, role, set.digest, digest(opts.Targets))
 }
 
@@ -209,9 +207,7 @@ func PrepareTimestamp(opts TimestampOptions) (Preparation, error) {
 	if err != nil || !validVersion(opts.Version) {
 		return Preparation{}, ErrRejected
 	}
-	role := metadata.Timestamp(expires)
-	role.Signed.Version = opts.Version
-	role.Signed.Meta["snapshot.json"] = metaIdentity(snapshot.Signed.Version, opts.Snapshot)
+	role := tufrole.NewTimestamp(expires, opts.Version, opts.Snapshot, snapshot.Signed.Version)
 	return prepare(metadata.TIMESTAMP, root, rootDigest, role, set.digest, digest(opts.Snapshot))
 }
 
@@ -253,9 +249,7 @@ func PrepareTimestampRefresh(opts TimestampRefreshOptions) (Preparation, error) 
 	if err != nil || !validVersion(opts.Version) || !validVersion(opts.PreviousVersion) || opts.Version <= opts.PreviousVersion {
 		return Preparation{}, ErrRejected
 	}
-	role := metadata.Timestamp(expires)
-	role.Signed.Version = opts.Version
-	role.Signed.Meta["snapshot.json"] = metaIdentity(snapshot.Signed.Version, opts.Snapshot)
+	role := tufrole.NewTimestamp(expires, opts.Version, opts.Snapshot, snapshot.Signed.Version)
 	return prepare(metadata.TIMESTAMP, root, rootDigest, role, opts.TargetDigest, digest(opts.Snapshot))
 }
 
@@ -343,16 +337,10 @@ func prepare[T metadata.Roles](roleName string, root *metadata.Metadata[metadata
 }
 
 func admitRoot(raw []byte, expected string) (*metadata.Metadata[metadata.RootType], string, error) {
-	if len(raw) == 0 || len(raw) > MaxRootBytes || !digestRE.MatchString(expected) || digest(raw) != expected {
-		return nil, "", fmt.Errorf("root identity: %w", ErrRejected)
-	}
-	root, err := metadata.Root().FromBytes(raw)
-	if err != nil || !validVersion(root.Signed.Version) || rootPolicy(root, true) != nil {
-		return nil, "", fmt.Errorf("root policy: %w", ErrRejected)
-	}
-	canonical, err := root.ToBytes(false)
-	if err != nil || !bytes.Equal(raw, canonical) {
-		return nil, "", fmt.Errorf("root canonical: %w", ErrRejected)
+	root, err := tufrole.AdmitRoot(raw, expected)
+	if err != nil {
+		// The text of err is the reason: root identity, policy or canonical.
+		return nil, "", fmt.Errorf("%v: %w", err, ErrRejected)
 	}
 	return root, expected, nil
 }
@@ -469,24 +457,12 @@ func validateTargets(role *metadata.Metadata[metadata.TargetsType], set targetSe
 // validateTargetsShape accepts the per-project role (the index plus project
 // targets). It checks the role only; the bytes are bound by validateTargets.
 func validateTargetsShape(role *metadata.Metadata[metadata.TargetsType]) error {
-	if role == nil || role.Signed.Type != metadata.TARGETS || !validVersion(role.Signed.Version) || role.Signed.Expires.IsZero() || !strings.HasPrefix(role.Signed.SpecVersion, "1.0.") || role.Signed.Delegations != nil || len(role.Signed.UnrecognizedFields) != 0 || len(role.UnrecognizedFields) != 0 {
+	rules := tufrole.TargetsRules{IndexPath: cncfcheck.ExternalIndexTargetPath, MaxProjects: cncfcheck.MaxExternalIndexProjects, MaxTargetBytes: MaxTargetBytes, ProjectPath: func(name string) bool {
+		_, ok := cncfcheck.ProjectFromTargetPath(name)
+		return ok
+	}}
+	if tufrole.TargetsShape(role, rules) != nil {
 		return ErrRejected
-	}
-	all := role.Signed.Targets
-	switch {
-	case len(all) >= 2 && len(all) <= cncfcheck.MaxExternalIndexProjects+1 && all[cncfcheck.ExternalIndexTargetPath] != nil:
-		for name := range all {
-			if _, ok := cncfcheck.ProjectFromTargetPath(name); !ok && name != cncfcheck.ExternalIndexTargetPath {
-				return ErrRejected
-			}
-		}
-	default:
-		return ErrRejected
-	}
-	for _, info := range all {
-		if info == nil || info.Length < 1 || info.Length > MaxTargetBytes || info.Custom != nil || len(info.UnrecognizedFields) != 0 || len(info.Hashes) != 1 || len(info.Hashes["sha256"]) != sha256.Size {
-			return ErrRejected
-		}
 	}
 	return nil
 }
@@ -499,7 +475,7 @@ func validateSnapshot(role *metadata.Metadata[metadata.SnapshotType], targetsRaw
 }
 
 func validateSnapshotShape(role *metadata.Metadata[metadata.SnapshotType]) error {
-	if role == nil || role.Signed.Type != metadata.SNAPSHOT || !validVersion(role.Signed.Version) || role.Signed.Expires.IsZero() || !strings.HasPrefix(role.Signed.SpecVersion, "1.0.") || len(role.Signed.Meta) != 1 || len(role.Signed.UnrecognizedFields) != 0 || len(role.UnrecognizedFields) != 0 || validateMetaShape(role.Signed.Meta["targets.json"]) != nil {
+	if tufrole.SnapshotShape(role) != nil {
 		return ErrRejected
 	}
 	return nil
@@ -513,21 +489,14 @@ func validateTimestamp(role *metadata.Metadata[metadata.TimestampType], snapshot
 }
 
 func validateTimestampShape(role *metadata.Metadata[metadata.TimestampType]) error {
-	if role == nil || role.Signed.Type != metadata.TIMESTAMP || !validVersion(role.Signed.Version) || role.Signed.Expires.IsZero() || !strings.HasPrefix(role.Signed.SpecVersion, "1.0.") || len(role.Signed.Meta) != 1 || len(role.Signed.UnrecognizedFields) != 0 || len(role.UnrecognizedFields) != 0 || validateMetaShape(role.Signed.Meta["snapshot.json"]) != nil {
-		return ErrRejected
-	}
-	return nil
-}
-
-func validateMetaShape(info *metadata.MetaFiles) error {
-	if info == nil || !validVersion(info.Version) || info.Length < 1 || info.Length > MaxRoleBytes || len(info.Hashes) != 1 || len(info.Hashes["sha256"]) != sha256.Size || len(info.UnrecognizedFields) != 0 {
+	if tufrole.TimestampShape(role) != nil {
 		return ErrRejected
 	}
 	return nil
 }
 
 func validateMeta(info *metadata.MetaFiles, raw []byte, version int64) error {
-	if validateMetaShape(info) != nil || info.Version != version || info.Length != int64(len(raw)) || !bytes.Equal(info.Hashes["sha256"], sha256Bytes(raw)) {
+	if tufrole.MetaMatches(info, raw, version) != nil {
 		return ErrRejected
 	}
 	return nil
@@ -620,19 +589,15 @@ func tufSignatures(envelope SignatureEnvelope) []metadata.Signature {
 	return result
 }
 
-func metaIdentity(version int64, raw []byte) *metadata.MetaFiles {
-	return &metadata.MetaFiles{Version: version, Length: int64(len(raw)), Hashes: metadata.Hashes{"sha256": metadata.HexBytes(sha256Bytes(raw))}}
-}
-
 func parseExpiry(value string) (time.Time, error) {
-	parsed, err := time.Parse(time.RFC3339, value)
-	if err != nil || parsed.Location() != time.UTC || parsed.Format(time.RFC3339) != value || !strings.HasSuffix(value, "Z") {
+	parsed, err := tufrole.ParseUTC(value)
+	if err != nil {
 		return time.Time{}, ErrRejected
 	}
 	return parsed, nil
 }
 
-func validVersion(version int64) bool { return version > 0 && version <= int64(^uint32(0)>>1) }
+func validVersion(version int64) bool { return tufrole.ValidVersion(version) }
 
 func roleVersion[T metadata.Roles](role *metadata.Metadata[T]) int64 {
 	switch value := any(role).(type) {

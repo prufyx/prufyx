@@ -89,6 +89,7 @@ var gateBuildDirs = []string{
 	"cli/internal/maintainer/targetdraft",
 	"cli/internal/maintainer/targetguard",
 	"cli/internal/maintainer/treefs",
+	"cli/internal/maintainer/tufrole",
 	"cli/internal/noreplace",
 	"cli/internal/observation",
 	"cli/internal/pathset",
