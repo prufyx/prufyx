@@ -45,6 +45,22 @@ func (b verdictRow) lostIn(h verdictRow) bool {
 	return errB != nil || errH != nil || hu.Before(bu)
 }
 
+// rowsLost reports whether the head rows of one name drop something a base row
+// of that name asserts.
+func rowsLost(base, head []verdictRow) bool {
+	if len(head) == 0 {
+		return true
+	}
+	for _, b := range base {
+		for _, h := range head {
+			if b.lostIn(h) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 var verdictDataFiles = []struct {
 	path string
 	rows func(raw []byte, add func(key string, row verdictRow) error) error
@@ -71,8 +87,11 @@ func verdictDataLoosening(base, head Tree) ([]string, error) {
 		if b == nil || bytes.Equal(b, h) {
 			continue
 		}
-		load := func(raw []byte) (map[string]verdictRow, error) {
-			out := map[string]verdictRow{}
+		// A name may repeat: the table and pack checks say what is wrong
+		// with that. Here every head row of the name must keep every base
+		// row of it, so a weaker copy counts.
+		load := func(raw []byte) (map[string][]verdictRow, error) {
+			out := map[string][]verdictRow{}
 			if raw == nil {
 				return out, nil
 			}
@@ -80,10 +99,10 @@ func verdictDataLoosening(base, head Tree) ([]string, error) {
 				return nil, fmt.Errorf("%s: %w", f.path, err)
 			}
 			err := f.rows(raw, func(key string, row verdictRow) error {
-				if _, dup := out[key]; dup || key == "" {
-					return errors.New("a row has no name or repeats one")
+				if key == "" {
+					return errors.New("a row has no name")
 				}
-				out[key] = row
+				out[key] = append(out[key], row)
 				return nil
 			})
 			if err != nil {
@@ -99,8 +118,8 @@ func verdictDataLoosening(base, head Tree) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		for key, row := range baseRows {
-			if other, ok := headRows[key]; !ok || row.lostIn(other) {
+		for key, rows := range baseRows {
+			if rowsLost(rows, headRows[key]) {
 				lost = append(lost, f.path+" "+key)
 			}
 		}
