@@ -169,6 +169,10 @@ class Withdrawn(unittest.TestCase):
             self.assertEqual(rule["subject"], {k: record[k] for k in ("component", "from", "to")})
             self.assertEqual(rule["setCondition"]["members"], list(record["members"]))
             self.assertEqual(rule["setCondition"]["factId"], record["factId"])
+            if "range" in record:
+                self.assertEqual({k: v for k, v in rule["range"].items() if k != "bounds"}, record["range"])
+            else:
+                self.assertNotIn("range", rule)
 
 
 if __name__ == "__main__":
