@@ -479,6 +479,10 @@ func admitRecord(c *Change, stmt statementResult, loadKeys func() (*ApprovalKeys
 		reasons = append(reasons, "the record changes more than its evidence.reviewedAt and evidence.validUntil")
 	case stmt.Role != evidencereattest.RoleAutomation:
 		reasons = append(reasons, "records are renewed only by an automated statement")
+	case c.Section == sectionAttestations:
+		// A statement is signed by the automation role; it says the cited
+		// files are unchanged, not that the line was read again.
+		reasons = append(reasons, "a reviewed line attestation is renewed only with an owner approval")
 	default:
 		until, _ := renewedValidUntil(stmt.Statement, c.RuleID)
 		if h.ReviewedAt != stmt.Statement.AttestedAt || h.ValidUntil != until {

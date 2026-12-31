@@ -15,6 +15,7 @@ import (
 const (
 	noBotAttestation = "no approval-bot key signs kind lineAttestation"
 	noBotGatePaths   = "no approval-bot key signs kind gatePaths"
+	noBotRule        = "no approval-bot key signs kind rule: a reviewed rule is the owner's"
 )
 
 // An attestation the owner signed leaves the pack without a signature, and the
