@@ -35,6 +35,8 @@ RULE_ROUTES = (BATCH, CHECK_PROJECT)
 LINE_ROUTES = (BATCH, CHECK_PROJECT, SCAN, PLAN)
 STATUS = "NOT_PASS_SHOWN_BY_RUNS"
 TIMEOUT = 60
+# Every pass word the program can put in an answer (cli/**): verdicts, statuses, jump status and reason codes.
+PASS_WORDS = sf.PASS_VERDICTS | {"SCOPED_CLAIMS_PASS", "STEPWISE_PASS", "STRUCTURED_JSON_CORE_ENVELOPE_SUBSET_PASS"}
 
 # The resource handed to scan and plan, per project; only projects with line review rows need one.
 RESOURCES = {"mariadb-operator": "apiVersion: k8s.mariadb.com/v1alpha1\nkind: MariaDB\nmetadata:\n  name: qa\n"
@@ -157,7 +159,7 @@ def answer(code, stdout):
     sf.need(code == sf.UNKNOWN_EXIT, "exit %s, not %d" % (code, sf.UNKNOWN_EXIT))
     report = json.loads(stdout, object_pairs_hook=sf.unique)
     sf.need(isinstance(report, dict), "the report is not an object")
-    sf.need(not any(isinstance(v, str) and v in sf.PASS_VERDICTS for v in sf.walk_json(report)), "the answer says PASS")
+    sf.need(not any(isinstance(v, str) and v in PASS_WORDS for v in sf.walk_json(report)), "the answer says PASS")
     return report
 
 
