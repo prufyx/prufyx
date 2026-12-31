@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/prufyx/prufyx/cli/internal/strictjson"
 )
@@ -20,6 +21,11 @@ const (
 	// automatic merging) rather than partial.
 	MaxDailyCommits     = 300
 	maxDailyCommitsFile = 4 << 20
+	// maxAdmissionCommits bounds the observations of a v2 admission. They
+	// cover the longest validity of a batch plus the day counted before it
+	// was signed, so the bound is that of one day for each of those days.
+	// The day window picked out of them keeps MaxDailyCommits.
+	maxAdmissionCommits = (int(MaxOnboardingValidity/(24*time.Hour)) + 1) * MaxDailyCommits
 )
 
 // DailyCommit is one commit of the main branch's last day: the commit, its
@@ -33,6 +39,10 @@ type DailyCommit struct {
 // ParseDailyCommits parses the commit list the workflow reduces from the
 // GitHub API.
 func ParseDailyCommits(raw []byte) ([]DailyCommit, error) {
+	return parseCommits(raw, MaxDailyCommits)
+}
+
+func parseCommits(raw []byte, most int) ([]DailyCommit, error) {
 	if len(raw) > maxDailyCommitsFile {
 		return nil, errors.New("commit list too large")
 	}
@@ -43,8 +53,8 @@ func ParseDailyCommits(raw []byte) ([]DailyCommit, error) {
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return nil, fmt.Errorf("commit list: %w", err)
 	}
-	if len(out) > MaxDailyCommits {
-		return nil, fmt.Errorf("commit list holds more than %d commits", MaxDailyCommits)
+	if len(out) > most {
+		return nil, fmt.Errorf("commit list holds more than %d commits", most)
 	}
 	for _, c := range out {
 		if !shaRE.MatchString(c.SHA) {
