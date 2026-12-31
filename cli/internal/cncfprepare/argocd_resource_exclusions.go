@@ -63,7 +63,7 @@ func PrepareArgoCDResourceExclusions(raw []byte, from, to string, complete, prec
 
 func argoCDResourceExclusionsSelection(raw []byte) (string, Reason) {
 	root, ok := argoCDSingleSafeYAML(raw)
-	if !ok || root.Kind != yaml.MappingNode {
+	if !ok || yamlHidesCharacters(raw) || root.Kind != yaml.MappingNode {
 		return "unsupported", ReasonArgoCDResourceExclusionsUnsupported
 	}
 	api, state := argoCDExactField(root, "apiVersion")
