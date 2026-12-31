@@ -424,7 +424,7 @@ func TestRepinOfTheEightKeepsTheShippedPinTestsGreen(t *testing.T) {
 			t.Fatalf("at most %v remains until the deadline of this test: the child run would have no limit", repinChildMargin)
 		}
 	}
-	groups := []string{"TestPinAuthorityShippedEntriesWithFullListings", "TestBotRows.*", "TestBotMayAppendAuthorityRows", "TestOwnerApprovalPassLineStaysTheOwners"}
+	groups := []string{"TestPinAuthorityShippedEntriesWithFullListings", "TestBotRows.*", "TestRegistryRowsOwnerSignedAppend", "TestOwnerApprovalPassLineStaysTheOwners"}
 	cmd := exec.Command(os.Args[0], "-test.run", "^("+strings.Join(groups, "|")+")$", "-test.v", "-test.timeout="+limit.String())
 	cmd.Env = append(os.Environ(), repinSimRootEnv+"="+repinSimulatedRoot(t))
 	out, err := cmd.CombinedOutput()
@@ -437,7 +437,7 @@ func TestRepinOfTheEightKeepsTheShippedPinTestsGreen(t *testing.T) {
 		}
 		t.Fatalf("with the eight bound in the shipped pin:\n%s\n\nthe end of the output of the child run, unfiltered (at most %d lines):\n%s", strings.Join(fails[:min(len(fails), 12)], "\n"), repinChildTailLines, repinChildTail(out))
 	}
-	for _, want := range []string{"--- PASS: TestPinAuthorityShippedEntriesWithFullListings", "--- PASS: TestBotRowsCapIsNamed", "--- PASS: TestBotMayAppendAuthorityRows", "--- PASS: TestBotRowsScopeAcceptsAnUnboundEntryTheLandscapeDoesNotResolve"} {
+	for _, want := range []string{"--- PASS: TestPinAuthorityShippedEntriesWithFullListings", "--- PASS: TestBotRowsRefusesEveryOtherChange", "--- PASS: TestRegistryRowsOwnerSignedAppend", "--- PASS: TestOwnerApprovalPassLineStaysTheOwners"} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("the child run did not pass %q", want)
 		}
