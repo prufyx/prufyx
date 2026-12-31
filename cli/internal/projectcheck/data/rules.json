@@ -1325,8 +1325,8 @@
         },
         "evidence": {
           "state": "active",
-          "reviewedAt": "2026-11-18T09:58:00Z",
-          "validUntil": "2027-02-03T09:00:00Z",
+          "reviewedAt": "2026-12-31T21:10:00Z",
+          "validUntil": "2027-03-30T11:00:00Z",
           "sources": [
             {
               "id": "fluent-bit-v5-1-classic-config-key-value-parser",
