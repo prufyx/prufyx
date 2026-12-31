@@ -371,9 +371,15 @@ func TestBotKindOutsideKinds(t *testing.T) {
 			if err := keys.checkBotSigner(key, rec); err == nil || !strings.Contains(err.Error(), "does not sign kind") {
 				t.Fatalf("kind outside kinds: %v", err)
 			}
-			// Control: the same key with the kind added signs it.
+			// Control: the same key with the kind added signs it, unless the
+			// kind is one no bot key signs though a key file may list it.
 			key.Kinds = []string{kind}
-			if err := keys.checkBotSigner(key, rec); err != nil {
+			err := keys.checkBotSigner(key, rec)
+			if kind == BotKindRepinBaseline {
+				if err == nil || !strings.Contains(err.Error(), "no approval-bot key signs kind repinBaseline") {
+					t.Fatalf("listed repinBaseline: %v", err)
+				}
+			} else if err != nil {
 				t.Fatalf("control: %v", err)
 			}
 			// An unknown subject has no kind and is refused.
@@ -389,10 +395,9 @@ func TestBotKindOutsideKinds(t *testing.T) {
 		f.both(f.head, f.bot, f.record(botA))
 		requireFail(t, f.run(t, nil), "does not sign kind rule")
 	})
-	// A pinned key that names pathPolicy, batch or repinBaseline does not
-	// parse, so the whole key file is refused and no bot approval is admitted
-	// with it.
-	for _, kind := range []string{BotKindPathPolicy, BotKindBatch, BotKindRepinBaseline} {
+	// A pinned key that names pathPolicy or batch does not parse, so the whole
+	// key file is refused and no bot approval is admitted with it.
+	for _, kind := range []string{BotKindPathPolicy, BotKindBatch} {
 		t.Run("a pinned key naming "+kind+" is refused by the gate", func(t *testing.T) {
 			f := newBotRuleRun(t)
 			f.keys.Keys[1].Kinds = []string{BotKindRule, kind}
@@ -638,9 +643,6 @@ func TestKeyFileKindsRules(t *testing.T) {
 		// A key that names a kind no code can admit yet must not parse at all.
 		"approval-bot naming pathPolicy": func(k []map[string]any) { k[1]["kinds"] = []string{"pathPolicy"} },
 		"approval-bot naming batch":      func(k []map[string]any) { k[1]["kinds"] = []string{"batch"} },
-		"approval-bot naming repinBaseline": func(k []map[string]any) {
-			k[1]["kinds"] = []string{"rule", "repinBaseline"}
-		},
 		"approval-bot naming both and others": func(k []map[string]any) {
 			k[1]["kinds"] = []string{"rule", "lineAttestation", "member", "repinBaseline", "pathPolicy", "batch"}
 		},
@@ -680,7 +682,6 @@ func TestKeyFileKindsRules(t *testing.T) {
 		"unknown tier":                          unknownTier,
 		"approval-bot naming pathPolicy":        needsReviewBot,
 		"approval-bot naming batch":             needsReviewBot,
-		"approval-bot naming repinBaseline":     needsReviewBot,
 		"approval-bot naming both and others":   needsReviewBot,
 		"gatePaths key naming pathPolicy":       needsReviewBot,
 	}
@@ -1348,7 +1349,8 @@ func TestBotLineAttestationRewrite(t *testing.T) {
 }
 
 // The owner's choice of a baseline tag is the owner's alone: no approval-bot
-// key signs a repinBaseline, so a bot adds no entry.
+// key signs a repinBaseline, its kinds listing it or not, so a bot adds no
+// entry.
 func TestBotAddsNoBaselineEntry(t *testing.T) {
 	t.Parallel()
 	l := newBotLab(t)
@@ -1362,7 +1364,7 @@ func TestBotAddsNoBaselineEntry(t *testing.T) {
 	// The author is not the automation account, which may not change the file
 	// at all: the signature alone is in question.
 	r := runGate(t, Options{Base: l.base, Head: l.head, Author: "airstand", BotBaseIsTip: true})
-	requireFail(t, r, "does not sign kind repinBaseline")
+	requireFail(t, r, "no approval-bot key signs kind repinBaseline")
 	if c, ok := check(r, "repin-baselines"); !ok || c.OK {
 		t.Fatalf("the entry was admitted: %+v", c)
 	}
