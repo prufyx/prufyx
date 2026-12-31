@@ -39090,9 +39090,9 @@
           "version": "1.3.0",
           "codeDigest": "sha256:6fa8b4d7bf3df4a4cda88efcc21dea34451b23cd22e07b434ef176e253c6a718"
         },
-        "derivedAt": "2026-11-27T08:10:00Z",
-        "reviewedAt": "2026-11-27T08:10:00Z",
-        "validUntil": "2027-02-24T08:10:00Z",
+        "derivedAt": "2026-12-31T06:35:02Z",
+        "reviewedAt": "2026-12-31T06:35:02Z",
+        "validUntil": "2027-03-31T06:35:02Z",
         "sources": [
           {
             "id": "openapi-1-19-0",
