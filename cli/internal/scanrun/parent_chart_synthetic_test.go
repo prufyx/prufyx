@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/prufyx/prufyx/cli/internal/cncfprepare"
+	"github.com/prufyx/prufyx/cli/internal/scanreport"
 )
 
 // TestChartValuesUnderTheChartNameDoNotPass: the values of a parent chart put
@@ -68,6 +69,62 @@ func TestChartValuesRefusedKeyAtTheTopStillBlocks(t *testing.T) {
 	report := chartScan(t, knowledge, []string{"legacy:\n  key: 1\nkeda:\n  legacy:\n    key: 1\n"}, "--helm-values-complete").Report
 	if findingOf(report, chartForbidID) == nil || slices.Contains(passIDs(report), chartForbidID) {
 		t.Fatalf("not blocked: %+v %v", report.Findings, passIDs(report))
+	}
+}
+
+// TestChartRequiredKeyNowhereStillBlocks: a required key that stands nowhere
+// in the values is missing in either layout and blocks; no values rule passes.
+// Found under another key, it is UNKNOWN.
+func TestChartRequiredKeyNowhereStillBlocks(t *testing.T) {
+	knowledge := installCharts(t, baseChartEntries(""))
+	complete := []string{"--helm-values-complete", "--to", "kubernetes=1.31.0"}
+	dotted := []string{"--helm-set", `a\.b=1`}
+	for name, tc := range map[string]struct {
+		values string
+		extra  []string
+		want   []string
+	}{
+		"chart name without the key":     {values: "keda: {replicas: 2}\n", extra: dotted, want: []string{"auth.token"}},
+		"chart name, empty":              {values: "keda: {}\n", extra: dotted, want: []string{"auth.token"}},
+		"refused under an alias":         {values: "scaler: {legacy: {key: 1}}\n", extra: dotted, want: []string{"auth.token"}},
+		"one key elsewhere, one nowhere": {values: "server: {auth: {token: x}}\n", want: []string{"k..a_2Eb"}},
+		"under an alias":                 {values: "server: {auth: {token: x}}\n", extra: dotted},
+		"under the chart name":           {values: "keda: {auth: {token: x}}\n", extra: dotted},
+		"under global":                   {values: "global: {auth: {token: x}}\n", extra: dotted},
+		"set under an alias":             {values: "replicas: 2\n", extra: append([]string{"--helm-set", "server.auth.token=x"}, dotted...)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			report := chartScan(t, knowledge, []string{tc.values}, append(append([]string{}, complete...), tc.extra...)...).Report
+			for _, id := range []string{chartRequireID, chartForbidID} {
+				if slices.Contains(passIDs(report), id) {
+					t.Fatalf("%s passed: %v", id, passIDs(report))
+				}
+			}
+			if findingOf(report, chartForbidID) != nil {
+				t.Fatalf("a refused key under another key blocked: %+v", report.Findings)
+			}
+			require := findingOf(report, chartRequireID)
+			if tc.want == nil {
+				if require != nil || !gapWith(report, "rule "+chartRequireID+" could not be decided ("+string(cncfprepare.ReasonHelmValuesUnderAnotherKey)+")") {
+					t.Fatalf("not UNKNOWN: %+v %+v", report.Findings, report.Gaps)
+				}
+				return
+			}
+			if require == nil || !slices.Equal(require.Keys, tc.want) || report.Verdict != scanreport.VerdictBlocked {
+				t.Fatalf("not BLOCKED on %v: %s %+v", tc.want, report.Verdict, report.Findings)
+			}
+		})
+	}
+	for name, argv := range map[string][]string{
+		"not declared complete": {"--to", "kubernetes=1.31.0"},
+		"with a null":           {"--helm-values-complete", "--helm-set", "resources=null"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			report := chartScan(t, knowledge, []string{"keda: {replicas: 2}\n"}, argv...).Report
+			if findingOf(report, chartRequireID) != nil || slices.Contains(passIDs(report), chartRequireID) {
+				t.Fatalf("decided over an incomplete set: %+v %v", report.Findings, passIDs(report))
+			}
+		})
 	}
 }
 
