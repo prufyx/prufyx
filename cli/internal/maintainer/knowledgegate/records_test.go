@@ -892,7 +892,15 @@ func fillWeekToCap(t *testing.T, entries []map[string]any, end time.Time, limit 
 		case evidencereattest.ISOWeek(until) == week:
 			inWeek++
 		case until.After(end):
-			movable = append(movable, e)
+			// A lease is only shortened to a time after its own review: a
+			// rule reviewed later than end stays where it is.
+			reviewed, err := time.Parse(time.RFC3339, ev["reviewedAt"].(string))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if reviewed.Before(end) {
+				movable = append(movable, e)
+			}
 		}
 	}
 	for _, e := range movable {
