@@ -18,8 +18,9 @@ import (
 // Three data files that decide a verdict are written by the automation: the
 // custom-resource table, the chart-source table and the changelog targets.
 // They are not gate paths, or every batch would need the owner. A row of one
-// that is removed or re-pointed counts as a loosening change instead, so it is
-// under the loosening caps and the kill switch.
+// that is removed or re-pointed (for a changelog target: changed in any field)
+// counts as a loosening change instead, so it is under the loosening caps and
+// the kill switch. Added rows are not counted.
 
 const chartSourcesTablePath = "cli/internal/chartidentity/data/chart-sources.json"
 
@@ -199,22 +200,22 @@ func chartSourceRows(raw []byte, add func(string, verdictRow) error) error {
 	return nil
 }
 
+// A target row is one element, the whole row in canonical form: a field that
+// is dropped, changed or added (a floor, a minimum) all count.
 func changelogTargetRows(raw []byte, add func(string, verdictRow) error) error {
 	var doc struct{ Rows []map[string]any }
-	if err := json.Unmarshal(raw, &doc); err != nil {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	if err := dec.Decode(&doc); err != nil {
 		return err
 	}
 	for _, r := range doc.Rows {
 		name, _ := r["component"].(string)
-		var row verdictRow
-		for field, v := range r {
-			value, err := json.Marshal(v)
-			if err != nil {
-				return err
-			}
-			row.elements = append(row.elements, field+"="+string(value))
+		whole, err := json.Marshal(r)
+		if err != nil {
+			return err
 		}
-		if err := add(name, row); err != nil {
+		if err := add(name, verdictRow{elements: []string{string(whole)}}); err != nil {
 			return err
 		}
 	}
