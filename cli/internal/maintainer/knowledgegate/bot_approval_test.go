@@ -854,9 +854,9 @@ func TestBotCapLedger(t *testing.T) {
 		entry := []byte("entry")
 		// A member record: a bot key signs no rule at any age.
 		verify := func(at time.Time) error {
-			r := l.rec("cncf", "r-1", at, botA)
-			r.CandidateDigest, r.Subject, r.Scope = CandidateDigest(entry), ApprovalSubjectServed, "pkg:golang/example.test/x"
-			return VerifyRecordApproval(l.bot.sign(t, r), keys, "cncf", r.Subject, "r-1", r.Scope, nil, entry, gateNow)
+			r := l.rec("cncf", ServedApprovalID, at, botA)
+			r.CandidateDigest, r.Subject, r.Scope = CandidateDigest(entry), ApprovalSubjectServed, ServedApprovalScope
+			return VerifyRecordApproval(l.bot.sign(t, r), keys, "cncf", r.Subject, r.RuleID, r.Scope, nil, entry, gateNow)
 		}
 		if err := verify(gateNow.Add(-72*time.Hour + time.Minute)); err != nil {
 			t.Fatalf("2d23h: %v", err)
