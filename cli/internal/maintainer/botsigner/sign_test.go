@@ -676,7 +676,7 @@ func TestSignRefusesFrameField(t *testing.T) {
 		{"valid for longer", "frame: validity", inFrame(func(r *R) { r.Request.NotAfter = stamp(testNow.Add(73 * time.Hour)) })},
 		{"valid for shorter", "frame: validity", inFrame(func(r *R) { r.Request.NotAfter = stamp(testNow.Add(time.Hour)) })},
 		{"unreadable end", "frame: validity", inFrame(func(r *R) { r.Request.NotAfter = "2026-13-40T00:00:00Z" })},
-		{"unreadable decision time", "frame: validity", inFrame(func(r *R) {
+		{"unreadable decision time", "frame: record", inFrame(func(r *R) {
 			r.Request.DecidedAt, r.Request.AdmissionBinding.ObservedAt = "2026-13-40T00:00:00Z", "2026-13-40T00:00:00Z"
 		})},
 		{"six projects", "frame: project limit", setup(func(f *fixture) { f.setProjects(6) })},
@@ -686,7 +686,7 @@ func TestSignRefusesFrameField(t *testing.T) {
 			p[1].Groups = []string{"other.example.com"}
 			r.Request.Projects = p
 		})},
-		{"sample", "frame: sample", sealed(func(r *R) {
+		{"sample", "frame: sample", edits{setup: func(f *fixture) { f.setProjects(5) }, sealed: func(r *R) {
 			// Another draw of the right size, with the request digest made
 			// again so that only the sample is wrong.
 			r.Request.Sample = otherSample(r.Request.Sample, len(r.Request.Projects))
@@ -694,7 +694,7 @@ func TestSignRefusesFrameField(t *testing.T) {
 			if err == nil {
 				r.RequestDigest = knowledgegate.CandidateDigest(msg)
 			}
-		})},
+		}}},
 	})
 }
 
