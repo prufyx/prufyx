@@ -78,6 +78,43 @@ func TestPrepareKibanaStillReadsOrdinaryForms(t *testing.T) {
 	}
 }
 
+// A quoted value can go on at a lower indent. Its second line is not a key.
+func TestPrepareKibanaQuotedValueOverLines(t *testing.T) {
+	t.Parallel()
+	const tail = "  reporting:\n    roles:\n      allow: [a]\n"
+	for name, raw := range map[string]string{
+		"double quotes":     "xpack:\n  security.loginAssistanceMessage: \"Welcome.\nNote: #\"\n" + tail,
+		"single quotes":     "xpack:\n  security.loginAssistanceMessage: 'x\nbanner: #'\n" + tail,
+		"comment after key": "xpack:\n  security.loginAssistanceMessage: \"x\ny: #\"\n" + tail,
+	} {
+		t.Run(name, func(t *testing.T) {
+			prepareKibanaYML(t, raw, boolPointer(true))
+		})
+	}
+	// The library refuses these, so the reading is not confirmed.
+	for name, raw := range map[string]string{
+		"unclosed quote":    "xpack:\n  security.loginAssistanceMessage: \"Welcome.\nNote: #\n" + tail,
+		"template as value": "server.host: {{ host }}\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			prepareKibanaYML(t, raw, nil)
+		})
+	}
+	// Ordinary files stay decided.
+	for name, raw := range map[string]string{
+		"quoted over lines":   "server.name: \"a\n  b: c\"\n",
+		"dotted parent":       "xpack.reporting:\n  enabled: true\n",
+		"empty parent":        "xpack:\n  reporting:\nserver.port: 1\n",
+		"comments only":       "# c\n",
+		"number keys":         "a:\n  1: x\n",
+		"environment in text": "server.host: ${HOST}\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			prepareKibanaYML(t, raw, boolPointer(false))
+		})
+	}
+}
+
 // The 9.5.3 status route reads the file with a YAML library, which skips the
 // byte order mark itself.
 func TestPrepareKibanaStatusPageWithByteOrderMark(t *testing.T) {
