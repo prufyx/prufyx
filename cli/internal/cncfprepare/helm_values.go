@@ -27,6 +27,12 @@ const (
 	// values. The rules assume the chart's default mappings are kept, so the
 	// set is never complete.
 	ReasonHelmValuesNullOverride Reason = "HELM_VALUES_NULL_OVERRIDE"
+	// ReasonHelmValuesUnderAnotherKey: the merged values hold a root key that
+	// is the chart's name, or a key path the rules name below another key.
+	// That is the layout of a parent chart's values, where this chart's keys
+	// stand under its name or an alias and are not read, so the set is never
+	// complete.
+	ReasonHelmValuesUnderAnotherKey Reason = "HELM_VALUES_KEYS_UNDER_ANOTHER_KEY_NOT_READ"
 	// ReasonHelmValuesUniverseTooLarge: the rules that read the set name
 	// more members than a set may hold, so the set is not supported.
 	ReasonHelmValuesUniverseTooLarge Reason = "HELM_VALUES_UNIVERSE_TOO_LARGE"
@@ -305,7 +311,8 @@ type HelmUniverse struct {
 // required member is present in one exactly when it is present in the
 // other, and so is a refused member. The set is declared complete only when
 // all of these hold: the caller declared the values complete, the merged
-// values hold no null, and the universe is resolved and within the set
+// values hold no null, no root key that is the chart's name and no named
+// member below another key, and the universe is resolved and within the set
 // bound. A universe that is not resolved or too large makes the fact
 // unsupported. The current side carries no fact. The chart identity is
 // declared on both sides; a Kubernetes version is declared on a side only
@@ -371,9 +378,29 @@ func PrepareHelmValues(hop HelmChartHop, fact string, values map[string]any, uni
 		reason = ReasonHelmValuesNotDeclaredComplete
 	case len(scan.NullPaths) > 0:
 		reason = ReasonHelmValuesNullOverride
+	case helmValuesUnderAnotherKey(hop.Chart.Name, values, allowed):
+		reason = ReasonHelmValuesUnderAnotherKey
 	}
 	declared := setFact(fact, scan.Members, reason == ReasonHelmValuesComplete)
 	return finish(&declared, StatePrepared, reason)
+}
+
+// helmValuesUnderAnotherKey reports merged values that may hold this chart's
+// keys where they are not read: under a root key that is the chart's name, or
+// under any other key (an alias, "global") that has a named member's path
+// below it.
+func helmValuesUnderAnotherKey(chart string, values map[string]any, named map[string]bool) bool {
+	if _, under := values[chart]; under {
+		return true
+	}
+	for _, path := range helmvaluespath.ValuePaths(values) {
+		for from := 1; from < len(path); from++ {
+			if member, ok := helmvaluespath.Member(path[from:]); ok && named[member] {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 type helmInputComponent struct {
