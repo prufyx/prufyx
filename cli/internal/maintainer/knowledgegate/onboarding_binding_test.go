@@ -77,6 +77,9 @@ type admissionSetup struct {
 	// committer time, and reports that commit in the daily observations when
 	// it is inside 24 hours.
 	baseAt time.Time
+	// noRowRule builds a batch the admission's row rule would refuse, for a
+	// test that the gate refuses it too.
+	noRowRule bool
 }
 
 // newAdmissionFixtureWith returns the error of the pre-key admission.
@@ -134,7 +137,11 @@ func newAdmissionFixtureWith(t *testing.T, s admissionSetup) (admissionFixture, 
 		t.Fatal(err)
 	}
 	export := OnboardingExportBinding{PlanDigest: CandidateDigest([]byte("plan fixture")), ManifestDigest: CandidateDigest([]byte("manifest fixture")), DraftDigest: CandidateDigest([]byte("draft fixture")), FactsDigest: CandidateDigest([]byte("facts fixture")), BundleDigest: CandidateDigest([]byte("bundle fixture")), ExportLineHash: onboardingLineHash(patch), PublicLineHash: onboardingLineHash(patch)}
-	e, err := prepareBotAdmission(context.Background(), opts, keys, rec, export, ApprovalKeyID(bot.public))
+	rows := botRowProblems
+	if s.noRowRule {
+		rows = func(_, _ onboardingSide) []string { return nil }
+	}
+	e, err := admitWithRows(context.Background(), opts, keys, rec, export, ApprovalKeyID(bot.public), rows)
 	if err != nil {
 		return admissionFixture{}, err
 	}

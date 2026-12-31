@@ -88,6 +88,13 @@ func (a admissionFlags) signOptions(layout Layout, base, head Tree, keysDigest s
 // prepareBotAdmission performs actual offline and upstream admission before a
 // private key is loaded. It never substitutes an owner or throwaway signature.
 func prepareBotAdmission(ctx context.Context, opts Options, keys ApprovalKeys, rec OnboardingRecord, export OnboardingExportBinding, kid string) (OnboardingEnvelope, error) {
+	return admitWithRows(ctx, opts, keys, rec, export, kid, botRowProblems)
+}
+
+// admitWithRows is the body of prepareBotAdmission, its only caller outside
+// tests: the row rule is a parameter so that a test of the gate can build a
+// batch the admission would not have let through.
+func admitWithRows(ctx context.Context, opts Options, keys ApprovalKeys, rec OnboardingRecord, export OnboardingExportBinding, kid string, rowProblems func(base, head onboardingSide) []string) (OnboardingEnvelope, error) {
 	opts.defaults()
 	g := opts.OnboardingGit
 	if err := checkAdmissionRefs(ctx, g); err != nil {
