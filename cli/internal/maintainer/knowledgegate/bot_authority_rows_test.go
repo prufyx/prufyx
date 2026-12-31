@@ -412,11 +412,15 @@ func TestBotRowsRefusesARepositoryTheBaseLandscapeResolvesForAnotherSlug(t *test
 		headAuth:      authFile(rowOf(f[1], "Land/Beta")),
 	}.mustFail(t, "is already named by the base landscape row of beta")
 	// A repository no slug of the base landscape resolves to is free to name.
-	requirePass(t, botRowsCase{
+	// The row rule alone is held here: a tree with an added landscape row is not
+	// admitted by the engine, so the whole gate cannot pass on it.
+	free := botRowsCase{
 		baseLandscape: []string{"beta"},
-		headLandscape: []string{"beta"},
 		headAuth:      authFile(rowOf(f[1], "land/gamma")),
-	}.run(t))
+	}.trees(t)
+	if _, err := botAuthorityRowsRule(free.base, free.head); err != nil {
+		t.Fatalf("the row rule refused a repository the base landscape does not name: %v", err)
+	}
 }
 
 func TestBotRowsRefusesOverTheCap(t *testing.T) {
