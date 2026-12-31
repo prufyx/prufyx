@@ -202,8 +202,8 @@ type Run struct {
 	Manifest     extract.Manifest
 	Entries      []json.RawMessage // candidates.json
 	Attestations []lineattest.LineAttestation
-	// renew lets merge replace a mechanical attestation by one re-derived at
-	// another extractor build (Options.RenewAttestations).
+	// renew lets merge replace a mechanical rule or attestation by a
+	// re-derived one (Options.RenewAttestations).
 	renew bool
 }
 
@@ -376,9 +376,10 @@ type Options struct {
 	// scope has no rule in the pack, and no rules at all.
 	QuietOnly bool
 	// RenewAttestations lets the run's mechanical attestations and rules
-	// replace those of the same key or id that an earlier build of the same
-	// extractor derived (see renewable and ruleRenewable). It does not combine
-	// with Withdraw, RulesOnly or QuietOnly.
+	// replace those of the same key or id that the same extractor derived
+	// earlier, at an earlier or the same build (see renewable and
+	// ruleRenewable). It does not combine with Withdraw, RulesOnly or
+	// QuietOnly.
 	RenewAttestations bool
 	// OnlyLines restricts a renewal to the named lines ("<component> <line>"):
 	// their attestations and the rules tied to them, nothing else. It needs

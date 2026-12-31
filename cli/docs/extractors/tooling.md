@@ -79,8 +79,10 @@ merged into the pack:
   merge, whoever wrote the other rule. The same holds for an attestation with
   the same component, line and fact family. The one exception is
   `--renew-attestations`: it renews mechanical rules and attestations that
-  the same extractor derived at an earlier build, replacing them in place under
-  the conditions in [line attestations: renewal](../line-attestations.md#renewal).
+  the same extractor derived earlier, at an earlier build or at the same one,
+  replacing them in place under the conditions in
+  [line attestations: renewal](../line-attestations.md#renewal). At the same
+  build a rule is renewed only when its dates alone differ.
   It does not combine with `--withdraw`, `--rules-only` or `--quiet-lines-only`.
   `--only-line 'COMPONENT LINE'` (repeatable, only with `--renew-attestations`)
   restricts the renewal to the named lines' attestations and the rules tied to

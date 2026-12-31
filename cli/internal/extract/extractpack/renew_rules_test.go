@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/prufyx/prufyx/cli/internal/extract/extractpack"
 )
@@ -23,6 +24,67 @@ func olderBuild(e map[string]any) {
 	ev := ruleEv(e)
 	ev["extractor"].(map[string]any)["codeDigest"] = "sha256:" + strings.Repeat("0", 64)
 	ev["derivedAt"], ev["reviewedAt"], ev["validUntil"] = "2026-10-01T00:00:00Z", "2026-10-01T00:00:00Z", "2026-10-31T00:00:00Z"
+}
+
+// earlierRun makes a pack entry look derived by the same extractor build
+// three days before the run: only the three times differ from what the run
+// derives, and its lease (validUntil - derivedAt) is the run's own.
+func earlierRun(e map[string]any) {
+	ev := ruleEv(e)
+	derived, err1 := time.Parse(time.RFC3339, ev["derivedAt"].(string))
+	until, err2 := time.Parse(time.RFC3339, ev["validUntil"].(string))
+	if err1 != nil || err2 != nil {
+		panic("the run's entry has unreadable times")
+	}
+	back := -72 * time.Hour
+	ev["derivedAt"] = derived.Add(back).Format(time.RFC3339)
+	ev["reviewedAt"] = ev["derivedAt"]
+	ev["validUntil"] = until.Add(back).Format(time.RFC3339)
+}
+
+// A rule the same build derives again, with only the dates different, is
+// renewed in place; a second run finds it identical.
+func TestRenewRulesSameBuildOnlyDatesDiffer(t *testing.T) {
+	pack, run, pre, order := ruleRenewSetup(t, earlierRun)
+	want := ruleIDs(t, run)
+	rep, err := renewApply(t, pack, run, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(want) == 0 || !equalStrings(rep.RenewedRules, want) || len(rep.Added) != 0 || !rep.Changed {
+		t.Fatalf("report %+v, want renewed %v", rep, want)
+	}
+	after, _ := os.ReadFile(pack)
+	if bytes.Equal(after, pre) || !equalStrings(packOrder(t, after), order) {
+		t.Fatal("not renewed in place")
+	}
+	again, err := renewApply(t, pack, run, true)
+	if err != nil || again.Changed || len(again.Unchanged) != len(want) {
+		t.Fatalf("second: %+v %v", again, err)
+	}
+}
+
+// One rule that only needs new dates next to one whose source moved: nothing
+// is written.
+func TestRenewRulesSameBuildRefusesTheWholeLine(t *testing.T) {
+	seen := 0
+	pack, run, pre, _ := ruleRenewSetup(t, func(e map[string]any) {
+		earlierRun(e)
+		seen++
+		if seen == 2 {
+			ruleEv(e)["sources"].([]any)[0].(map[string]any)["revision"] = strings.Repeat("0", 40)
+		}
+	})
+	if seen < 2 {
+		t.Fatalf("the run has %d rules, the test needs two", seen)
+	}
+	for _, lines := range [][]string{nil, {olLine1}} {
+		rep, err := onlyLineApply(pack, run, true, lines...)
+		if !errors.Is(err, extractpack.ErrCollision) {
+			t.Fatalf("lines %v: %+v %v, want a collision", lines, rep, err)
+		}
+		assertUnchanged(t, pack, pre)
+	}
 }
 
 // ruleRenewSetup applies the argo-cd run, then ages every rule the run brought
@@ -130,7 +192,49 @@ func TestRenewRulesRefusals(t *testing.T) {
 			olderBuild(e)
 			ruleEv(e)["extractor"].(map[string]any)["id"] = "crd.version-removal.other"
 		}},
-		{"same build", true, func(e map[string]any) { ruleEv(e)["derivedAt"] = "2026-10-01T00:00:00Z" }},
+		{"same build, moved source url", true, func(e map[string]any) {
+			earlierRun(e)
+			ruleEv(e)["sources"].([]any)[0].(map[string]any)["url"] = "https://example.invalid/moved"
+		}},
+		{"same build, moved source revision", true, func(e map[string]any) {
+			earlierRun(e)
+			ruleEv(e)["sources"].([]any)[0].(map[string]any)["revision"] = strings.Repeat("0", 40)
+		}},
+		{"same build, text changed", true, func(e map[string]any) {
+			earlierRun(e)
+			e["rule"].(map[string]any)["nextAction"] = "something else"
+		}},
+		{"same build, predicate changed", true, func(e map[string]any) {
+			earlierRun(e)
+			e["rule"].(map[string]any)["changedPredicate"] = map[string]any{"factId": "x"}
+		}},
+		{"same build, versions changed", true, func(e map[string]any) {
+			earlierRun(e)
+			e["rule"].(map[string]any)["subject"].(map[string]any)["to"] = "99.0.0"
+		}},
+		{"same build, withdrawn", true, func(e map[string]any) { earlierRun(e); ruleEv(e)["state"] = "withdrawn" }},
+		{"same build, superseded", true, func(e map[string]any) { earlierRun(e); ruleEv(e)["state"] = "superseded" }},
+		{"same build, reviewed", true, func(e map[string]any) {
+			earlierRun(e)
+			ev := ruleEv(e)
+			ev["basis"] = "reviewed"
+			delete(ev, "extractor")
+			delete(ev, "derivedAt")
+		}},
+		{"same build, validUntil not later", true, func(e map[string]any) {
+			earlierRun(e)
+			ruleEv(e)["validUntil"] = "2027-10-04T00:00:00Z"
+		}},
+		{"same build, longer lease", true, func(e map[string]any) {
+			earlierRun(e)
+			ruleEv(e)["validUntil"] = "2026-10-01T00:00:01Z"
+		}},
+		{"same build, derivedAt not older", true, func(e map[string]any) {
+			earlierRun(e)
+			ev := ruleEv(e)
+			ev["derivedAt"], ev["reviewedAt"] = "2026-10-04T00:00:00Z", "2026-10-04T00:00:00Z"
+		}},
+		{"same build, flag absent", false, earlierRun},
 		{"base derivedAt not older", true, func(e map[string]any) {
 			olderBuild(e)
 			ev := ruleEv(e)

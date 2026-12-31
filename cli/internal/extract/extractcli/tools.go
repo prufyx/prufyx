@@ -29,7 +29,7 @@ func cmdApply(args []string, existing []string, stdout, stderr io.Writer) (int, 
 	f.Var(&only, "only-line", "with --renew-attestations: renew only the named line, \"<component> <line>\" (repeatable); a line the run lacks or that has nothing to renew is refused")
 	f.BoolVar(&rulesOnly, "rules-only", false, "apply the run's rules only: no attestations, no schema change")
 	f.BoolVar(&quietOnly, "quiet-lines-only", false, "apply only the run's empty-list line attestations for lines the pack holds no rule for; no rules")
-	f.BoolVar(&renew, "renew-attestations", false, "renew mechanical rules and attestations: replace the pack's mechanical attestations and rules of the same extractor that the run re-derived at a newer build (attestations: same scope, completeness and rule ids, releases may only grow; rules: identical but for the provenance fields, same source ids; later derivedAt)")
+	f.BoolVar(&renew, "renew-attestations", false, "renew mechanical rules and attestations: replace the pack's mechanical attestations and rules of the same extractor that the run re-derived with a later derivedAt (attestations: same scope, completeness and rule ids, releases may only grow; rules at a newer build: identical but for the provenance fields, same source ids; rules at the same build: only the dates differ, later validUntil, lease not longer)")
 	f.StringVar(&runDir, "out", "", "run output directory (from extract run)")
 	f.StringVar(&pack, "pack", "", "rule pack file to edit in place")
 	f.BoolVar(&withdraw, "withdraw", false, "withdraw the rules the run no longer produces instead of adding its rules")

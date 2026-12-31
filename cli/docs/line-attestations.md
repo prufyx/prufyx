@@ -454,6 +454,22 @@ Attestations expire like rules, and must be renewed the same way.
   50-per-day (automation-authored commits only) and weekly stagger caps.
   Scheduled `--rederive-all` runs fail for a rule left at an old extractor
   digest, which is why such rules must be renewed after an extractor change.
+- **Mechanical rules, at the same extractor build**: run the same build again
+  with a new `--derived-at` and apply with the same flag. A rule whose id is
+  already in the pack is replaced in place if and only if both entries are
+  active, mechanical rules of the same extractor id, version and code digest;
+  the whole entries, `sources` in full included (ids, URLs, revisions, digests
+  and cited spans, in order), are equal as canonical JSON once
+  `rule.evidence.derivedAt`, `reviewedAt` and `validUntil` are removed; the
+  run's `derivedAt` is strictly later than the stored one and its `reviewedAt`
+  equals it; its `validUntil` is strictly later than the stored one; and its
+  lease (`validUntil` − `derivedAt`) is not longer than the stored lease.
+  Anything else is a collision, and a collision refuses the whole merge: a run
+  with one rule that only needs new dates and one whose source moved writes
+  nothing. The gate treats each such rule as a loosening change (renew),
+  re-derives it at its own build within 24 hours of `derivedAt`, and counts it
+  toward the same caps. The gate re-derives with the entry's own lease; the
+  lease condition above is checked by `extract apply`.
 - **Reviewed**: renewed by an automated `evidence reattest` statement, when
   `evidence repin` finds every cited source unchanged on its release line, at
   most twice in a row (see

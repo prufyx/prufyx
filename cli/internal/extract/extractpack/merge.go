@@ -63,8 +63,8 @@ func attAllowed(rep *Report) map[string]bool {
 // merge adds the run's rules and attestations. A rule or attestation that
 // exists with identical content is left alone; one that exists with
 // different content is a collision, except a mechanical rule or attestation
-// the run re-derived at another extractor build when the run asks to renew
-// (see ruleRenewable and renewable): that one replaces the stored one in place.
+// the run re-derived when the run asks to renew, under the conditions of
+// ruleRenewable and renewable: that one replaces the stored one in place.
 func merge(base *Pack, run *Run, rep *Report) (*Pack, map[string]bool, error) {
 	head := clonePack(base)
 	byID := map[string][]byte{}
@@ -393,8 +393,9 @@ func partsOf(raw []byte) (ruleParts, bool) {
 }
 
 // ruleRenewable reports whether the run's entry nw may replace old, the entry
-// of the same rule id: both are active mechanical rules of the same extractor
-// derived at different builds (version or code digest), the entries are
+// of the same rule id: both are active mechanical rules of the same extractor.
+// At the same build (version and code digest) only a time-only renewal passes
+// (see ruleTimeOnlyRenewal). At different builds the entries must be
 // identical once rule.evidence.{extractor, derivedAt, reviewedAt, validUntil,
 // sources} are removed, the source ids are the same set, nw's derivedAt is
 // strictly later than old's (an unreadable one fails), nw's reviewedAt is its
@@ -408,8 +409,11 @@ func ruleRenewable(old, nw []byte) bool {
 	if o.basis != "mechanical" || n.basis != "mechanical" || o.state != "active" || n.state != "active" {
 		return false
 	}
-	if o.extID == "" || o.extID != n.extID || (o.extVersion == n.extVersion && o.extDigest == n.extDigest) {
+	if o.extID == "" || o.extID != n.extID {
 		return false
+	}
+	if o.extVersion == n.extVersion && o.extDigest == n.extDigest {
+		return ruleTimeOnlyRenewal(old, nw)
 	}
 	if !bytes.Equal(o.rest, n.rest) || len(o.sourceIDs) != len(n.sourceIDs) {
 		return false
@@ -426,6 +430,66 @@ func ruleRenewable(old, nw []byte) bool {
 		return false
 	}
 	return true
+}
+
+// ruleTimeOnlyRenewal is the rule twin of timeOnlyRenewal, for two entries of
+// one extractor build: the entries are identical, sources and extractor
+// included, once rule.evidence.{derivedAt, reviewedAt, validUntil} are removed;
+// nw's derivedAt is strictly later than old's and nw's reviewedAt is its
+// derivedAt; nw's validUntil is strictly later than old's; and nw's lease
+// (validUntil minus derivedAt) is positive and not longer than old's. A build
+// with an empty version or code digest is not known to be the same, and a time
+// that cannot be read fails.
+func ruleTimeOnlyRenewal(old, nw []byte) bool {
+	type times struct {
+		derived, until time.Time
+		reviewedIsSame bool
+		rest           []byte
+	}
+	read := func(raw []byte) (times, bool) {
+		var t times
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.UseNumber()
+		var g map[string]any
+		if dec.Decode(&g) != nil {
+			return t, false
+		}
+		rule, _ := g["rule"].(map[string]any)
+		ev, _ := rule["evidence"].(map[string]any)
+		ext, _ := ev["extractor"].(map[string]any)
+		version, _ := ext["version"].(string)
+		digest, _ := ext["codeDigest"].(string)
+		derived, _ := ev["derivedAt"].(string)
+		reviewed, _ := ev["reviewedAt"].(string)
+		until, _ := ev["validUntil"].(string)
+		if version == "" || digest == "" {
+			return t, false
+		}
+		var err1, err2 error
+		t.derived, err1 = time.Parse(time.RFC3339, derived)
+		t.until, err2 = time.Parse(time.RFC3339, until)
+		if err1 != nil || err2 != nil {
+			return t, false
+		}
+		t.reviewedIsSame = reviewed == derived
+		for _, k := range []string{"derivedAt", "reviewedAt", "validUntil"} {
+			delete(ev, k)
+		}
+		rest, err := extract.Canonical(g)
+		if err != nil {
+			return t, false
+		}
+		t.rest = rest
+		return t, true
+	}
+	o, ok1 := read(old)
+	n, ok2 := read(nw)
+	if !ok1 || !ok2 || !bytes.Equal(o.rest, n.rest) {
+		return false
+	}
+	lease := n.until.Sub(n.derived)
+	return n.reviewedIsSame && n.derived.After(o.derived) && n.until.After(o.until) &&
+		lease > 0 && lease <= o.until.Sub(o.derived)
 }
 
 // ruleRenewalOnly reports whether two canonical entries of one rule id are a
