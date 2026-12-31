@@ -397,7 +397,7 @@ func newReport(cls *Classification, opts Options) *Report {
 		Mode: mode, Breakers: []Breaker{}, Schema: ReportSchema, Paused: cls.Paused, Totals: Totals{Tightening: t, Loosening: l},
 		Limits:  LimitReport{MaxLoosening: opts.MaxLoosening, Loosening: l, OK: l <= opts.MaxLoosening},
 		Changes: cls.Changes, Supersedes: supersedeReport(cls), Checks: []Check{}, Alarms: []string{}, ChangedPaths: []string{}, ChainsChanged: append([]string{}, cls.ChainsChanged...),
-		Author: opts.Author, Sender: opts.Sender, HeadSHA: opts.HeadSHA, BaseSHA: opts.BaseSHA,	}
+		Author: opts.Author, Sender: opts.Sender, HeadSHA: opts.HeadSHA, BaseSHA: opts.BaseSHA}
 }
 
 func (r *Report) add(name string, ok bool, format string, args ...any) {
