@@ -37,7 +37,7 @@ def claim(rule, status="UNKNOWN", reason=lg.NOT_REVIEWED):
 
 def check_report(project, pair):
     claims = [claim(r["rule"]) for r in RULE_ROWS if FLOORS[r["floor"]]["project"] == project
-              and (r["from"], r["to"]) == pair] or [claim("another.rule")]
+              and (r["from"], r["to"]) == pair]  # none for a line review pair, as the program answers
     return {"project": project, "assessment": "UNKNOWN", "check": {"assessment": "UNKNOWN", "claims": claims}}
 
 
@@ -136,9 +136,23 @@ class PlantedPass(Base):
         for route, pair in self.every_run():
             if route == lg.CHECK_PROJECT:
                 def edit(code, report):
-                    report["check"]["claims"][0]["status"] = "PASS"
+                    report["check"]["claims"].insert(0, claim("x", "PASS"))
                     return code, report
                 self.planted(route, pair, edit)
+
+    def test_line_rows_check_answers(self):
+        """No claim is allowed there; a claim of any other kind and a missing claim list are not."""
+        pair = ("0.37.0", "0.38.1")
+        for claims in (None, {}, [claim("x", reason="RULE_FACT_UNAVAILABLE")], [claim("x", "BLOCKED")]):
+            def edit(code, report, claims=claims):
+                report["check"]["claims"] = claims
+                return code, report
+            self.planted(lg.CHECK_PROJECT, pair, edit)
+
+        def gone(code, report):
+            del report["check"]["claims"]
+            return code, report
+        self.planted(lg.CHECK_PROJECT, pair, gone)
 
     def test_scan_family_result_or_listed_pass(self):
         for row in LINE_ROWS:

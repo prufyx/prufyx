@@ -10,8 +10,9 @@ upstream does not allow. A static wrong PASS is cleared only when all of this ho
   - the built program ran for every forbidden pair on every route of the row and none of the answers said PASS:
       a rule row: `check batch` and `check project`, safe facts declared, every claim UNKNOWN because the transition is
       not reviewed, the row's own rule among them (a missing fact, stale or withdrawn evidence does not count);
-      a line review row: `check batch`, `check project`, `scan` and `plan`, and in `scan` the hop names the line review
-      and has no family result;
+      a line review row: `check batch`, `check project`, `scan` and `plan`; a claim `check` holds is UNKNOWN in the same
+      way (it does not read line reviews, so it may hold none), and in `scan` the hop names the line review and has no
+      family result;
   - for a line review row, `scan` of an allowed pair of the same review, on the same input, does decide the family PASS.
     Without it a scan that says nothing would prove nothing.
 
@@ -168,7 +169,8 @@ def check_shown(route, code, stdout, project, rule):
         report = report["items"][0]["report"]
     sf.need(report["project"] == project, "the report is for another project")
     claims = report["check"]["claims"]
-    sf.need(isinstance(claims, list) and claims, "no claims")
+    # `check` does not read line reviews, so for a line review row it may hold no claim at all.
+    sf.need(isinstance(claims, list) and (claims or rule is None), "no claims")
     for c in claims:
         sf.need(c["status"] == "UNKNOWN" and c["reasonCode"] == NOT_REVIEWED,
                 "rule %s is %s (%s)" % (c["ruleId"], c["status"], c["reasonCode"]))
