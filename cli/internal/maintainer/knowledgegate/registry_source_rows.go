@@ -10,16 +10,19 @@ import (
 	"github.com/prufyx/prufyx/cli/internal/extract"
 )
 
-// The rules of the source tokens of the repository authority file, held to
-// whoever signs the change. A row of a source with a rule is judged by it when
-// an owner signs the change as when a bot does; the token is provenance only
-// and the gate does not fetch the record. The rules are a guard against a
-// mistake of the signer, not a boundary: a row of any other token is held to
-// nothing but the signature.
+// The rules of the source tokens of the repository authority file. A row of a
+// source with a rule is judged by it although the owner signs the change (only
+// the owner can); the token is provenance only and the gate does not fetch the
+// record. The rules are a guard against a mistake of the signer, not a
+// boundary: a row of any other token is held to nothing but the signature.
 
 // projectRegistryRowSource is the source token of the rows made by the export of
 // the project registry.
 const projectRegistryRowSource = "project-registry"
+
+// projectRegistryRowsCap is the most rows one batch of the project registry
+// appends.
+const projectRegistryRowsCap = 20
 
 // authorityChange is a change of the authority file read from the base tree and
 // the head's file, with the rows of one source the change adds or changes.
@@ -33,11 +36,9 @@ type authorityChange struct {
 	fresh     []authorityRow
 }
 
-// authorityKnownSources is the list of source tokens the gate knows, each with
-// the rule that holds its rows (nil: none beyond the form and the signer's own).
-// A token a bot row may carry is on botAuthoritySources as well.
+// authorityKnownSources is the list of source tokens that have a rule, each with
+// the rule that holds its rows.
 var authorityKnownSources = map[string]func(authorityChange) error{
-	botAuthorityRowSource:    nil,
 	projectRegistryRowSource: projectRegistryRule,
 }
 
@@ -56,8 +57,8 @@ func authorityRowSourceRules(base, head Tree, touched int) error {
 	if headErr != nil {
 		// A file that does not parse is refused by the lines check; a rule
 		// never reads it, so a token it carries is refused here as well.
-		for token, rule := range authorityKnownSources {
-			if rule != nil && bytes.Contains(headRaw, []byte(`"`+token+`"`)) {
+		for token := range authorityKnownSources {
+			if bytes.Contains(headRaw, []byte(`"`+token+`"`)) {
 				return fmt.Errorf("the head authority file is not valid, so no %s row can be judged: %s", token, logSafe(headErr.Error()))
 			}
 		}
@@ -83,7 +84,7 @@ func authorityRowSourceRules(base, head Tree, touched int) error {
 		if b, ok := inBase[r.Slug]; ok && b == r {
 			continue
 		}
-		if rule, known := authorityKnownSources[r.Source]; known && rule != nil {
+		if authorityKnownSources[r.Source] != nil {
 			if fresh[r.Source] == nil {
 				order = append(order, r.Source)
 			}
@@ -104,9 +105,9 @@ func authorityRowSourceRules(base, head Tree, touched int) error {
 
 // projectRegistryRule holds a batch with rows of the project registry source: the
 // file alone in its change, an append only, no row of another source beside
-// them, at most botAuthorityRowsCap rows, and for each row never a replacement,
-// the row scope of a slug (C1, C2 of the bot rule) and a repository no other
-// slug names.
+// them, at most projectRegistryRowsCap rows, and for each row never a
+// replacement, the row scope of a slug (authorityRowScope) and a repository no
+// other slug names.
 func projectRegistryRule(c authorityChange) error {
 	const token = projectRegistryRowSource
 	if c.touched != 1 {
@@ -135,8 +136,8 @@ func projectRegistryRule(c authorityChange) error {
 			return fmt.Errorf("a %s batch appends no row of another source (%s)", token, logSafe(r.Slug))
 		}
 	}
-	if len(c.fresh) > botAuthorityRowsCap {
-		return fmt.Errorf("a %s batch appends %d rows, more than the cap of %d", token, len(c.fresh), botAuthorityRowsCap)
+	if len(c.fresh) > projectRegistryRowsCap {
+		return fmt.Errorf("a %s batch appends %d rows, more than the cap of %d", token, len(c.fresh), projectRegistryRowsCap)
 	}
 	pin, err := basePinEntries(c.base)
 	if err != nil {

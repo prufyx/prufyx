@@ -95,8 +95,7 @@ func defaultGatePaths() []string {
 		"cli/internal/maintainer/coveragereport/v2.go",
 		// The repository authority names the repository a project's release list
 		// is read from: a data file, but the trust anchor of the pinned lines.
-		// Every replacement or removal of a row is owner-signed; a bot approval
-		// covers only an append of rows (botAuthorityRowsRule).
+		// Every change is owner-signed.
 		RepositoryAuthorityPath,
 		"cli/internal/maintainer/verifyprworkflow/",
 		"cli/internal/maintainer/targetdraft/classify.go",
@@ -375,37 +374,11 @@ func (r *Report) gatePathCheck(opts Options, loadKeys func() (*ApprovalKeys, err
 		fail(logSafe(err.Error()))
 		return
 	}
-	// A bot gatePaths approval covers allow-listed data files only; every other
-	// gate file (core) needs an owner-tier signature.
-	bot := false
-	var appended []authorityRow
-	if env, derr := decodeApproval(raw); derr == nil && approvalSignedByBot(keys, env.KeyID) {
-		bot = true
-		for _, p := range touched {
-			if !botGatePathAllowed(p) {
-				fail("a bot-tier approval may cover allow-listed data files only, not " + logSafe(p))
-				return
-			}
-			if p != RepositoryAuthorityPath {
-				continue
-			}
-			if len(touched) != 1 {
-				fail("a bot-tier approval covers the repository authority file alone, not together with another gate file")
-				return
-			}
-			rows, err := botAuthorityRowsRule(opts.Base, opts.Head)
-			if err != nil {
-				fail("a bot-tier approval of the repository authority file may only append rows: " + logSafe(err.Error()))
-				return
-			}
-			appended = rows
-		}
-	}
 	for _, p := range touched {
 		if p != RepositoryAuthorityPath {
 			continue
 		}
-		// The rule of a source token holds its rows whoever signs the change.
+		// The rule of a source token holds its rows although the owner signs.
 		if err := authorityRowSourceRules(opts.Base, opts.Head, len(touched)); err != nil {
 			fail("the repository authority file: " + logSafe(err.Error()))
 			return
@@ -413,16 +386,6 @@ func (r *Report) gatePathCheck(opts Options, loadKeys func() (*ApprovalKeys, err
 	}
 	if err := VerifyRecordApproval(raw, *keys, GatePathsPack, ApprovalSubjectGatePaths, opts.CandidateID, GatePathsScope, nil, statement, opts.Now); err != nil {
 		fail(logSafe(err.Error()))
-		return
-	}
-	if bot {
-		// A bot approval is not the owner's: the line says so and names every
-		// row it appended with its repository, so an admission leaves a trace.
-		extra := ""
-		if len(appended) > 0 {
-			extra = botAuthorityAppendedDetail(appended)
-		}
-		r.add(checkGatePaths, true, "%d gate files changed%s; bot approval verified%s", len(touched), listDetail(touched), extra)
 		return
 	}
 	r.add(checkGatePaths, true, "%d gate files changed%s; owner approval verified", len(touched), listDetail(touched))

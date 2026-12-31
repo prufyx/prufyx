@@ -6,10 +6,9 @@ import "testing"
 
 // A second source token for the rows of the repository authority file,
 // `project-registry`. The token is typed here as a literal, not read from the
-// code. The rule that holds its rows is independent of the signer: it applies to
-// a batch the owner signs as it does to any other, and a bot row may not carry
-// the token at all. Guards on an owner row are a guard against a mistake, not a
-// boundary: an owner row may carry any other token and the rule never reads it.
+// code. Only the owner signs a row; the rule that holds the rows of the token
+// is a guard against a mistake, not a boundary: an owner row may carry any other
+// token and the rule never reads it.
 
 const testRegistrySource = "project-registry"
 
@@ -27,20 +26,10 @@ func regRows(rows []authRow) []authRow {
 	return out
 }
 
-func TestRegistryTokenIsNotOnTheBotList(t *testing.T) {
-	t.Parallel()
-	if !botAuthoritySourceAllowed("import-catalogue") {
-		t.Fatal("import-catalogue left the list of sources a bot row may carry")
-	}
-	if botAuthoritySourceAllowed(testRegistrySource) {
-		t.Fatal("project-registry is on the list of sources a bot row may carry")
-	}
-}
-
 func TestRegistryRowSignedByABotIsRefused(t *testing.T) {
 	t.Parallel()
 	f := botFreeSlugs(t)
-	botRowsCase{headAuth: authFile(regRow(f[0], "o/"+f[0]))}.mustFail(t, "not on the list of sources a bot row may carry")
+	botRowsCase{headAuth: authFile(regRow(f[0], "o/"+f[0]))}.mustFail(t, noBotGatePaths)
 }
 
 func TestRegistryRowsOwnerSignedAppend(t *testing.T) {
@@ -54,7 +43,7 @@ func TestRegistryRowsOwnerSignedAppend(t *testing.T) {
 		}.run(t))
 	})
 	t.Run("exactly the cap", func(t *testing.T) {
-		requirePass(t, botRowsCase{owner: true, headAuth: authFile(regRows(manyRows(t, botAuthorityRowsCap))...)}.run(t))
+		requirePass(t, botRowsCase{owner: true, headAuth: authFile(regRows(manyRows(t, projectRegistryRowsCap))...)}.run(t))
 	})
 }
 
@@ -62,7 +51,7 @@ func TestRegistryRowsOwnerSignedOverTheCapIsRefused(t *testing.T) {
 	t.Parallel()
 	botRowsCase{
 		owner:    true,
-		headAuth: authFile(regRows(manyRows(t, botAuthorityRowsCap+1))...),
+		headAuth: authFile(regRows(manyRows(t, projectRegistryRowsCap+1))...),
 	}.mustFail(t, "a project-registry batch appends 21 rows, more than the cap of 20")
 }
 

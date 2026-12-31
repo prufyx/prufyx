@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"path"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -375,12 +374,15 @@ func TestBotKindOutsideKinds(t *testing.T) {
 			// kind is one no bot key signs though a key file may list it.
 			key.Kinds = []string{kind}
 			err := keys.checkBotSigner(key, rec)
-			if kind == BotKindRepinBaseline {
-				if err == nil || !strings.Contains(err.Error(), "no approval-bot key signs kind repinBaseline") {
-					t.Fatalf("listed repinBaseline: %v", err)
+			switch kind {
+			case BotKindRepinBaseline, BotKindLineAttestation, BotKindGatePaths:
+				if err == nil || !strings.Contains(err.Error(), "no approval-bot key signs kind "+kind+":") {
+					t.Fatalf("listed %s: %v", kind, err)
 				}
-			} else if err != nil {
-				t.Fatalf("control: %v", err)
+			default:
+				if err != nil {
+					t.Fatalf("control: %v", err)
+				}
 			}
 			// An unknown subject has no kind and is refused.
 			if err := keys.checkBotSigner(key, ApprovalRecord{Subject: "unknownSubject", Identity: botA}); err == nil {
@@ -410,10 +412,10 @@ func TestBotKindOutsideKinds(t *testing.T) {
 
 // --- T2
 
-func TestBotGatePathsAllowList(t *testing.T) {
+func TestBotGatePaths(t *testing.T) {
 	t.Parallel()
 	const dataFile = "cli/internal/cncfcheck/data/cncf-subprojects.json"
-	gateRun := func(t *testing.T, file string, mut func(f gatePathFixture, l *botLab)) *Report {
+	gateRun := func(t *testing.T, file string) *Report {
 		f := newGatePathFixture(t, file)
 		l := newBotLab(t)
 		l.base, l.head = f.base, f.head
@@ -425,20 +427,14 @@ func TestBotGatePathsAllowList(t *testing.T) {
 		rec := ApprovalRecord{BaseDigest: ApprovalBaseAbsent, CandidateDigest: CandidateDigest(subject.Candidate), CandidateID: "pr-42", DecidedAt: rfc(gateNow.Add(-time.Hour)),
 			Decision: "approve", Identity: botG, Pack: GatePathsPack, RuleID: "pr-42", Scope: GatePathsScope, Subject: ApprovalSubjectGatePaths}
 		l.both(l.head, l.gate, rec)
-		if mut != nil {
-			mut(f, l)
-		}
 		return runGate(t, Options{Base: l.base, Head: l.head, CandidateID: "pr-42", BotBaseIsTip: true})
 	}
-	const coreRefusal = "a bot-tier approval may cover allow-listed data files only"
-	t.Run("allow-listed data file only is admitted", func(t *testing.T) {
-		requirePass(t, gateRun(t, dataFile, nil))
-	})
-	// The gate, the signer, the workflows and everything built into them are
-	// the owner's: the approval is signed with the right key and kind, over the
-	// right bytes, and is refused for the file it covers.
-	t.Run("one core file touched", func(t *testing.T) {
+	// The gate, the signer, the workflows, the data among the gate files: all
+	// the owner's. The approval is signed with the right key and kind, over the
+	// right bytes, and is refused.
+	t.Run("any gate file", func(t *testing.T) {
 		for _, file := range []string{
+			dataFile, RepositoryAuthorityPath,
 			".github/workflows/ci.yml", ".github/CODEOWNERS", "scripts/merge-policy-queue.sh", "cli/go.mod",
 			"cli/internal/maintainer/knowledgegate/gate.go", "cli/internal/maintainer/knowledgegate/bot_approval.go",
 			"cli/internal/maintainer/knowledgegate/onboarding_bot.go", "cli/internal/maintainer/knowledgegate/onboarding_narrow.go",
@@ -446,16 +442,8 @@ func TestBotGatePathsAllowList(t *testing.T) {
 			"tools/bot-signer/release-check.sh", "cli/internal/maintainer/mergepolicy/policy.go", "cli/internal/cncfcheck/subprojects.go",
 			"cli/internal/maintainer/coveragereport/render.go", "cli/internal/maintainer/knowledgepacket/classify.go",
 		} {
-			requireFail(t, gateRun(t, file, nil), coreRefusal+", not "+file)
+			requireFail(t, gateRun(t, file), noBotGatePaths)
 		}
-	})
-	t.Run("all allow-listed at signing, a core file added after", func(t *testing.T) {
-		r := gateRun(t, dataFile, func(f gatePathFixture, l *botLab) {
-			other := f
-			other.file = ".github/workflows/ci.yml"
-			other.write(t, l.head, "name: added after signing\n")
-		})
-		requireFail(t, r, coreRefusal+", not .github/workflows/ci.yml")
 	})
 	t.Run("gatePaths key signing another kind", func(t *testing.T) {
 		f := newBotRuleRun(t)
@@ -484,71 +472,6 @@ func TestBotGatePathsAllowList(t *testing.T) {
 		f.sign(t, "pr-42")
 		requirePass(t, f.run(t, "pr-42"))
 	})
-}
-
-// The allow-list is a core constant: data files only, exact paths, no
-// directory prefix, none of the core files, pinned here.
-func TestBotGatePathsAllowListIsDataOnly(t *testing.T) {
-	t.Parallel()
-	l := DefaultLayout()
-	core := []string{
-		".github/workflows/knowledge-gate.yml", ".github/workflows/new.yml", ".github/CODEOWNERS", ".github/actions/setup/action.yml",
-		"scripts/merge-policy-queue.sh", "scripts/brand-new.sh", "go.mod", "go.sum", "go.work", "cli/go.mod", "cli/go.sum", "cli/vendor/modules.txt",
-		"cli/internal/maintainer/knowledgegate/gate.go", "cli/internal/maintainer/knowledgegate/bot_approval.go",
-		"cli/internal/maintainer/mergepolicy/x.go", "cli/internal/maintainer/verifyprworkflow/workflow_test.go",
-		"cli/cmd/prufyx-maintainer/gate.go", "cli/internal/maintainer/releasedocs/check.go",
-		"cli/internal/maintainer/releasenotes/report.go", "cli/internal/maintainer/coveragereport/render.go",
-		"cli/internal/cncfcheck/subprojects.go", "cli/internal/maintainer/knowledgepacket/classify.go",
-		"cli/internal/cncfcheck/components.go", "cli/internal/cncfcheck/data/landscape-components.json",
-		"cli/internal/scanrun/data/kubernetes-removed.json", "cli/internal/localcollector/assets/component-configuration-adapters.json",
-		"cli/internal/knowledgepin/root.json", "cli/internal/knowledgepin/pin.go",
-		"cli/internal/cncfcheck/data/landscape-projects.json", "cli/internal/localcollector/assets/component-configuration-adapters-v3.json",
-		"cli/internal/cncfcheck/data/", "cli/internal/cncfcheck/data/another.json", "cli/internal/cncfcheck/data/../subprojects.go",
-		"cli/internal/cncfcheck/data/cncf-subprojects.json/", "cli/internal/cncfcheck/data/./cncf-subprojects.json", "",
-	}
-	for _, p := range core {
-		if botGatePathAllowed(p) {
-			t.Errorf("%q is bot-signable", p)
-		}
-	}
-	// Every default gate path that is not on the list is core.
-	allowed := map[string]bool{}
-	for _, a := range botGatePathsAllowList {
-		allowed[a] = true
-	}
-	for _, p := range defaultGatePaths() {
-		if !allowed[p] && botGatePathAllowed(p) {
-			t.Errorf("default gate path %q is bot-signable", p)
-		}
-	}
-	if len(botGatePathsAllowList) == 0 {
-		t.Fatal("the allow-list is empty: stage 2 pins a non-empty data list")
-	}
-	prefixes := []string{"cli/internal/maintainer/knowledgegate/", "cli/internal/maintainer/mergepolicy/", "cli/internal/maintainer/verifyprworkflow/", ".github/", "scripts/", "cli/vendor/"}
-	for _, a := range botGatePathsAllowList {
-		switch {
-		case strings.HasSuffix(a, "/"):
-			t.Errorf("%q is a directory prefix", a)
-		case !strings.HasSuffix(a, ".json"):
-			t.Errorf("%q is not a data file", a)
-		case strings.HasSuffix(a, ".go"):
-			t.Errorf("%q is a Go source file", a)
-		case path.Clean(a) != a:
-			t.Errorf("%q is not a clean path", a)
-		case !l.gatePath(a):
-			t.Errorf("%q is not even a gate path", a)
-		case path.Base(a) == "go.mod" || path.Base(a) == "go.sum":
-			t.Errorf("%q is a module file", a)
-		}
-		for _, pre := range prefixes {
-			if strings.HasPrefix(a, pre) {
-				t.Errorf("%q is under core prefix %s", a, pre)
-			}
-		}
-		if !botGatePathAllowed(a) {
-			t.Errorf("%q is listed but not allowed", a)
-		}
-	}
 }
 
 // --- T3
@@ -1215,75 +1138,12 @@ func TestBotPauseLevels(t *testing.T) {
 	})
 }
 
-// A line attestation signed by an approval-bot key is refused before the
-// extractor floor (the approval alone decides there, and a bot signature is
-// not that decision) and admitted at and after it. The shipped fixture's
-// floor is line 1.20.
-func TestBotLineAttestationFloor(t *testing.T) {
-	t.Parallel()
-	run := func(t *testing.T, line string, bot bool) *Report {
-		t.Helper()
-		base, head := attestedTrees(t, []string{"1.22"}, []string{"1.22", line}, nil)
-		l := newBotLab(t)
-		l.base, l.head = base, head
-		l.pin()
-		id := attestationID(line)
-		rec := recordApproval(id, line, ApprovalBaseAbsent, recordDigest(t, head, id))
-		if bot {
-			rec.Identity, rec.CandidateID = botA, "pr-42-"+testParentSHA
-			l.both(head, l.bot, rec)
-		} else {
-			rec.Identity = obOwner
-			l.approve(head, l.owner, rec)
-		}
-		opts := Options{Base: base, Head: head, Source: fixtureSource, Author: DefaultBotLogin, BotBaseIsTip: true}
-		l.headBound(&opts)
-		return runGate(t, opts)
-	}
-	t.Run("bot signature before the floor is refused with the reason", func(t *testing.T) {
-		t.Parallel()
-		r := run(t, "1.19", true)
-		requireFail(t, r, "cross-check with the extractor: line 1.19 is before the extractor floor 1.20: only an owner approval decides it")
-		if c := change(t, r, attestationID("1.19")); c.OK {
-			t.Fatalf("admitted: %+v", c)
-		}
-	})
-	t.Run("owner signature before the floor is admitted (control)", func(t *testing.T) {
-		t.Parallel()
-		r := run(t, "1.19", false)
-		requireAdmittedButUnsplit(t, r)
-		if c := change(t, r, attestationID("1.19")); c.Proof != ProofApproval {
-			t.Fatalf("proof %q", c.Proof)
-		}
-	})
-	t.Run("bot signature after the floor is admitted (control)", func(t *testing.T) {
-		t.Parallel()
-		r := run(t, "1.25", true)
-		requireAdmittedButUnsplit(t, r)
-		if c := change(t, r, attestationID("1.25")); c.Proof != ProofApproval {
-			t.Fatalf("proof %q", c.Proof)
-		}
-	})
-	t.Run("bot signature at the floor is not refused for the floor", func(t *testing.T) {
-		t.Parallel()
-		// Line 1.20 is the floor itself: the extractor derives nothing into it,
-		// which is a different refusal, not the pre-floor one.
-		r := run(t, "1.20", true)
-		requireFail(t, r, "derives no pair into line 1.20")
-		for _, f := range failedChecks(r) {
-			if strings.Contains(f, "before the extractor floor") {
-				t.Fatalf("the floor line was treated as before the floor: %s", f)
-			}
-		}
-	})
-}
-
-// A bot key may renew an existing reviewed line attestation and change nothing
-// else of it: whatever else differs from the base is the owner's decision.
+// A bot key changes nothing of an existing reviewed line attestation, a renewal
+// included; the owner's signature admits the same change.
 func TestBotLineAttestationRewrite(t *testing.T) {
 	t.Parallel()
 	const line = "1.25"
-	const refusal = "a bot-tier approval may only renew an existing line attestation: only an owner approval changes it"
+	const refusal = noBotAttestation
 	// run changes the base's attestation of the line into the usual one.
 	run := func(t *testing.T, bot bool, base func(evidence map[string]any)) *Report {
 		t.Helper()
@@ -1338,12 +1198,12 @@ func TestBotLineAttestationRewrite(t *testing.T) {
 			}
 		})
 	}
-	t.Run("bot renews and changes nothing else (control)", func(t *testing.T) {
+	t.Run("bot renews and changes nothing else", func(t *testing.T) {
 		t.Parallel()
 		r := run(t, true, older)
-		requireAdmittedButUnsplit(t, r)
-		if c := change(t, r, attestationID(line)); c.Proof != ProofApproval {
-			t.Fatalf("proof %q", c.Proof)
+		requireFail(t, r, refusal)
+		if c := change(t, r, attestationID(line)); c.OK {
+			t.Fatalf("admitted: %+v", c)
 		}
 	})
 }

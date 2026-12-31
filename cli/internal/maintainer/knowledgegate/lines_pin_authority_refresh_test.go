@@ -512,32 +512,4 @@ func TestPinAuthorityRowNeedsTheProjectsOwnName(t *testing.T) {
 	if slices.Contains(got.Refreshed, "eck-operator") || !strings.Contains(got.Kept["eck-operator"], "no one GitHub repository") {
 		t.Fatalf("refreshed %v, kept %q", got.Refreshed, got.Kept["eck-operator"])
 	}
-
-	// A bot row under the repository's own name is no row of an entry of the pin.
-	pinned := pinAuthorityRows(t, pinAuthorityPinned)
-	if len(pinned) != len(pinAuthorityPinned) {
-		t.Fatalf("%d fixture rows for %d pinned projects", len(pinned), len(pinAuthorityPinned))
-	}
-	noAuth := pinAuthorityTree(t, fx, nil)
-	if rows, err := botAuthorityRowsRule(noAuth, pinAuthorityTree(t, fx, authFile(pinned...))); err != nil {
-		t.Fatalf("the %d rows of the pinned projects are refused for a bot: %v", len(rows), err)
-	}
-	other := append(slices.Clone(pinned), rowOf("cloud-on-k8s", "elastic/cloud-on-k8s"))
-	_, err = botAuthorityRowsRule(noAuth, pinAuthorityTree(t, fx, sortedAuthFile(other...)))
-	wantRefused(t, err, "is not an entry of the base pin")
-}
-
-// An entry of the additions file is not an entry of the base pin: a bot row for
-// such a project is refused as a row for a slug the base pin does not hold. Only
-// the owner may name the repository of an additions entry.
-func TestPinAuthorityBotRowForAnAdditionsEntryIsRefused(t *testing.T) {
-	t.Parallel()
-	fx := pinAuthorityFixtures(t)
-	noAuth := pinAuthorityTree(t, fx, nil)
-	rows := pinAuthorityRows(t, pinAuthorityAdded)
-	if len(rows) != len(pinAuthorityAdded) {
-		t.Fatalf("%d fixture rows for %d added projects", len(rows), len(pinAuthorityAdded))
-	}
-	_, err := botAuthorityRowsRule(noAuth, pinAuthorityTree(t, fx, authFile(rows...)))
-	wantRefused(t, err, "is not an entry of the base pin")
 }

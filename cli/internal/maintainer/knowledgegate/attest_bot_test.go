@@ -11,8 +11,8 @@ import (
 	"time"
 )
 
-// A bot approval of an attesting target is always refused: a target is no
-// allow-listed data file, and nothing can switch that.
+// A bot approval of an attesting target is always refused: a target is a gate
+// file, and nothing can switch that.
 
 // attestBotRun is a gate run of a change that turns attestation on for the
 // projects, with a gate-paths approval signed by the gate-paths bot key.
@@ -40,7 +40,7 @@ func TestBotApprovalNeverAdmitsAnAttestingTarget(t *testing.T) {
 	for name, slugs := range map[string][]string{"one target": {"acme"}, "six targets": {"a1", "a2", "a3", "a4", "a5", "a6"}} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			requireFail(t, attestBotRun(t, slugs...), "a bot-tier approval may cover allow-listed data files only, not "+attestTargetPath(slugs[0]))
+			requireFail(t, attestBotRun(t, slugs...), noBotGatePaths)
 		})
 	}
 	// Neither the workflow, the command nor the document names a switch.

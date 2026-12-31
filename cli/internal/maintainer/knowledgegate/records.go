@@ -442,7 +442,7 @@ func renewedValidUntil(stmt evidencereattest.Statement, id string) (string, bool
 
 // admitRecord decides a loosening change of a reviewed record. Mechanical
 // record changes go to re-derivation instead (see Verify).
-func admitRecord(c *Change, stmt statementResult, loadKeys func() (*ApprovalKeys, error), crossCheck func(pack string, r *record, botSigned bool) error, base *baseApprovals, batch *batchResult, opts Options) {
+func admitRecord(c *Change, stmt statementResult, loadKeys func() (*ApprovalKeys, error), crossCheck func(pack string, r *record) error, base *baseApprovals, batch *batchResult, opts Options) {
 	h := c.rhead
 	if h == nil {
 		c.fail("a path policy may not be removed (without it a path is planned as one direct hop); withdraw it instead")
@@ -459,7 +459,7 @@ func admitRecord(c *Change, stmt statementResult, loadKeys func() (*ApprovalKeys
 		case !batch.admits(c):
 			c.fail("a reviewed line attestation may change only with an owner approval and the extractor cross-check: " + batch.refusal(c))
 		default:
-			if err := crossCheck(c.Pack, h, false); err != nil {
+			if err := crossCheck(c.Pack, h); err != nil {
 				c.fail("a reviewed line attestation may change only with an owner approval and the extractor cross-check: cross-check with the extractor: " + err.Error())
 				return
 			}
@@ -530,17 +530,7 @@ func admitRecord(c *Change, stmt statementResult, loadKeys func() (*ApprovalKeys
 			break
 		}
 		if subject == ApprovalSubjectLineAttestation {
-			botSigned := false
-			if env, derr := decodeApproval(raw); derr != nil || approvalSignedByBot(keys, env.KeyID) {
-				botSigned = true
-			}
-			// What the owner wrote of an attestation stays: a bot key only
-			// renews it (c.renewal, the check path policies renew under).
-			if botSigned && c.rbase != nil && !c.renewal {
-				reasons = append(reasons, "a bot-tier approval may only renew an existing line attestation: only an owner approval changes it")
-				break
-			}
-			if err := crossCheck(c.Pack, h, botSigned); err != nil {
+			if err := crossCheck(c.Pack, h); err != nil {
 				reasons = append(reasons, "cross-check with the extractor: "+err.Error())
 				break
 			}
