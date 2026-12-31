@@ -416,7 +416,7 @@ Run on every pack of the head, whatever the change:
 | `knowledge-records` | an approval file, worklist or review record changed without the rule change or statement it belongs to (see below) |
 | `batch-approval` | (a change that adds a batch approval) the batch does not verify; see [Batch approvals](#batch-approvals) |
 | `onboarding-batch` | (a change that adds an onboarding batch) the batch does not verify; see [Onboarding batches](#onboarding-batches) |
-| `onboarding-records` | (a change that touches `cli/knowledge/onboarding/`) it adds a file that is not the batch admitted in this run, changes a batch file, or removes one before 14 days after it expired, or removes a bot's at all |
+| `onboarding-records` | (a change that touches `cli/knowledge/onboarding/`) it adds a file that is not the batch admitted in this run, changes a batch file, or removes one before 14 days after it expired, or removes at all a bot's or one it cannot read |
 | `limits` | the change holds more loosening changes than the cap (default 200) |
 | `kill-switch` | the file `factory/PAUSE` exists in the base or the head and the change holds any loosening change |
 
@@ -1349,8 +1349,9 @@ alone the gate only [counts the added, removed and changed rows](#verdict-data))
 Only once a batch is admitted are `admit/cncf` and
 `attestation/cncf` run against the head's table, compiled by the base's code.
 A batch file in the base is never changed. One an owner key signed is removed
-only 14 days after it expired; any other (a bot's) is never removed. A knowledge
-batch may not touch `cli/knowledge/onboarding/`.
+only 14 days after it expired; any other (a bot's, or an owner's whose key has
+since left the key file) is never removed, and neither is a file that cannot be
+read. A knowledge batch may not touch `cli/knowledge/onboarding/`.
 
 The gate's run budget (`--rest-budget`) is shared by every project's dry run,
 so a batch holds as many projects as that budget allows (one project may use up to 250 requests); a run that runs out of it never passes.
@@ -1572,9 +1573,11 @@ Everything else that needs an approval needs the owner's:
 - every change of a reviewed rule, of any kind: nothing checks that the cited
   lines say what the rule claims (mechanical rules are re-derived and need no
   approval);
-- every line attestation, a new one and a renewal alike (mechanical ones are
-  re-derived). Removing an attestation needs no approval, so a bot that could
-  add one would replace the owner's in two changes;
+- every approval of a line attestation, a new one and a renewal alike
+  (mechanical ones are re-derived). A renewal through a verified reattestation
+  statement is unchanged and takes no approval. Removing an attestation needs
+  no approval either, so a bot that could add one would replace the owner's in
+  two changes;
 - every gate file, data files such as `cncf-subprojects.json` and the repository
   authority file included;
 - a baseline entry, a path policy and a knowledge batch.
@@ -1692,8 +1695,10 @@ is set. The gate has no other path for a refused undo, for the owner either. A
 published rule may not be removed, and a withdrawn rule still counts as naming
 the project, so the undo of a batch closes with the first rule of one of its
 projects, for the owner too. A batch file no pinned owner key signed (a bot's)
-is never removed, so it stays there for the undo. One the owner signed may be
-removed 14 days after it expired; after that it cannot be undone this way.
+is never removed, so it stays there for the undo. An owner batch whose key
+later leaves the key file also stays for good. One signed by a key the file
+still holds as an owner's may be removed 14 days after it expired; after that
+it cannot be undone this way.
 
 ## Commands
 

@@ -18,7 +18,7 @@ type botRunFlags struct {
 }
 
 func (b *botRunFlags) register(f *flag.FlagSet) {
-	f.StringVar(&b.gitDir, "head-git-dir", "", "object store holding --head-sha; without it no bot approval of a rule, line attestation or member is admitted")
+	f.StringVar(&b.gitDir, "head-git-dir", "", "object store holding --head-sha; without it no bot approval of a member is admitted")
 }
 
 // apply never fails the run: what cannot be read is left empty, and the checks
