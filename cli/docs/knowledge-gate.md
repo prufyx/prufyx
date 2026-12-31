@@ -66,11 +66,19 @@ record sections have no classification rules.
 Embedded data that decides a verdict and that no automation writes is a gate
 file: a change needs the owner's `gatePaths` approval. The three lists the
 automation writes (the custom-resource table, the chart sources and the
-changelog targets) are counted only: a removed or re-pointed row, group or
-kind, and any change to a field of a changelog-target row (a field added
-included), is a loosening change under the loosening cap, the daily limit and
-the kill switch, and below those limits it passes without an approval. Added
-rows, groups and kinds are not counted.
+changelog targets) are counted only: a row added, removed or changed is a
+loosening change under the loosening cap, the daily limit and the kill switch,
+and below those limits it passes without an approval. An added row counts
+because it can turn `UNKNOWN` into `PASS`.
+
+A row is a custom-resource table project or reserved group, a chart source
+(repository and chart) or a changelog target (component). One row counts once:
+a table project counts once however many of its groups or kinds change. What is
+compared in a table project is its catalog, fact project, component, upstream
+repository, groups and kinds; in a reserved group its owner and repository; in
+a chart source its component, project, whether it is active and when it ends
+(earlier or later); in a changelog target every field. Other edits, and the
+order of rows, groups and kinds, do not count.
 
 ### Proofs for loosening changes
 
@@ -1337,9 +1345,8 @@ The gate keeps no list of the groups kube-apiserver serves, so a signed batch co
 A change that adds no batch is checked as before: the gate admits the CNCF pack
 against the table it was built with, so a moved `registryDigest` member
 without a batch fails `admit/cncf` and the member check (in a `table.json` edit
-alone the gate only counts [removed rows](#verdict-data); the repository's CI
-tests catch the rest). Only once a
-batch is admitted are `admit/cncf` and
+alone the gate only [counts the added, removed and changed rows](#verdict-data)).
+Only once a batch is admitted are `admit/cncf` and
 `attestation/cncf` run against the head's table, compiled by the base's code.
 A batch file in the base is never changed, and removed only 14 days after it
 expired; a knowledge batch may not touch `cli/knowledge/onboarding/`.

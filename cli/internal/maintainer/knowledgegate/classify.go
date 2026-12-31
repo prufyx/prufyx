@@ -339,7 +339,7 @@ type Classification struct {
 	ChainsChanged []string
 	// Paused is true when the kill switch exists in the base or the head.
 	Paused bool
-	// DataRows names the removed or re-pointed rows of the automation's
+	// DataRows names the added, removed or changed rows of the automation's
 	// verdict data files (verdict_data.go); each counts as a loosening.
 	DataRows []string
 	base     map[string]*loadedPack

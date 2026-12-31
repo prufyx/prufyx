@@ -440,7 +440,7 @@ func (r *Report) limitChecks(cls *Classification, opts Options) {
 		for i, row := range cls.DataRows {
 			named[i] = logSafe(row)
 		}
-		r.add("data-rows", true, "%d removed or re-pointed rows of verdict data counted as loosening%s", len(named), listDetail(named))
+		r.add("data-rows", true, "%d added, removed or changed rows of verdict data counted as loosening%s", len(named), listDetail(named))
 	}
 	r.dailyCheck(opts)
 	r.breakerChecks(cls, opts)
