@@ -1,0 +1,17 @@
+{
+  "schema": "prufyx.io/crd-version-target/v1",
+  "target": {
+    "project": "enroute",
+    "catalog": "community",
+    "name": "enroute",
+    "repo": "github.com/saarasio/enroute",
+    "component": "pkg:github/saarasio/enroute",
+    "factProject": "enroute",
+    "tagPrefixes": ["v"],
+    "minFrom": "0.7",
+    "paths": [
+      {"path": "helm-chart/enroute/crds", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"}
+    ],
+    "exclude": []
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "schema": "prufyx.io/crd-version-target/v1",
+  "target": {
+    "project": "traefik-helm-chart",
+    "catalog": "community",
+    "name": "traefik-helm-chart",
+    "repo": "github.com/traefik/traefik-helm-chart",
+    "component": "pkg:github/traefik/traefik-helm-chart",
+    "factProject": "traefik_helm_chart",
+    "tagPrefixes": ["v"],
+    "minFrom": "42.4",
+    "paths": [
+      {"path": "traefik/crds/hub.traefik.io_accesscontrolpolicies.yaml"},
+      {"path": "traefik/crds/hub.traefik.io_aiservices.yaml"},
+      {"path": "traefik/crds/hub.traefik.io_apiauths.yaml"},
+      {"path": "traefik/crds/hub.traefik.io_apibundles.yaml"},
+      {"path": "traefik/crds/hub.traefik.io_apicatalogitems.yaml"},
+      {"path": "traefik/crds/hub.traefik.io_apiplans.yaml"},
+      {"path": "traefik/crds/hub.traefik.io_apiportalauths.yaml"},
+      {"path": "traefik/crds/hub.traefik.io_apiportals.yaml"},
+      {"path": "traefik/crds/hub.traefik.io_apiratelimits.yaml"},
+      {"path": "traefik/crds/hub.traefik.io_apis.yaml"},
+      {"path": "traefik/crds/hub.traefik.io_apiversions.yaml"},
+      {"path": "traefik/crds/hub.traefik.io_contentitems.yaml"},
+      {"path": "traefik/crds/hub.traefik.io_managedapplications.yaml"},
+      {"path": "traefik/crds/hub.traefik.io_managedsubscriptions.yaml"},
+      {"path": "traefik/crds/hub.traefik.io_uplinks.yaml"},
+      {"path": "traefik/crds/traefik.io_ingressroutes.yaml"},
+      {"path": "traefik/crds/traefik.io_ingressroutetcps.yaml"},
+      {"path": "traefik/crds/traefik.io_ingressrouteudps.yaml"},
+      {"path": "traefik/crds/traefik.io_middlewares.yaml"},
+      {"path": "traefik/crds/traefik.io_middlewaretcps.yaml"},
+      {"path": "traefik/crds/traefik.io_serverstransports.yaml"},
+      {"path": "traefik/crds/traefik.io_serverstransporttcps.yaml"},
+      {"path": "traefik/crds/traefik.io_tlsoptions.yaml"},
+      {"path": "traefik/crds/traefik.io_tlsstores.yaml"},
+      {"path": "traefik/crds/traefik.io_traefikservices.yaml"}
+    ],
+    "exclude": []
+  }
+}
