@@ -47,9 +47,9 @@ var ungatedEmbeds = map[string]string{
 	commRulesPath:  "judged rule by rule by the gate",
 	cncfAttestPath: "regenerated and compared by the gate",
 	commAttestPath: "regenerated and compared by the gate",
-	"cli/internal/chartidentity/data/chart-sources.json": "written by the evidence renewal; a removed row is counted",
-	"cli/internal/customresources/table.json":            "written by onboarding; a removed row is counted",
-	"cli/internal/extract/changelogentries/targets.json": "written by the changelog rows lane; a removed row is counted",
+	"cli/internal/chartidentity/data/chart-sources.json":                    "written by the evidence renewal; a removed row is counted",
+	"cli/internal/customresources/table.json":                               "written by onboarding; a removed row is counted",
+	"cli/internal/extract/changelogentries/targets.json":                    "written by the changelog rows lane; a removed row is counted",
 	"cli/internal/maintainer/coveragereport/data/declared-unknown.json":     "coverage report only, no verdict",
 	"cli/internal/maintainer/coveragereport/data/family-applicability.json": "coverage report only, no verdict",
 	"cli/internal/maintainer/coveragereport/data/tiers.json":                "coverage report only, no verdict",
@@ -249,7 +249,7 @@ func TestVerdictDataRowsCountAsLoosening(t *testing.T) {
 				head = strings.ReplaceAll(c.base, c.old, c.new)
 			}
 			b, h := dataTrees(t, c.file, c.base, head)
-			r, err := Limits(Options{Base: b, Head: h, Now: gateNow})
+			r, err := Limits(Options{Layout: DefaultLayout(), Base: b, Head: h, Now: gateNow})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -267,7 +267,7 @@ func TestVerdictDataLooseningLimits(t *testing.T) {
 	head := strings.ReplaceAll(targetsFixture, "github.com/o/", "github.com/z/")
 	limits := func(t *testing.T, mut func(Tree, *Options)) *Report {
 		b, h := dataTrees(t, targetsPath, targetsFixture, head)
-		o := Options{Base: b, Head: h, Now: gateNow}
+		o := Options{Layout: DefaultLayout(), Base: b, Head: h, Now: gateNow}
 		if mut != nil {
 			mut(h, &o)
 		}
@@ -300,7 +300,7 @@ func TestVerdictDataUnreadableRefused(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			b, h := dataTrees(t, c.file, c.base, c.head)
-			if _, err := Limits(Options{Base: b, Head: h, Now: gateNow}); err == nil {
+			if _, err := Limits(Options{Layout: DefaultLayout(), Base: b, Head: h, Now: gateNow}); err == nil {
 				t.Fatal("no error")
 			}
 		})
@@ -310,7 +310,7 @@ func TestVerdictDataUnreadableRefused(t *testing.T) {
 		if err := os.Remove(filepath.Join(h.Root, filepath.FromSlash(chartSourcesPath))); err != nil {
 			t.Fatal(err)
 		}
-		r, err := Limits(Options{Base: b, Head: h, Now: gateNow})
+		r, err := Limits(Options{Layout: DefaultLayout(), Base: b, Head: h, Now: gateNow})
 		if err != nil {
 			t.Fatal(err)
 		}
