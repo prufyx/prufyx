@@ -369,7 +369,9 @@ Grafana input is native INI. The parser reads only the exact `alerting.enabled`
 key and rejects duplicate relevant sections or keys. Kibana input is native
 YAML in the documented dotted-key form or a plain nested mapping; JSON object
 syntax is also accepted because it is a YAML subset. YAML aliases, anchors,
-tags, merge keys, flow maps, and ambiguous relevant structures remain UNKNOWN.
+tags, merge keys, and ambiguous relevant structures remain UNKNOWN. A flow map
+that holds the removed key is BLOCKED (behind a document mark it is UNKNOWN);
+a flow map without it that is not JSON and is alone in the file is refused.
 Unrelated values are discarded, and raw configuration, paths, member names,
 and values do not enter reports.
 
