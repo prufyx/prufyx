@@ -266,15 +266,18 @@ func (f botRuleRun) run(t *testing.T, mut func(*Options)) *Report {
 
 // requireBotChecksPass wants the signature, the pause, the caps and the ledger
 // of the bot approval in order. The reviewed rule it names is refused all the
-// same (TestBotApprovalRefusesReviewedRule), and nothing else fails.
+// same (TestBotApprovalRefusesReviewedRule), so its record file is a change
+// of no admitted rule; nothing else fails.
 func requireBotChecksPass(t *testing.T, r *Report) {
 	t.Helper()
 	if c, ok := check(r, CheckBotApprovals); !ok || !c.OK {
 		t.Fatalf("bot approvals check %+v", c)
 	}
-	const refusal = "a bot-tier approval may not admit a new change: only an owner approval decides it"
-	if failed := failedChecks(r); len(failed) != 1 || !strings.Contains(failed[0], refusal) {
-		t.Fatalf("want the reviewed rule refusal alone:\n%s", strings.Join(failed, "\n"))
+	const records, refusal = "(no admitted change of this rule)", "a bot-tier approval may not admit a new change: only an owner approval decides it"
+	failed := failedChecks(r)
+	if len(failed) != 2 || !strings.HasPrefix(failed[0], "knowledge-records: 1 record files changed: ") ||
+		!strings.HasSuffix(failed[0], records) || !strings.Contains(failed[1], refusal) {
+		t.Fatalf("want the reviewed rule refusal and that of its record file alone:\n%s", strings.Join(failed, "\n"))
 	}
 }
 
