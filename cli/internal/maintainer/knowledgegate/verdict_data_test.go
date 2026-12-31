@@ -222,6 +222,9 @@ var verdictDataCases = []struct {
 	{"chart expiry unreadable", chartSourcesPath, chartFixture, `"validUntil":"2027-01-01T00:00:00Z","sources":["one"]}},`, `"validUntil":"never","sources":["one"]}},`, 1},
 	{"chart renewal", chartSourcesPath, chartFixture, `"reviewedAt":"2026-01-01T00:00:00Z","validUntil":"2027-01-01T00:00:00Z","sources":["one"]`, `"reviewedAt":"2026-06-01T00:00:00Z","validUntil":"2027-06-01T00:00:00Z","sources":["two"]`, 0},
 	{"targets row removed", targetsPath, targetsFixture, `"component":"b"`, `"component":"c"`, 1},
+	{"targets row repeated unchanged", targetsPath, targetsFixture, `"form":"post-tag"}`, `"form":"post-tag"},{"component":"b","repo":"github.com/o/b","form":"post-tag"}`, 0},
+	{"targets row repeated weaker", targetsPath, targetsFixture, `"form":"post-tag"}`, `"form":"post-tag"},{"component":"b","repo":"github.com/z/b","form":"post-tag"}`, 1},
+	{"targets weaker copy first", targetsPath, targetsFixture, `{"component":"b",`, `{"component":"b","repo":"github.com/z/b","form":"post-tag"},{"component":"b",`, 1},
 	{"targets re-pointed", targetsPath, targetsFixture, `"path":"CHANGELOG.md"`, `"path":"NOTES.md"`, 1},
 	{"targets field dropped", targetsPath, targetsFixture, `,"boundaryStyles":["x"]`, "", 1},
 	{"targets row added", targetsPath, targetsFixture, `"form":"post-tag"}`, `"form":"post-tag"},{"component":"d","repo":"github.com/o/d","form":"post-tag"}`, 0},
@@ -294,7 +297,6 @@ func TestVerdictDataUnreadableRefused(t *testing.T) {
 	for name, c := range map[string]struct{ file, base, head string }{
 		"not json":         {defaultTablePath, tableFixture, "nonsense"},
 		"repeated member":  {targetsPath, targetsFixture, `{"rows":[],"rows":[]}`},
-		"repeated row":     {chartSourcesPath, chartFixture, `{"records":[{"repoURL":"u","chart":"a"},{"repoURL":"u","chart":"a"}]}`},
 		"unreadable base":  {targetsPath, "nonsense", targetsFixture},
 		"row without name": {targetsPath, targetsFixture, `{"rows":[{"repo":"x"}]}`},
 	} {
