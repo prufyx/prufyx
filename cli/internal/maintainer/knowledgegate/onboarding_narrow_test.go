@@ -70,11 +70,11 @@ func TestBotRowProblems(t *testing.T) {
 	}
 }
 
-// The group squat planted end to end: the batch passes the pre-key checks and
-// is signed by the bot, and the gate refuses it for the group's name.
+// The group squat planted end to end: a batch the admission did not stop is
+// signed by the bot, and the gate refuses it for the group's name.
 func TestBotGateRefusesGroupSquat(t *testing.T) {
 	t.Parallel()
-	a, err := newAdmissionFixtureWith(t, admissionSetup{group: obGroup})
+	a, err := newAdmissionFixtureWith(t, admissionSetup{group: obGroup, noRowRule: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +113,7 @@ func TestBotGateRefusesReleaseCeiling(t *testing.T) {
 	t.Parallel()
 	ceiling := func(tg map[string]any) { tg["maxBefore"] = "2.0.0" }
 	t.Run("bot", func(t *testing.T) {
-		a, err := newAdmissionFixtureWith(t, admissionSetup{history: func(f *onboardingFixture, _ testApprovalKey) {
+		a, err := newAdmissionFixtureWith(t, admissionSetup{noRowRule: true, history: func(f *onboardingFixture, _ testApprovalKey) {
 			editTarget(t, f, ceiling)
 			f.refresh()
 		}})
@@ -166,7 +166,7 @@ func TestBotGateRefusesRemovedProject(t *testing.T) {
 		}, unread},
 	} {
 		t.Run(name, func(t *testing.T) {
-			a, err := newAdmissionFixtureWith(t, admissionSetup{history: func(f *onboardingFixture, _ testApprovalKey) {
+			a, err := newAdmissionFixtureWith(t, admissionSetup{noRowRule: tc.want != "", history: func(f *onboardingFixture, _ testApprovalKey) {
 				tc.guard(t, f.base)
 				tc.guard(t, f.head)
 			}})
