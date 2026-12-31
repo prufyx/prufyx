@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/prufyx/prufyx/cli/internal/cncfprepare"
 	"github.com/prufyx/prufyx/cli/internal/intake"
 	"github.com/prufyx/prufyx/cli/internal/scanreport"
 )
@@ -18,19 +19,21 @@ func promUnrendered(documents []intake.Document) bool {
 	return slices.ContainsFunc(documents, unrenderedDocument)
 }
 
-// unrenderedDocument is promUnrendered for one document.
+// unrenderedDocument is promUnrendered for one document: a Kustomization or a
+// HelmRelease of any group, a Component of a kustomize group, and every kind of
+// the wrapper list of the custom-resource sets.
 func unrenderedDocument(document intake.Document) bool {
 	switch document.Kind {
 	case "Kustomization", "HelmRelease":
 		return true
 	case "Component":
 		return strings.HasPrefix(document.APIVersion, "kustomize.")
-	case "HelmChart":
-		return strings.HasPrefix(document.APIVersion, "helm.cattle.io/")
-	case "Application", "ApplicationSet":
-		return strings.HasPrefix(document.APIVersion, "argoproj.io/")
 	}
-	return false
+	group, _, grouped := strings.Cut(document.APIVersion, "/")
+	if !grouped {
+		group = ""
+	}
+	return cncfprepare.IsCRInstanceWrapper(group, document.Kind)
 }
 
 // unrenderedGap holds the served-API check when the documents hold a deployer
