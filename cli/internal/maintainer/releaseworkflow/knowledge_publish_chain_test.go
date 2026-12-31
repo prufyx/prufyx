@@ -98,7 +98,7 @@ func (c chain) refused(job, name string, env map[string]string, want string) {
 
 func (c chain) on(temp string) chain { c.temp = temp; return c }
 
-func copyFile(t *testing.T, from, to string) {
+func copyInto(t *testing.T, from, to string) {
 	t.Helper()
 	raw, err := os.ReadFile(from)
 	if err != nil {
@@ -150,7 +150,7 @@ func newChain(t *testing.T) chain {
 		}
 	}
 	for _, name := range []string{"scripts/knowledge-publish-package.sh", "scripts/knowledge-publish-oldest-pin.sh", "scripts/knowledge-publish-oldest-gate.sh", "cli/knowledge/oldest-supported-client.txt"} {
-		copyFile(t, filepath.Join(repo, name), filepath.Join(c.workspace, name))
+		copyInto(t, filepath.Join(repo, name), filepath.Join(c.workspace, name))
 	}
 	// The stand-in for the production root and keys: made here, used here.
 	c.keys = filepath.Join(privateDir(t), "keys")
@@ -165,7 +165,7 @@ func newChain(t *testing.T) chain {
 		t.Fatal(err)
 	}
 	c.rootDigest = made.RootDigest
-	copyFile(t, filepath.Join(c.keys, "root.json"), filepath.Join(c.workspace, "cli", "internal", "knowledgepin", "root.json"))
+	copyInto(t, filepath.Join(c.keys, "root.json"),filepath.Join(c.workspace, "cli", "internal", "knowledgepin", "root.json"))
 	return c
 }
 
@@ -318,7 +318,7 @@ func TestKnowledgePublishChain(t *testing.T) {
 				sub := c.on(privateDir(t))
 				sub.t = t
 				sub.bin = c.bin
-				copyFile(t, filepath.Join(c.bin, "prufyx-maintainer"), filepath.Join(sub.temp, "bin", "prufyx-maintainer"))
+				copyInto(t, filepath.Join(c.bin, "prufyx-maintainer"),filepath.Join(sub.temp, "bin", "prufyx-maintainer"))
 				sub.refused("build", "Build the targets", c.targetsEnv(oldest, bad.env), bad.want)
 				if _, err := os.Stat(filepath.Join(sub.temp, "targets")); !os.IsNotExist(err) {
 					t.Errorf("refused step left targets: %v", err)
