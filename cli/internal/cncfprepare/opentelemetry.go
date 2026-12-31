@@ -229,7 +229,7 @@ func otelBoolFact(id string, value bool) inputFact {
 // when the selected exporters map is present and nonempty. The parser is
 // intentionally stricter than the full Collector config model.
 func parseOpenTelemetryConfig(raw []byte) (bool, bool) {
-	if !utf8.Valid(raw) {
+	if !utf8.Valid(raw) || yamlHidesCharacters(raw) {
 		return false, false
 	}
 	decoder := yaml.NewDecoder(bytes.NewReader(raw))

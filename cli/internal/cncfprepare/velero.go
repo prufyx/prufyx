@@ -16,6 +16,7 @@ const (
 	VeleroIntermediateFrom = "1.16.2"
 
 	veleroCRDGroup        = "velero.io"
+	veleroCRDAPIGroup     = "apiextensions.k8s.io/"
 	veleroCRDAPIVersion   = "apiextensions.k8s.io/v1"
 	veleroCRDKind         = "CustomResourceDefinition"
 	veleroDeploymentAPI   = "apps/v1"
@@ -146,6 +147,9 @@ func inspectVeleroUpgradePlan(raw []byte, serverDeployment string) veleroInspect
 		return veleroInspection{Reason: ReasonVeleroInputUnsupported}
 	}
 	lastCRD, server, servers := veleroMissingPosition, veleroMissingPosition, 0
+	// otherVersion records a velero.io CRD, or one whose group cannot be read,
+	// written under another apiextensions version than the one read here.
+	otherVersion := false
 	for position, document := range documents {
 		api, kind, ok := kubernetesGVK(document)
 		if !ok || kind == "List" || strings.HasSuffix(kind, "List") || !veleroNamedResource(document) {
@@ -159,6 +163,11 @@ func inspectVeleroUpgradePlan(raw []byte, serverDeployment string) veleroInspect
 			if group == veleroCRDGroup {
 				lastCRD = position
 			}
+			continue
+		}
+		if strings.HasPrefix(api, veleroCRDAPIGroup) && kind == veleroCRDKind {
+			group, resolved := veleroCustomResourceGroup(document)
+			otherVersion = otherVersion || !resolved || group == veleroCRDGroup
 			continue
 		}
 		if api == veleroDeploymentAPI && kind == veleroDeploymentKind && veleroResourceName(document) == serverDeployment {
@@ -176,6 +185,11 @@ func inspectVeleroUpgradePlan(raw []byte, serverDeployment string) veleroInspect
 		return veleroInspection{Reason: ReasonVeleroCRDsAbsent}
 	}
 	ordered := lastCRD < server
+	if ordered && otherVersion {
+		// Such a CRD can never make the order pass; where the v1 documents
+		// already break the order, the order stays broken.
+		return veleroInspection{Reason: ReasonVeleroInputUnsupported}
+	}
 	reason := ReasonVeleroCRDsAfterServer
 	if ordered {
 		reason = ReasonVeleroCRDsBeforeServer
