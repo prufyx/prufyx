@@ -61,6 +61,22 @@ func (a admissionFlags) signOptions(layout Layout, base, head Tree, keysDigest s
 	if err != nil {
 		return Options{}, err
 	}
+	opts, err := admissionOptions(layout, g, base, head, keysDigest, now)
+	if err != nil {
+		return Options{}, err
+	}
+	if a.source != "github" {
+		return Options{}, errors.New("bot pre-key admission requires --admission-source github")
+	}
+	if fixture != nil {
+		opts.Source = fixture
+		return opts, nil
+	}
+	return opts, admissionUpstream(&opts, a.source)
+}
+
+// admissionOptions are the published guard options of one admission.
+func admissionOptions(layout Layout, g *OnboardingGitContext, base, head Tree, keysDigest string, now time.Time) (Options, error) {
 	daily, err := admissionDailyWindow(context.Background(), g, now)
 	if err != nil {
 		return Options{}, err
@@ -69,20 +85,18 @@ func (a admissionFlags) signOptions(layout Layout, base, head Tree, keysDigest s
 	if err != nil {
 		return Options{}, err
 	}
-	opts := Options{Layout: layout, Base: base, Head: head, Now: now, ApprovalKeysDigest: keysDigest, OnboardingGit: g,
-		BotLogin: DefaultBotLogin, MaxLoosening: 200, MaxWithdrawPercent: 5, MaxWithdrawProject: 20, MaxDailyLoosening: 50, DailyLoosening: &count, AdmissionRESTBudget: 900}
-	if a.source != "github" {
-		return Options{}, errors.New("bot pre-key admission requires --admission-source github")
-	}
-	if fixture != nil {
-		opts.Source = fixture
-		return opts, nil
-	}
-	opts.Source, opts.Citations, err = sourceFlag(a.source, 2*time.Minute, os.Getenv)
+	return Options{Layout: layout, Base: base, Head: head, Now: now, ApprovalKeysDigest: keysDigest, OnboardingGit: g,
+		BotLogin: DefaultBotLogin, MaxLoosening: 200, MaxWithdrawPercent: 5, MaxWithdrawProject: 20, MaxDailyLoosening: 50, DailyLoosening: &count, AdmissionRESTBudget: 900}, nil
+}
+
+// admissionUpstream installs the upstream reader of an admission, under its
+// request budget.
+func admissionUpstream(opts *Options, source string) (err error) {
+	opts.Source, opts.Citations, err = sourceFlag(source, 2*time.Minute, os.Getenv)
 	if gh, ok := opts.Source.(*GitHubSource); ok {
 		gh.MaxRESTRequests = 900
 	}
-	return opts, err
+	return err
 }
 
 // prepareBotAdmission performs actual offline and upstream admission before a
@@ -112,6 +126,10 @@ func admitWithRows(ctx context.Context, opts Options, keys ApprovalKeys, rec Onb
 	prepared, st, err := prepareOnboarding(opts.Layout, base, head, onboardingDraft{BatchID: rec.BatchID, CandidateID: rec.CandidateID, Projects: rec.Projects}, rec.Nonce, opts.Layout.Onboarding.Dir+"/"+rec.BatchID+".json")
 	if err != nil {
 		return OnboardingEnvelope{}, err
+	}
+	// The bot signs nothing the gate's row rule of its tier would refuse.
+	if problems := rowProblems(st.base, st.head); len(problems) > 0 {
+		return OnboardingEnvelope{}, fmt.Errorf("pre-key row rule: %s", strings.Join(problems, "; "))
 	}
 	prepared.Identity, prepared.Decision, prepared.DecidedAt, prepared.NotAfter = rec.Identity, rec.Decision, rec.DecidedAt, rec.NotAfter
 	rec = prepared
