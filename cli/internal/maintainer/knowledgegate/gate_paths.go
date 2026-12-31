@@ -112,6 +112,35 @@ func defaultGatePaths() []string {
 		"cli/cmd/prufyx-maintainer/subprojects.go",
 		"cli/internal/maintainer/knowledgepacket/classify.go",
 		"cli/internal/maintainer/knowledgepacket/classify_overlay_test.go",
+		// Embedded data that decides a verdict and that no automation
+		// writes. What the automation does write is counted row by row
+		// (verdict_data.go).
+		"cli/internal/certmanagervalues/source-contract-v1-latest.json",
+		"cli/internal/certmanagervalues/source-contract-v1.json",
+		"cli/internal/chartidentity/data/chart-app-versions.json",
+		"cli/internal/cloudeventsstructuredjson/data/capability.json",
+		"cli/internal/cloudeventsstructuredjson/data/profile.json",
+		"cli/internal/cncfcheck/data/landscape-components.json",
+		"cli/internal/cncfcheck/data/landscape-projects.json",
+		"cli/internal/cncfcheck/data/priority-portfolio.json",
+		"cli/internal/cncfprepare/cloudcustodian_latest_source_contract.json",
+		"cli/internal/cncfprepare/opencost_latest_source_contract.json",
+		"cli/internal/extract/helmvalues/targets.json",
+		"cli/internal/extract/supersedefixture/reviewed-kubernetes-entries.json",
+		"cli/internal/imageidentity/data/image-sources.json",
+		"cli/internal/knowledgepin/root.json",
+		// What the collector reads from a cluster.
+		"cli/internal/localcollector/assets/component-configuration-adapters-v3.json",
+		"cli/internal/localcollector/assets/component-configuration-adapters.json",
+		"cli/internal/projectcheck/data/projects.json",
+		"cli/internal/prometheusmode/expected-vectors-v1.json",
+		"cli/internal/prometheusmode/source-contract-v1.json",
+		"cli/internal/scanlisted/data/readme-projects.json",
+		"cli/internal/scanrun/data/kubernetes-removed.json",
+		"cli/internal/spiffex509svid/data/capability.json",
+		"cli/internal/spiffex509svid/data/profile.json",
+		"cli/internal/tikvgcpv2/data/capability.json",
+		"cli/internal/tikvgcpv2/data/profile.json",
 	}
 }
 
