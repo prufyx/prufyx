@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/prufyx/prufyx/cli/internal/knowledge"
+	"github.com/prufyx/prufyx/cli/internal/maintainer/tufrole"
 	"github.com/secure-systems-lab/go-securesystemslib/cjson"
 	"github.com/theupdateframework/go-tuf/v2/metadata"
 )
@@ -47,9 +48,7 @@ func TestSingleProducerAPIsRejectLegacyContent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	snapshot := metadata.Snapshot(now.Add(time.Hour))
-	snapshot.Signed.Version = 1
-	snapshot.Signed.Meta["targets.json"] = metaIdentity(1, signed)
+	snapshot := tufrole.NewSnapshot(now.Add(time.Hour), 1, signed, 1)
 	if _, err := snapshot.Sign(keys[metadata.SNAPSHOT].signer); err != nil {
 		t.Fatal(err)
 	}
@@ -57,9 +56,7 @@ func TestSingleProducerAPIsRejectLegacyContent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	timestamp := metadata.Timestamp(now.Add(time.Hour))
-	timestamp.Signed.Version = 1
-	timestamp.Signed.Meta["snapshot.json"] = metaIdentity(1, snapshotRaw)
+	timestamp := tufrole.NewTimestamp(now.Add(time.Hour), 1, snapshotRaw, 1)
 	if _, err := timestamp.Sign(keys[metadata.TIMESTAMP].signer); err != nil {
 		t.Fatal(err)
 	}
