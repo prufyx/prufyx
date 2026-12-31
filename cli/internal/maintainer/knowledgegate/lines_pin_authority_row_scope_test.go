@@ -53,6 +53,12 @@ func TestBotRowsScopeRefusesASlugTheBaseLandscapeListsWithoutOneRepository(t *te
 	f := botFreeSlugs(t)
 	// Listed twice: the landscape names no one repository for it, but it speaks
 	// about the project, so a bot row may not.
+	// The landscape is the same on both sides: the gate itself reports the rule.
+	botRowsCase{
+		baseLandscape: []string{f[1], f[1]},
+		headLandscape: []string{f[1], f[1]},
+		headAuth:      authFile(rowOf(f[1], "evil/"+f[1])),
+	}.mustFail(t, "is listed in the base landscape without one GitHub repository")
 	botRowsCase{
 		baseLandscape: []string{f[1], f[1]},
 		headAuth:      authFile(rowOf(f[1], "evil/"+f[1])),
