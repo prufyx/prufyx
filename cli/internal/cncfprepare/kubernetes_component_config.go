@@ -886,6 +886,11 @@ func k8sManifestDocuments(documents []any) ([]map[string]any, bool) {
 // whose expansion would need a shell (quotes inside values, $, backticks,
 // backslashes, line continuations) leaves the file unresolved.
 func k8sParseEnvFile(text string) ([]string, bool) {
+	// A NUL byte, or a carriage return that no line feed follows, means the
+	// lines read here are not the lines of the file.
+	if strings.ContainsRune(text, 0) || strings.Count(text, "\r") != strings.Count(text, "\r\n") {
+		return nil, false
+	}
 	tokens := make([]string, 0)
 	for _, line := range strings.Split(text, "\n") {
 		line = strings.TrimSpace(strings.TrimSuffix(line, "\r"))
