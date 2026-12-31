@@ -18,7 +18,7 @@ func TestProjectCLIKibanaYMLForms(t *testing.T) {
 		"plain":                  {"xpack.reporting.roles.allow: [a]\n", ExitBlocked},
 		"byte order mark":        {"\ufeffxpack.reporting.roles.allow: [a]\n", ExitBlocked},
 		"quoted over lines":      {"xpack:\n  security.loginAssistanceMessage: \"Welcome.\nNote: #\"\n  reporting:\n    roles:\n      allow: [a]\n", ExitBlocked},
-		"flow after a comment":{"# c\n{xpack.reporting.roles.allow: [a]}\n", ExitBlocked},
+		"flow after a comment":   {"# c\n{xpack.reporting.roles.allow: [a]}\n", ExitBlocked},
 		"JSON after a comment":   {"# c\n{\"xpack.reporting.roles.allow\": [\"a\"]}\n", ExitBlocked},
 		"lone carriage return":   {"server.port: 1\rxpack.reporting.roles.allow: [a]\n", ExitBlocked},
 		"two byte order marks":   {"\ufeff\ufeffxpack.reporting.roles.allow: [a]\n", ExitUnknown},
