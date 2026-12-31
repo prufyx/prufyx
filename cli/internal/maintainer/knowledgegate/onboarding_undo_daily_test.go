@@ -115,7 +115,7 @@ func TestOnboardingUndoDailyLimit(t *testing.T) {
 			u := five(t)
 			sign(t, u)
 			r := run(t, u)
-			requireFail(t, r, "daily loosening limit exceeded")
+			requireFail(t, r, "limits/daily: 45 merged in the last day plus 6 in this change")
 			if r.Daily.Change != 6 || r.Daily.OK {
 				t.Fatalf("daily %+v", r.Daily)
 			}
