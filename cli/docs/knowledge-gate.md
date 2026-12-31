@@ -464,10 +464,12 @@ day that the automation authored (or whose author GitHub does not know), it
 classifies the commit against its first parent with the same code a pull
 request is checked with and adds up the loosening changes; commits by other
 people do not count. A change that loosens nothing is never held back by the
-daily limit. The table rows removed by an undo this run admitted
-([Undoing an onboarding batch](#undoing-an-onboarding-batch)) do not count
-against the limit for that change; rows removed any other way, and those of a
-refused undo, do. When the count is not supplied, the change is never eligible for
+daily limit. The table rows removed by an undo this run admitted, and the
+`registryDigest` change it makes
+([Undoing an onboarding batch](#undoing-an-onboarding-batch)), do not count
+against the limit for that change, so an admitted undo passes also when the day
+is full; rows removed any other way, and the changes of a refused undo, count.
+When the count is not supplied, the change is never eligible for
 automatic merging; the workflow supplies it only when the GitHub API call and
 the count both succeed, so any failure fails closed (the gate still checks the
 change normally). A missing count is never read as zero.

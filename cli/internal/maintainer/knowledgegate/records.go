@@ -46,12 +46,13 @@ import (
 //     the extractor compiled into this binary, under the derivation-time
 //     bound that applies to mechanical rules; no extractor derives path
 //     policies, so a mechanical path policy never changes through the gate;
-//   - basis reviewed, a renewal: the change appends exactly one verified
-//     reattestation statement for the pack that renews this record, and the
-//     record differs from the base only in evidence.reviewedAt and
-//     evidence.validUntil, set exactly to the statement's attestedAt and the
-//     validUntil the statement gives the record;
-//   - basis reviewed line attestation, added or changed otherwise: a signed
+//   - basis reviewed path policy, renewed by a statement: the change appends
+//     exactly one verified reattestation statement for the pack that renews
+//     this record, and the record differs from the base only in
+//     evidence.reviewedAt and evidence.validUntil, set exactly to the
+//     statement's attestedAt and the validUntil the statement gives the
+//     record; a statement renews no reviewed line attestation;
+//   - basis reviewed line attestation, added, renewed or changed: a signed
 //     owner approval for exactly this record (subject lineAttestation, its
 //     scope, its base state), plus the cross-check against the attesting
 //     extractor's own derivation of the line (crossCheckAttestation);

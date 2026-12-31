@@ -4,6 +4,7 @@ package knowledgegate
 
 import (
 	"crypto/ed25519"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -53,6 +54,12 @@ func (f recordFixture) opts() Options {
 // rule's own source file.
 func recordPack(t *testing.T, at time.Time, mechanical bool) ([]byte, map[string]any, map[string]any) {
 	t.Helper()
+	return recordPackOfLine(t, at, mechanical, "1.30")
+}
+
+// recordPackOfLine is recordPack with the reviewed attestation of line.
+func recordPackOfLine(t *testing.T, at time.Time, mechanical bool, line string) ([]byte, map[string]any, map[string]any) {
+	t.Helper()
 	community := readPack(t, copyKnowledge(t), commRulesPath)
 	e := deepCopy(community.entries[0]).(map[string]any)
 	ev := evidenceOf(e)
@@ -74,7 +81,7 @@ func recordPack(t *testing.T, at time.Time, mechanical bool) ([]byte, map[string
 		return s
 	}
 	attestations := []any{map[string]any{
-		"component": recordComponent, "line": "1.30", "factFamily": lineattest.FamilyKubernetesRemovedServedGVK,
+		"component": recordComponent, "line": line, "factFamily": lineattest.FamilyKubernetesRemovedServedGVK,
 		"completeness": lineattest.Completeness, "ruleIds": []any{},
 		"evidence": map[string]any{"basis": "reviewed", "reviewedAt": reviewedAt, "validUntil": validUntil.Format(time.RFC3339), "sources": []any{recordSource("attestation-src")}},
 	}}
@@ -143,11 +150,18 @@ func recordWorklist(t *testing.T, packRaw []byte, at time.Time) []byte {
 // attestation, which the statement leaves out.
 func newRecordFixture(t *testing.T, mechanical bool) recordFixture {
 	t.Helper()
+	return newRecordFixtureOfLine(t, mechanical, "1.30")
+}
+
+// newRecordFixtureOfLine is newRecordFixture with the reviewed attestation of
+// line.
+func newRecordFixtureOfLine(t *testing.T, mechanical bool, line string) recordFixture {
+	t.Helper()
 	now := time.Now().UTC().Truncate(time.Second)
 	at := now.Add(-time.Hour)
 	f := recordFixture{reattestFixture: reattestFixture{base: Tree{Root: t.TempDir()}, head: Tree{Root: t.TempDir()}, now: now}}
 	var e map[string]any
-	f.packRaw, e, _ = recordPack(t, at, mechanical)
+	f.packRaw, e, _ = recordPackOfLine(t, at, mechanical, line)
 	f.ruleID = ruleID(e)
 	f.worklist = recordWorklist(t, f.packRaw, at)
 
@@ -274,6 +288,54 @@ func TestGateRecordRenewal(t *testing.T) {
 	o := f.opts()
 	o.Layout = synthLayout()
 	requireFail(t, runGate(t, o), "top-level member lineAttestations")
+}
+
+// The way through for a statement that also renews a reviewed attestation: an
+// owner approval for exactly that record in the same change. The line is one
+// before the extractor's first, so the approval alone decides it.
+func TestGateRecordRenewalWithOwnerApproval(t *testing.T) {
+	t.Parallel()
+	const line = "1.19"
+	id := evidencerepin.LineAttestationRecordID(recordComponent, lineattest.FamilyKubernetesRemovedServedGVK, line)
+	f := newRecordFixtureOfLine(t, false, line)
+	l := recordLayout()
+	key := newApprovalKey(t)
+	keys, err := json.Marshal(ApprovalKeys{
+		Schema: ApprovalKeysSchema, Role: ApprovalKeyRole, Owners: []string{"airstand"},
+		Keys: []ApprovalKey{{KeyID: ApprovalKeyID(key.public), PublicKey: hex.EncodeToString(key.public), NotAfter: shiftTime(t, rfc(f.now), 30*24*time.Hour)}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tr := range []Tree{f.base, f.head} {
+		writeFile(t, filepath.Join(tr.Root, l.ApprovalKeysPath), keys)
+	}
+	o := f.opts()
+	o.Source, o.ApprovalKeysDigest = fixtureSource, ApprovalKeysDigest(keys)
+	cls, err := Classify(l, f.base, f.head)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var att *Change
+	for _, c := range cls.Changes {
+		if c.RuleID == id {
+			att = c
+		}
+	}
+	if att == nil {
+		t.Fatal("no attestation change")
+	}
+	// Control: the statement alone is refused.
+	requireFail(t, runGate(t, o), ownerRenewsAttestation)
+
+	rec := recordApproval(id, line, CandidateDigest(att.rbase.Canonical), CandidateDigest(att.rhead.Canonical))
+	rec.Pack, rec.DecidedAt = evidencereattest.PackCommunity, rfc(f.now.Add(-time.Minute))
+	writeFile(t, filepath.Join(f.head.Root, l.ApprovalDir, evidencereattest.PackCommunity, id+".json"), key.sign(t, rec))
+	r := runGate(t, o)
+	requirePass(t, r)
+	if c := change(t, r, id); !c.OK || c.Proof != ProofApproval {
+		t.Fatalf("attestation: %+v", c)
+	}
 }
 
 // Acceptance 1, 4 and 8: what a renewal through a statement may not do.
