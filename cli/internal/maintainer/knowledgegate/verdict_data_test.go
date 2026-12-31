@@ -4,9 +4,11 @@ package knowledgegate
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -48,9 +50,9 @@ var ungatedEmbeds = map[string]string{
 	commRulesPath:  "judged rule by rule by the gate",
 	cncfAttestPath: "regenerated and compared by the gate",
 	commAttestPath: "regenerated and compared by the gate",
-	"cli/internal/chartidentity/data/chart-sources.json":                    "written by the evidence renewal; a removed row is counted",
-	"cli/internal/customresources/table.json":                               "written by onboarding; a removed row is counted",
-	"cli/internal/extract/changelogentries/targets.json":                    "written by the changelog rows lane; a removed row is counted",
+	"cli/internal/chartidentity/data/chart-sources.json":                    "written by the evidence renewal; a changed row is counted",
+	"cli/internal/customresources/table.json":                               "written by onboarding; a changed row is counted",
+	"cli/internal/extract/changelogentries/targets.json":                    "written by the changelog rows lane; a changed row is counted",
 	"cli/internal/maintainer/coveragereport/data/declared-unknown.json":     "coverage report only, no verdict",
 	"cli/internal/maintainer/coveragereport/data/family-applicability.json": "coverage report only, no verdict",
 	"cli/internal/maintainer/coveragereport/data/tiers.json":                "coverage report only, no verdict",
@@ -214,21 +216,30 @@ var verdictDataCases = []struct {
 	{"table repository re-pointed", defaultTablePath, tableFixture, `"upstream":{"repository":"https://github.com/o/a"`, `"upstream":{"repository":"https://github.com/o/z"`, 1},
 	{"table reserved owner changed", defaultTablePath, tableFixture, `"owner":"a"`, `"owner":"b"`, 1},
 	{"table two rows", defaultTablePath, tableFixture, `"factProject"`, `"factProjectX"`, 2},
-	{"table kind added", defaultTablePath, tableFixture, `["K","L"]`, `["K","L","M"]`, 0},
+	{"table kind added", defaultTablePath, tableFixture, `["K","L"]`, `["K","L","M"]`, 1},
+	{"table group added", defaultTablePath, tableFixture, `{"name":"a.io","source":"s1"},`, `{"name":"a.io","source":"s1"},{"name":"n.io","source":"s4"},`, 1},
+	{"table group and kind added to one project", defaultTablePath, tableFixture, `{"name":"a.io","source":"s1"},{"name":"s.io","source":"s2","kinds":["K","L"]}`, `{"name":"a.io","source":"s1"},{"name":"n.io","source":"s4"},{"name":"s.io","source":"s2","kinds":["K","L","M"]}`, 1},
+	{"table project added", defaultTablePath, tableFixture, `{"projects":[`, `{"projects":[{"slug":"c","catalog":"cncf","factProject":"c","component":"pkg:c","groups":[{"name":"c.io","source":"s5"}]},`, 1},
+	{"table reserved added", defaultTablePath, tableFixture, `"reserved":[`, `"reserved":[{"name":"q.io","owner":"b","repository":"https://github.com/o/b","reason":"x"},`, 1},
+	{"table kinds reordered", defaultTablePath, tableFixture, `["K","L"]`, `["L","K"]`, 0},
 	{"table provenance changed", defaultTablePath, tableFixture, `"source":"s3"`, `"source":"s9"`, 0},
 	{"chart row removed", chartSourcesPath, chartFixture, `"chart":"a"`, `"chart":"c"`, 1},
 	{"chart re-pointed", chartSourcesPath, chartFixture, `"component":"pkg:a"`, `"component":"pkg:z"`, 1},
 	{"chart withdrawn", chartSourcesPath, chartFixture, `"state":"active"`, `"state":"withdrawn"`, 1},
 	{"chart expires earlier", chartSourcesPath, chartFixture, `"validUntil":"2027-01-01T00:00:00Z","sources":["one"]}},`, `"validUntil":"2026-02-01T00:00:00Z","sources":["one"]}},`, 1},
 	{"chart expiry unreadable", chartSourcesPath, chartFixture, `"validUntil":"2027-01-01T00:00:00Z","sources":["one"]}},`, `"validUntil":"never","sources":["one"]}},`, 1},
-	{"chart renewal", chartSourcesPath, chartFixture, `"reviewedAt":"2026-01-01T00:00:00Z","validUntil":"2027-01-01T00:00:00Z","sources":["one"]`, `"reviewedAt":"2026-06-01T00:00:00Z","validUntil":"2027-06-01T00:00:00Z","sources":["two"]`, 0},
+	{"chart renewal", chartSourcesPath, chartFixture, `"reviewedAt":"2026-01-01T00:00:00Z","validUntil":"2027-01-01T00:00:00Z","sources":["one"]`, `"reviewedAt":"2026-06-01T00:00:00Z","validUntil":"2027-06-01T00:00:00Z","sources":["two"]`, 1},
+	{"chart new evidence, same end", chartSourcesPath, chartFixture, `"reviewedAt":"2026-01-01T00:00:00Z","validUntil":"2027-01-01T00:00:00Z","sources":["one"]`, `"reviewedAt":"2026-06-01T00:00:00Z","validUntil":"2027-01-01T00:00:00Z","sources":["two"]`, 0},
+	{"chart row added", chartSourcesPath, chartFixture, `{"records":[`, `{"records":[{"repoURL":"https://c.example","chart":"n","component":"pkg:n","project":"n","evidence":{"state":"active","validUntil":"2027-01-01T00:00:00Z"}},`, 1},
+	{"chart reactivated", chartSourcesPath, chartFixture, `"state":"withdrawn"`, `"state":"active"`, 1},
+	{"chart expires later", chartSourcesPath, chartFixture, `"validUntil":"2027-01-01T00:00:00Z","sources":["one"]}},`, `"validUntil":"2028-01-01T00:00:00Z","sources":["one"]}},`, 1},
 	{"targets row removed", targetsPath, targetsFixture, `"component":"b"`, `"component":"c"`, 1},
 	{"targets row repeated unchanged", targetsPath, targetsFixture, `"form":"post-tag"}`, `"form":"post-tag"},{"component":"b","repo":"github.com/o/b","form":"post-tag"}`, 0},
 	{"targets row repeated weaker", targetsPath, targetsFixture, `"form":"post-tag"}`, `"form":"post-tag"},{"component":"b","repo":"github.com/z/b","form":"post-tag"}`, 1},
 	{"targets weaker copy first", targetsPath, targetsFixture, `{"component":"b",`, `{"component":"b","repo":"github.com/z/b","form":"post-tag"},{"component":"b",`, 1},
 	{"targets re-pointed", targetsPath, targetsFixture, `"path":"CHANGELOG.md"`, `"path":"NOTES.md"`, 1},
 	{"targets field dropped", targetsPath, targetsFixture, `,"boundaryStyles":["x"]`, "", 1},
-	{"targets row added", targetsPath, targetsFixture, `"form":"post-tag"}`, `"form":"post-tag"},{"component":"d","repo":"github.com/o/d","form":"post-tag"}`, 0},
+	{"targets row added", targetsPath, targetsFixture, `"form":"post-tag"}`, `"form":"post-tag"},{"component":"d","repo":"github.com/o/d","form":"post-tag"}`, 1},
 	{"targets respaced", targetsPath, targetsFixture, `["x"]`, `[ "x" ]`, 0},
 	{"targets members reordered", targetsPath, targetsFixture, `"repo":"github.com/o/b","form":"post-tag"`, `"form":"post-tag","repo":"github.com/o/b"`, 0},
 	{"targets floor added", targetsPath, targetsFixture, `"form":"post-tag"}`, `"form":"post-tag","floor":"9.0.0"}`, 1},
@@ -253,7 +264,7 @@ func TestDailyCountCountsVerdictDataRows(t *testing.T) {
 		"table group":   {defaultTablePath, tableFixture, `{"name":"a.io","source":"s1"},`, "", 1},
 		"chart row":     {chartSourcesPath, chartFixture, `"chart":"a"`, `"chart":"c"`, 1},
 		"targets row":   {targetsPath, targetsFixture, `"component":"b"`, `"component":"c"`, 1},
-		"targets added": {targetsPath, targetsFixture, `"form":"post-tag"}`, `"form":"post-tag"},{"component":"d"}`, 0},
+		"targets added": {targetsPath, targetsFixture, `"form":"post-tag"}`, `"form":"post-tag"},{"component":"d"}`, 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			work, _ := trees(t)
@@ -268,6 +279,49 @@ func TestDailyCountCountsVerdictDataRows(t *testing.T) {
 				[]DailyCommit{{SHA: head, Parent: &root, Author: &bot}}, DefaultBotLogin)
 			if err != nil || n != c.want {
 				t.Fatalf("count %d err %v, want %d", n, err, c.want)
+			}
+		})
+	}
+}
+
+// Row order says nothing; a file that is new in the head adds all its rows.
+func TestVerdictDataRowOrderAndNewFile(t *testing.T) {
+	t.Parallel()
+	loosening := func(t *testing.T, b, h Tree) int {
+		t.Helper()
+		r, err := Limits(Options{Layout: DefaultLayout(), Base: b, Head: h, Now: gateNow})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r.Totals.Loosening
+	}
+	for _, c := range []struct {
+		file, fixture, member string
+		rows                  int
+	}{
+		{defaultTablePath, tableFixture, "projects", 3},
+		{chartSourcesPath, chartFixture, "records", 2},
+		{targetsPath, targetsFixture, "rows", 2},
+	} {
+		t.Run(c.member, func(t *testing.T) {
+			var doc map[string][]json.RawMessage
+			if err := json.Unmarshal([]byte(c.fixture), &doc); err != nil {
+				t.Fatal(err)
+			}
+			slices.Reverse(doc[c.member])
+			reversed, err := json.Marshal(doc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			b, h := dataTrees(t, c.file, c.fixture, string(reversed))
+			if n := loosening(t, b, h); n != 0 {
+				t.Fatalf("reordered rows: loosening %d", n)
+			}
+			if err := os.Remove(filepath.Join(b.Root, filepath.FromSlash(c.file))); err != nil {
+				t.Fatal(err)
+			}
+			if n := loosening(t, b, h); n != c.rows {
+				t.Fatalf("new file: loosening %d, want %d", n, c.rows)
 			}
 		})
 	}
