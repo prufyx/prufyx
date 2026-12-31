@@ -389,8 +389,9 @@ func TestBotKindOutsideKinds(t *testing.T) {
 		f.both(f.head, f.bot, f.record(botA))
 		requireFail(t, f.run(t, nil), "does not sign kind rule")
 	})
-	// A pinned key that names pathPolicy or batch does not parse, so the whole
-	// key file is refused and no bot approval is admitted with it.
+	// A pinned key that names pathPolicy, batch or repinBaseline does not
+	// parse, so the whole key file is refused and no bot approval is admitted
+	// with it.
 	for _, kind := range []string{BotKindPathPolicy, BotKindBatch, BotKindRepinBaseline} {
 		t.Run("a pinned key naming "+kind+" is refused by the gate", func(t *testing.T) {
 			f := newBotRuleRun(t)
@@ -1358,7 +1359,9 @@ func TestBotAddsNoBaselineEntry(t *testing.T) {
 	rec := baselineRecord(entry, nil, gateNow.Add(-time.Hour))
 	rec.Identity = botA
 	l.both(l.head, l.bot, rec)
-	r := runGate(t, Options{Base: l.base, Head: l.head, BotBaseIsTip: true})
+	// The author is not the automation account, which may not change the file
+	// at all: the signature alone is in question.
+	r := runGate(t, Options{Base: l.base, Head: l.head, Author: "airstand", BotBaseIsTip: true})
 	requireFail(t, r, "does not sign kind repinBaseline")
 	if c, ok := check(r, "repin-baselines"); !ok || c.OK {
 		t.Fatalf("the entry was admitted: %+v", c)
