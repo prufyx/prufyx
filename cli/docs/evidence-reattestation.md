@@ -676,7 +676,10 @@ Evaluation never fetches anything: a client only reads the `lease` field.
 A pack that carries [line attestations](line-attestations.md) or
 [upgrade-path policies](upgrade-paths.md) is renewed like any other pack.
 Each reviewed attestation and each reviewed path-policy record is a renewable
-item next to the rules:
+item next to the rules. The knowledge gate admits a statement's renewal of a
+path policy only: a change that renews a reviewed line attestation also needs an
+owner approval (see [knowledge-gate.md](knowledge-gate.md)), and fails without
+one.
 
 - **Name.** An item is named by a record ID: `line-attestation.` or
   `path-policy.` followed by 24 hex digits derived from the record's scope

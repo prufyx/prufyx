@@ -266,8 +266,8 @@ A loosening record change is admitted only with one of these proofs:
 
 | Record | Admitted when |
 | --- | --- |
-| reviewed line attestation or path policy, renewed | the change appends one signed statement to the pack's statement chain that verifies (as for rules, including the comparison with the gate's own worklist), the statement is an automated one (`signerRole` `automation`), it renews this record, and the record differs from the base only in a later `evidence.reviewedAt` and a later `evidence.validUntil`, set exactly to the statement's `attestedAt` and the `validUntil` the statement gives the record. The gate checks the dates itself; it does not infer them from the statement verifying. |
-| reviewed line attestation, added or changed otherwise | an owner approval for exactly that record (see [Owner approvals](#owner-approvals)) or a batch approval that lists it (see [Batch approvals](#batch-approvals)), and the cross-check below |
+| reviewed path policy, renewed | the change appends one signed statement to the pack's statement chain that verifies (as for rules, including the comparison with the gate's own worklist), the statement is an automated one (`signerRole` `automation`), it renews this record, and the record differs from the base only in a later `evidence.reviewedAt` and a later `evidence.validUntil`, set exactly to the statement's `attestedAt` and the `validUntil` the statement gives the record. The gate checks the dates itself; it does not infer them from the statement verifying. |
+| reviewed line attestation, added, renewed or changed otherwise | an owner approval for exactly that record (see [Owner approvals](#owner-approvals)) or a batch approval that lists it (see [Batch approvals](#batch-approvals)), and the cross-check below. A reattestation statement never renews one: `a reviewed line attestation is renewed only with an owner approval`. |
 | reviewed path policy, new (the base holds no record with that ID) | an owner approval for exactly that record (subject `pathPolicy`, `baseDigest` `absent`; see [Owner approvals](#owner-approvals)), in a change that carries no batch approval. A batch never lists a path policy. |
 | reviewed path policy, renewed by the owner | without a statement: an owner approval (subject `pathPolicy`, `baseDigest` the digest of the base record) for exactly the renewed record, signed with an owner key (never a bot key), in a change that carries no batch approval. The record must be `active` before and after and differ from the base only in a later `evidence.reviewedAt` and a later `evidence.validUntil` (at most 90 days after `reviewedAt`); every other member, the policy and the sources included, is identical. `reviewedAt` is not after the approval's `decidedAt`. |
 | reviewed path policy, changed otherwise | never: an existing record (also a withdrawn one) changes only by one of the two renewals above, and an approval for any other change is refused; a removal is refused |
@@ -464,7 +464,10 @@ day that the automation authored (or whose author GitHub does not know), it
 classifies the commit against its first parent with the same code a pull
 request is checked with and adds up the loosening changes; commits by other
 people do not count. A change that loosens nothing is never held back by the
-daily limit. When the count is not supplied, the change is never eligible for
+daily limit. The table rows removed by an undo this run admitted
+([Undoing an onboarding batch](#undoing-an-onboarding-batch)) do not count
+against the limit for that change; rows removed any other way, and those of a
+refused undo, do. When the count is not supplied, the change is never eligible for
 automatic merging; the workflow supplies it only when the GitHub API call and
 the count both succeed, so any failure fails closed (the gate still checks the
 change normally). A missing count is never read as zero.
@@ -1502,10 +1505,11 @@ batch and 14 bot batches/210 projects per seven-day window, counted by
 `notAfter`. The separate gate options remain `--max-loosening 200`,
 `--max-withdraw-percent 5`, `--max-withdraw-project 20`,
 `--max-daily-loosening 50`, and `--rest-budget 900`. The daily limit counts
-classified loosening changes, not signatures; each row added, removed or
-changed in the data files the automation writes is one of them, so a new
-project in the custom resource table counts. Unknown history
-refuses bot admission. The automation login used by the daily counter is
+classified loosening changes, not signatures. Added, removed and changed rows of
+the verdict data tables count, so every project a batch adds counts through its
+table row, next to the `registryDigest` member change: under the default limit
+one batch holds at most 49 projects, fewer when other loosening changes were
+merged that day. Unknown history refuses bot admission. The automation login used by the daily counter is
 distinct from the pinned onboarding signer identity.
 
 Bot v2 requires `--key-stdin` and a separate write-only readiness pipe.
@@ -1576,16 +1580,15 @@ Everything else that needs an approval needs the owner's:
   lines say what the rule claims (mechanical rules are re-derived and need no
   approval);
 - every approval of a line attestation, a new one and a renewal alike
-  (mechanical ones are re-derived). A renewal through a verified reattestation
-  statement is unchanged and takes no approval. Removing an attestation needs
-  no approval either, so a bot that could add one would replace the owner's in
-  two changes;
+  (mechanical ones are re-derived). A reattestation statement renews no
+  reviewed line attestation either. Removing an attestation needs no approval,
+  so a bot that could add one would replace the owner's in two changes;
 - every gate file, data files such as `cncf-subprojects.json` and the repository
   authority file included;
 - a baseline entry, a path policy and a knowledge batch.
 
-A bot signature of kind `lineAttestation`, `gatePaths` or `repinBaseline` is
-refused even from a key that lists the kind, and no key file may give a bot key
+A bot signature of kind `rule`, `lineAttestation`, `gatePaths` or
+`repinBaseline` is refused even from a key that lists the kind, and no key file may give a bot key
 the kinds `pathPolicy` or `batch`.
 
 A bot approval of a member needs the head commit to have one
@@ -1699,8 +1702,13 @@ the project, so the undo of a batch closes with the first rule of one of its
 projects, for the owner too. A batch file no pinned owner key signed (a bot's)
 is never removed, so it stays there for the undo. An owner batch whose key
 later leaves the key file also stays for good. One signed by a key the file
-still holds as an owner's may be removed 14 days after it expired; after that
-it cannot be undone this way.
+still holds as an owner's, over a record that names an owner, may be removed 14
+days after it expired; after that it cannot be undone this way.
+
+A batch file that cannot be read can never be removed, and while it is in the
+base it stops every undo and every bot batch. The way out is an owner-signed
+change of the gate. The batch directory holds at most 2048 entries, a larger one
+is refused, and nothing warns before that.
 
 ## Commands
 

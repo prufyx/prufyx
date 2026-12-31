@@ -371,7 +371,7 @@ extractor has no adapter fact is not claimed absent: the line stays
 unattested.
 
 A reviewed (not mechanical) empty-list attestation is not affected: it still
-needs a reattestation statement or an owner approval. The scheduled
+needs an owner approval. The scheduled
 `--rederive-all` run re-derives unchanged records and does not apply these
 checks, since an unchanged record is not a loosening. Empty-list records count
 as loosening changes toward the per-change cap and the daily limit like any
@@ -482,13 +482,13 @@ Attestations expire like rules, and must be renewed the same way.
   re-derives it at its own build within 24 hours of `derivedAt`, and counts it
   toward the same caps. The gate re-derives with the entry's own lease; the
   lease condition above is checked by `extract apply`.
-- **Reviewed**: renewed by an automated `evidence reattest` statement, when
-  `evidence repin` finds every cited source unchanged on its release line, at
-  most twice in a row (see
-  [evidence-reattestation.md](evidence-reattestation.md#line-attestations-and-path-policies)).
-  Only `evidence.reviewedAt` and `evidence.validUntil` change, and the
-  attestation must still list exactly the pack's rules for its scope. Any
-  other change is a new review.
+- **Reviewed**: renewed by an owner approval, or a batch approval that lists
+  it, with the cross-check (see [knowledge-gate.md](knowledge-gate.md)). An
+  automated `evidence reattest` statement may list a reviewed attestation (see
+  [evidence-reattestation.md](evidence-reattestation.md#line-attestations-and-path-policies)),
+  but the knowledge gate refuses the change that renews it on the statement
+  alone. The attestation must still list exactly the pack's rules for its
+  scope.
 
 Every change between two attestation sets is classified by
 `lineattest.Classify`. Each set may hold at most one attestation per
@@ -506,7 +506,7 @@ component, line and family; a set with two is an error.
 A tightening change can only turn a covered line back into a gap. A
 loosening change can make an answer rely on an attestation; for a mechanical
 attestation it is acceptable only with a reproducible derivation behind it,
-and for a reviewed one only through a signed renewal statement.
+and for a reviewed one only with an owner approval.
 
 ## What an attestation never claims
 
