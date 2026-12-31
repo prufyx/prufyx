@@ -150,12 +150,12 @@ func (r *Report) breakerChecks(cls *Classification, opts Options) {
 // automatic merging; it is never read as zero.
 func (r *Report) dailyCheck(opts Options) {
 	d := DailyReport{Change: r.Totals.Loosening, Cap: opts.MaxDailyLoosening}
-	// Taking a batch back must not wait for a day with room. Only the rows of
-	// an undo this run admitted are left out.
+	// Taking a batch back must not wait for a day with room. Only the changes
+	// of an undo this run admitted are left out.
 	excluded := ""
-	if r.undo != nil && r.undo.ok && r.undo.rows > 0 {
-		d.Change -= r.undo.rows
-		excluded = fmt.Sprintf(" (%d rows removed by the admitted undo not counted)", r.undo.rows)
+	if r.undo != nil && r.undo.ok && r.undo.uncounted > 0 {
+		d.Change -= r.undo.uncounted
+		excluded = fmt.Sprintf(" (%d changes of the admitted undo not counted)", r.undo.uncounted)
 	}
 	if opts.DailyLoosening == nil {
 		d.OK = true
