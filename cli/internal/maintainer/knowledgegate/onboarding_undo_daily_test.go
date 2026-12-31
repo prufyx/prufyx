@@ -58,11 +58,12 @@ func onboardMore(t *testing.T, f *onboardingFixture, n int) {
 }
 
 // Taking a batch back must not wait for room in the day: the rows an admitted
-// undo removes do not count for the daily limit. The rows of a removal the
-// gate does not admit count as any others.
+// undo removes, and the registryDigest change it must make, do not count for
+// the daily limit, also when the day is full. The changes of a removal the gate
+// does not admit count as any others.
 func TestOnboardingUndoDailyLimit(t *testing.T) {
 	t.Parallel()
-	const before = 45
+	const before = DefaultMaxDailyLoosening
 	// five is the undo of a batch of five projects.
 	five := func(t *testing.T) undoFixture {
 		t.Helper()
@@ -99,7 +100,7 @@ func TestOnboardingUndoDailyLimit(t *testing.T) {
 		r := run(t, u)
 		requirePass(t, r)
 		// Five rows and the pack's registryDigest.
-		if r.Totals.Loosening != 6 || r.Daily.Change != 1 || !r.Daily.OK {
+		if r.Totals.Loosening != 6 || r.Daily.Change != 0 || !r.Daily.OK {
 			t.Fatalf("loosening %d, daily %+v", r.Totals.Loosening, r.Daily)
 		}
 	})
@@ -115,7 +116,7 @@ func TestOnboardingUndoDailyLimit(t *testing.T) {
 			u := five(t)
 			sign(t, u)
 			r := run(t, u)
-			requireFail(t, r, "limits/daily: 45 merged in the last day plus 6 in this change")
+			requireFail(t, r, "limits/daily: 50 merged in the last day plus 6 in this change")
 			if r.Daily.Change != 6 || r.Daily.OK {
 				t.Fatalf("daily %+v", r.Daily)
 			}
