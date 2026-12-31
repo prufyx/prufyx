@@ -1,0 +1,21 @@
+{
+  "schema": "prufyx.io/qa-limit-guard-rows/v1",
+  "rows": [
+    {"floor": "ceph-20.2", "file": "cli/internal/projectcheck/data/rules.json", "rule": "ceph.selected-osd-filestore.15-2-17-to-20-2-4", "from": "15.2.17", "to": "20.2.4"},
+    {"floor": "ceph-20.2", "file": "cli/internal/projectcheck/data/rules.json", "rule": "ceph.selected-osd-filestore.16-2-15-to-20-2-4", "from": "16.2.15", "to": "20.2.4"},
+    {"floor": "ceph-20.2", "file": "cli/internal/projectcheck/data/rules.json", "rule": "ceph.selected-osd-filestore.17-2-9-to-20-2-4", "from": "17.2.9", "to": "20.2.4"},
+    {"floor": "ceph-release-order", "file": "cli/internal/projectcheck/data/rules.json", "rule": "ceph.selected-osd-filestore.17-2-to-18-2", "from": "17.2.7", "to": "18.2.0"},
+    {"floor": "mariadb-operator-no-skip", "file": "cli/internal/projectcheck/data/rules.json", "rule": "mariadb-operator.removed-field-embedded-max-scale.25-8-4-to-25-10-4", "from": "25.8.4", "to": "25.10.4"},
+    {"floor": "mariadb-operator-no-skip", "file": "cli/internal/projectcheck/data/rules.json", "rule": "mariadb-operator.removed-field-galera-primary-automatic-failover.25-8-4-to-25-10-4", "from": "25.8.4", "to": "25.10.4"},
+    {"floor": "mariadb-operator-no-skip", "file": "cli/internal/projectcheck/data/rules.json", "rule": "mariadb-operator.removed-field-replication-primary-automatic-failover-delay.25-8-4-to-25-10-4", "from": "25.8.4", "to": "25.10.4"},
+    {"floor": "mariadb-operator-no-skip", "file": "cli/internal/projectcheck/data/rules.json", "rule": "mariadb-operator.removed-field-replication-primary-automatic-failover.25-8-4-to-25-10-4", "from": "25.8.4", "to": "25.10.4"},
+    {"floor": "mariadb-operator-no-skip", "file": "cli/internal/projectcheck/data/rules.json", "rule": "mariadb-operator.removed-field-replication-probes-enabled.25-8-4-to-25-10-4", "from": "25.8.4", "to": "25.10.4"},
+    {"floor": "mariadb-operator-no-skip", "file": "cli/internal/projectcheck/data/rules.json", "rule": "mariadb-operator.removed-field-replication-replica-connection-retries.25-8-4-to-25-10-4", "from": "25.8.4", "to": "25.10.4"},
+    {"floor": "mariadb-operator-no-skip", "file": "cli/internal/projectcheck/data/rules.json", "rule": "mariadb-operator.removed-field-replication-replica-connection-timeout.25-8-4-to-25-10-4", "from": "25.8.4", "to": "25.10.4"},
+    {"floor": "mariadb-operator-no-skip", "file": "cli/internal/projectcheck/data/rules.json", "rule": "mariadb-operator.removed-field-replication-replica-wait-point.25-8-4-to-25-10-4", "from": "25.8.4", "to": "25.10.4"},
+    {"floor": "mariadb-operator-no-skip", "file": "cli/internal/projectcheck/data/rules.json", "rule": "mariadb-operator.sync-binlog-retyped-integer.0-38-1-to-25-0-0", "from": "0.38.1", "to": "25.0.0"},
+    {"floor": "mariadb-operator-no-skip", "file": "cli/internal/cncfcheck/data/rules.json", "line": "0.35", "from": ["0.34.0"], "to": ["0.35.0", "0.35.1"], "forbidden": [["0.34.0", "0.35.1"]], "control": ["0.34.0", "0.35.0"]},
+    {"floor": "mariadb-operator-no-skip", "file": "cli/internal/cncfcheck/data/rules.json", "line": "0.36", "from": ["0.35.0", "0.35.1"], "to": ["0.36.0"], "forbidden": [["0.35.0", "0.36.0"]], "control": ["0.35.1", "0.36.0"]},
+    {"floor": "mariadb-operator-no-skip", "file": "cli/internal/cncfcheck/data/rules.json", "line": "0.38", "from": ["0.37.0", "0.37.1"], "to": ["0.38.0", "0.38.1"], "forbidden": [["0.37.0", "0.38.0"], ["0.37.0", "0.38.1"], ["0.37.1", "0.38.1"]], "control": ["0.37.1", "0.38.0"]}
+  ]
+}
