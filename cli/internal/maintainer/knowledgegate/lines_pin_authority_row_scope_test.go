@@ -19,20 +19,12 @@ func TestBotRowsScopeAcceptsAnUnboundEntryTheLandscapeDoesNotResolve(t *testing.
 	// The positive control of the cases below: only what each case changes differs.
 	requirePass(t, botRowsCase{headAuth: authFile(rowOf(f[1], "o/"+f[1]))}.run(t))
 	// A landscape row that only the head holds changes nothing for the row: the
-	// rule reads the base landscape alone, so the gate-paths check passes. The
-	// whole gate refuses that head all the same, by design: the landscape file
-	// is bound in the CNCF check (the project count the check holds in code,
-	// the digest members of the data files, the generated inventory), and a
-	// head that adds a row is not the reviewed landscape. No file of the head
-	// rebinds the count, so the refusal is what this case expects.
-	r := botRowsCase{
+	// rule reads the base landscape alone. The whole gate refuses that head all
+	// the same, by design: the landscape is a gate file of its own.
+	botRowsCase{
 		headLandscape: []string{f[1]},
 		headAuth:      authFile(rowOf(f[1], "o/"+f[1])),
-	}.run(t)
-	if c, ok := check(r, checkGatePaths); !ok || !c.OK {
-		t.Fatalf("the row rule refused a row the base landscape does not list: %+v", c)
-	}
-	requireFail(t, r, "CNCF check integrity failure")
+	}.ruleWithHeadLandscapeChanged(t, "")
 }
 
 func TestBotRowsScopeRefusesASlugTheBaseLandscapeResolves(t *testing.T) {
@@ -48,7 +40,7 @@ func TestBotRowsScopeRefusesASlugTheBaseLandscapeResolves(t *testing.T) {
 	botRowsCase{
 		baseLandscape: []string{f[1]},
 		headAuth:      authFile(rowOf(f[1], "evil/"+f[1])),
-	}.mustFail(t, "is resolved by the base landscape")
+	}.ruleWithHeadLandscapeChanged(t, "is resolved by the base landscape")
 }
 
 func TestBotRowsScopeRefusesASlugTheBaseLandscapeListsWithoutOneRepository(t *testing.T) {
@@ -58,6 +50,7 @@ func TestBotRowsScopeRefusesASlugTheBaseLandscapeListsWithoutOneRepository(t *te
 	// about the project, so a bot row may not.
 	botRowsCase{
 		baseLandscape: []string{f[1], f[1]},
+		headLandscape: []string{f[1], f[1]},
 		headAuth:      authFile(rowOf(f[1], "evil/"+f[1])),
 	}.mustFail(t, "is listed in the base landscape without one GitHub repository")
 }

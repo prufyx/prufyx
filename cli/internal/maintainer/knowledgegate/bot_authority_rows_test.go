@@ -41,7 +41,8 @@ type botRowsCase struct {
 	afterSign func(t *testing.T, l *botLab)
 }
 
-func (c botRowsCase) run(t *testing.T) *Report {
+// trees writes the case's base and head.
+func (c botRowsCase) trees(t *testing.T) *botLab {
 	t.Helper()
 	l := newBotLab(t)
 	l.base, l.head = trees(t)
@@ -65,6 +66,12 @@ func (c botRowsCase) run(t *testing.T) *Report {
 	if c.headPinBound {
 		bindFirstPinEntry(t, l.head)
 	}
+	return l
+}
+
+func (c botRowsCase) run(t *testing.T) *Report {
+	t.Helper()
+	l := c.trees(t)
 	l.pin()
 	subject, _, err := GatePathsApprovalSubject(l.layout, l.base, l.head, "pr-42")
 	if err != nil {
@@ -95,6 +102,27 @@ func (c botRowsCase) mustFail(t *testing.T, want string) {
 	r := c.run(t)
 	requireGatePathFail(t, r)
 	requireFail(t, r, want)
+}
+
+// aloneRefusal is what a bot approval of a change of the authority file and the
+// landscape meets: the landscape is a gate file of its own.
+const aloneRefusal = "covers the repository authority file alone"
+
+// ruleWithHeadLandscapeChanged is for a case whose landscape differs between
+// base and head: the gate refuses the two files before the row rule, so the
+// rule is asked directly what it makes of the same trees. An empty want means
+// the rule accepts the rows.
+func (c botRowsCase) ruleWithHeadLandscapeChanged(t *testing.T, want string) {
+	t.Helper()
+	c.mustFail(t, aloneRefusal)
+	l := c.trees(t)
+	_, err := botAuthorityRowsRule(l.base, l.head)
+	switch {
+	case want == "" && err != nil:
+		t.Fatalf("the row rule refused: %v", err)
+	case want != "" && (err == nil || !strings.Contains(err.Error(), want)):
+		t.Fatalf("the row rule said %v, want %q", err, want)
+	}
 }
 
 // botFreeCount is the number of free entries the lab writes into its trees: the
@@ -385,17 +413,24 @@ func TestBotRowsRefusesARepositoryTheBaseLandscapeResolvesForAnotherSlug(t *test
 	botRowsCase{
 		baseLandscape: []string{"beta"},
 		headAuth:      authFile(rowOf(f[1], "land/beta")),
-	}.mustFail(t, "is already named by the base landscape row of beta")
+	}.ruleWithHeadLandscapeChanged(t, "is already named by the base landscape row of beta")
 	// The other spelling of the same repository (case): the code compares keys.
 	botRowsCase{
 		baseLandscape: []string{"beta"},
+		headLandscape: []string{"beta"},
 		headAuth:      authFile(rowOf(f[1], "Land/Beta")),
 	}.mustFail(t, "is already named by the base landscape row of beta")
 	// A repository no slug of the base landscape resolves to is free to name.
-	requirePass(t, botRowsCase{
+	// (The whole gate refuses trees with an added landscape row by its CNCF
+	// check, so only the row rule's verdict is read.)
+	r := botRowsCase{
 		baseLandscape: []string{"beta"},
+		headLandscape: []string{"beta"},
 		headAuth:      authFile(rowOf(f[1], "land/gamma")),
-	}.run(t))
+	}.run(t)
+	if c, ok := check(r, checkGatePaths); !ok || !c.OK {
+		t.Fatalf("the row rule refused a free repository: %+v", c)
+	}
 }
 
 func TestBotRowsRefusesOverTheCap(t *testing.T) {
