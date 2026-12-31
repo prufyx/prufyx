@@ -287,7 +287,7 @@ func TestKnowledgePublishChain(t *testing.T) {
 	// The signer is built as the sign job builds it, under the job's own Go
 	// settings, into a runner of its own.
 	runner := privateDir(t)
-	signer := buildAsTheSignJob(t, wf, runner)
+	signer := buildAsTheSignJob(t, c.wf, runner)
 	built, err := os.ReadFile(filepath.Join(runner, "bin", "prufyx-signer"))
 	if err != nil || signer != fmt.Sprintf("sha256:%x", sha256.Sum256(built)) {
 		t.Fatalf("signer digest %q: %v", signer, err)
