@@ -29,15 +29,15 @@ bases
 // whether both scans are complete.
 func helperFinding(t *testing.T, file, body string) ([]Finding, bool) {
 	t.Helper()
-	files := func(versions ...string) map[string]string {
-		return map[string]string{
-			"deploy/crds/widgets.yaml":              crd("Widget", versions...),
-			"charts/widgets/Chart.yaml":             "apiVersion: v2\nname: widgets\nversion: 1.0.0\n",
-			"charts/widgets/charts/flow/Chart.yaml": "apiVersion: v2\nname: flow\nversion: 1.0.0\n",
-			file:                                    body,
-		}
+	// No version is removed: with a removal, an unread source at the later
+	// release withholds the pair and there is no completeness to read.
+	files := map[string]string{
+		"deploy/crds/widgets.yaml":              crd("Widget", "v1"),
+		"charts/widgets/Chart.yaml":             "apiVersion: v2\nname: widgets\nversion: 1.0.0\n",
+		"charts/widgets/charts/flow/Chart.yaml": "apiVersion: v2\nname: flow\nversion: 1.0.0\n",
+		file:                                    body,
 	}
-	rd := staticPositiveReader{newSynth(release{"v1.0.0", files("v1alpha1", "v1")}, release{"v1.1.0", files("v1")})}
+	rd := staticPositiveReader{newSynth(release{"v1.0.0", files}, release{"v1.1.0", files})}
 	tg := synthTarget()
 	repo, err := extract.ParseRepo(tg.Repo)
 	must(t, err)
