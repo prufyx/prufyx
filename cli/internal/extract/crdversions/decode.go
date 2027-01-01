@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
 )
@@ -83,10 +84,14 @@ type pathStep struct {
 
 // clipKey bounds a key quoted in a note or a refusal.
 func clipKey(k string) string {
-	if len(k) > maxDuplicateNoteKey {
-		return k[:maxDuplicateNoteKey]
+	if len(k) <= maxDuplicateNoteKey {
+		return k
 	}
-	return k
+	cut := maxDuplicateNoteKey
+	for cut > 0 && !utf8.RuneStart(k[cut]) {
+		cut--
+	}
+	return k[:cut]
 }
 
 // where renders the path as $.a.b[0].c (built only for a note or a refusal).

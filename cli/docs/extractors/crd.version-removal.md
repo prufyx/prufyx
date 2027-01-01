@@ -261,11 +261,15 @@ Through the offline factory mirror (or a fixture tree), never the network.
   aliases, merge keys, custom tags and non-string or empty keys are refused,
   and so is a key that repeats with a different value (its decoded values
   must be equal at every depth, numbers, strings, booleans and null being
-  different kinds; a repeat of equal value is read once and named in the
-  file record's `duplicateKeys`, and the refusal of a differing repeat names
-  the key and says the bodies differ), as are documents nested deeper than
-  128 levels, over 4 000 000
-  nodes, over 1 024 documents, or files over 8 MiB. Template syntax (`{{`)
+  different kinds, and numbers are compared as written, so `1`, `1.0`, `0x1`
+  and `01` differ; a repeat of equal value is read once. The file record's
+  `duplicateKeys` names the equal repeats of CRD files read by the
+  definition reader only: the other readers of the strict subset
+  (kustomizations, patches, pins, the fallback reader of v1beta1 files,
+  included specs) accept an equal repeat silently and keep no note, the
+  value being the same. The refusal of a differing repeat names the key and
+  says the bodies differ), as are documents nested deeper than 128 levels,
+  over 4 000 000 nodes, over 1 024 documents, or files over 8 MiB. Template syntax (`{{`)
   makes the file unreadable, except where it is documentation (below).
   Documents of other kinds are counted and otherwise ignored.
 - **Template syntax, precisely.** A file is a rendered manifest, not a
