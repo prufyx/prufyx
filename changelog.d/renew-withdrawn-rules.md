@@ -1,0 +1,3 @@
+### Changed
+
+- Seven withdrawn rules have later evidence dates, valid until 2027-03-30. All seven stay withdrawn and still answer UNKNOWN: `cilium.crd-version-removal.ciliumnodeconfigs-cilium-io.1-19-0-to-1-20-0`, `cilium.nonempty-requires-crd-maxitems.1-18-13-to-1-19-7`, `cilium.nonempty-requires-rejected.1-19`, `contour.gateway-v1alpha1-removed.1-19-0-to-1-20-0`, `cri-o.artifact-short-name-rejected.1-35`, `kyverno.crd-version-removal.updaterequests-kyverno-io.1-15-0-to-1-16-0` and `kyverno.reports-chunk-size-removed.1-13`. The two custom-resource version rules among them are now recorded as reviewed instead of mechanically derived.

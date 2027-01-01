@@ -1197,14 +1197,8 @@
       ],
       "rule": {
         "evidence": {
-          "basis": "mechanical",
-          "derivedAt": "2026-10-28T06:10:52Z",
-          "extractor": {
-            "codeDigest": "sha256:82611e957f5828752600540eb0bceda3cafb7c88f6b26ea5b236ab49d8b42290",
-            "id": "crd.version-removal.cilium",
-            "version": "2.7.0"
-          },
-          "reviewedAt": "2026-10-28T06:10:52Z",
+          "basis": "reviewed",
+          "reviewedAt": "2027-01-01T11:31:00Z",
           "sources": [
             {
               "contentDigest": "sha256:c7e3558ed06e8d87ce75a007bd3b0f0fb2c28080a6c52ee9184f6d3b887f1aff",
@@ -1224,7 +1218,7 @@
             }
           ],
           "state": "withdrawn",
-          "validUntil": "2027-01-26T06:10:52Z"
+          "validUntil": "2027-03-30T12:00:00Z"
         },
         "id": "cilium.crd-version-removal.ciliumnodeconfigs-cilium-io.1-19-0-to-1-20-0",
         "nextAction": "change apiVersion of CiliumNodeConfig to cilium.io/v2 before upgrading to 1.20.0",
@@ -1274,8 +1268,8 @@
         },
         "evidence": {
           "state": "withdrawn",
-          "reviewedAt": "2026-11-18T09:49:59Z",
-          "validUntil": "2027-02-03T12:00:00Z",
+          "reviewedAt": "2027-01-01T11:31:00Z",
+          "validUntil": "2027-03-30T12:00:00Z",
           "sources": [
             {
               "id": "source-cilium-1-19-7-ccnp-bound-01",
@@ -1376,8 +1370,8 @@
         },
         "evidence": {
           "state": "withdrawn",
-          "reviewedAt": "2026-11-18T09:49:59Z",
-          "validUntil": "2027-02-02T12:00:00Z",
+          "reviewedAt": "2027-01-01T11:31:00Z",
+          "validUntil": "2027-03-30T12:00:00Z",
           "sources": [
             {
               "id": "source-7c6667e1e707-300",
@@ -2303,8 +2297,8 @@
         "appliesWhen": [],
         "evidence": {
           "state": "withdrawn",
-          "reviewedAt": "2026-11-18T09:49:59Z",
-          "validUntil": "2027-02-01T12:00:00Z",
+          "reviewedAt": "2027-01-01T11:31:00Z",
+          "validUntil": "2027-03-30T12:00:00Z",
           "sources": [
             {
               "id": "contour-v1-20-gateway-api-v1alpha1-removal",
@@ -3493,8 +3487,8 @@
         ],
         "evidence": {
           "state": "withdrawn",
-          "reviewedAt": "2026-12-04T07:45:07Z",
-          "validUntil": "2027-02-05T00:00:00Z",
+          "reviewedAt": "2027-01-01T11:31:00Z",
+          "validUntil": "2027-03-30T12:00:00Z",
           "sources": [
             {
               "id": "crio-v134-artifact-resolver",
@@ -15552,14 +15546,8 @@
       ],
       "rule": {
         "evidence": {
-          "basis": "mechanical",
-          "derivedAt": "2026-10-30T17:32:02Z",
-          "extractor": {
-            "codeDigest": "sha256:aeb5bf110acf16b31c149cf8ee98abc685f5755daf03cbe562ee92fded9549e8",
-            "id": "crd.version-removal.kyverno",
-            "version": "2.7.0"
-          },
-          "reviewedAt": "2026-10-30T17:32:02Z",
+          "basis": "reviewed",
+          "reviewedAt": "2027-01-01T11:31:00Z",
           "sources": [
             {
               "contentDigest": "sha256:4da606b34b772d8d846bdec3927c35e712571299f2e50f7996ca095e25447e87",
@@ -15579,7 +15567,7 @@
             }
           ],
           "state": "withdrawn",
-          "validUntil": "2027-01-28T17:32:02Z"
+          "validUntil": "2027-03-30T12:00:00Z"
         },
         "id": "kyverno.crd-version-removal.updaterequests-kyverno-io.1-15-0-to-1-16-0",
         "nextAction": "change apiVersion of UpdateRequest to kyverno.io/v2 before upgrading to 1.16.0",
@@ -15689,7 +15677,7 @@
           "boolValue": true
         },
         "evidence": {
-          "reviewedAt": "2026-11-18T08:59:00Z",
+          "reviewedAt": "2027-01-01T11:31:00Z",
           "sources": [
             {
               "id": "go-1-21-4-standard-flag-grammar",
@@ -15749,7 +15737,7 @@
             }
           ],
           "state": "withdrawn",
-          "validUntil": "2027-02-02T08:59:00Z"
+          "validUntil": "2027-03-30T12:00:00Z"
         },
         "id": "kyverno.reports-chunk-size-removed.1-13",
         "nextAction": "For the declared official upstream bare reports-controller surface, remove reportsChunkSize from literal proposed arguments. Otherwise supply an explicit supported surface declaration or keep the result UNKNOWN; review reporting behavior separately.",
