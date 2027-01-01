@@ -258,8 +258,13 @@ Through the offline factory mirror (or a fixture tree), never the network.
 
 - **CRD manifests.** Every listed file, and every matching file in a listed
   directory, is read in full and decoded in a strict YAML subset: anchors,
-  aliases, merge keys, custom tags, non-string, empty or duplicate keys are
-  refused, as are documents nested deeper than 128 levels, over 4 000 000
+  aliases, merge keys, custom tags and non-string or empty keys are refused,
+  and so is a key that repeats with a different value (its decoded values
+  must be equal at every depth, numbers, strings, booleans and null being
+  different kinds; a repeat of equal value is read once and named in the
+  file record's `duplicateKeys`, and the refusal of a differing repeat names
+  the key and says the bodies differ), as are documents nested deeper than
+  128 levels, over 4 000 000
   nodes, over 1 024 documents, or files over 8 MiB. Template syntax (`{{`)
   makes the file unreadable, except where it is documentation (below).
   Documents of other kinds are counted and otherwise ignored.
