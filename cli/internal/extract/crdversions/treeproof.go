@@ -684,17 +684,21 @@ func (x *Extractor) clearTrees(ctx context.Context, r extract.PinnedReader, repo
 				// A link inside the tree must point inside it. A link outside
 				// it must not point into it, nor at an ancestor of it (the
 				// ancestor holds the tree).
-				if under(l, root) {
-					if !under(lt.path, root) {
+				// Paths are compared in lower case: a target that differs
+				// only in case may name the same file on a case-folding
+				// file system.
+				fl, ft, fr := strings.ToLower(l), strings.ToLower(lt.path), strings.ToLower(root)
+				if under(fl, fr) {
+					if !under(ft, fr) {
 						hit = l
 						break
 					}
-				} else if pathsOverlap(lt.path, root) {
+				} else if pathsOverlap(ft, fr) {
 					hit = l
 					break
 				}
 				for _, p := range x.target.allListedPaths() {
-					if pathsOverlap(p.Path, lt.path) {
+					if pathsOverlap(strings.ToLower(p.Path), ft) {
 						hit = l
 						break
 					}

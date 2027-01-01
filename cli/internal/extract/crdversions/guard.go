@@ -962,7 +962,7 @@ func (x *Extractor) guardEntries(ctx context.Context, r extract.PinnedReader, re
 				lt, known := links[b.Path]
 				reaches := !known || !lt.ok
 				for _, e := range live {
-					reaches = reaches || pathsOverlap(e.Path, lt.path)
+					reaches = reaches || pathsOverlap(strings.ToLower(e.Path), strings.ToLower(lt.path))
 				}
 				if !reaches {
 					continue
