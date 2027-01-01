@@ -216,7 +216,22 @@ func TestPrepareLokiSharedStoreInUnreadPlaceIsUnknown(t *testing.T) {
 		{"config-string", "loki:\n  config: |\n    compactor:\n      shared_store: s3\ncompactor:\n  enabled: true\n", "UNKNOWN", nil},
 		{"tsdb-shipper", "compactor:\n  working_directory: /x\nstorage_config:\n  tsdb_shipper:\n    shared_store: s3\n", "UNKNOWN", nil},
 		{"boltdb-shipper", "compactor:\n  working_directory: /x\nstorage_config:\n  boltdb_shipper:\n    shared_store: s3\n", "UNKNOWN", nil},
-		{"no-shared-store-anywhere", "loki:\n  structuredConfig:\n    compactor:\n      working_directory: /x\ncompactor:\n  enabled: true\n", "PREPARED", boolPointer(false)},
+		// A values file (root loki key) that writes no shared_store into the
+		// compactor section: the chart defaults are not in the file, so UNKNOWN.
+		{"no-shared-store-anywhere", "loki:\n  structuredConfig:\n    compactor:\n      working_directory: /x\ncompactor:\n  enabled: true\n", "UNKNOWN", nil},
+		{"root-loki-key-alone", "loki:\n  auth_enabled: false\ncompactor:\n  enabled: true\n", "UNKNOWN", nil},
+		// The hyphenated flag spelling, wherever it stands.
+		{"flag-in-extra-args", "compactor:\n  extraArgs:\n    - -boltdb.shipper.compactor.shared-store=s3\n", "UNKNOWN", nil},
+		{"flag-short-in-extra-args", "compactor:\n  working_directory: /x\n  extraArgs:\n    - -compactor.shared-store=s3\n", "UNKNOWN", nil},
+		{"flag-upper-case", "compactor:\n  extraArgs:\n    - -COMPACTOR.SHARED-STORE=s3\n", "UNKNOWN", nil},
+		{"flag-key-prefix", "compactor:\n  extraArgs:\n    - -compactor.shared-store.key-prefix=index/\n", "UNKNOWN", nil},
+		{"flag-as-mapping-key", "compactor:\n  working_directory: /x\nstorage_config:\n  shared-store: s3\n", "UNKNOWN", nil},
+		{"flag-in-config-string", "loki:\n  config: |\n    compactor:\n      shared-store: s3\ncompactor:\n  enabled: true\n", "UNKNOWN", nil},
+		{"flag-in-structured-config", "loki:\n  structuredConfig:\n    compactor:\n      shared-store: s3\ncompactor:\n  enabled: true\n", "UNKNOWN", nil},
+		// Controls: plain configurations keep their answers.
+		{"plain-without-shared-store", "compactor:\n  working_directory: /x\nserver:\n  http_listen_port: 3100\n", "PREPARED", boolPointer(false)},
+		{"read-key-with-root-loki", "loki:\n  auth_enabled: false\ncompactor:\n  shared_store: s3\n", "PREPARED", boolPointer(true)},
+		{"read-key-with-flag-mention", "compactor:\n  shared_store: s3\n  extraArgs:\n    - -compactor.shared-store=s3\n", "PREPARED", boolPointer(true)},
 		{"read-key-with-unread-mention", "compactor:\n  shared_store: s3\nstorage_config:\n  tsdb_shipper:\n    shared_store: s3\n", "PREPARED", boolPointer(true)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
