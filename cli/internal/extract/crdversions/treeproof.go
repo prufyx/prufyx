@@ -623,12 +623,32 @@ func (x *Extractor) clearTrees(ctx context.Context, r extract.PinnedReader, repo
 				targets[l] = resolveLink(r, repo, commit, l)
 			}
 		}
+		// A link named like an install file is read by its tool from the
+		// bytes of its target, and the guard reads a file only under its own
+		// name: the link stays blocking unless its target is itself a
+		// scanned install surface of the same kind (and not a link).
+		regular := map[string]bool{}
+		for _, b := range blobs {
+			if b.Mode != "120000" {
+				regular[b.Path] = true
+			}
+		}
+		byName := map[string]bool{}
+		for _, l := range links {
+			if !ciInstallName(path.Base(l)) {
+				continue
+			}
+			lt, k := targets[l], surfaceKindOf(l)
+			if !lt.ok || k == surfNone || surfaceKindOf(lt.path) != k || !regular[lt.path] || (k != surfRefs && inVendored(lt.path)) {
+				byName[l] = true
+			}
+		}
 		var rest []string
 		for _, root := range cand {
 			hit := ""
 			for _, l := range links {
 				lt := targets[l]
-				if !lt.ok {
+				if !lt.ok || byName[l] {
 					hit = l
 					break
 				}
@@ -782,4 +802,14 @@ func (x *Extractor) clearTrees(ctx context.Context, r extract.PinnedReader, repo
 	}
 	sort.Slice(rec.TreeVerdicts, func(i, j int) bool { return rec.TreeVerdicts[i].Root < rec.TreeVerdicts[j].Root })
 	return nil
+}
+
+// ciInstallName reports a link name an install tool reads from the bytes of
+// the link's target.
+func ciInstallName(base string) bool {
+	switch strings.ToLower(base) {
+	case "kustomization.yaml", "kustomization.yml", "kustomization", "chart.yaml", "requirements.yaml", "makefile", "dockerfile":
+		return true
+	}
+	return false
 }
