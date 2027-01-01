@@ -41393,12 +41393,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.kuma",
-          "version": "2.7.0",
-          "codeDigest": "sha256:7471d92beb4959d07e6c0a8608d8e5fcd6e540ce393bdfc7c52264c778bcb3bf"
+          "version": "2.21.0",
+          "codeDigest": "sha256:85a093ca7edfb5f80582a4657342971e5fc3f9c79b6a58ee405ed7ac4480bbd1"
         },
-        "derivedAt": "2026-10-30T09:07:14Z",
-        "reviewedAt": "2026-10-30T09:07:14Z",
-        "validUntil": "2027-01-28T09:07:14Z",
+        "derivedAt": "2026-12-31T18:34:15Z",
+        "reviewedAt": "2026-12-31T18:34:15Z",
+        "validUntil": "2027-03-31T18:34:15Z",
         "sources": [
           {
             "id": "crds-2-10-0",
@@ -41567,12 +41567,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.kuma",
-          "version": "2.7.0",
-          "codeDigest": "sha256:7471d92beb4959d07e6c0a8608d8e5fcd6e540ce393bdfc7c52264c778bcb3bf"
+          "version": "2.21.0",
+          "codeDigest": "sha256:85a093ca7edfb5f80582a4657342971e5fc3f9c79b6a58ee405ed7ac4480bbd1"
         },
-        "derivedAt": "2026-10-30T09:07:14Z",
-        "reviewedAt": "2026-10-30T09:07:14Z",
-        "validUntil": "2027-01-28T09:07:14Z",
+        "derivedAt": "2026-12-31T18:34:15Z",
+        "reviewedAt": "2026-12-31T18:34:15Z",
+        "validUntil": "2027-03-31T18:34:15Z",
         "sources": [
           {
             "id": "crds-2-10-0",
@@ -41757,12 +41757,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.kuma",
-          "version": "2.7.0",
-          "codeDigest": "sha256:7471d92beb4959d07e6c0a8608d8e5fcd6e540ce393bdfc7c52264c778bcb3bf"
+          "version": "2.21.0",
+          "codeDigest": "sha256:85a093ca7edfb5f80582a4657342971e5fc3f9c79b6a58ee405ed7ac4480bbd1"
         },
-        "derivedAt": "2026-10-30T09:07:14Z",
-        "reviewedAt": "2026-10-30T09:07:14Z",
-        "validUntil": "2027-01-28T09:07:14Z",
+        "derivedAt": "2026-12-31T18:34:15Z",
+        "reviewedAt": "2026-12-31T18:34:15Z",
+        "validUntil": "2027-03-31T18:34:15Z",
         "sources": [
           {
             "id": "crds-2-11-0",
@@ -41915,12 +41915,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.kuma",
-          "version": "2.7.0",
-          "codeDigest": "sha256:7471d92beb4959d07e6c0a8608d8e5fcd6e540ce393bdfc7c52264c778bcb3bf"
+          "version": "2.21.0",
+          "codeDigest": "sha256:85a093ca7edfb5f80582a4657342971e5fc3f9c79b6a58ee405ed7ac4480bbd1"
         },
-        "derivedAt": "2026-10-30T09:07:14Z",
-        "reviewedAt": "2026-10-30T09:07:14Z",
-        "validUntil": "2027-01-28T09:07:14Z",
+        "derivedAt": "2026-12-31T18:34:15Z",
+        "reviewedAt": "2026-12-31T18:34:15Z",
+        "validUntil": "2027-03-31T18:34:15Z",
         "sources": [
           {
             "id": "crds-2-12-0",
@@ -42041,12 +42041,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.kuma",
-          "version": "2.7.0",
-          "codeDigest": "sha256:7471d92beb4959d07e6c0a8608d8e5fcd6e540ce393bdfc7c52264c778bcb3bf"
+          "version": "2.21.0",
+          "codeDigest": "sha256:85a093ca7edfb5f80582a4657342971e5fc3f9c79b6a58ee405ed7ac4480bbd1"
         },
-        "derivedAt": "2026-10-30T09:07:14Z",
-        "reviewedAt": "2026-10-30T09:07:14Z",
-        "validUntil": "2027-01-28T09:07:14Z",
+        "derivedAt": "2026-12-31T18:34:15Z",
+        "reviewedAt": "2026-12-31T18:34:15Z",
+        "validUntil": "2027-03-31T18:34:15Z",
         "sources": [
           {
             "id": "crds-2-13-0",
