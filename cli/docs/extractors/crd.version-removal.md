@@ -268,7 +268,8 @@ Through the offline factory mirror (or a fixture tree), never the network.
   (kustomizations, patches, pins, the fallback reader of v1beta1 files,
   included specs) accept an equal repeat silently and keep no note, the
   value being the same. The refusal of a differing repeat names the key and
-  says the bodies differ), as are documents nested deeper than 128 levels,
+  says the bodies differ. An accepted repeated key in a file with template
+  markers is refused), as are documents nested deeper than 128 levels,
   over 4 000 000 nodes, over 1 024 documents, or files over 8 MiB. Template syntax (`{{`)
   makes the file unreadable, except where it is documentation (below).
   Documents of other kinds are counted and otherwise ignored.

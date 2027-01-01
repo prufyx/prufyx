@@ -271,14 +271,23 @@ func parseValuesAs(path string, data []byte, narrowV1beta1 bool) (FileRecord, []
 		// One that does is a template unless every "{{" lies in a
 		// description string of a CRD schema (template.go).
 		why := "template syntax"
+		repeated := false
 		if err == nil {
 			why = templateOutsideDescriptions(data, values)
-			if why != "" && templateInMetadata(data, nodes, values) == "" {
+			if why != "" && dupNote != "" {
+				// The metadata rule checks the lines of the first copy of a
+				// key only: an accepted repeated key and a template marker
+				// together are not admitted under it.
+				repeated = true
+			} else if why != "" && templateInMetadata(data, nodes, values) == "" {
 				why = ""
 				rec.TemplateRead = templateReadMetadata
 			}
 		}
 		if err != nil || why != "" {
+			if repeated {
+				return refuse(problemf("%s contains template syntax (%q): it is not a rendered manifest; an accepted repeated key and a template marker meet in it", path, templateMarker))
+			}
 			return refuse(problemf("%s contains template syntax (%q): it is not a rendered manifest", path, templateMarker))
 		}
 	}
