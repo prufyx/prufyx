@@ -1,5 +1,5 @@
 {
-  "schema": "prufyx.io/cncf-source-rule-pack/v1alpha11",
+  "schema": "prufyx.io/cncf-source-rule-pack/v1alpha12",
   "revision": "cncf-2026-09-13.8",
   "policyId": "cncf-source-preview-v1",
   "policyDigest": "sha256:59fb35dd1cf0241cb704b10de6d8040cd584da29fb17443a353bab4542aeb83d",
@@ -4400,6 +4400,300 @@
         },
         "reasonCode": "REVIEWED_SOURCE_CONSTRAINT",
         "nextAction": "Review the proposed scheduler configuration and retain an effective debug logger when the declared current verbose intent and proposed retention intent apply; custom overrides and unresolved effective settings remain UNKNOWN."
+      }
+    },
+    {
+      "description": "dynatrace-operator 1.7.0 no longer serves versions v1beta1, v1beta2 of DynaKube (CustomResourceDefinition dynakubes.dynatrace.com), which 1.6.0 served. Derived from the complete CustomResourceDefinition manifests at every release of 1.6 and 1.7, with a scan of the whole repository at each; it holds for upgrades from any 1.6 release to any 1.7 release. Storage versions, stored objects, conversion and schema changes are not checked.",
+      "project": "dynatrace-operator",
+      "requiredFacts": [
+        {
+          "component": "pkg:github/dynatrace/dynatrace-operator",
+          "description": "Custom-resource versions (group/version/Kind) of the dynatrace-operator custom resources in the complete target apply set.",
+          "enumTokens": null,
+          "id": "component.dynatrace_operator.custom_resource_versions_set",
+          "side": "proposed",
+          "type": "set"
+        }
+      ],
+      "rule": {
+        "evidence": {
+          "basis": "mechanical",
+          "derivedAt": "2027-01-01T00:04:20Z",
+          "extractor": {
+            "codeDigest": "sha256:686bfbd7886a5ce66ae3288bca0dbd1259be3f8f54bbfa8c0813283aad76bb48",
+            "id": "crd.version-removal.dynatrace-operator",
+            "version": "2.21.0"
+          },
+          "reviewedAt": "2027-01-01T00:04:20Z",
+          "sources": [
+            {
+              "contentDigest": "sha256:f3b0cc3ea2eea494db8071bf03d6958410abd3364ff7a09253efd5ff77f38c0d",
+              "endLine": 2440,
+              "id": "crd-versions-1-6-0",
+              "revision": "ba6c883835756663fd6e48c8be96bb496294ec00",
+              "startLine": 22,
+              "url": "https://github.com/dynatrace/dynatrace-operator/blob/ba6c883835756663fd6e48c8be96bb496294ec00/config/crd/bases/dynatrace.com_dynakubes.yaml"
+            },
+            {
+              "contentDigest": "sha256:b1e7b9d0a372a5c869a39e0e2ec3f2bfbced654097217653fb3c0e1c104287cb",
+              "endLine": 1380,
+              "id": "served-false-v1beta1-1-7-0",
+              "revision": "84da76c79593a734f64410cc054e4b61d3ae7c3a",
+              "startLine": 1380,
+              "url": "https://github.com/dynatrace/dynatrace-operator/blob/84da76c79593a734f64410cc054e4b61d3ae7c3a/config/crd/bases/dynatrace.com_dynakubes.yaml"
+            },
+            {
+              "contentDigest": "sha256:b1e7b9d0a372a5c869a39e0e2ec3f2bfbced654097217653fb3c0e1c104287cb",
+              "endLine": 2437,
+              "id": "served-false-v1beta2-1-7-0",
+              "revision": "84da76c79593a734f64410cc054e4b61d3ae7c3a",
+              "startLine": 2437,
+              "url": "https://github.com/dynatrace/dynatrace-operator/blob/84da76c79593a734f64410cc054e4b61d3ae7c3a/config/crd/bases/dynatrace.com_dynakubes.yaml"
+            }
+          ],
+          "state": "active",
+          "validUntil": "2027-03-04T00:04:20Z"
+        },
+        "id": "dynatrace-operator.crd-version-removal.dynakubes-dynatrace-com.1-6-0-to-1-7-0",
+        "nextAction": "migrate DynaKube manifests/clients to dynatrace.com/v1beta5; for managed objects, follow supported controller migration or investigate before upgrade to 1.7.0",
+        "operator": "forbid_set_member",
+        "range": {
+          "bounds": [
+            {
+              "basis": "PREVIOUS_MINOR_LINE",
+              "bound": "from.gte",
+              "sourceId": "crd-versions-1-6-0"
+            },
+            {
+              "basis": "REMOVED_IN_RELEASE",
+              "bound": "from.lt",
+              "sourceId": "crd-versions-1-6-0"
+            },
+            {
+              "basis": "REMOVED_IN_RELEASE",
+              "bound": "to.gte",
+              "sourceId": "served-false-v1beta1-1-7-0"
+            },
+            {
+              "basis": "TARGET_SERIES",
+              "bound": "to.lt",
+              "sourceId": "served-false-v1beta1-1-7-0"
+            }
+          ],
+          "from": {
+            "gte": "1.6.0",
+            "lt": "1.7.0"
+          },
+          "to": {
+            "gte": "1.7.0",
+            "lt": "1.8.0"
+          }
+        },
+        "reasonCode": "CRD_VERSION_NOT_SERVED",
+        "setCondition": {
+          "component": "pkg:github/dynatrace/dynatrace-operator",
+          "factId": "component.dynatrace_operator.custom_resource_versions_set",
+          "members": [
+            "dynatrace.com/v1beta1/DynaKube",
+            "dynatrace.com/v1beta2/DynaKube"
+          ],
+          "side": "proposed"
+        },
+        "subject": {
+          "component": "pkg:github/dynatrace/dynatrace-operator",
+          "from": "1.6.0",
+          "to": "1.7.0"
+        }
+      }
+    },
+    {
+      "description": "dynatrace-operator 1.8.0 no longer serves version v1beta3 of DynaKube (CustomResourceDefinition dynakubes.dynatrace.com), which 1.7.0 served. Derived from the complete CustomResourceDefinition manifests at every release of 1.7 and 1.8, with a scan of the whole repository at each; it holds for upgrades from any 1.7 release to any 1.8 release. Storage versions, stored objects, conversion and schema changes are not checked.",
+      "project": "dynatrace-operator",
+      "requiredFacts": [
+        {
+          "component": "pkg:github/dynatrace/dynatrace-operator",
+          "description": "Custom-resource versions (group/version/Kind) of the dynatrace-operator custom resources in the complete target apply set.",
+          "enumTokens": null,
+          "id": "component.dynatrace_operator.custom_resource_versions_set",
+          "side": "proposed",
+          "type": "set"
+        }
+      ],
+      "rule": {
+        "evidence": {
+          "basis": "mechanical",
+          "derivedAt": "2027-01-01T00:04:20Z",
+          "extractor": {
+            "codeDigest": "sha256:686bfbd7886a5ce66ae3288bca0dbd1259be3f8f54bbfa8c0813283aad76bb48",
+            "id": "crd.version-removal.dynatrace-operator",
+            "version": "2.21.0"
+          },
+          "reviewedAt": "2027-01-01T00:04:20Z",
+          "sources": [
+            {
+              "contentDigest": "sha256:b1e7b9d0a372a5c869a39e0e2ec3f2bfbced654097217653fb3c0e1c104287cb",
+              "endLine": 4206,
+              "id": "crd-versions-1-7-0",
+              "revision": "84da76c79593a734f64410cc054e4b61d3ae7c3a",
+              "startLine": 2441,
+              "url": "https://github.com/dynatrace/dynatrace-operator/blob/84da76c79593a734f64410cc054e4b61d3ae7c3a/config/crd/bases/dynatrace.com_dynakubes.yaml"
+            },
+            {
+              "contentDigest": "sha256:a5cc0fc75500c134511f7abc6eaeaf105d3902764fce16b1cf3689546d0c4387",
+              "endLine": 1869,
+              "id": "served-false-v1beta3-1-8-0",
+              "revision": "6e904ae3e2dec385fd9d6a0789c86bf2d2f52666",
+              "startLine": 1869,
+              "url": "https://github.com/dynatrace/dynatrace-operator/blob/6e904ae3e2dec385fd9d6a0789c86bf2d2f52666/config/crd/bases/dynatrace.com_dynakubes.yaml"
+            }
+          ],
+          "state": "active",
+          "validUntil": "2027-03-04T00:04:20Z"
+        },
+        "id": "dynatrace-operator.crd-version-removal.dynakubes-dynatrace-com.1-7-0-to-1-8-0",
+        "nextAction": "migrate DynaKube manifests/clients to dynatrace.com/v1beta6; for managed objects, follow supported controller migration or investigate before upgrade to 1.8.0",
+        "operator": "forbid_set_member",
+        "range": {
+          "bounds": [
+            {
+              "basis": "PREVIOUS_MINOR_LINE",
+              "bound": "from.gte",
+              "sourceId": "crd-versions-1-7-0"
+            },
+            {
+              "basis": "REMOVED_IN_RELEASE",
+              "bound": "from.lt",
+              "sourceId": "crd-versions-1-7-0"
+            },
+            {
+              "basis": "REMOVED_IN_RELEASE",
+              "bound": "to.gte",
+              "sourceId": "served-false-v1beta3-1-8-0"
+            },
+            {
+              "basis": "TARGET_SERIES",
+              "bound": "to.lt",
+              "sourceId": "served-false-v1beta3-1-8-0"
+            }
+          ],
+          "from": {
+            "gte": "1.7.0",
+            "lt": "1.8.0"
+          },
+          "to": {
+            "gte": "1.8.0",
+            "lt": "1.9.0"
+          }
+        },
+        "reasonCode": "CRD_VERSION_NOT_SERVED",
+        "setCondition": {
+          "component": "pkg:github/dynatrace/dynatrace-operator",
+          "factId": "component.dynatrace_operator.custom_resource_versions_set",
+          "members": [
+            "dynatrace.com/v1beta3/DynaKube"
+          ],
+          "side": "proposed"
+        },
+        "subject": {
+          "component": "pkg:github/dynatrace/dynatrace-operator",
+          "from": "1.7.0",
+          "to": "1.8.0"
+        }
+      }
+    },
+    {
+      "description": "dynatrace-operator 1.10.0 no longer serves version v1beta4 of DynaKube (CustomResourceDefinition dynakubes.dynatrace.com), which 1.9.0 served. Derived from the complete CustomResourceDefinition manifests at every release of 1.9 and 1.10, with a scan of the whole repository at each; it holds for upgrades from any 1.9 release to any 1.10 release. Storage versions, stored objects, conversion and schema changes are not checked.",
+      "project": "dynatrace-operator",
+      "requiredFacts": [
+        {
+          "component": "pkg:github/dynatrace/dynatrace-operator",
+          "description": "Custom-resource versions (group/version/Kind) of the dynatrace-operator custom resources in the complete target apply set.",
+          "enumTokens": null,
+          "id": "component.dynatrace_operator.custom_resource_versions_set",
+          "side": "proposed",
+          "type": "set"
+        }
+      ],
+      "rule": {
+        "evidence": {
+          "basis": "mechanical",
+          "derivedAt": "2027-01-01T00:04:20Z",
+          "extractor": {
+            "codeDigest": "sha256:686bfbd7886a5ce66ae3288bca0dbd1259be3f8f54bbfa8c0813283aad76bb48",
+            "id": "crd.version-removal.dynatrace-operator",
+            "version": "2.21.0"
+          },
+          "reviewedAt": "2027-01-01T00:04:20Z",
+          "sources": [
+            {
+              "contentDigest": "sha256:6566390a03cc0cdc1cb6394718a7de20ad0d832816076d435f431935197ea422",
+              "endLine": 2006,
+              "id": "crd-versions-1-9-0",
+              "revision": "6e82adde010b0b8a3064de041b5faaacdf2fddfe",
+              "startLine": 22,
+              "url": "https://github.com/dynatrace/dynatrace-operator/blob/6e82adde010b0b8a3064de041b5faaacdf2fddfe/config/crd/bases/dynatrace.com_dynakubes.yaml"
+            },
+            {
+              "contentDigest": "sha256:dfb9263ee810fa175720317a9d00fabcc749d4a2a9276ffb8b1fa950a9f60602",
+              "endLine": 2015,
+              "id": "served-false-v1beta4-1-10-0",
+              "revision": "4d7b7616cab1b56a2b1bc5ecf3df961d5f284c1c",
+              "startLine": 2015,
+              "url": "https://github.com/dynatrace/dynatrace-operator/blob/4d7b7616cab1b56a2b1bc5ecf3df961d5f284c1c/config/crd/bases/dynatrace.com_dynakubes.yaml"
+            }
+          ],
+          "state": "active",
+          "validUntil": "2027-03-04T00:04:20Z"
+        },
+        "id": "dynatrace-operator.crd-version-removal.dynakubes-dynatrace-com.1-9-0-to-1-10-0",
+        "nextAction": "migrate DynaKube manifests/clients to dynatrace.com/v1beta6; for managed objects, follow supported controller migration or investigate before upgrade to 1.10.0",
+        "operator": "forbid_set_member",
+        "range": {
+          "bounds": [
+            {
+              "basis": "PREVIOUS_MINOR_LINE",
+              "bound": "from.gte",
+              "sourceId": "crd-versions-1-9-0"
+            },
+            {
+              "basis": "REMOVED_IN_RELEASE",
+              "bound": "from.lt",
+              "sourceId": "crd-versions-1-9-0"
+            },
+            {
+              "basis": "REMOVED_IN_RELEASE",
+              "bound": "to.gte",
+              "sourceId": "served-false-v1beta4-1-10-0"
+            },
+            {
+              "basis": "TARGET_SERIES",
+              "bound": "to.lt",
+              "sourceId": "served-false-v1beta4-1-10-0"
+            }
+          ],
+          "from": {
+            "gte": "1.9.0",
+            "lt": "1.10.0"
+          },
+          "to": {
+            "gte": "1.10.0",
+            "lt": "1.11.0"
+          }
+        },
+        "reasonCode": "CRD_VERSION_NOT_SERVED",
+        "setCondition": {
+          "component": "pkg:github/dynatrace/dynatrace-operator",
+          "factId": "component.dynatrace_operator.custom_resource_versions_set",
+          "members": [
+            "dynatrace.com/v1beta4/DynaKube"
+          ],
+          "side": "proposed"
+        },
+        "subject": {
+          "component": "pkg:github/dynatrace/dynatrace-operator",
+          "from": "1.9.0",
+          "to": "1.10.0"
+        }
       }
     },
     {
@@ -22553,6 +22847,196 @@
       }
     },
     {
+      "description": "substrate 1.0.0 no longer serves version v1alpha1 of SandboxConfig (CustomResourceDefinition sandboxconfigs.ate.dev), which 0.6.0 served. Derived from the complete CustomResourceDefinition manifests at every release of 0.6 and 1.0, with a scan of the whole repository at each; it holds for upgrades from any 0.6 release to any 1.0 release. Storage versions, stored objects, conversion and schema changes are not checked.",
+      "project": "substrate",
+      "requiredFacts": [
+        {
+          "component": "pkg:github/agent-substrate/substrate",
+          "description": "Custom-resource versions (group/version/Kind) of the substrate custom resources in the complete target apply set.",
+          "enumTokens": null,
+          "id": "component.substrate.custom_resource_versions_set",
+          "side": "proposed",
+          "type": "set"
+        }
+      ],
+      "rule": {
+        "evidence": {
+          "basis": "mechanical",
+          "derivedAt": "2026-12-31T18:12:51Z",
+          "extractor": {
+            "codeDigest": "sha256:048770753c60b0a97dfe6cc5d66d937cd53a994947be91908025dd186a2f7f7a",
+            "id": "crd.version-removal.substrate",
+            "version": "2.21.0"
+          },
+          "reviewedAt": "2026-12-31T18:12:51Z",
+          "sources": [
+            {
+              "contentDigest": "sha256:70082276075816d09690fdd470b1e7689130cfe7c64f522d284090b126cdac7f",
+              "endLine": 179,
+              "id": "crd-1-0-0",
+              "revision": "b34fbee742906494b5eb4f1f36987176bf8770a4",
+              "startLine": 1,
+              "url": "https://github.com/agent-substrate/substrate/blob/b34fbee742906494b5eb4f1f36987176bf8770a4/manifests/ate-install/generated/ate.dev_sandboxconfigs.yaml"
+            },
+            {
+              "contentDigest": "sha256:0412b00110af68d79c5a327b132c233baeb07bf7f1b7878bfab2d657a856d147",
+              "endLine": 179,
+              "id": "crd-versions-0-6-0",
+              "revision": "d3f2363590a11b2f50489971985ba033b4c9eff7",
+              "startLine": 33,
+              "url": "https://github.com/agent-substrate/substrate/blob/d3f2363590a11b2f50489971985ba033b4c9eff7/manifests/ate-install/generated/ate.dev_sandboxconfigs.yaml"
+            }
+          ],
+          "state": "active",
+          "validUntil": "2027-03-03T18:12:51Z"
+        },
+        "id": "substrate.crd-version-removal.sandboxconfigs-ate-dev.0-6-0-to-1-0-0",
+        "nextAction": "verify completed storage migration before removing old status.storedVersions; migrate SandboxConfig manifests/clients to ate.dev/v1; for managed objects, follow supported controller migration or investigate before upgrade to 1.0.0",
+        "operator": "forbid_set_member",
+        "range": {
+          "bounds": [
+            {
+              "basis": "UPGRADE_FROM_SERIES",
+              "bound": "from.gte",
+              "sourceId": "crd-versions-0-6-0"
+            },
+            {
+              "basis": "UPGRADE_FROM_SERIES",
+              "bound": "from.lt",
+              "sourceId": "crd-versions-0-6-0"
+            },
+            {
+              "basis": "TARGET_SERIES",
+              "bound": "to.gte",
+              "sourceId": "crd-1-0-0"
+            },
+            {
+              "basis": "TARGET_SERIES",
+              "bound": "to.lt",
+              "sourceId": "crd-1-0-0"
+            }
+          ],
+          "from": {
+            "gte": "0.6.0",
+            "lt": "0.7.0"
+          },
+          "to": {
+            "gte": "1.0.0",
+            "lt": "1.1.0"
+          }
+        },
+        "reasonCode": "CRD_VERSION_NOT_SERVED",
+        "setCondition": {
+          "component": "pkg:github/agent-substrate/substrate",
+          "factId": "component.substrate.custom_resource_versions_set",
+          "members": [
+            "ate.dev/v1alpha1/SandboxConfig"
+          ],
+          "side": "proposed"
+        },
+        "subject": {
+          "component": "pkg:github/agent-substrate/substrate",
+          "from": "0.6.0",
+          "to": "1.0.0"
+        }
+      }
+    },
+    {
+      "description": "substrate 1.0.0 no longer serves version v1alpha1 of WorkerPool (CustomResourceDefinition workerpools.ate.dev), which 0.6.0 served. Derived from the complete CustomResourceDefinition manifests at every release of 0.6 and 1.0, with a scan of the whole repository at each; it holds for upgrades from any 0.6 release to any 1.0 release. Storage versions, stored objects, conversion and schema changes are not checked.",
+      "project": "substrate",
+      "requiredFacts": [
+        {
+          "component": "pkg:github/agent-substrate/substrate",
+          "description": "Custom-resource versions (group/version/Kind) of the substrate custom resources in the complete target apply set.",
+          "enumTokens": null,
+          "id": "component.substrate.custom_resource_versions_set",
+          "side": "proposed",
+          "type": "set"
+        }
+      ],
+      "rule": {
+        "evidence": {
+          "basis": "mechanical",
+          "derivedAt": "2026-12-31T18:12:51Z",
+          "extractor": {
+            "codeDigest": "sha256:048770753c60b0a97dfe6cc5d66d937cd53a994947be91908025dd186a2f7f7a",
+            "id": "crd.version-removal.substrate",
+            "version": "2.21.0"
+          },
+          "reviewedAt": "2026-12-31T18:12:51Z",
+          "sources": [
+            {
+              "contentDigest": "sha256:4aac8b6f98023308acc969f07f0e3cb7c213a78501fdd7dded3d0c52cb43381c",
+              "endLine": 639,
+              "id": "crd-1-0-0",
+              "revision": "b34fbee742906494b5eb4f1f36987176bf8770a4",
+              "startLine": 1,
+              "url": "https://github.com/agent-substrate/substrate/blob/b34fbee742906494b5eb4f1f36987176bf8770a4/manifests/ate-install/generated/ate.dev_workerpools.yaml"
+            },
+            {
+              "contentDigest": "sha256:216af952d0087c9d6c5dcafd0c712fc0d926e21698d8ce6e6b2c92705bd4a44a",
+              "endLine": 635,
+              "id": "crd-versions-0-6-0",
+              "revision": "d3f2363590a11b2f50489971985ba033b4c9eff7",
+              "startLine": 33,
+              "url": "https://github.com/agent-substrate/substrate/blob/d3f2363590a11b2f50489971985ba033b4c9eff7/manifests/ate-install/generated/ate.dev_workerpools.yaml"
+            }
+          ],
+          "state": "active",
+          "validUntil": "2027-03-03T18:12:51Z"
+        },
+        "id": "substrate.crd-version-removal.workerpools-ate-dev.0-6-0-to-1-0-0",
+        "nextAction": "verify completed storage migration before removing old status.storedVersions; migrate WorkerPool manifests/clients to ate.dev/v1; for managed objects, follow supported controller migration or investigate before upgrade to 1.0.0",
+        "operator": "forbid_set_member",
+        "range": {
+          "bounds": [
+            {
+              "basis": "UPGRADE_FROM_SERIES",
+              "bound": "from.gte",
+              "sourceId": "crd-versions-0-6-0"
+            },
+            {
+              "basis": "UPGRADE_FROM_SERIES",
+              "bound": "from.lt",
+              "sourceId": "crd-versions-0-6-0"
+            },
+            {
+              "basis": "TARGET_SERIES",
+              "bound": "to.gte",
+              "sourceId": "crd-1-0-0"
+            },
+            {
+              "basis": "TARGET_SERIES",
+              "bound": "to.lt",
+              "sourceId": "crd-1-0-0"
+            }
+          ],
+          "from": {
+            "gte": "0.6.0",
+            "lt": "0.7.0"
+          },
+          "to": {
+            "gte": "1.0.0",
+            "lt": "1.1.0"
+          }
+        },
+        "reasonCode": "CRD_VERSION_NOT_SERVED",
+        "setCondition": {
+          "component": "pkg:github/agent-substrate/substrate",
+          "factId": "component.substrate.custom_resource_versions_set",
+          "members": [
+            "ate.dev/v1alpha1/WorkerPool"
+          ],
+          "side": "proposed"
+        },
+        "subject": {
+          "component": "pkg:github/agent-substrate/substrate",
+          "from": "0.6.0",
+          "to": "1.0.0"
+        }
+      }
+    },
+    {
       "project": "tekton",
       "description": "Tekton Pipelines v1.9.0 to v1.10.0 metrics ConfigMap migration: preserve an explicitly declared Prometheus protocol when the target parser no longer recognizes metrics.backend-destination. This is a scoped configuration declaration; effective composition and runtime observability remain unverified.",
       "requiredFacts": [
@@ -29337,12 +29821,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.fluent-operator",
-          "version": "2.18.0",
-          "codeDigest": "sha256:8f0f6576282f4f599f4a27e00335203d2e6203f8d2ec7a24398cbd2762313c80"
+          "version": "2.21.0",
+          "codeDigest": "sha256:d7b5d0d9ca5194f4bd63f0890383b4f40c98231529cccb14bf82d89dbf961ea1"
         },
-        "derivedAt": "2026-12-11T15:02:49Z",
-        "reviewedAt": "2026-12-11T15:02:49Z",
-        "validUntil": "2027-03-04T15:02:49Z",
+        "derivedAt": "2026-12-31T22:12:37Z",
+        "reviewedAt": "2026-12-31T22:12:37Z",
+        "validUntil": "2027-03-10T22:12:37Z",
         "sources": [
           {
             "id": "crds-3-10-0",
@@ -29391,12 +29875,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.fluent-operator",
-          "version": "2.18.0",
-          "codeDigest": "sha256:8f0f6576282f4f599f4a27e00335203d2e6203f8d2ec7a24398cbd2762313c80"
+          "version": "2.21.0",
+          "codeDigest": "sha256:d7b5d0d9ca5194f4bd63f0890383b4f40c98231529cccb14bf82d89dbf961ea1"
         },
-        "derivedAt": "2026-12-11T15:02:49Z",
-        "reviewedAt": "2026-12-11T15:02:49Z",
-        "validUntil": "2027-03-04T15:02:49Z",
+        "derivedAt": "2026-12-31T22:12:37Z",
+        "reviewedAt": "2026-12-31T22:12:37Z",
+        "validUntil": "2027-03-10T22:12:37Z",
         "sources": [
           {
             "id": "crds-3-10-0",
@@ -29441,12 +29925,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.fluent-operator",
-          "version": "2.18.0",
-          "codeDigest": "sha256:8f0f6576282f4f599f4a27e00335203d2e6203f8d2ec7a24398cbd2762313c80"
+          "version": "2.21.0",
+          "codeDigest": "sha256:d7b5d0d9ca5194f4bd63f0890383b4f40c98231529cccb14bf82d89dbf961ea1"
         },
-        "derivedAt": "2026-12-11T15:02:49Z",
-        "reviewedAt": "2026-12-11T15:02:49Z",
-        "validUntil": "2027-03-04T15:02:49Z",
+        "derivedAt": "2026-12-31T22:12:37Z",
+        "reviewedAt": "2026-12-31T22:12:37Z",
+        "validUntil": "2027-03-10T22:12:37Z",
         "sources": [
           {
             "id": "crds-3-11-0",
@@ -29461,6 +29945,56 @@
             "url": "https://github.com/fluent/fluent-operator/blob/4203ddbddbbbb188691aee4f0fdbb2fefe31d973/config/crd/bases/fluentbit.fluent.io_clusterfilters.yaml",
             "revision": "4203ddbddbbbb188691aee4f0fdbb2fefe31d973",
             "contentDigest": "sha256:f8a1473874b234c668cd5bf9184486484e7b00c193f3da42fec0e6d8819e2346",
+            "startLine": 1,
+            "endLine": 1258
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/fluent/fluent-operator",
+      "line": "3.13",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "3.12.0",
+            "commit": "4203ddbddbbbb188691aee4f0fdbb2fefe31d973"
+          }
+        ],
+        "to": [
+          {
+            "version": "3.13.0",
+            "commit": "d2a9783ca1ae6d934b1c9d65619ba9830f4427ff"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.fluent-operator",
+          "version": "2.21.0",
+          "codeDigest": "sha256:d7b5d0d9ca5194f4bd63f0890383b4f40c98231529cccb14bf82d89dbf961ea1"
+        },
+        "derivedAt": "2026-12-31T22:12:37Z",
+        "reviewedAt": "2026-12-31T22:12:37Z",
+        "validUntil": "2027-03-10T22:12:37Z",
+        "sources": [
+          {
+            "id": "crds-3-12-0",
+            "url": "https://github.com/fluent/fluent-operator/blob/4203ddbddbbbb188691aee4f0fdbb2fefe31d973/config/crd/bases/fluentbit.fluent.io_clusterfilters.yaml",
+            "revision": "4203ddbddbbbb188691aee4f0fdbb2fefe31d973",
+            "contentDigest": "sha256:f8a1473874b234c668cd5bf9184486484e7b00c193f3da42fec0e6d8819e2346",
+            "startLine": 1,
+            "endLine": 1258
+          },
+          {
+            "id": "crds-3-13-0",
+            "url": "https://github.com/fluent/fluent-operator/blob/d2a9783ca1ae6d934b1c9d65619ba9830f4427ff/config/crd/bases/fluentbit.fluent.io_clusterfilters.yaml",
+            "revision": "d2a9783ca1ae6d934b1c9d65619ba9830f4427ff",
+            "contentDigest": "sha256:967739783ae363f2702a029ab58c87e088b4a74bdfa9ed173d17cbb9c8f86234",
             "startLine": 1,
             "endLine": 1258
           }
