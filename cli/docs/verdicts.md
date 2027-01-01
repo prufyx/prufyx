@@ -159,7 +159,7 @@ and the entries are still listed.
   scoped `PASS` or a `BLOCKED` result, because the checked rules are a part of
   the upgrade, not all of it.
 - `scan` prints `Scope limits:` and the count of areas not checked.
-- In JSON the same status is the `aggregate` field.
+- In JSON, `check cncf` and `check project` write the same status as `assessment`, `check batch` as `aggregateCategory`, and `check prometheus-mode` and `assess` as `aggregate`; the JSON of `scan` has no such field.
 
 ## Errors (exit 2 and 3)
 

@@ -19,21 +19,22 @@ layout; see [Optional signed CNCF knowledge](cncf-knowledge-database.md) and
 
 | TUF target path | Content |
 | --- | --- |
-| `knowledge/cncf/index.v1.json` | The index: schema `prufyx.io/cncf-knowledge-index/v1`, or `prufyx.io/cncf-knowledge-index/v2` when at least one project target carries records (see [Records in project targets](#records-in-project-targets)), its own revision, purpose, the compiled engine capability digest, and one entry per project. |
-| `knowledge/cncf/projects/<project>.v1.json` | One complete envelope that holds only that project's rules and records: `prufyx.io/operator-cncf-knowledge/v1alpha1` for rules only, `prufyx.io/operator-cncf-knowledge/v1alpha2` when it also carries records. |
+| `knowledge/cncf/index.v1.json` | The index: schema `prufyx.io/cncf-knowledge-index/v1`, or `prufyx.io/cncf-knowledge-index/v2` when at least one project target carries records (see [Records in project targets](#records-in-project-targets)) and no entry is a community project, or `prufyx.io/cncf-knowledge-index/v3` when at least one entry is a community project, its own revision, purpose, the compiled engine capability digest, and one entry per project. |
+| `knowledge/cncf/projects/<project>.v1.json`, or `knowledge/community/projects/<project>.v1.json` for a community project (its index entry carries `catalog: "community"`) | One complete envelope that holds only that project's rules and records: `prufyx.io/operator-cncf-knowledge/v1alpha1` for rules only, `prufyx.io/operator-cncf-knowledge/v1alpha2` when it also carries records. |
 
 Each index entry names the project, its target path, its own revision, the
 exact target length and SHA-256 digest, the rule digest and the earliest
 evidence expiry of that project's rules. The index is compact canonical JSON
 with projects in ascending order; unknown fields, duplicates, projects outside
-the compiled CNCF catalogue and targets over 1 MiB are rejected. An index lists
-between 1 and 1024 projects.
+the compiled CNCF catalogue other than a community project and targets over
+1 MiB are rejected. An index lists between 1 and 1024 projects.
 
 In a package archive the members are content-addressed like every other
 profile: `targets/knowledge/cncf/<sha256>.index.v1.json` and
-`targets/knowledge/cncf/projects/<sha256>.<project>.v1.json`, next to the
-`metadata/` files. A complete package is at most 8 MiB, and its targets
-together at most 7 MiB.
+`targets/knowledge/cncf/projects/<sha256>.<project>.v1.json`, or
+`targets/knowledge/community/projects/<sha256>.<project>.v1.json` for a
+community project, next to the `metadata/` files. A complete package is at
+most 8 MiB, and its targets together at most 7 MiB.
 
 ## Records in project targets
 
@@ -52,9 +53,11 @@ build.
 | rules only | `prufyx.io/operator-cncf-knowledge/v1alpha1` (unchanged bytes) | no `records` member |
 | rules and records, or records only | `prufyx.io/operator-cncf-knowledge/v1alpha2` | `"records": true` |
 
-An index lists at least one records target exactly when it is a
-`prufyx.io/cncf-knowledge-index/v2` index; a pack without records produces
-the same v1 index and targets as before. In a records target the entry's
+An index lists at least one records target when it is a
+`prufyx.io/cncf-knowledge-index/v2` index, and an index of
+`prufyx.io/cncf-knowledge-index/v3` may list records targets too; a pack
+without records and without a community project produces the same v1 index
+and targets as before. In a records target the entry's
 rule digest binds the rules and the records together, and the evidence
 expiry is the earliest `validUntil` over both.
 

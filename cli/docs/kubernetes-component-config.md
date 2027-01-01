@@ -1,10 +1,14 @@
 # Kubernetes component configuration check
 
-This route checks local Kubernetes component configuration against reviewed
-rules for settings a Kubernetes minor release removed: command-line flags,
-feature gates, component configuration file versions and values, admission
-plugins, in-tree cloud providers, and a small set of pod-specification fields
-(in-tree volume sources, alpha seccomp annotations, static-pod API references).
+This route is built to check local Kubernetes component configuration against
+reviewed rules for settings a Kubernetes minor release removed: command-line
+flags, feature gates, component configuration file versions and values,
+admission plugins, in-tree cloud providers, and a small set of
+pod-specification fields (in-tree volume sources, alpha seccomp annotations,
+static-pod API references). In this release those checks are not enabled: the
+route decides the version skew of the kubelet from the kubelet versions you
+declare, and the `human` report says "removed-flag, plugin and feature-gate
+checks are not enabled for kubernetes components in this release".
 It never contacts a cluster or runs a component. It reads only the local files
 you list, keeps none of their paths, argument values or contents, and evaluates
 only rules that a maintainer has published for the minor line the transition
@@ -19,9 +23,11 @@ prufyx check cncf --project kubernetes --component-config selection.yaml \
 
 Exit codes follow every other check: `10` when a reviewed rule is `BLOCKED`,
 `0` when every evaluated rule is `PASS`, `11` when anything stays `UNKNOWN`
-(including when no rule exists for the transition), `2` for invalid input and
-`3` for an integrity failure. The aggregate whole-upgrade assessment is always
-`UNKNOWN`.
+(including when no rule exists for the transition, and, when the result would
+otherwise be 0, when a kubeadm `ClusterConfiguration` sets a field that no
+rule reads, such as `etcd.local.extraArgs` or an `extraEnvs` field), `2` for
+invalid input and `3` for an integrity failure. The aggregate whole-upgrade
+assessment is always `UNKNOWN`.
 
 ## Selection document
 
@@ -129,6 +135,11 @@ Formats:
 
 ## How a result is decided
 
+In this release the fact registry declares none of the per-setting predicates
+below, from the flags to the pod-specification fields, so none of them is
+evaluated and no rule decides them: the `human` report says "removed-flag,
+plugin and feature-gate checks are not enabled for kubernetes components in
+this release". The version-skew predicate is the one this route decides.
 Each reviewed predicate yields one fact:
 
 - **present** (rule `BLOCKED`) when any supplied source shows the removed
@@ -152,10 +163,12 @@ A missing source is never read as absence. In particular:
   `--admission-control-config-file`) and no configuration document was
   supplied for it, predicates over that configuration stay unknown.
 - Predicates that a kubelet gate can switch back (gitRepo volumes in 1.33,
-  static-pod API references in 1.34) block only when the kubelet scope is
-  complete and no kubelet source sets that gate; a gate set anywhere leaves
-  the result unknown, because the selection does not map kubelet settings to
-  the nodes that run the pods.
+  static-pod API references in 1.34) block when the kubelet scope is
+  complete and no kubelet source sets that gate to the value that switches
+  the behaviour back, or to a value that cannot be read; either one anywhere
+  leaves the result unknown, because the selection does not map kubelet
+  settings to the nodes that run the pods. A gate set to the other value
+  still blocks when the kubelet scope is complete.
 - The cgroup v1 predicate (1.35) needs `declarations.linuxNodeCgroupV1`.
   `false` passes. `true` blocks when a kubelet source sets `failCgroupV1` (or
   `--fail-cgroupv1`) to true, or when the kubelet scope is complete and no
@@ -178,10 +191,13 @@ A missing source is never read as absence. In particular:
   versions the nodes run now: when the highest kubelet is on a newer minor than
   `--from` and the target alone does not block it, the rule stays `UNKNOWN`,
   because a kubelet must never be newer than the control plane. A kubelet older
-  than the limit for `--to` blocks (exit `10`), with or without a rule, and one
-  exactly three minors behind (1.25 or newer) leaves the fact unresolved (exit
-  `11`), because the policy also says "within 2 minor versions of the new API
-  server version" before `kube-apiserver` is upgraded. The check says which
+  than the limit for `--to` blocks (exit `10`) with or without a rule under
+  `--distribution official_upstream`; under any other distribution the age
+  limit itself does not block: the exit is `11`, or stays `10` when a
+  published rule already blocks. One exactly three minors behind (1.25 or
+  newer) leaves the fact unresolved (exit `11`), because the policy also
+  says "within 2 minor versions of the new API server version" before
+  `kube-apiserver` is upgraded. The check says which
   (with `--format json` on standard error). With `--input`, an input that
   declares the skew unsupported blocks even where no rule of the transition
   reads it, and one that states nothing about it is never exit `0`.
@@ -276,7 +292,11 @@ newer than the target control plane.
 
 Besides the per-setting predicates, the adapter can declare two set facts
 for each of kube-apiserver, kube-controller-manager, kube-scheduler, kubelet
-and kube-proxy (see [set-valued facts](contributing-rules.md#set-valued-facts-and-forbid_set_member)):
+and kube-proxy (see [set-valued facts](contributing-rules.md#set-valued-facts-and-forbid_set_member)).
+In this release the rule pack holds no rule over these sets either, so
+nothing is decided from them: the `human` report says "removed-flag, plugin
+and feature-gate checks are not enabled for kubernetes components in this
+release". The facts:
 
 | Fact | Members |
 | --- | --- |
@@ -308,7 +328,9 @@ rule over them is decided only by this route.
 
 Managed control planes usually hide API server, controller manager and
 scheduler arguments. Leave those scopes out of `complete`; their rules then
-stay `UNKNOWN` unless a supplied source shows a removed setting.
+stay `UNKNOWN` unless a supplied source shows a removed setting (in this
+release no predicate over a removed setting is enabled, so the result stays
+`UNKNOWN`).
 
 ## Limits
 

@@ -42,7 +42,7 @@ Lookups use a normalised repository URL (`chartidentity.NormalizeRepoURL`): sche
 lower-case host, no trailing `/`, no `.git`, no query, fragment or user information.
 
 Active rows are renewed mechanically by `prufyx-maintainer evidence repin
---chart-sources cli/internal/chartidentity/data/chart-sources.json --chart-sources-out FILE --baseline release-line`,
+--chart-sources cli/internal/chartidentity/data/chart-sources.json --chart-sources-out FILE --baseline release-line --output FILE`,
 and only when every cited line span is byte-identical at a strictly newer patch release on the
 pinned release line of the cited commit (see [evidence-repin.md](evidence-repin.md)). A withdrawn
 row, a span that moved or changed, a line with no newer release and a project absent from the
@@ -62,7 +62,7 @@ Rules of the derivation:
   the reason is printed.
 - `Chart.yaml` must name the mapped chart, and its `version` must equal the version in the tag.
 - Two tags naming the same chart version are both withheld.
-- The derivation reads only the offline factory mirror. A blob the mirror does not hold is an error,
+- The derivation reads only the offline mirror. A blob the mirror does not hold is an error,
   not a withheld tag.
 
 ## Freshness

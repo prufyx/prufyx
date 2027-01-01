@@ -1,8 +1,10 @@
 # `prufyx plan`
 
 `prufyx plan` answers "what are the hops from here to there, in what order,
-and what blocks each one?". It takes the inputs and flags of
-[`scan`](scan.md) and prints one **stage** per planned hop.
+and what blocks each one?". It takes the inputs and most flags of
+[`scan`](scan.md): not `--fail-on`, and `--format` is `human`, `json` or
+`markdown` only; it adds `--to C=newest-covered`, `--to C=latest` and
+`--declared-state`. It prints one **stage** per planned hop.
 
 ```sh
 prufyx plan rendered/ --from kubernetes=1.29.15 --to kubernetes=1.33.0 \
@@ -33,8 +35,9 @@ the scan, with the same rule id and fix.
 ## Several hops of one component
 
 Every route of more than one hop prints a per-hop table (`routes[].hopTable`
-in JSON): each hop with its status (`BLOCKED`, `PASS` or `UNDECIDED`), the
-rules that block it and the reasons that keep it from `PASS`. The same table
+in JSON): each hop with its status (`BLOCKED`, `PASS`, `UNDECIDED` or
+`ATTENTION`), the rules that block it and the reasons that keep it from
+`PASS`. The same table
 shape is used for Kubernetes and for applications. For a custom-resource
 project, and for a Kubernetes route of several hops, the route also carries the scan's jump (`routes[].jump`, see
 [scan.md](scan.md#upgrades-through-several-minor-lines-jump)): its status is
@@ -151,11 +154,13 @@ other components are planned, the unknown one is a plan gap with its reason and
 next action, and the verdict is at most UNKNOWN. Malformed input still exits 2.
 
 A version that is not `X.Y.Z` but is a well-formed token (1 to 64 characters of
-`A-Z a-z 0-9 . _ -`, starting with a letter), such as `linkerd=edge-24.11.8`,
+`A-Z a-z 0-9 . _ -`, starting with a letter and not with `v` or `V` before a
+digit), such as `linkerd=edge-24.11.8`,
 does not stop the plan either: the component is a `VERSION_SCHEME_UNSUPPORTED`
 gap (edge releases are not compared yet; name the stable `X.Y.Z` if you run
 one, or check the component by hand) and the rest is planned. Kubernetes stays
-strict `X.Y.Z`. An empty, over-long or malformed version exits 2.
+strict `X.Y.Z` except for a pre-release `X.Y.0-alpha.N`, `-beta.N` or `-rc.N`.
+An empty, over-long or malformed version exits 2.
 
 ## Output and exit codes
 

@@ -375,9 +375,12 @@ and values do not enter reports.
 
 `prepare project` exposes the same minimizer and can emit the canonical
 operator-declared input with `--format input`. `check project` evaluates that
-input in memory. Both commands use packaged reviewed references only. External
-updates, signed bundles, historical replay, network access, runtime checks,
-and whole-upgrade conclusions are unavailable in this first neutral profile.
+input in memory. Both commands use packaged reviewed references, except that
+`check project` reads the verified signed local store for the MariaDB Operator
+canary when `--knowledge-db DIR` is passed (see the start of this page).
+External updates, signed bundles, historical replay, network access, runtime
+checks, and whole-upgrade conclusions are otherwise unavailable in this first
+neutral profile.
 Unsupported project identities and conflicting knowledge/replay selectors are
 rejected instead of falling back to CNCF behavior.
 
@@ -537,12 +540,15 @@ Galera prerequisite rule.
 The public synthetic examples in
 [`examples/projects/mariadb-operator`](../examples/projects/mariadb-operator)
 cover the same route without embedding private workload data. Copy each input
-to a mode-0700 private directory before checking it. `broken.json` is the
+to a private directory and make the copied file itself mode 0600 before
+checking it: the check reads the mode of the file, not of the directory.
+`broken.json` is the
 explicit `autoUpdateDataPlane: false` case and exits 10, `fixed.json` is the
 explicit `true` case and exits 0, and `unknown.json` omits the setting and exits
 11. The aggregate compatibility assessment remains UNKNOWN for all three
 scoped results. Each command must include `--resource-complete`,
-`--pre-operator-update`, `--from 26.3.0`, and `--to 26.6.0`.
+`--pre-operator-update`, `--from 26.3.0`, `--to 26.6.0`, and `--now`, or
+`--knowledge-db` instead of it (see the top of this page).
 
 ## Removed-key checks (airflow, opensearch)
 

@@ -91,10 +91,11 @@ The commit is the 40 characters at the start of the line that ends in
 If the two differ, or you get no line, stop: nothing is pinned.
 
 The change check is set only with `compare-fail-on`. The inputs `fail-on`, `format`,
-`paths`, `knowledge-db`, `require-basis`, `resource-scope-complete` and
-`target-api-apply-required` belong to the scan of plain YAML folders: give none, and
-no scan runs; give one, and the scan runs too and the job fails if either fails
-(without `paths` the scan refuses its input).
+`paths`, `knowledge-db`, `require-basis`, `resource-scope-complete`,
+`target-api-apply-required`, `kubelet-version-min` and `kubelet-version-max`
+belong to the scan of plain YAML folders: give none, and no scan runs; give one,
+and the scan runs too and the job fails if either fails (without `paths` the scan
+refuses its input).
 
 ## 4. What you see
 

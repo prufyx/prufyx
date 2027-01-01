@@ -97,7 +97,7 @@ A contributor proposes exact source bytes, digest, spans, expiry, and expected
 positive, failure, unknown, privacy, and replay cases. Independent source and
 implementation review precede maintainer acceptance. Local JSON validation and
 archive assembly do not sign or publish trusted metadata. After acceptance,
-the existing [signed-package handoff](knowledge-updates.md#assemble-an-already-signed-package)
+the existing [signed-package handoff](knowledge-updates.md#prepare-a-signed-package)
 is a separate responsibility of maintainer Spas Atanasov (`@airstand`), followed
 by consumer verification and explicit import or update. The tooling described
 here does not sign or publish trusted metadata. The official signed feed and
@@ -108,6 +108,7 @@ The synthetic generator exercises empty revision 1 and active revisions 2 and
 3 with ephemeral keys and public certificate inputs:
 
 ```sh
+cd cli
 go run ./examples/community/knowledge/generate-synthetic-packages.go \
   --profile spiffe-x509-svid --output ./synthetic-spiffe-profile
 ```

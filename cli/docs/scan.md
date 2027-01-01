@@ -5,7 +5,7 @@ answer: can this upgrade go ahead, what must be fixed first (with the file and
 object), and what was not checked. It never contacts a cluster or the network.
 
 Today `scan` evaluates **Kubernetes**: API versions in your manifests that a
-Kubernetes release on the way to the target stops serving. For the 23 CNCF projects of the
+Kubernetes release on the way to the target stops serving. For the projects of the
 custom-resource table it checks the custom-resource versions in your manifests against
 published rules about versions the target release no longer serves (see
 [custom-resources.md](custom-resources.md)); those projects are never reported
@@ -140,7 +140,7 @@ prufyx scan [PATH ...] [-] --to COMPONENT=VERSION [--from COMPONENT=VERSION ...]
 | `--helm-values FILE` | A values file supplied for the declared chart. Repeatable, in Helm's order: a later file wins. Needs exactly one chart declaration. |
 | `--helm-set KEY=VALUE` | A `--set` assignment applied after the files. Repeatable. `KEY` is a dotted path (`\.`, `\=`, `\,` and `\\` escape); list indexes, several assignments in one flag, a `VALUE` with an unescaped comma or a leading `{` are refused. `VALUE` `null` removes the key. |
 | `--helm-values-complete` | Declares that the files and assignments are every values source of the release. Without it, no required values key is confirmed. |
-| `--format` | `human` (default), `json`, `sarif`, `markdown` or `csv` (a header row, a summary row with the verdict and the headline, then one row per blocking finding location, then one row per gap and, with passes shown, per pass; cells are escaped and guarded against spreadsheet formulas). The format changes only what is printed: the verdict and the exit code are the same. |
+| `--format` | `human` (default), `json`, `sarif`, `markdown` or `csv` (a header row, a summary row with the verdict and the headline, then one row per blocking finding location, one row per gap, one row per document that was not read in full (`NOT_READ` or `PARTLY_READ`), one row per custom resource (`CUSTOM_RESOURCE`) and, with passes shown, per pass; cells are escaped and guarded against spreadsheet formulas). The format changes only what is printed: the verdict and the exit code are the same. |
 | `--show-passes` | Lists every passed check (human and Markdown output). |
 | `--only-blocked` | Human and Markdown output list only BLOCKED findings and end with one line counting the hidden not-checked gaps and other items (notices, unsupported combinations, leads); the headline, verdict and exit code are unchanged. Gaps for API versions the target does not serve (the removed-API case) stay visible. Comparable to Pluto's `--only-show-removed`. Not applied to `csv`, `json` and `sarif`, which always stay complete. |
 | `--fail-on` | `unknown` (default), `blocked` or `none`: which verdicts give a failing exit code; other than the default, an exit `0` can be a blocked or undecided scan (a note on standard error says so), except when manifests use an API version the target does not serve or something else it removed, and, under `blocked`, when nothing of the input was read or checked. See "Answers and exit codes". |
@@ -164,7 +164,10 @@ printed with a pinned time after 2026-12-24 and before 2027-01-26. Outside that
 window an answer may differ or be UNKNOWN. Without `--now` the time of the run
 is used.
 
-A component version is `X.Y.Z` with no prefix, suffix or leading zeros.
+A component version is `X.Y.Z` with no prefix, suffix or leading zeros; for a
+project other than Kubernetes a well-formed token of another scheme (for example
+linkerd `edge-24.11.8`) is taken too, and the project is then set aside with a
+`VERSION_SCHEME_UNSUPPORTED` gap while the other projects are evaluated.
 
 ### Component names
 
@@ -191,9 +194,11 @@ names `prufyx check project --project NAME --help` as a separate check; it does
 not say that the check covers this upgrade.
 
 A name in none of these lists (a typing error such as `cillium`, or a project
-Prufyx does not list) is refused with exit 2, the whole call, and the three
-closest names are listed. A chart name such as `kube-prometheus-stack` is not a
-project name and is refused the same way.
+Prufyx does not list) is refused with exit 2, the whole call, and the known
+names near it are listed, at most three and within an edit distance of
+max(2, (len+1)/3) of its length; when none is that near, the refusal says to
+list the known projects with `prufyx catalog cncf` instead. A chart name such
+as `kube-prometheus-stack` is not a project name and is refused the same way.
 
 A custom resource whose owner is such a project says that `scan` has no
 knowledge about it; it does not ask you to pass versions that would end in the
@@ -206,7 +211,9 @@ For `kubernetes` only, a version may also be an upstream pre-release
 leading zero (`--to kubernetes=1.38.0-rc.1`). Anything else with a `-` or `+`
 suffix is refused (`1.38.0-alpha`, `1.38.0-alpha.01`, `1.38.1-alpha.1`,
 `1.38-alpha.1`, `1.38.0-rc.1+x`, a `v` prefix, a distribution suffix); every
-other component stays strict `X.Y.Z`.
+other component takes `X.Y.Z`, or a well-formed token of another scheme (as
+linkerd `edge-24.11.8`) that is set aside with a `VERSION_SCHEME_UNSUPPORTED`
+gap and not compared.
 
 A pre-release orders below its release (`1.38.0-alpha.2 < 1.38.0-beta.0 <
 1.38.0-rc.1 < 1.38.0`) and belongs to its own line, `1.38`. Upgrading from
@@ -233,7 +240,11 @@ Without `--knowledge-db`, `scan` uses the knowledge built into the binary, and
 its rules expire with that binary's reviews. The exception is an automatic scan
 (no `--now`, no `--knowledge`): when a verified database that `prufyx db update`
 installed is present in the default store, `scan` uses it, and the report's
-`knowledgeSelection` says which knowledge it chose. `--knowledge=embedded`
+`knowledgeSelection` says which knowledge it chose. A default store that is
+present but cannot be used (not a directory private to its owner, not a
+knowledge database, a rollback, nothing selected, a pin mismatch) stops the scan
+with exit `3`: nothing is evaluated and the built-in knowledge is not used
+instead. `--knowledge=embedded`
 ignores the store. With `--knowledge-db DIR`, `scan`
 reads the rules from a local CNCF knowledge database that
 `prufyx db update` or `prufyx db import` filled, in either layout: `cncf` (one
@@ -264,6 +275,10 @@ no directory at that path; the directory must be private to its owner (mode
   the scan with exit
   `3` and `KNOWLEDGE INTEGRITY FAILURE`, and nothing is printed on standard
   output. The built-in knowledge is never used instead.
+- A database that is validly signed but that this prufyx cannot read (one made
+  for a later build) stops the scan with exit `15` and `KNOWLEDGE TOO NEW FOR
+  THIS PRUFYX`, and nothing is evaluated. Upgrade prufyx, or drop
+  `--knowledge-db`.
 - A targeted project that the selected per-project index has no target for is
   not checked: it is reported with the gap `PROJECT_NOT_IN_KNOWLEDGE` and the
   answer cannot pass.
@@ -376,6 +391,7 @@ use `check --strict-exit` to tell them apart).
 | `0` | `PASS FOR THE DECLARED SCOPE` | Every hop is covered and nothing is missing (see below). |
 | `2` | `prufyx: ...` on standard error | The command line or an input is not accepted. |
 | `3` | `prufyx: KNOWLEDGE INTEGRITY FAILURE` | The built-in knowledge, or the `--knowledge-db` database, failed verification. |
+| `15` | `prufyx: KNOWLEDGE TOO NEW FOR THIS PRUFYX` | The `--knowledge-db` database is validly signed but this build cannot read it. Upgrade prufyx. |
 
 `--fail-on` changes only the exit code, never the report. `unknown` (default)
 keeps the table above. `blocked` exits `0` for an undecided scan (`11`) and
@@ -605,7 +621,7 @@ Every gap has a reason, a detail and an action.
 | `MAJOR_HOP_NOT_COVERED` | A jump crosses a major version. The change of major line is its own hop and no reviewed rule scoped to that transition decides it. It is never a pass by the absence of rules. | Read the project's upgrade guide for that major change, or request coverage. |
 | `LINES_NOT_LISTED` | A jump crosses a major and the client holds no list of the release lines after the last reviewed line of the old major. Each such line needs its own review; none is assumed. | Look up those release lines and request their review, or check their upgrade notes by hand. |
 | `DOWNGRADE_NOT_REVIEWED` | The target is older than the current version. | Prufyx checks upgrades only: see the project's docs on downgrades (the Kubernetes control plane has none), or swap `--from` and `--to`. |
-| `COMPONENT_NOT_COVERED` | A targeted project is not evaluated by `scan` yet, or `scan` has no knowledge about a name Prufyx lists (see Component names: nothing about the upgrade was checked), or (the 23 CNCF projects of the custom-resource table) only its custom-resource versions are, or it is a declared chart hop, where only the chart's values rules are. Also when a rule of the project that reads no fact requires an intermediate version and the planned route does not stop on that line: `scan` does not judge the rule, and the gap names it. | Run `prufyx check cncf --project NAME`, or verify the rest of its upgrade notes by hand. For the intermediate rule, plan the upgrade through that line first. |
+| `COMPONENT_NOT_COVERED` | A targeted project is not evaluated by `scan` yet, or `scan` has no knowledge about a name Prufyx lists (see Component names: nothing about the upgrade was checked), or (the projects of the custom-resource table) only its custom-resource versions are, with the one-way notices and leads that overlap the hops of a jump and the steps upstream does not allow, or it is a declared chart hop, where only the chart's values rules are. Also when a rule of the project that reads no fact requires an intermediate version and the planned route does not stop on that line: `scan` does not judge the rule, and the gap names it. | Run `prufyx check cncf --project NAME`, or verify the rest of its upgrade notes by hand. For the intermediate rule, plan the upgrade through that line first. |
 | `VERSION_SCHEME_UNSUPPORTED` | A version of a non-Kubernetes project is a well-formed token that is not `X.Y.Z` (for example linkerd `edge-24.11.8`). It is never compared; the project is not evaluated and the other projects are. | Name the stable `X.Y.Z` if you run one, or check the project by hand. |
 | `PROJECT_NOT_IN_KNOWLEDGE` | With `--knowledge-db`, the selected per-project index has no target for a targeted project, so nothing about it was checked. | Update the knowledge database to a revision that covers it, or check by hand. |
 | `VERSION_NOT_DETECTED` | No current version was declared and none was [detected in the manifests](#detected-versions). | Pass `--from kubernetes=VERSION` or set `current:` in `prufyx.yaml`. |
@@ -1051,8 +1067,10 @@ it stands.
   [seen to refuse](#options-a-component-was-seen-to-refuse). The list was made from the upstream changelogs by keyword and can miss one, so
   no gap does not mean nothing was removed.
 - Projects other than Kubernetes (reported as `COMPONENT_NOT_COVERED`); for
-  the 23 CNCF projects of the custom-resource table only custom-resource versions are
-  checked. Prometheus stays `COMPONENT_NOT_COVERED`, but its reviewed
+  the projects of the custom-resource table only custom-resource versions are
+  checked, with the one-way notices and leads that overlap the hops of a
+  [jump](#upgrades-through-several-minor-lines-jump) and the steps upstream does
+  not allow. Prometheus stays `COMPONENT_NOT_COVERED`, but its reviewed
   configuration-key rules are decided from the `prometheus.yml` of a ConfigMap
   that the one upstream Prometheus container (image tag equal to the current
   version) mounts and names with `--config.file`; anything that cannot be
@@ -1134,15 +1152,18 @@ prufyx scan manifests/ --from kubernetes=1.35.2 --to kubernetes=1.37.0 \
 
 ## Locations and `--redact`
 
-Each finding lists every object that matched: file (as you passed it),
-document index, item index inside a `List` (`-1` otherwise), the line of its
-`apiVersion` when known, kind, namespace and name. Values are never printed,
+In the human and Markdown output a finding lists at most five of the objects
+that matched, then `... and N more`; the JSON report lists every one. Each
+location names: file (as you passed it), document index, item index inside a
+`List` (`-1` otherwise), the line of its `apiVersion` when known, kind,
+namespace and name. Values are never printed,
 and Secret payloads are dropped when the input is read. With `--redact`, the
 file, namespace and name are replaced by `sha256:` digests of their text, and
 error messages leave out paths. These are plain digests, not anonymisation:
 the same name always gives the same digest, so a short or common name (such as
-the namespace `default`) can be recovered by guessing. Locations keep their
-order by the original path.
+the namespace `default`) can be recovered by guessing. Under `--redact`,
+locations are ordered again by their digests, so that their order does not
+show how the original paths sort.
 
 ## Input permissions
 
@@ -1527,10 +1548,18 @@ What the log holds:
   GitHub's default check-failure setting (errors only) it does not fail a
   check; a repository that is set to fail on warnings will. It is there so
   that "not decided" is visible.
+- One `results` entry per custom resource: a `note` for one that was not
+  evaluated (rule id `prufyx/custom-resource/<REASON>`) and an `error` for a
+  blocked one whose finding has no result at its own location (rule id
+  `prufyx/custom-resource/blocked`).
+- At most 25000 `results` entries: above that the errors are kept first, then
+  the warnings, then the notes, and a notification says how many more are in
+  the JSON report.
 - One `toolExecutionNotifications` entry per not-checked area (`warning`), per
   combination outside a documented support range (`warning`), per one-way
-  change (`note`) and per unverified lead (`note`). Only a finding is an
-  `error`; nothing that is not a blocker ever is.
+  change (`note`), per unverified lead (`note`) and per document that was not
+  read in full (`warning`). Besides a finding, only a blocked custom resource
+  without a result of its own is an `error`; nothing that is not a blocker is.
 - `runs[0].properties` holds the verdict, the headline, the summary counts, the
   evaluation instant, the digests needed to replay the scan, the trust policy
   when it left rules out, and `networkUsed: false`. The invocation carries the

@@ -93,11 +93,13 @@ context, exactly one outcome is assigned:
 | `APPLICABLE_NEEDS_DECLARATION` | The observed component version matches the check's declared origin, but the route needs operator declarations the collector cannot supply. The report names exactly which flags are missing and why each one can't be inferred. |
 | `NOT_APPLICABLE_VERSION_MISMATCH` | The component was observed, but at a version that doesn't match this check's declared origin. |
 | `NOT_APPLICABLE_COMPONENT_ABSENT` | The component was not observed running in this cluster context at all. |
-| `INDETERMINATE_NOT_OBSERVABLE` | The check's project is not one of the handful of components the collector's already-reviewed component-configuration adapter registry can identify from container images. Presence, absence, and version are all unknown from collected state. This is *not* folded into "not applicable" — asserting non-applicability would be a claim collected state cannot support. |
+| `INDETERMINATE_NOT_OBSERVABLE` | The check's project is not one of the components the collector's already-reviewed component-configuration adapter registry or the reviewed image registry can identify from container images. Presence, absence, and version are all unknown from collected state. This is *not* folded into "not applicable" — asserting non-applicability would be a claim collected state cannot support. |
 | `INDETERMINATE_PARTIAL_COLLECTION` | An absence conclusion (component or Kubernetes version) was about to be drawn, but this context's collection was partial (a declared API read failed). Absence is not confirmed, so the check is reported as indeterminate rather than not-applicable. A *positive* observation elsewhere in the same partial context is not weakened by this: an unrelated failed read (e.g. `storageclasses`) does not cast doubt on a component that genuinely was found. |
+| `INDETERMINATE_VERSION_UNPARSEABLE` | The observed version is not a strict `X.Y.Z` release version, so it cannot be compared with the check's reviewed versions; no applicability conclusion is drawn, and the report says to declare the version explicitly with the native check. |
+| `INDETERMINATE_HOP_OUTSIDE_REVIEWED_RANGE` | The declared hop (`--to`) crosses the rule's change version but is wider than the rule's reviewed range, so nothing reviewed covers it. The check is not reported as not applicable; the report says to step through intermediate minor versions or request coverage. |
 
 The natural split is three buckets — (a) fully satisfiable, (b) applicable
-but needs declarations, (c) doesn't apply. The two indeterminate outcomes
+but needs declarations, (c) doesn't apply. The indeterminate outcomes
 are a deliberate refinement of (c): "this check does not apply" and "we
 cannot tell whether this check applies" are different claims, and collapsing
 them would assert something collected state does not support. Never invent
@@ -121,26 +123,30 @@ four-entry, hardcoded table correlating the catalog's project slug
 (`prometheus`, `cilium`, `argo-cd`, `argo-workflows`) with the matching
 `pkg:oci/...` id. This is not a new compatibility claim — it only says two
 already-reviewed sources are naming the same upstream project — and it is
-the *entire* observation surface this command has. Kubernetes itself is a
+not the *entire* observation surface this command has: the reviewed image
+registry extends it (next paragraph). Kubernetes itself is a
 fifth, special-cased "component": its version is read from the collector's
 always-attempted `/version` query, independent of the adapter registry.
 
-Every other catalog project (grafana, kibana, loki, mariadb, ceph, thanos,
-flux, coredns, nats, cortex, opentelemetry, containerd, kubevirt, metallb,
-contour, cloudnativepg, linkerd, karmada, kubeedge, tekton, cri-o, cubefs,
-tuf, in-toto, knative, kubeflow, buildpacks, emissary-ingress, openfga,
-distribution, cni-spec, envoy, strimzi, falco, kuma, crossplane, velero,
-keda, spire, etcd, kyverno, jaeger, harbor, fluentd, opencost,
-cloud-custodian, mariadb-operator, fluent-bit — 48 projects) has no identity
-in the collector's adapter registry at all. Every one of their checks is
-`INDETERMINATE_NOT_OBSERVABLE`.
+Every other catalog project has no identity in the collector's adapter
+registry, but a project with an active, unexpired record in the reviewed
+image registry (`cli/internal/imageidentity/data/image-sources.json`, see
+the last section) is identified from container images all the same:
+`internal/onecommand.observableComponent` consults that registry after the
+adapter table. A catalog project in neither source has no observation basis,
+and every one of its checks is `INDETERMINATE_NOT_OBSERVABLE`. Which
+projects those are is read from that function and that file, not listed or
+counted here.
 
 **Version match.** For an observable project, if the component was found,
 its observed version (an exact semver tag, from the image tag the collector
 already parsed) is compared to the check's declared origin (`From`). Equal
-→ candidate for (b)/(a) below. Not equal → confirmed not applicable. Not
-found at all → confirmed absent, unless this context's collection was
-partial, in which case it is indeterminate instead.
+→ candidate for (b)/(a) below. Not equal, but inside the check's reviewed
+origin range or below the rule's removal release or release boundary → (b),
+and the report asks for `--to` (`assess --to` for Kubernetes, the native
+check's own `--to` for a component). Any other not-equal version →
+confirmed not applicable. Not found at all → confirmed absent, unless this
+context's collection was partial, in which case it is indeterminate instead.
 
 **Declaration gap.** For a version-matched check, its native command
 template (`checkroutemetadata.Check.NativeDescriptor.Command`) is walked

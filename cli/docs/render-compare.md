@@ -54,8 +54,10 @@ prufyx compare --old now/ --new next/ --plain-files \
 
 `--old`, `--old-again` and `--new` each take a file or a folder. Of a folder the
 `*.yaml`, `*.yml` and `*.json` files are read; any other entry leaves the checks
-over that side not done. A file that is writable by group or others is refused
-(`chmod go-w FILE`).
+over that side not done, except a file that cannot hold an object (README,
+LICENSE, CHANGELOG, an ignore file, a markdown or image file) and the `.git`
+folder; both are only skipped. A file that is writable by group or others is
+refused (`chmod go-w FILE`).
 
 ## What you declare
 
@@ -141,9 +143,10 @@ built-in workloads, the `version`, `chart`, `helm.sh/chart` and
 `app.kubernetes.io/version` labels of objects, and `checksum/` annotations) and
 nothing was left unseen. Anything else is counted as "other changes in N
 objects", a changed selector among them. "only" is also not said when a document
-was not read, a side holds a Secret (its data is not read), a tag that can move
-is written the same way on both sides, an object is written twice or has no
-name, or `--renders-include-crds` is not given.
+was not read, the data of a Secret differs between the two sides or cannot be
+compared (one written the same way on both sides does not count), a tag that
+can move is written the same way on both sides, an object is written twice or
+has no name, or `--renders-include-crds` is not given.
 
 Under "Changed" the report names, for each of those objects, the fields that
 differ (of a container: `ports`, the probes, `env`, `securityContext`,
@@ -159,9 +162,13 @@ A value is printed only if it is an image reference in the image field of a cont
 No option switches other values on, and `--redact` leaves changed values out.
 The fields on the list are written in the program: a field that is not there is
 only said to have changed. A text that a Secret of any of the renders holds
-(`stringData`, or `data` decoded or not) is not written anywhere in the report:
-a value equal to it, or holding one of six bytes or more; elsewhere such a text
-reads `[withheld]`. A part of a longer value of a Secret is not known as one.
+(`stringData`, or `data` decoded or not) is not written in the report when,
+once the whitespace at its ends is trimmed, it has four bytes or more: a value
+equal to it, or holding one of six bytes or more; elsewhere such a text reads
+`[withheld]`. A shorter text is not withheld, nor is a value in a field that
+is left as it is: the schema, the verdict, the id and the state of a check,
+the apiVersion and the kind, the target, the input files and what was
+declared. A part of a longer value of a Secret is not known as one.
 The names of objects, keys, variables and containers are written as they are,
 so read the report before you pass it on. What is added or removed is named
 without its value; an entry of a list without names, such as a rule of a role,

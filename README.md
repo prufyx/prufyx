@@ -21,8 +21,11 @@ Only `mechanical` rules record how they were established; a rule that records
 nothing counts as `reviewed`. You can limit a `scan` to one basis (by default `scan` uses every
 basis except `lead`; `--require-basis reviewed` keeps only rules with the mark
 reviewed). Prufyx evaluates locally and offline, uploads nothing, and a
-deterministic engine computes every verdict: no model runs on your machine. When the
-evidence does not decide the question, the answer is `UNKNOWN`, not a guess.
+deterministic engine computes every verdict: no model runs on your machine. The
+form `compare --before DIR --after DIR` is not offline: it runs `helm` and
+`kustomize` (or `kubectl kustomize`) from your PATH, and `helm` downloads the
+chart. When the evidence does not decide the question, the answer is `UNKNOWN`,
+not a guess.
 
 > **Status: public beta (pre-release), `v0.1.0-beta.4`.** Published builds are
 > on the [releases page](https://github.com/prufyx/prufyx/releases). The binary
@@ -199,7 +202,7 @@ listed as not checked rather than passed, and no kubelet version was declared
 declarations in a `prufyx.yaml` to stop typing them (see
 [scan-config.md](cli/docs/scan-config.md)).
 
-**Several hops or several components?** `prufyx plan` takes the same inputs and flags as `scan` and prints the whole route as ordered stages, one per hop, with each stage's blockers, gaps and the reason it is not `PASS`. Today no stage is `PASS`: hop actions and node rolls are not checked yet. See [plan.md](cli/docs/plan.md).
+**Several hops or several components?** `prufyx plan` takes the inputs of `scan` and its flags, except that it refuses `--fail-on` and takes `--format human`, `json` or `markdown` only, and prints the whole route as ordered stages, one per hop, with each stage's blockers, gaps and the reason it is not `PASS`. Today no stage is `PASS`: hop actions and node rolls are not checked yet. See [plan.md](cli/docs/plan.md).
 
 From the repository root, try a synthetic multi-component example. The [sample manifests](examples/multi-hop/rendered.yaml) are scan fixtures, not deployable resources. Copy them to an owner-only file and run:
 
@@ -272,7 +275,10 @@ cat rendered.yaml | prufyx scan - \
 ```
 
 A markdown report for a pull request comment or ticket (`--format` also takes
-`json`, `sarif` and `csv`):
+`json`, `sarif` and `csv`). It carries the file paths and the object names
+unless `--redact` is passed, and the GitHub Action writes it to the job summary
+with `redact` false by default; the job summary is visible to whoever can read
+the workflow run:
 
 ```sh
 prufyx scan rendered.yaml --from kubernetes=1.24.0 --to kubernetes=1.25.0 \
@@ -306,8 +312,11 @@ and input each one reads; the [community checks reference](cli/docs/community-ch
 documents every input.
 
 Triage a live cluster with `assess`. This one reads a cluster (read-only,
-through kubectl), so it is not part of the copy-paste sequence above. **Put all
-flags before the context name**: anything after it is taken as another context.
+through kubectl), so it is not part of the copy-paste sequence above. The
+kubeconfig must be a regular file owned by you, readable by you alone and with
+a single link, and neither it nor a directory of its path may be a symbolic
+link; a file of mode `0644` is refused. **Put all flags before the context
+name**: anything after it is taken as another context.
 
 ```sh
 prufyx assess --kubeconfig "$HOME/.kube/config" --acknowledge-kubeconfig-exec-risk \
@@ -783,13 +792,21 @@ find the step would break. The answer is `BLOCKED` or `UNKNOWN`; a finding
 covers only what its check read. What to declare and what is not checked:
 [render-compare.md](cli/docs/render-compare.md).
 
+This form runs no program. The other form, `prufyx compare --before DIR --after
+DIR`, compares a repository before and after a change and runs `helm` and
+`kustomize` (or `kubectl kustomize`) from your PATH; `helm` downloads the chart.
+See [compare-repository.md](cli/docs/compare-repository.md).
+
 ## What `scan` covers today
 
 `prufyx scan` reads your rendered Kubernetes manifests and a target version and
 reports which API versions in them a Kubernetes release on the way to the
-target stops serving. It covers Kubernetes only; other projects are reported as
-not covered, with the `prufyx check cncf` command that does cover them (for
-Cortex and Thanos it also reads the
+target stops serving. It covers Kubernetes, and besides it the custom resources
+of the projects whose reviewed custom-resource version knowledge covers the
+upgrade, the removed flags of Cortex and Thanos, and the chart hops (`--chart`,
+`--helm-values`) and project images (`--project-image`) you declare; other
+projects are reported as not covered, with the `prufyx check cncf` command
+that does cover them (for Cortex and Thanos it also reads the
 [removed flags in container args](cli/docs/scan.md#removed-flags-in-container-args-cortex-thanos)). It also
 names other things a release removed that it finds in the manifests, such as
 volume types, component options or feature gates; it blocks only an option or a
@@ -902,13 +919,24 @@ knowledge feed is published; `prufyx db update` fetches it.
   cluster, registry, or upstream project, and they do not execute supplied
   content. Of the `prufyx` commands only `assess` reads a cluster (the separate
   program `prufyx-collector` does too): read-only, through kubectl, and only with
-  an explicit kubeconfig, context and `--acknowledge-kubeconfig-exec-risk`.
-- The `check` commands accept only private input files (owner-only, for
-  example mode `0600`) and refuse anything group- or world-accessible. `scan`
-  refuses files other users can write; by default it accepts files other users
-  can read and prints a note, and `--input-permissions strict` applies the
-  owner-only rule to `scan` as well.
-- Reports omit raw values, paths, credentials, and configuration content.
+  an explicit kubeconfig, context and `--acknowledge-kubeconfig-exec-risk`. The
+  collected bundle, what was collected from the cluster, is written to a new
+  directory `prufyx-assess-*` of the temporary directory (or under `--output
+  DIR`, in which case no `prufyx-assess-*` directory is made) and stays
+  there: `assess` does not remove it, and its path is printed on standard
+  error; delete the directory when you no longer need it.
+- Most `check` inputs are accepted only as private files (owner-only, for
+  example mode `0600`), and anything group- or world-accessible is refused.
+  Two inputs are read with no test of the mode: `check prometheus-mode
+  --observation-root DIR` and `check cert-manager-values --replay-receipt
+  FILE`. `scan` refuses files other users can write; by default it accepts
+  files other users can read and prints a note, and `--input-permissions
+  strict` applies the owner-only rule to `scan` as well.
+- Reports omit raw values, credentials, and configuration content. A report
+  prints the path, the line, the namespace and the name of each object it lists,
+  unless `--redact` is passed, which prints digests instead. In the reports of
+  `compare` a text that a Secret holds is withheld when it has four bytes or
+  more; a shorter one is not.
 - Knowledge can be refreshed explicitly with `prufyx db update` from a signed
   package you choose; nothing updates automatically. With no arguments it targets the
   official feed, verified against the root pinned in the build.

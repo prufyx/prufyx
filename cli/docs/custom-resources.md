@@ -15,7 +15,7 @@ For a pair without a published rule the check answers `UNKNOWN` (exit 11).
 
 ## Maintainer source classification
 
-`crdsource.DescriptionMarkersOnly` is a bounded, strict source-shape check
+`crdversions.DescriptionMarkersOnly` is a bounded, strict source-shape check
 for a CRD whose raw bytes contain `{{`. It returns `true, nil` only when every
 marker is in an admitted OpenAPI schema description; it returns `false, nil`
 only for in-bound, strictly decodable input with no raw marker. Malformed or
@@ -141,7 +141,7 @@ upgrade.
 - Every other group is a **custom-resource group**. An object of such a group
   joins a project's set only when the table lists its group for that project
   and for no other project. A group the table does not list (your own CRDs,
-  `monitoring.coreos.com`, `access.strimzi.io`, ...) or lists for two projects is
+  `access.strimzi.io`, ...) or lists for two projects is
   never assigned to a project, by name, by suffix or otherwise.
 
 ## When the set is complete
@@ -170,9 +170,11 @@ nothing passes. A document that may not be rendered at all (inside a template
 action of another document of its file, a conditional subchart or a test of a
 raw Helm chart, a Helm test hook; see `scan.md`, "Gaps") is not read for this.
 With no such object the set is not recorded. When the
-input is empty, or when a project's objects use more than 256 different
-`group/version/Kind` combinations, no set is recorded at all and every rule
-stays `UNKNOWN`.
+input is empty, `scan` records no set at all and every rule stays `UNKNOWN`,
+but `check cncf --custom-resources` refuses the empty file with
+`CUSTOM_RESOURCE_INPUT_INVALID` and exit `2`; when a project's objects use
+more than 256 different `group/version/Kind` combinations, no set is
+recorded at all and every rule stays `UNKNOWN`.
 
 ## `check cncf`
 

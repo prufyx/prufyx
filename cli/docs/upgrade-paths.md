@@ -55,7 +55,7 @@ Some upgrades cannot be planned, and are reported as a gap instead of hops:
 | Gap | When |
 | --- | --- |
 | `DOWNGRADE_NOT_REVIEWED` | the target is below the actual version |
-| `PATH_NOT_PLANNABLE` | either version is not `major.minor.patch`, both are equal, the policy is unknown or belongs to another component, a `sequential_minor` path crosses a major version (the plan itself does not know the last minor line of the old major; `scan` splits such a path from the lines the knowledge reviews, see the jump section of `scan.md`), or the path would need more than 64 hops |
+| `PATH_NOT_PLANNABLE` | either version is not `major.minor.patch` (a Kubernetes pre-release `X.Y.0-alpha.N`, `-beta.N` or `-rc.N` is planned too; for another project it is this gap), both are equal, the policy is unknown or belongs to another component, a `sequential_minor` path crosses a major version (the plan itself does not know the last minor line of the old major; `scan` splits such a path from the lines the knowledge reviews, see the jump section of `scan.md`), or the path would need more than 64 hops |
 
 A patch upgrade within one line is always one hop.
 
@@ -197,7 +197,10 @@ expires, and its paths become gaps again.
 ## For library callers
 
 - `upgradepath.PlanPath(component, from, to, policy)` returns the plan: the
-  hops, or a gap. Pass `nil` when the component has no current record.
+  hops, or a gap. Pass `nil` only when the component has no record.
+  `Policy()` is also `nil` for a record that is not current, and `PlanPath`
+  then plans a direct hop: check `RecordNotCurrent()` first and report that
+  path as a gap.
 - `cncfcheck.PathPolicyFor(component, now)` returns the embedded pack's
   record for a component with its freshness. Its `Policy()` is `nil` unless
   the record is current; pass that straight to `PlanPath`. `Found` is false

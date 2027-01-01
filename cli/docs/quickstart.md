@@ -46,11 +46,15 @@ environment variables:
 
 ## 2. What the verdicts mean
 
-Every `prufyx check` starts with one headline line: the verdict word, the counts
-(must fix, undecided; a PASS also counts passed) and the scope. For UNKNOWN and BLOCKED a `checked:` line gives the passed count. Rules that decide something are
+Every `prufyx check cncf` and `prufyx check project` report starts with one
+headline line: the verdict word, the counts (must fix, undecided; a PASS also
+counts passed) and the scope. `check cert-manager-values`, `check
+prometheus-mode`, `check spiffe-x509-svid` and the route `--via` print a first
+line of their own, without counts. For UNKNOWN and BLOCKED a `checked:` line gives the passed count. Rules that decide something are
 listed under it, grouped by the action they share. Rules that came back `PASS`
-are counted, not listed (add `--show-passes` to list them). Sources, rule ids
-and provenance are behind `-v`.
+are counted, not listed (add `--show-passes` to list them). Up to three cited
+sources are listed under a rule; rule ids, provenance and the full list of
+sources are behind `-v`.
 
 - **PASS**: the checked rules passed for that scope. Not a certificate that the
   rest of the upgrade is safe.
@@ -184,8 +188,8 @@ command repeats it on standard error), so a `0` is not "proceed". `10` means a
 pinned upstream source says the target release no longer serves this
 resource's API version. See [exit-codes.md](exit-codes.md).
 
-The default output only counts the cited sources. Add `-v` to list them: each
-source line is a citation, not a description. Open that
+The default output lists up to three cited sources under a rule and counts the
+rest. Add `-v` to list them all: each source line is a citation, not a description. Open that
 exact URL at that exact revision and you will find, at lines 48-74, the
 Kubernetes source file that declares `CronJob` at `batch/v1beta1` removed in
 1.25. The rule was derived from that source by the extractor named in the
@@ -221,10 +225,11 @@ Both flags are on the command deliberately — they are not boilerplate.
   really be sent," not "this JSON merely exists somewhere."
 
 Drop either flag and every removal in this pair reports `UNKNOWN` instead of
-`PASS`/`BLOCKED` — try it: the `to decide:` line names the missing
-declaration and the flag that makes it, for example "the file is not declared
-to be the complete apply set; if it is, add --resource-scope-complete and run
-again". The reason code is `RULE_FACT_UNAVAILABLE`.
+`PASS`/`BLOCKED` — try it: the `to decide:` line starts "not everything the
+check needs is declared; if it is true, add", then names every declaration
+still missing with the flag that makes it (for example
+"--resource-scope-complete if the file is the complete apply set"), and ends
+"then run again". The reason code is `RULE_FACT_UNAVAILABLE`.
 
 ## 5a. The same check on YAML
 

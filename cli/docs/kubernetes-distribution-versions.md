@@ -1,8 +1,15 @@
 # Kubernetes distribution versions
 
-Prufyx can turn a distribution's version string into the upstream Kubernetes
-version it is built on. Only the formats below are accepted. Anything else is
-rejected; Prufyx does not guess.
+The `k8sversion` package can turn a distribution's version string into the
+upstream Kubernetes version it is built on. In this release the only caller
+of `Parse` is the advisory reader of provider facts (see
+[scan.md](scan.md#provider-facts-advisory)), which receives the Kubernetes
+version as `scan` admits it: `X.Y.Z` or a Kubernetes pre-release. The wiring
+into the intake that reads a cluster version is planned, not done, so `scan`
+refuses `--from kubernetes=` or `--to kubernetes=` with a suffix
+(`v1.29.3-eks-adc7111`, `1.29.3-gke.1093000`) with exit 2. Only the formats
+below are accepted by the package. Anything else is rejected; Prufyx does not
+guess.
 
 | Distribution | Accepted format | Example | Needs a declared distribution? |
 | --- | --- | --- | --- |
@@ -21,16 +28,22 @@ Rules:
 - Numbers are plain decimals without leading zeros (`v1.029.3` is rejected)
   and at most six digits; build and release numbers (`<build>`, `<n>`) must be
   at least 1 and at most nine digits.
-- Pre-release or build suffixes that are not in the table (`-rc.1`, `+meta`)
-  are rejected, as are incomplete markers such as `v1.29.3-eks`, `+k3s` or
-  `+rke2r`.
+- A Kubernetes pre-release `X.Y.0-(alpha|beta|rc).N` is accepted when the
+  declared distribution is empty or `official_upstream`: the reader of
+  provider facts then reports that no provider fact applies to it, and `scan`
+  takes such a version for kubernetes too. Build suffixes that are not in the
+  table (`+meta`), a pre-release of another patch, one with a distribution
+  marker or one declared for another distribution, and incomplete markers
+  such as `v1.29.3-eks`, `+k3s` or `+rke2r` are rejected.
 - If a distribution is declared and the string clearly belongs to another one
   (for example `v1.29.4+k3s1` declared as `rke2`), the result is an error.
   A bare version declared as `eks`, `gke`, `k3s` or `rke2` is also an error,
   because those distributions are recognised by their suffix.
-- OpenShift versions are mapped to a Kubernetes minor through a built-in
-  table. If the OpenShift minor is not in the table the result is "unknown",
-  and the patch version of Kubernetes is never reported for OpenShift.
+- OpenShift versions are mapped to a Kubernetes minor through a table that
+  `ParseWith` takes from a current OpenShift record of the rule pack; the
+  built-in table is empty, so `Parse` maps no OpenShift version and every
+  `4.N` is an error. The patch version of Kubernetes is never reported for
+  OpenShift.
 
 Each successful result reports the distribution, the raw string, the upstream
 version and how it was derived: `exact` (the string identifies itself),
