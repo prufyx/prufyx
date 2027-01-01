@@ -105,4 +105,5 @@ func TestWithdrawnReactivationNeedsApproval(t *testing.T) {
 func asReviewed(evidence map[string]any) {
 	evidence["basis"] = "reviewed"
 	delete(evidence, "extractor")
+	delete(evidence, "derivedAt")
 }
