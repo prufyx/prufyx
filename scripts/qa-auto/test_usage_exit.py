@@ -207,10 +207,17 @@ class Review(unittest.TestCase):
                 cases = self.native(code, stdout)
                 for key in self.CONTROLS:
                     self.assertTrue(cases[key]["mismatch"], key)
-        for code in (0, 11):
-            cases = self.native(code, clean)
-            for key in self.CONTROLS:
-                self.assertNotIn(key, cases)
+        cases = self.native(11, clean)
+        for key in self.CONTROLS:
+            self.assertNotIn(key, cases)
+
+    def test_a_served_control_takes_no_exit_0(self):
+        """The native-resource route takes no kubelet version, so it never passes a Kubernetes step."""
+        clean = json.dumps({"check": {"claims": [{"ruleId": "r", "status": "PASS"}]}, "apiVersionGaps": []})
+        cases = self.native(0, clean)
+        for key in self.CONTROLS:
+            self.assertTrue(cases[key]["mismatch"], key)
+            self.assertEqual(cases[key]["detail"]["expect"], [11], key)
 
     def harness(self, observed):
         """The run with these R1 observations from the Go harness, which the source tree is said to carry."""

@@ -189,7 +189,8 @@ for cid, res, frm, to, named in (
 # The controls at served versions. Since 2026-12-24 `check cncf --native-resource` can no longer pass a Kubernetes step
 # without a stated kubelet and has no flag for it, so the pass is asked of scan, with the nodes at the source version.
 # The native-resource route is still asked about the same served files, on the same steps: its negative cases above would
-# also be satisfied by a route that reports the removal whatever it is given.
+# also be satisfied by a route that reports the removal whatever it is given. Since it takes no kubelet version, a step
+# its rules pass is UNKNOWN (exit 11, CHANGELOG): the one accepted exit here, with no blocker; exit 0 is a mismatch.
 def says_served(stdout):
     """True only for a report with at least one claim that blocks nothing and names no API version gap."""
     try:
@@ -211,7 +212,7 @@ for cid, res, frm, to in (("R4.ctl.ingress-v1-1.25-1.26", "ingress-v1", "1.25.0"
     r = sh(BIN, "check", "cncf", "--project", "kubernetes", "--native-resource", f, "--from", frm, "--to", to, *SCOPE)
     note = (r.stdout + r.stderr)[:300].replace("\n", " ")
     clean = says_served(r.stdout)
-    obs(cid.replace("R4.ctl.", "R4.ctl.native."), "ctl", r.returncode, {0, UNKNOWN} if clean else set(),
+    obs(cid.replace("R4.ctl.", "R4.ctl.native."), "ctl", r.returncode, {UNKNOWN} if clean else set(),
         note if clean else "a served resource is not answered as served: " + note)
 
 # R5 ------------------------------------------------------------------------------------------------------------
