@@ -38,6 +38,9 @@ the transition, a range-matched `BLOCKED` can become a scope-complete `PASS`.
 Removing a rule is not admitted; withdraw it instead. The one exception is a
 reviewed rule replaced by a re-derived mechanical one: see [Superseding a
 reviewed rule](#superseding-a-reviewed-rule).
+A withdrawn rule whose evidence is mechanical, before or after the change, is
+never set back to `active`: re-derivation does not admit it and neither does an
+approval.
 
 The comparison is on canonical JSON (keys sorted), so re-formatting a pack
 file is not a change. The list of changed files compares content and the

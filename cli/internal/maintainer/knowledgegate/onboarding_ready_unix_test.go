@@ -20,9 +20,10 @@ func admissionTestPipe(t *testing.T) (*os.File, int) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Preparation includes the real gate checks and can exceed 30s under -race.
-	// Bound the fixture independently without expiring before that preparation.
-	deadline := time.Now().Add(5 * time.Minute)
+	// Preparation includes the real gate checks, which take tens of minutes
+	// under -race on a shared host. Bound the fixture independently without
+	// expiring before that preparation.
+	deadline := time.Now().Add(60 * time.Minute)
 	if end, ok := t.Deadline(); ok && end.Before(deadline) {
 		deadline = end
 	}
