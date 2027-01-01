@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/prufyx/prufyx/cli/internal/constraintengine"
 	"github.com/prufyx/prufyx/cli/internal/extract"
 )
 
@@ -35,7 +36,10 @@ func TestWithdrawnReactivationNeedsApproval(t *testing.T) {
 		{name: "withdrawn reviewed rule set active as mechanical", basis: "mechanical", withdrawn: true, refused: true, baseEdit: asReviewed},
 		{name: "withdrawn mechanical rule set active as pinned", basis: "mechanical", withdrawn: true, refused: true, headEdit: func(ev map[string]any) {
 			asReviewed(ev)
-			ev["lease"] = "pinned"
+			// A pinned rule's validUntil is fixed by its reviewedAt.
+			reviewedAt, _ := ev["reviewedAt"].(string)
+			until, _ := constraintengine.PinnedValidUntil(reviewedAt)
+			ev["validUntil"], ev["lease"] = until, constraintengine.LeasePinned
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
