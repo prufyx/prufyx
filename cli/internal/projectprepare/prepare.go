@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"regexp"
 	"sort"
@@ -56,6 +57,15 @@ const (
 
 	maxInputBytes = 1 << 20
 )
+
+// A file that is not in the layout of the project's own settings file is not
+// read, and the answer names it with these.
+const (
+	ReasonOtherLayout   = "NATIVE_CONFIG_NOT_IN_PROJECT_SETTINGS_FILE_LAYOUT"
+	OmissionOtherLayout = "INPUT_NOT_IN_PROJECT_SETTINGS_FILE_LAYOUT_NOT_READ"
+)
+
+var errOtherLayout = errors.New("not the layout of the project's settings file")
 
 var (
 	ErrInvalid = errors.New("invalid community project preparation input")
@@ -143,6 +153,10 @@ func PrepareEffectiveConfig(project string, raw []byte, from, to string, complet
 	default:
 		return Prepared{}, ErrInvalid
 	}
+	otherLayout := errors.Is(err, errOtherLayout)
+	if otherLayout {
+		found, supported, err = false, false, nil
+	}
 	if err != nil {
 		return Prepared{}, ErrInvalid
 	}
@@ -164,6 +178,10 @@ func PrepareEffectiveConfig(project string, raw []byte, from, to string, complet
 	}
 	if project == LokiProject {
 		omissions = append(omissions, "LOKI_STORAGE_INDEX_RETENTION_DATA_AND_STARTUP_NOT_EVALUATED")
+	}
+	if otherLayout {
+		reason = ReasonOtherLayout
+		omissions = append(omissions, OmissionOtherLayout)
 	}
 	return Prepared{
 		CanonicalInputJSON: canonical,
@@ -253,6 +271,9 @@ func KibanaLatestOrigin(from string) bool {
 // Omitted settings are the reviewed 9.5.3 defaults only after the caller has
 // separately declared completeness and precedence resolution.
 func kibanaStatusPageSettings(raw []byte) (allowAnonymous, bypass, supported bool, err error) {
+	if holdsOtherLineBreak(raw) {
+		return false, false, false, nil
+	}
 	for _, line := range strings.Split(string(raw), "\n") {
 		clean := strings.TrimSuffix(line, "\r")
 		trimmed := strings.TrimSpace(clean)
@@ -365,6 +386,12 @@ func marshalInputSides(component, from, to string, currentFacts, proposedFacts [
 	return append(raw, '\n'), nil
 }
 
+// holdsOtherLineBreak reports a character at which the YAML library ends a line
+// and the js-yaml that Kibana reads its file with does not.
+func holdsOtherLineBreak(raw []byte) bool {
+	return bytes.ContainsAny(raw, "\u0085\u2028\u2029")
+}
+
 // grafanaLegacyAlerting parses the native INI surface far enough to inspect
 // [alerting] enabled. Duplicate relevant sections/keys and malformed relevant
 // values are input errors; unrelated settings are not retained.
@@ -377,7 +404,18 @@ func marshalInputSides(component, from, to string, currentFacts, proposedFacts [
 // swallow the lines that follow, quotes and ":" change which key a line sets,
 // and an empty section name, an empty key name or a line that sets no key stops
 // the load.
+//
+// The absence of [alerting] says something only about a grafana.ini, and the
+// library also loads lines of other texts. A file has that layout when it holds
+// a section header and every line before the first one is "key = value"; a Helm
+// values file, a JSON file or an environment file is not read.
 func grafanaLegacyAlerting(raw []byte) (found, supported bool, err error) {
+	// Lines are split at line feeds below. A NUL byte (UTF-16 without a mark)
+	// or a carriage return that no line feed follows means the text is not
+	// lines of that kind, so no key is called absent.
+	if bytes.IndexByte(raw, 0) >= 0 || bytes.Count(raw, []byte("\r")) != bytes.Count(raw, []byte("\r\n")) {
+		return false, false, nil
+	}
 	// The library skips one byte order mark at the start.
 	scanner := bufio.NewScanner(bytes.NewReader(bytes.TrimPrefix(raw, []byte("\ufeff"))))
 	scanner.Buffer(make([]byte, 4096), maxInputBytes)
@@ -401,6 +439,10 @@ func grafanaLegacyAlerting(raw []byte) (found, supported bool, err error) {
 			if section == "" || strings.TrimSpace(section) != section {
 				return false, false, nil
 			}
+			// A JSON array on one line is bracketed as a header is.
+			if strings.ContainsAny(section, `{}",`) {
+				return false, false, errOtherLayout
+			}
 			if strings.EqualFold(section, "alerting") && section != "alerting" {
 				return false, false, nil
 			}
@@ -416,6 +458,11 @@ func grafanaLegacyAlerting(raw []byte) (found, supported bool, err error) {
 				seenSection = true
 			}
 			continue
+		}
+		if section == "" {
+			if at := strings.IndexAny(line, "=:"); at <= 0 || line[at] != '=' || line[0] == '{' {
+				return false, false, errOtherLayout
+			}
 		}
 		// A quoted key loses its quotes.
 		if strings.ContainsAny(line[:1], "\"'`") {
@@ -465,6 +512,9 @@ func grafanaLegacyAlerting(raw []byte) (found, supported bool, err error) {
 	if scanner.Err() != nil {
 		return false, false, ErrInvalid
 	}
+	if section == "" {
+		return false, false, errOtherLayout
+	}
 	return seenKey && enabled, true, nil
 }
 
@@ -495,12 +545,127 @@ func stripInlineComment(value string) string {
 // kibanaReportingRolesAllow accepts native kibana.yml in either documented
 // dotted-key form or a plain nested mapping. It deliberately declines YAML
 // features whose key identity cannot be established without a full YAML model.
+//
+// Kibana reads the file with js-yaml (safeLoad of 3.14 in 8.18, load of 4.1 in
+// 9.0; src/platform/packages/shared/kbn-config/src/raw/read_config.ts). Its
+// loader skips one byte order mark at the start, ends a line at a lone carriage
+// return and reads a flow mapping behind comment lines.
 func kibanaReportingRolesAllow(raw []byte) (found, supported bool, err error) {
-	trimmed := bytes.TrimSpace(raw)
-	if len(trimmed) > 0 && trimmed[0] == '{' {
-		return kibanaJSON(trimmed)
+	if holdsOtherLineBreak(raw) {
+		return false, false, nil
 	}
-	return kibanaYAML(trimmed)
+	text := bytes.TrimPrefix(raw, []byte("\ufeff"))
+	trimmed := bytes.TrimSpace(text)
+	body := trimmed
+	for len(body) > 0 && body[0] == '#' {
+		end := bytes.IndexAny(body, "\r\n")
+		if end < 0 {
+			end = len(body)
+		}
+		body = bytes.TrimSpace(body[end:])
+	}
+	if len(body) == 0 || body[0] != '{' {
+		// Not trimmed: the indentation of the first line counts.
+		found, supported, err = kibanaYAML(text)
+		if err != nil || !supported || found {
+			return found, supported, err
+		}
+		// The line reader can take a line of a quoted value for a key, so the
+		// absence of the key also needs the YAML library to read the file.
+		holds, read := kibanaDocumentHoldsKey(text)
+		if !holds && read && kibanaDocumentWraps(text) {
+			return false, false, errOtherLayout
+		}
+		return holds, read, nil
+	}
+	found, supported, err = kibanaJSON(body)
+	flow := err != nil && !json.Valid(body)
+	if flow {
+		// A flow mapping that is not JSON: only the key being there is taken
+		// from it.
+		if holds, _ := kibanaDocumentHoldsKey(body); holds {
+			return true, true, nil
+		}
+	}
+	if !found && kibanaDocumentWraps(body) {
+		return false, false, errOtherLayout
+	}
+	if flow && len(body) < len(trimmed) {
+		return false, false, nil
+	}
+	return found, supported, err
+}
+
+// kibanaDocumentWraps reports that a document carries settings for Kibana
+// instead of being its kibana.yml: the removed key stands under another parent
+// or in a text, or a kibana.yml stands in it under some key. No list of the
+// parent names a chart or a manifest uses is needed.
+func kibanaDocumentWraps(raw []byte) bool {
+	var document map[string]any
+	return yaml.Unmarshal(raw, &document) == nil && kibanaValueWraps(document, "")
+}
+
+func kibanaValueWraps(value any, prefix string) bool {
+	switch typed := value.(type) {
+	case map[string]any:
+		for key, item := range typed {
+			path := prefix + key
+			lower := "." + strings.ToLower(path)
+			if strings.Contains(lower[1:]+".", ".xpack.reporting.roles.allow.") || strings.HasSuffix(lower, ".kibana.yml") {
+				return true
+			}
+			if kibanaValueWraps(item, path+".") {
+				return true
+			}
+		}
+	case map[any]any:
+		named := make(map[string]any, len(typed))
+		for name, item := range typed {
+			named[fmt.Sprint(name)] = item
+		}
+		return kibanaValueWraps(named, prefix)
+	case []any:
+		for _, item := range typed {
+			if kibanaValueWraps(item, prefix) {
+				return true
+			}
+		}
+	case string:
+		return strings.Contains(strings.ToLower(typed), "xpack.reporting.roles")
+	}
+	return false
+}
+
+// kibanaDocumentHoldsKey reads the file with the YAML library and reports
+// whether the removed key stands in it, a dot in a key meaning nesting as
+// Kibana splits it. read is false where the library does not read the file.
+func kibanaDocumentHoldsKey(raw []byte) (holds, read bool) {
+	var document map[string]any
+	if yaml.Unmarshal(raw, &document) != nil {
+		return false, false
+	}
+	return kibanaMappingHoldsKey(document, ""), true
+}
+
+func kibanaMappingHoldsKey(object map[string]any, prefix string) bool {
+	const selected = "xpack.reporting.roles.allow"
+	for key, value := range object {
+		path := prefix + key
+		if path == selected || strings.HasPrefix(path, selected+".") {
+			return true
+		}
+		child, ok := value.(map[string]any)
+		if mixed, other := value.(map[any]any); other {
+			child, ok = map[string]any{}, true
+			for name, item := range mixed {
+				child[fmt.Sprint(name)] = item
+			}
+		}
+		if ok && kibanaMappingHoldsKey(child, path+".") {
+			return true
+		}
+	}
+	return false
 }
 
 func kibanaJSON(raw []byte) (bool, bool, error) {
@@ -671,7 +836,8 @@ func decodeJSONValue(decoder *json.Decoder) (any, error) {
 }
 
 func kibanaYAML(raw []byte) (bool, bool, error) {
-	scanner := bufio.NewScanner(bytes.NewReader(raw))
+	// A lone carriage return ends a line too.
+	scanner := bufio.NewScanner(bytes.NewReader(bytes.ReplaceAll(raw, []byte("\r"), []byte("\n"))))
 	scanner.Buffer(make([]byte, 4096), maxInputBytes)
 	stack := map[int]string{}
 	seen := map[string]bool{}
@@ -693,6 +859,11 @@ func kibanaYAML(raw []byte) (bool, bool, error) {
 		if hasYAMLSpecialToken(content) {
 			return false, false, nil
 		}
+		// A flow collection, an explicit key or content behind a document mark
+		// is not read line by line.
+		if strings.ContainsAny(content[:1], "{[?") || strings.HasPrefix(content, "---") {
+			return false, false, nil
+		}
 		if strings.HasPrefix(content, "-") {
 			parentPath, complete := yamlStackPath(stack, indent)
 			if complete && parentPath == "xpack.reporting.roles.allow" {
@@ -705,7 +876,8 @@ func kibanaYAML(raw []byte) (bool, bool, error) {
 		}
 		key, value, ok := strings.Cut(content, ":")
 		key = strings.TrimSpace(key)
-		if !ok || key == "" || strings.ContainsAny(key, "'\"") {
+		// Past the start a byte order mark is part of the key it stands in.
+		if !ok || key == "" || strings.ContainsAny(key, "'\"\ufeff") {
 			return false, false, nil
 		}
 		for depth := range stack {

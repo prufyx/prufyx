@@ -435,6 +435,13 @@ func (r *Report) limitChecks(cls *Classification, opts Options) {
 	if !r.Limits.OK {
 		r.alarm(AlarmLooseningCap, "loosening cap exceeded: %d > %d", r.Limits.Loosening, r.Limits.MaxLoosening)
 	}
+	if len(cls.DataRows) > 0 {
+		named := make([]string, len(cls.DataRows))
+		for i, row := range cls.DataRows {
+			named[i] = logSafe(row)
+		}
+		r.add("data-rows", true, "%d added, removed or changed rows of verdict data counted as loosening%s", len(named), listDetail(named))
+	}
 	r.dailyCheck(opts)
 	r.breakerChecks(cls, opts)
 	if cls.Paused {

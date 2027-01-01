@@ -1008,10 +1008,12 @@ def anchor_only_rule_covers(project, frm, to, removed):
         return False
 
 
-# Exact-anchor removal rules withdrawn because upstream does not allow the upgrade from the anchor's source release (the
-# source floor). This record is the oracle's own and is never read from the checkout under test: being withdrawn there is
-# not enough, and a rule that is not listed here keeps its expected finding. Each record is one exact rule; the citation is
-# the pinned upstream text of the floor.
+# Removal rules withdrawn because upstream does not allow the upgrade from the source release (SOURCE_FLOOR), or does not
+# for every install method while no input names the method (INSTALL_METHOD). This record is the oracle's own and is never
+# read from the checkout under test: being withdrawn there is not enough, and a rule that is not listed here keeps its
+# expected finding. Each record is one exact rule; the citation is the pinned upstream text of the limit. The accepted
+# scanned pairs are "pairs" when the record lists them, else the rule's own (from, to); "range" is the rule's range
+# without the citation basis of its bounds, and a record without it accepts only a rule without a range.
 WITHDRAWN_STATUS = "WITHDRAWN_ANCHOR_UNKNOWN"
 FLOOR_WITHDRAWN = (
     {"rule": "cilium.crd-version-removal.ciliumnodeconfigs-cilium-io.1-19-0-to-1-20-0", "project": "cilium",
@@ -1020,19 +1022,28 @@ FLOOR_WITHDRAWN = (
      "reason": "SOURCE_FLOOR",
      "citation": "https://github.com/cilium/cilium/blob/7c6667e1e707d7f39a4af3409c2a9ebea2917d32/"
                  "Documentation/operations/upgrade.rst#L268"},
+    {"rule": "kyverno.crd-version-removal.updaterequests-kyverno-io.1-15-0-to-1-16-0", "project": "kyverno",
+     "component": "pkg:github/kyverno/kyverno", "from": "1.15.0", "to": "1.16.0",
+     "range": {"from": {"gte": "1.15.0", "lt": "1.16.0"}, "to": {"gte": "1.16.0", "lt": "1.17.0"}},
+     "pairs": (("1.15.0", "1.16.0"), ("1.15.0", "1.16.4"), ("1.15.20", "1.16.0"), ("1.15.20", "1.16.4")),
+     "factId": "component.kyverno.custom_resource_versions_set", "members": ("kyverno.io/v1beta1/UpdateRequest",),
+     "reason": "INSTALL_METHOD",
+     "citation": "https://github.com/kyverno/website/blob/b16718336bf08b5db1dd6baf0f25d0d91b022b4c/"
+                 "src/content/docs/docs/installation/upgrading.md?plain=1#L16"},
 )
 
 
 def floor_withdrawn_anchor(code, report, removed, component, versions):
-    """True only for the exact answer to a recorded floor withdrawal: the scanned pair, the project and the whole expected
+    """True only for the exact answer to a recorded withdrawal: the scanned pair, the project and the whole expected
     removal set are one record's; the checked-out rule table holds exactly that rule, unchanged in scope, with evidence
     state "withdrawn"; and the scan is UNKNOWN (exit 11) with no finding, nothing omitted or unsupported, the design gap, the
     one gap naming that rule as withdrawn on this hop, and one PARTIAL hop with only those two reasons. Anything else,
     including anything unreadable, is False."""
     try:
-        records = [r for r in FLOOR_WITHDRAWN if r["project"] == component and (r["from"], r["to"]) == tuple(versions)
+        records = [r for r in FLOOR_WITHDRAWN if r["project"] == component
+                   and tuple(versions) in r.get("pairs", ((r["from"], r["to"]),))
                    and sorted(r["members"]) == sorted("/".join(x) for x in removed)]
-        if len(records) != 1 or records[0]["reason"] != "SOURCE_FLOOR":
+        if len(records) != 1 or records[0]["reason"] not in ("SOURCE_FLOOR", "INSTALL_METHOD"):
             return False
         record = records[0]
         with open(os.path.join(SRC, "cli/internal/cncfcheck/data/rules.json")) as handle:
@@ -1041,7 +1052,9 @@ def floor_withdrawn_anchor(code, report, removed, component, versions):
         if len(found) != 1 or found[0]["project"] != component:
             return False
         rule = found[0]["rule"]
-        if ("range" in rule or rule["operator"] != "forbid_set_member" or rule["evidence"]["state"] != "withdrawn"
+        # the citation basis of each bound is not scope; every other key of a range is pinned
+        window = {k: v for k, v in rule["range"].items() if k != "bounds"} if "range" in rule else None
+        if (window != record.get("range") or rule["operator"] != "forbid_set_member" or rule["evidence"]["state"] != "withdrawn"
                 or rule["subject"] != {"component": record["component"], "from": record["from"], "to": record["to"]}
                 or rule["setCondition"] != {"component": record["component"], "factId": record["factId"],
                                             "members": list(record["members"]), "side": "proposed"}):
@@ -1058,13 +1071,13 @@ def floor_withdrawn_anchor(code, report, removed, component, versions):
             return False
         gap = next(g for g in gaps if g["reason"] == "EVIDENCE_EXPIRED")
         if (gap["detail"] != "the review of rule %s is not current (withdrawn)" % record["rule"]
-                or (gap["hop"]["from"], gap["hop"]["to"]) != (record["from"], record["to"])):
+                or (gap["hop"]["from"], gap["hop"]["to"]) != tuple(versions)):
             return False
         path, = report["paths"]
         hop, = path["hops"]
         return (path["component"] == component and hop["status"] == "PARTIAL" and sorted(hop["reasons"]) == list(reasons)
                 and not hop.get("families")
-                and (hop["from"]["version"], hop["to"]["version"]) == (record["from"], record["to"]))
+                and (hop["from"]["version"], hop["to"]["version"]) == tuple(versions))
     except (OSError, ValueError, KeyError, TypeError, AttributeError, StopIteration):
         return False
 
@@ -1218,8 +1231,8 @@ def classify_owned(code, report, removed, whole_crd, component, later_groups=Non
             # scanner's UNKNOWN (not covered, nothing evaluated, no finding) is the expected answer, never a pass
             return False, False, [], statuses, False, ANCHOR_STATUS
         if mm and not wp and versions and floor_withdrawn_anchor(code, report, removed, component, versions):
-            # the anchor itself, withdrawn for the recorded source floor: UNKNOWN naming the withdrawn rule is the only
-            # accepted answer, never a pass
+            # a recorded withdrawal on one of its pairs: UNKNOWN naming the withdrawn rule is the only accepted answer,
+            # never a pass
             return False, False, [], statuses, False, WITHDRAWN_STATUS
         return wp, mm, missing, statuses, False, "NO_WHOLE"
     if is_pass(code, report) or "PASS" in statuses:

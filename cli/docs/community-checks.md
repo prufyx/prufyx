@@ -573,6 +573,11 @@ object all remain `UNKNOWN` rather than a negative-presence PASS. Unrelated
 kinds inside the plan are ordinary install documents and do not disturb the
 observation.
 
+Only `apiextensions.k8s.io/v1` CRD documents are read. A plan that would
+otherwise pass is `UNKNOWN` when it also holds a `velero.io` CRD, or a CRD whose
+group cannot be read, under another `apiextensions` version; where the `v1`
+documents already stand in the wrong order the plan stays `BLOCKED`.
+
 On the `1.16.2` to `1.18.0` pair the direct transition is `BLOCKED` by
 the mandatory `1.17.x` intermediate regardless of the supplied plan. That gate
 is not bypassable by any native input: the same plan that scores a scoped PASS
@@ -1229,8 +1234,10 @@ The check has one claim: whether the exact merged values contain any of
 `prometheus.podmonitor.path`. Presence is `BLOCKED`; absence is a scoped
 `PASS`; a non-object parent is `UNKNOWN`, and so is a file with a root key
 `cert-manager` (the values of a parent chart, where this chart's keys stand
-under its name and are not read) unless a listed key is at the top level. A
-parent chart that gives this chart another name is not recognised. Every report keeps the aggregate
+under its name and are not read) unless a listed key is at the top level.
+`check` does not read values written under another name for this chart (a
+sub-chart alias, for example `cm:`) or under `global:`, and can answer `PASS`
+on them. Every report keeps the aggregate
 assessment `UNKNOWN`. Arbitrary unknown keys and the rest of the target Helm
 schema remain outside this predicate. Run `helm template` with the exact target
 chart and schema validation enabled for full schema coverage.

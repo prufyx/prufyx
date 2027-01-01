@@ -229,7 +229,7 @@ func otelBoolFact(id string, value bool) inputFact {
 // when the selected exporters map is present and nonempty. The parser is
 // intentionally stricter than the full Collector config model.
 func parseOpenTelemetryConfig(raw []byte) (bool, bool) {
-	if !utf8.Valid(raw) {
+	if !utf8.Valid(raw) || yamlHidesCharacters(raw) {
 		return false, false
 	}
 	decoder := yaml.NewDecoder(bytes.NewReader(raw))
@@ -434,7 +434,12 @@ func otelSafeYAMLNode(node *yaml.Node) bool {
 		seen := map[string]bool{}
 		for i := 0; i < len(node.Content); i += 2 {
 			key, value := node.Content[i], node.Content[i+1]
-			if key.Kind != yaml.ScalarNode || key.ShortTag() != "!!str" || key.Anchor != "" || key.Alias != nil || key.Style&yaml.TaggedStyle != 0 || key.Value == "<<" || strings.Contains(key.Value, "$") || strings.Contains(key.Value, "{{") || strings.Contains(key.Value, "{%") || seen[key.Value] || !otelSafeYAMLNode(value) {
+			// The Collector reads "::" in a key as nesting (confmap.KeyDelimiter,
+			// confmap/confmap.go lines 22-37 at v0.111.0), and a logging
+			// exporter that survives stops the start
+			// (otelcol/internal/configunmarshaler/configs.go lines 37-39 and
+			// 68-69); such a key is not taken apart here.
+			if key.Kind != yaml.ScalarNode || key.ShortTag() != "!!str" || key.Anchor != "" || key.Alias != nil || key.Style&yaml.TaggedStyle != 0 || key.Value == "<<" || strings.Contains(key.Value, "::") || strings.Contains(key.Value, "$") || strings.Contains(key.Value, "{{") || strings.Contains(key.Value, "{%") || seen[key.Value] || !otelSafeYAMLNode(value) {
 				return false
 			}
 			seen[key.Value] = true

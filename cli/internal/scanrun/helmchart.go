@@ -480,6 +480,11 @@ func (r *helmChartRun) hop(hop upgradepath.Hop, chart *scanreport.PathChart, onl
 		}
 		claims[claim.RuleID] = claim
 	}
+	if prepared.AbsentInputJSON != nil {
+		if err := r.absentRequired(facts, prepared.AbsentInputJSON, claims); err != nil {
+			return scanreport.Hop{}, err
+		}
+	}
 
 	blocked, applicable := false, 0
 	overlapping := map[string]bool{}
@@ -564,6 +569,31 @@ func (r *helmChartRun) hop(hop upgradepath.Hop, chart *scanreport.PathChart, onl
 	}
 	result.Reasons = uniqueStrings(result.Reasons)
 	return result, nil
+}
+
+// absentRequired puts into claims the BLOCKED of a required key that stands
+// nowhere in values holding keys under another key: it is missing whether they
+// are this chart's own values or a parent chart's. Nothing else is taken from
+// that input.
+func (r *helmChartRun) absentRequired(facts []string, input []byte, claims map[string]constraintengine.Claim) error {
+	evaluation, err := r.knowledge.Evaluate(r.policy, r.slug, facts, input, r.now)
+	if errors.Is(err, ErrRefused) {
+		return nil
+	}
+	if err != nil {
+		return ErrIntegrity
+	}
+	for _, claim := range evaluation.Claims {
+		if claim.Operator != constraintengine.OperatorRequireSetMember || claim.Status != "BLOCKED" {
+			continue
+		}
+		rule, known := r.byID[claim.RuleID]
+		if !known || rule.Chart == nil || *rule.Chart != r.decl.chart || !customResourceClaimValid(rule, claim, r.policy) {
+			return ErrIntegrity
+		}
+		claims[claim.RuleID] = claim
+	}
+	return nil
 }
 
 // inChartFamily reports a rule the chart selection can evaluate: one that

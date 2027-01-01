@@ -27,6 +27,12 @@ const (
 	// values. The rules assume the chart's default mappings are kept, so the
 	// set is never complete.
 	ReasonHelmValuesNullOverride Reason = "HELM_VALUES_NULL_OVERRIDE"
+	// ReasonHelmValuesUnderAnotherKey: the merged values hold a root key that
+	// is the chart's name, or a key path the rules name below another key.
+	// That is the layout of a parent chart's values, where this chart's keys
+	// stand under its name or an alias and are not read, so the set is never
+	// complete.
+	ReasonHelmValuesUnderAnotherKey Reason = "HELM_VALUES_KEYS_UNDER_ANOTHER_KEY_NOT_READ"
 	// ReasonHelmValuesUniverseTooLarge: the rules that read the set name
 	// more members than a set may hold, so the set is not supported.
 	ReasonHelmValuesUniverseTooLarge Reason = "HELM_VALUES_UNIVERSE_TOO_LARGE"
@@ -285,6 +291,13 @@ type HelmValuesScan struct {
 	Members []string
 	// NullPaths are the key paths whose merged value is null.
 	NullPaths [][]string
+	// AbsentInputJSON is set only with ReasonHelmValuesUnderAnotherKey: the
+	// input whose set holds every named member found at any depth and is
+	// declared complete, so that a required member missing from it stands
+	// nowhere in the values and is missing in either layout. Only a BLOCKED
+	// answer of a require_set_member rule may be taken from it: it is no
+	// evidence for a PASS or for a forbidden member.
+	AbsentInputJSON []byte
 }
 
 // HelmUniverse is the set of members the rules that read a values-path set
@@ -305,7 +318,8 @@ type HelmUniverse struct {
 // required member is present in one exactly when it is present in the
 // other, and so is a refused member. The set is declared complete only when
 // all of these hold: the caller declared the values complete, the merged
-// values hold no null, and the universe is resolved and within the set
+// values hold no null, no root key that is the chart's name and no named
+// member below another key, and the universe is resolved and within the set
 // bound. A universe that is not resolved or too large makes the fact
 // unsupported. The current side carries no fact. The chart identity is
 // declared on both sides; a Kubernetes version is declared on a side only
@@ -371,9 +385,45 @@ func PrepareHelmValues(hop HelmChartHop, fact string, values map[string]any, uni
 		reason = ReasonHelmValuesNotDeclaredComplete
 	case len(scan.NullPaths) > 0:
 		reason = ReasonHelmValuesNullOverride
+	default:
+		under, anywhere := helmValuesUnderAnotherKey(hop.Chart.Name, values, allowed)
+		if !under {
+			break
+		}
+		reason = ReasonHelmValuesUnderAnotherKey
+		found := setFact(fact, anywhere, true)
+		absent, err := marshalHelmChartInput(hop, &found)
+		if err != nil {
+			return HelmValuesScan{}, ErrInvalid
+		}
+		scan.AbsentInputJSON = absent
 	}
 	declared := setFact(fact, scan.Members, reason == ReasonHelmValuesComplete)
 	return finish(&declared, StatePrepared, reason)
+}
+
+// helmValuesUnderAnotherKey reports merged values that may hold this chart's
+// keys where they are not read: under a root key that is the chart's name, or
+// under any other key (an alias, "global") that has a named member's path
+// below it. anywhere lists, sorted, the named members found at any depth, the
+// top included.
+func helmValuesUnderAnotherKey(chart string, values map[string]any, named map[string]bool) (under bool, anywhere []string) {
+	_, under = values[chart]
+	found := map[string]bool{}
+	for _, path := range helmvaluespath.ValuePaths(values) {
+		for from := 0; from < len(path); from++ {
+			if member, ok := helmvaluespath.Member(path[from:]); ok && named[member] {
+				found[member] = true
+				under = under || from > 0
+			}
+		}
+	}
+	anywhere = make([]string, 0, len(found))
+	for member := range found {
+		anywhere = append(anywhere, member)
+	}
+	sort.Strings(anywhere)
+	return under, anywhere
 }
 
 type helmInputComponent struct {

@@ -339,12 +339,16 @@ type Classification struct {
 	ChainsChanged []string
 	// Paused is true when the kill switch exists in the base or the head.
 	Paused bool
-	base   map[string]*loadedPack
-	head   map[string]*loadedPack
+	// DataRows names the added, removed or changed rows of the automation's
+	// verdict data files (verdict_data.go); each counts as a loosening.
+	DataRows []string
+	base     map[string]*loadedPack
+	head     map[string]*loadedPack
 }
 
 // Counts returns the number of tightening and loosening changes.
 func (c Classification) Counts() (tightening, loosening int) {
+	loosening = len(c.DataRows)
 	for _, ch := range c.Changes {
 		if ch.supersededBy != nil {
 			// A supersede pair is one loosening, counted on its added
@@ -386,6 +390,11 @@ func Classify(layout Layout, base, head Tree) (*Classification, error) {
 		}
 	}
 	out.Paused = base.Exists(layout.PausePath) || head.Exists(layout.PausePath)
+	rows, err := verdictDataLoosening(base, head)
+	if err != nil {
+		return nil, err
+	}
+	out.DataRows = rows
 	return out, nil
 }
 

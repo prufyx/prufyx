@@ -81,6 +81,36 @@ func TestPrepareVeleroUpgradePlan_GuardsPrecedeOrderClassification(t *testing.T)
 	}
 }
 
+// A velero.io target CRD written under another apiextensions version is not
+// read as the v1 form is, so a plan that holds one is never reported as ordered.
+// An order already broken by a v1 CRD still blocks.
+func TestPrepareVeleroUpgradePlan_OtherCRDVersionIsNeverOrdered(t *testing.T) {
+	old := strings.Replace(veleroRestoreCRD, "apiextensions.k8s.io/v1", "apiextensions.k8s.io/v1beta1", 1)
+	unreadable := `{"apiVersion":"apiextensions.k8s.io/v1beta1","kind":"CustomResourceDefinition","metadata":{"name":"a.velero.io"},"spec":{}}`
+	foreign := strings.Replace(veleroForeignCRD, "apiextensions.k8s.io/v1", "apiextensions.k8s.io/v1beta1", 1)
+	tests := []struct {
+		name, raw string
+		reason    Reason
+		state     State
+	}{
+		{"after the server", veleroPlan(veleroBackupCRD, veleroServerDeployment, old), ReasonVeleroInputUnsupported, StateUnknown},
+		{"before the server", veleroPlan(veleroBackupCRD, old, veleroServerDeployment), ReasonVeleroInputUnsupported, StateUnknown},
+		{"first in the list", veleroPlan(old, veleroBackupCRD, veleroServerDeployment), ReasonVeleroInputUnsupported, StateUnknown},
+		{"unreadable group", veleroPlan(veleroBackupCRD, veleroServerDeployment, unreadable), ReasonVeleroInputUnsupported, StateUnknown},
+		{"only the old form", veleroPlan(veleroServerDeployment, old), ReasonVeleroCRDsAbsent, StateUnknown},
+		{"order already broken", veleroPlan(veleroServerDeployment, veleroBackupCRD, old), ReasonVeleroCRDsAfterServer, StatePrepared},
+		{"another group", veleroPlan(veleroBackupCRD, veleroServerDeployment, foreign), ReasonVeleroCRDsBeforeServer, StatePrepared},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			prepared, err := PrepareVeleroUpgradePlan([]byte(test.raw), VeleroFrom, VeleroTo, veleroSelectedServer, true)
+			if err != nil || prepared.Reason != test.reason || prepared.State != test.state {
+				t.Fatalf("prepared=%+v err=%v", prepared, err)
+			}
+		})
+	}
+}
+
 // The reviewed intermediate-version pair requires no facts of its own. The
 // adapter still derives the same literal ordering observation there, and must
 // never present that pair as anything other than the reviewed rule's input.
