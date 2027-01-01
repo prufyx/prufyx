@@ -1,0 +1,3 @@
+schema: prufyx.io/factory-registry/v1
+repos:
+  - github.com/percona/percona-postgresql-operator

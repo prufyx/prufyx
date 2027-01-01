@@ -8,6 +8,7 @@
     "factProject": "karmada",
     "tagPrefixes": ["v"],
     "minFrom": "1.14",
+    "attest": true,
     "paths": [
       {"path": "charts/karmada/_crds/bases", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd", "recursive": true},
       {"path": "operator/config/crds", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd", "optional": true}

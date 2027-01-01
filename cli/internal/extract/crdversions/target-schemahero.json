@@ -8,6 +8,7 @@
     "factProject": "schemahero",
     "tagPrefixes": ["v"],
     "minFrom": "0.21",
+    "attest": true,
     "paths": [
       {"path": "config/crds/v1", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"}
     ],

@@ -8,6 +8,7 @@
     "factProject": "metal3_io",
     "tagPrefixes": ["v"],
     "minFrom": "0.9",
+    "attest": true,
     "paths": [
       {"path": "config/base/crds/bases", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"}
     ],

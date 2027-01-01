@@ -9,6 +9,7 @@
     "factProject": "traefik_helm_chart",
     "tagPrefixes": ["v"],
     "minFrom": "42.4",
+    "attest": true,
     "paths": [
       {"path": "traefik/crds/hub.traefik.io_accesscontrolpolicies.yaml"},
       {"path": "traefik/crds/hub.traefik.io_aiservices.yaml"},

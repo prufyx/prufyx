@@ -9,6 +9,7 @@
     "factProject": "dynatrace_operator",
     "tagPrefixes": ["v"],
     "minFrom": "1.6",
+    "attest": true,
     "paths": [
       {"path": "config/crd/bases/dynatrace.com_dynakubes.yaml"},
       {"path": "config/crd/bases/dynatrace.com_edgeconnects.yaml"},

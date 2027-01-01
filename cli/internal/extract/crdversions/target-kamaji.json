@@ -9,6 +9,7 @@
     "factProject": "kamaji",
     "releaseScheme": "calver-edge",
     "minFrom": "26.7",
+    "attest": true,
     "paths": [
       {"path": "charts/kamaji/crds", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"}
     ],

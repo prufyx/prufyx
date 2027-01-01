@@ -9,6 +9,7 @@
     "factProject": "prometheus_operator",
     "tagPrefixes": ["v"],
     "minFrom": "0.89",
+    "attest": true,
     "paths": [
       {"path": "example/prometheus-operator-crd", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"}
     ],

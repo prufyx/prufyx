@@ -8,6 +8,7 @@
     "factProject": "ovn_kubernetes",
     "tagPrefixes": ["v"],
     "minFrom": "1.0",
+    "attest": true,
     "paths": [
       {"path": "helm/ovn-kubernetes/crds", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"}
     ],

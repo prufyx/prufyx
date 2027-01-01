@@ -8,6 +8,7 @@
     "factProject": "kairos",
     "tagPrefixes": ["v"],
     "minFrom": "4.4",
+    "attest": true,
     "paths": [
       {"path": "kcrypt/config/crd/bases", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"}
     ],

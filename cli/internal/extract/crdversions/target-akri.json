@@ -8,6 +8,7 @@
     "factProject": "akri",
     "tagPrefixes": ["v"],
     "minFrom": "0.7",
+    "attest": true,
     "paths": [
       {"path": "deployment/helm/crds/akri-instance-crd.yaml"}
     ],

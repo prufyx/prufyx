@@ -8,6 +8,7 @@
     "factProject": "devfile",
     "tagPrefixes": ["v"],
     "minFrom": "2.0",
+    "attest": true,
     "paths": [
       {"path": "crds", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"}
     ],

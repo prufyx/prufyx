@@ -9,6 +9,7 @@
     "factProject": "cartographer",
     "tagPrefixes": ["v"],
     "minFrom": "0.4",
+    "attest": true,
     "paths": [
       {"path": "config/crd/bases", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"}
     ],

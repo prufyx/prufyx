@@ -8,6 +8,7 @@
     "factProject": "eraser",
     "tagPrefixes": ["v"],
     "minFrom": "0.5",
+    "attest": true,
     "paths": [
       {"path": "config/crd/bases/eraser.sh_imagejobs.yaml"},
       {"path": "config/crd/bases/eraser.sh_imagelists.yaml"}

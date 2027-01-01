@@ -9,6 +9,7 @@
     "factProject": "rancher",
     "tagPrefixes": ["v"],
     "minFrom": "2.10",
+    "attest": true,
     "paths": [
       {"path": "pkg/crds/yaml/generated", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"}
     ],

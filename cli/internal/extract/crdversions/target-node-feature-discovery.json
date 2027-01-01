@@ -9,6 +9,7 @@
     "factProject": "node_feature_discovery",
     "tagPrefixes": ["v"],
     "minFrom": "0.14",
+    "attest": true,
     "paths": [
       {"path": "deployment/base/nfd-crds/nfd-api-crds.yaml"}
     ],

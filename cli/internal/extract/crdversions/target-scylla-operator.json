@@ -9,6 +9,7 @@
     "factProject": "scylla_operator",
     "tagPrefixes": ["v"],
     "minFrom": "1.19",
+    "attest": true,
     "paths": [
       {"path": "bundle/manifests/scylla.scylladb.com_nodeconfigs.yaml"},
       {"path": "bundle/manifests/scylla.scylladb.com_scyllaclusters.yaml"},

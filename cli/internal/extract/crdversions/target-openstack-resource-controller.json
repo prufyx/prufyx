@@ -9,6 +9,7 @@
     "factProject": "openstack_resource_controller",
     "tagPrefixes": ["v"],
     "minFrom": "2.1",
+    "attest": true,
     "paths": [
       {"path": "config/crd/bases", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"}
     ],

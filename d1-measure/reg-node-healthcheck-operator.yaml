@@ -1,0 +1,3 @@
+schema: prufyx.io/factory-registry/v1
+repos:
+  - github.com/medik8s/node-healthcheck-operator

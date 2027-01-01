@@ -9,6 +9,7 @@
     "factProject": "cluster_api",
     "tagPrefixes": ["v"],
     "minFrom": "1.9",
+    "attest": true,
     "paths": [
       {"path": "bootstrap/kubeadm/config/crd/bases", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"},
       {"path": "cmd/clusterctl/config/crd/bases", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"},

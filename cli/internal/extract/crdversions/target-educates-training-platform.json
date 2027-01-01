@@ -9,6 +9,7 @@
     "factProject": "educates_training_platform",
     "tagPrefixes": [""],
     "minFrom": "3.3",
+    "attest": true,
     "paths": [
       {"path": "carvel-packages/installer/bundle/config/ytt/_ytt_lib/packages/cert-manager/upstream", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"},
       {"path": "carvel-packages/installer/bundle/config/ytt/_ytt_lib/packages/contour/upstream/01-crds.yaml"},

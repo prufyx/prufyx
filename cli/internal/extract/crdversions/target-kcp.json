@@ -8,6 +8,7 @@
     "factProject": "kcp",
     "tagPrefixes": ["v"],
     "minFrom": "0.28",
+    "attest": true,
     "paths": [
       {"path": "config/crds/admissionregistration.k8s.io_mutatingadmissionpolicies.yaml", "optional": true},
       {"path": "config/crds/admissionregistration.k8s.io_mutatingadmissionpolicybindings.yaml", "optional": true},

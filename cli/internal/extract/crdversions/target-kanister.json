@@ -8,6 +8,7 @@
     "factProject": "kanister",
     "tagPrefixes": [""],
     "minFrom": "0.114",
+    "attest": true,
     "paths": [
       {"path": "pkg/customresource", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"}
     ],

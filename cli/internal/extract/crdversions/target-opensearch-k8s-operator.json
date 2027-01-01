@@ -9,6 +9,7 @@
     "factProject": "opensearch_k8s_operator",
     "tagPrefixes": ["v"],
     "minFrom": "2.4",
+    "attest": true,
     "paths": [
       {"path": "opensearch-operator/config/crd/bases", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"}
     ],

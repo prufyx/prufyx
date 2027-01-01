@@ -9,6 +9,7 @@
     "factProject": "renovate_operator",
     "tagPrefixes": [""],
     "minFrom": "6.2",
+    "attest": true,
     "paths": [
       {"path": "charts/renovate-operator/crd", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"}
     ],

@@ -8,6 +8,7 @@
     "factProject": "kubestellar",
     "tagPrefixes": ["v"],
     "minFrom": "0.25",
+    "attest": true,
     "paths": [
       {"path": "config/crd/bases/control.kubestellar.io_bindingpolicies.yaml"},
       {"path": "config/crd/bases/control.kubestellar.io_bindings.yaml"},

@@ -9,6 +9,7 @@
     "factProject": "enroute",
     "tagPrefixes": ["v"],
     "minFrom": "0.7",
+    "attest": true,
     "paths": [
       {"path": "helm-chart/enroute/crds", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"}
     ],

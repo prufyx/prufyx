@@ -8,6 +8,7 @@
     "factProject": "k8gb",
     "tagPrefixes": ["v"],
     "minFrom": "0.16",
+    "attest": true,
     "paths": [
       {"path": "chart/k8gb/crd", "directory": true, "match": "^k8gb\\.[^/]*\\.ya?ml$", "guard": "(?i)k8gb"}
     ],

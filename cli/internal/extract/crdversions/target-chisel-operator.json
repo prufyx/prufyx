@@ -9,6 +9,7 @@
     "factProject": "chisel_operator",
     "tagPrefixes": ["v", ""],
     "minFrom": "0.2",
+    "attest": true,
     "paths": [
       {"path": "deploy/crd/exit-node-provisioner.yaml", "optional": true},
       {"path": "deploy/crd/exit-node.yaml"}

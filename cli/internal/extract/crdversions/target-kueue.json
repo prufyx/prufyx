@@ -9,6 +9,7 @@
     "factProject": "kueue",
     "tagPrefixes": ["v"],
     "minFrom": "0.15",
+    "attest": true,
     "paths": [
       {"path": "config/components/crd/alpha/bases", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd", "optional": true},
       {"path": "config/components/crd/bases", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"}

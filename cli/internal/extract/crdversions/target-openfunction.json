@@ -8,6 +8,7 @@
     "factProject": "openfunction",
     "tagPrefixes": ["v"],
     "minFrom": "0.6",
+    "attest": true,
     "paths": [
       {"path": "config/crd/bases/core.openfunction.io_builders.yaml"},
       {"path": "config/crd/bases/core.openfunction.io_functions.yaml"},

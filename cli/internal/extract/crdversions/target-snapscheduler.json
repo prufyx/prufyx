@@ -9,6 +9,7 @@
     "factProject": "snapscheduler",
     "tagPrefixes": ["v"],
     "minFrom": "3.0",
+    "attest": true,
     "paths": [
       {"path": "config/crd/bases", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"},
       {"path": "hack/crds", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"}

@@ -8,6 +8,7 @@
     "factProject": "kubevirt",
     "tagPrefixes": ["v"],
     "minFrom": "1.5",
+    "attest": true,
     "paths": [
       {"path": "kubevirtci/cluster-up/cluster/k8s-1.35/sriov-components/manifests/dra/sriov_dra.yaml", "optional": true},
       {"path": "manifests/generated/kv-resource.yaml"},

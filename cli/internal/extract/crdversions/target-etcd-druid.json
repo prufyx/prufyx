@@ -9,6 +9,7 @@
     "factProject": "etcd_druid",
     "tagPrefixes": ["v", ""],
     "minFrom": "0.35",
+    "attest": true,
     "paths": [
       {"path": "api/core/v1alpha1/crds/druid.gardener.cloud_etcdcopybackupstasks.yaml"},
       {"path": "api/core/v1alpha1/crds/druid.gardener.cloud_etcdopstasks.yaml"},

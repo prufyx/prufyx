@@ -9,6 +9,7 @@
     "factProject": "cloudtty",
     "tagPrefixes": ["v"],
     "minFrom": "0.4",
+    "attest": true,
     "paths": [
       {"path": "charts/cloudtty/_crds", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"}
     ],

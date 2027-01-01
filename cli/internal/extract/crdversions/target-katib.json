@@ -9,6 +9,7 @@
     "factProject": "katib",
     "tagPrefixes": ["v"],
     "minFrom": "0.14",
+    "attest": true,
     "paths": [
       {"path": "manifests/v1beta1/components/crd/experiment.yaml"},
       {"path": "manifests/v1beta1/components/crd/suggestion.yaml"},

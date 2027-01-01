@@ -8,6 +8,7 @@
     "factProject": "trickster",
     "tagPrefixes": ["v"],
     "minFrom": "2.1",
+    "attest": true,
     "paths": [
       {"path": "deploy/kube/crds", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"}
     ],

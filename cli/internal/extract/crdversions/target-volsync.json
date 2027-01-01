@@ -9,6 +9,7 @@
     "factProject": "volsync",
     "tagPrefixes": ["v"],
     "minFrom": "0.12",
+    "attest": true,
     "paths": [
       {"path": "config/crd/bases", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"},
       {"path": "hack/crds", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"}

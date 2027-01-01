@@ -9,6 +9,7 @@
     "factProject": "crownlabs",
     "tagPrefixes": ["v"],
     "minFrom": "0.11",
+    "attest": true,
     "paths": [
       {"path": "operators/deploy/crds", "directory": true, "match": "^[^.][^/]*\\.ya?ml$", "guard": "(?i)crd"}
     ],
