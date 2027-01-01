@@ -943,10 +943,35 @@ func (x *Extractor) guardEntries(ctx context.Context, r extract.PinnedReader, re
 				refDirs[d] = true
 			}
 		}
+		// A derived tree (see clearTrees) follows each link to its
+		// target: a link whose target can be resolved and overlaps no
+		// live entry cannot lead into one. Reviewed entries keep the
+		// rule above.
+		derived := len(live) > 0
+		for _, e := range live {
+			derived = derived && e.Reason == "derived" && e.Evidence == "derived"
+		}
+		nLinks := 0
+		for _, b := range blobs {
+			if b.Mode == "120000" {
+				nLinks++
+			}
+		}
+		derived = derived && nLinks <= maxTreeSymlinks
 	links:
 		for _, b := range blobs {
 			if b.Mode != "120000" || inExcluded(b.Path) || inVendored(b.Path) {
 				continue
+			}
+			if derived {
+				lt := resolveLink(r, repo, commit, b.Path)
+				reaches := !lt.ok
+				for _, e := range live {
+					reaches = reaches || pathsOverlap(e.Path, lt.path)
+				}
+				if !reaches {
+					continue
+				}
 			}
 			for d := path.Dir(b.Path); ; d = path.Dir(d) {
 				if d == "." {
