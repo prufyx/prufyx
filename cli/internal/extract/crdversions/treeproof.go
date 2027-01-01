@@ -627,20 +627,19 @@ func (x *Extractor) clearTrees(ctx context.Context, r extract.PinnedReader, repo
 		for _, root := range cand {
 			hit := ""
 			for _, l := range links {
-				if lt := targets[l]; !lt.ok || (under(lt.path, root) && !under(l, root)) {
+				lt := targets[l]
+				if !lt.ok {
 					hit = l
 					break
 				}
-				if under(l, root) {
-					hit = l
-					break
-				}
-				if base := path.Base(l); ciInstallName(base) {
+				// The link and its target must lie on the same side of the
+				// tree: one inside and one outside blocks it.
+				if under(lt.path, root) != under(l, root) {
 					hit = l
 					break
 				}
 				for _, p := range x.target.allListedPaths() {
-					if pathsOverlap(p.Path, l) {
+					if pathsOverlap(p.Path, lt.path) {
 						hit = l
 						break
 					}
@@ -783,13 +782,4 @@ func (x *Extractor) clearTrees(ctx context.Context, r extract.PinnedReader, repo
 	}
 	sort.Slice(rec.TreeVerdicts, func(i, j int) bool { return rec.TreeVerdicts[i].Root < rec.TreeVerdicts[j].Root })
 	return nil
-}
-
-// ciInstallName reports a link name an install tool reads.
-func ciInstallName(base string) bool {
-	switch strings.ToLower(base) {
-	case "kustomization.yaml", "kustomization.yml", "kustomization", "chart.yaml", "requirements.yaml", "makefile", "dockerfile":
-		return true
-	}
-	return strings.Contains(strings.ToLower(base), "crd")
 }

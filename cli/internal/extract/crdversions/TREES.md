@@ -15,7 +15,7 @@ at a release only when all of these hold, computed from the pinned bytes:
 | every blocking finding under it is an extra, conflict, reference, unread, unsupported or go-defined file | `holds-finding-of-other-class` |
 | the install-surface guard finds no referrer (kustomization, chart, Makefile, script, document, container build, nix, kodata, `//go:embed` in a non-test package) | `install-surface-reference` |
 | no file the guard does not read (CI configuration, other scripts and build systems, Go code outside test directories, Makefiles, shell scripts, container builds) holds a path word that overlaps it, a path built from variables only, or a context-wide COPY | `unread-surface-overlap`, `container-build-copies-context` |
-| no symbolic link in the tree, none named like an install file, none on a listed path (links are never followed) | `symbolic-link` |
+| every symbolic link in the repository is followed to its target: a link with a target that cannot be read or resolved (empty, absolute, leaving the repository), a link from outside the tree to a target inside it, a link inside the tree to a target outside it, and a link whose target overlaps a listed path all block; a link inside the tree to a target inside it, and a link named like an install file whose target lies in no tree, do not block (chains are not followed further: a link to a link blocks through the inner link) | `symbolic-link` |
 | bounds (files, links, roots) | `bounds` |
 
 A pair is attestable only when every release of both lines scans clean, so a
