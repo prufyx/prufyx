@@ -305,12 +305,23 @@ func namesTree(word string, rs []string) bool {
 		return false
 	}
 	ws := wordSegments(word)
-	allWild := len(ws) >= 2
+	// Decide on the non-empty segments. A package scope (@) is not wild.
+	var ne []string
 	for _, s := range ws {
-		// An empty segment or a package scope (@) is not a variable.
-		if s == "" || !(s == ".." || strings.ContainsAny(s, "*?[${}()%")) {
+		if s != "" {
+			ne = append(ne, s)
+		}
+	}
+	allWild := len(ne) >= 1
+	for _, s := range ne {
+		if s != ".." && !strings.ContainsAny(s, "*?[${}()%") {
 			allWild = false
 		}
+	}
+	if allWild && len(ne) == 1 {
+		s := ne[0]
+		allWild = s == ".." || strings.ContainsAny(s, "${") ||
+			(strings.Trim(s, "*?") == "" && !strings.HasPrefix(word, "/"))
 	}
 	if allWild {
 		return true
