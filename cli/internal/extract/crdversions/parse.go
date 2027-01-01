@@ -431,11 +431,20 @@ func child(n *yaml.Node, key string) (*yaml.Node, *yaml.Node) {
 }
 
 // following returns the line of the first node after key's value in the
-// mapping n (the next key), or 0 when key is the last.
+// mapping n (the next key), or 0 when key is the last. A key repeated with an
+// equal value (decode.go) is one key: the entries that repeat it directly
+// after it are skipped, so the range of the value is not cut short.
 func following(n *yaml.Node, key string) int {
 	for i := 0; i+1 < len(n.Content); i += 2 {
-		if n.Content[i].Value == key && i+2 < len(n.Content) {
-			return n.Content[i+2].Line
+		if n.Content[i].Value == key {
+			j := i + 2
+			for j+1 < len(n.Content) && n.Content[j].Value == key {
+				j += 2
+			}
+			if j < len(n.Content) {
+				return n.Content[j].Line
+			}
+			return 0
 		}
 	}
 	return 0
