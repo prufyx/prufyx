@@ -12,6 +12,8 @@ import (
 
 const (
 	lokiCompactorKey         = "compactor"
+	lokiChartKey             = "loki"
+	lokiSharedStoreFlag      = "shared-store"
 	lokiSharedStoreKey       = "shared_store"
 	lokiSharedStorePrefixKey = "shared_store_key_prefix"
 )
@@ -43,10 +45,14 @@ func lokiCompactorLegacySharedStore(raw []byte) (found, supported bool, err erro
 		return false, false, nil
 	}
 	var compactor *yaml.Node
+	rootLoki := false
 	for index := 0; index < len(root.Content); index += 2 {
 		key, value := root.Content[index], root.Content[index+1]
 		trimmed := strings.TrimSpace(key.Value)
 		lower := strings.ToLower(trimmed)
+		if lower == lokiChartKey || strings.HasPrefix(lower, lokiChartKey+".") {
+			rootLoki = true
+		}
 		if lower == lokiCompactorKey || strings.HasPrefix(lower, lokiCompactorKey+".") {
 			if key.Value != lokiCompactorKey || lower != lokiCompactorKey || compactor != nil {
 				return false, false, nil
@@ -82,17 +88,28 @@ func lokiCompactorLegacySharedStore(raw []byte) (found, supported bool, err erro
 	if !found && lokiMentionsSharedStore(root) {
 		return false, false, nil
 	}
+	// A root loki key is not part of a plain Loki configuration: it marks a chart
+	// values file, whose own defaults are not in the file. With no compactor key
+	// read, the absence of the key proves nothing: UNKNOWN.
+	if !found && rootLoki {
+		return false, false, nil
+	}
 	return found, true, nil
 }
 
 // lokiMentionsSharedStore reports whether the name of a legacy key occurs in any
-// mapping key or scalar value of the document, compared case-insensitively.
+// mapping key or scalar value of the document, compared case-insensitively. The
+// hyphenated spelling is the command-line flag form (-compactor.shared-store,
+// -boltdb.shipper.compactor.shared-store and the key-prefix flags).
 func lokiMentionsSharedStore(node *yaml.Node) bool {
 	if node == nil {
 		return false
 	}
-	if node.Kind == yaml.ScalarNode && strings.Contains(strings.ToLower(node.Value), lokiSharedStoreKey) {
-		return true
+	if node.Kind == yaml.ScalarNode {
+		lower := strings.ToLower(node.Value)
+		if strings.Contains(lower, lokiSharedStoreKey) || strings.Contains(lower, lokiSharedStoreFlag) {
+			return true
+		}
 	}
 	for _, child := range node.Content {
 		if lokiMentionsSharedStore(child) {

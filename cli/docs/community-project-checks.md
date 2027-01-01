@@ -212,7 +212,10 @@ literal YAML strings; null, Boolean, sequence, and mapping values remain
 UNKNOWN instead of being attributed to this upgrade. Unrelated configuration
 values are discarded. A scoped PASS means only that the two reviewed legacy
 keys are absent from this caller-declared complete and precedence-resolved
-selection.
+selection. A Helm values file (a root `loki` key) with no `shared_store` read
+in the compactor section, and the hyphenated command-line flag spelling
+(`shared-store`, for example in `extraArgs`) anywhere outside the read
+section, also remain UNKNOWN.
 
 - Grafana Loki `2.9.8` → `3.0.0`: whether one selected top-level
   `schema_config` period satisfies the structured-metadata constraint of
