@@ -1,15 +1,15 @@
 {
   "schema": "prufyx.io/knowledge-approval/v2",
   "record": {
-    "baseDigest": "sha256:38e9bafdf460be23e5b7c8cc4379b8602fa7aca9dc803ddbd4f2ae678eb4589e",
-    "candidateDigest": "sha256:5a8853a52497b17c2b058d520c931d03d97809fb58aa24e669942421be3947b2",
-    "candidateId": "pr-821",
-    "decidedAt": "2026-11-25T13:28:36Z",
+    "baseDigest": "sha256:91003915013be1dedb1ce2bd56f11f9c1150ec17921b70c45ee9e900c23c6a4e",
+    "candidateDigest": "sha256:c306ae5644672b76c9841ddee7179d2d876e510a878c81a634b31e1a815d1a8d",
+    "candidateId": "pr-1142",
+    "decidedAt": "2027-01-01T13:32:11Z",
     "decision": "approve",
     "identity": "airstand",
     "pack": "cncf",
     "ruleId": "harbor.installer-with-chartmuseum-flag-removed.2-11-to-2-15"
   },
   "keyId": "sha256:a800a216a7a5ca9564d833eff2f59c71965e0d0772745e6e841f639600ba345e",
-  "signature": "qPEShcE7eRyiuWNEhCuPofbpGSaOPPGmNcL8W8MB9g0c632N+xANpRgkRFpZaD2OYNDnJhaLzk+VyTbqEy7xCg=="
+  "signature": "RL0howpZ/TP0PVZ+xGH4rgk6dQW3S4svxZrcukd/7RJPZoVNUcbDg6aTEwMVB2aGMfZhKC611iGtnrp668bwDg=="
 }

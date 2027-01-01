@@ -13,7 +13,7 @@ cp effective-config-missing.json ./openfga-effective.json
 chmod 600 ./openfga-effective.json
 prufyx check cncf --project openfga \
   --effective-config ./openfga-effective.json --effective-config-complete \
-  --from 1.17.1 --to 1.18.0 --now 2026-12-29T00:00:00Z --format human
+  --from 1.17.1 --to 1.18.0 --now 2027-01-01T13:00:00Z --format human
 ```
 
 The missing issuer is a scoped blocker. Replace the value in the private

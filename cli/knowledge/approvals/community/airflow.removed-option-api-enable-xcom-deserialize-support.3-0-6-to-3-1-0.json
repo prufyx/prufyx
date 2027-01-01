@@ -1,15 +1,15 @@
 {
   "schema": "prufyx.io/knowledge-approval/v2",
   "record": {
-    "baseDigest": "absent",
-    "candidateDigest": "sha256:e28a338d4c6ab80c78632b6ab22d5a2a47cf491bdcea12a392e695ff2a224a52",
-    "candidateId": "pr-346",
-    "decidedAt": "2026-10-31T13:34:28Z",
+    "baseDigest": "sha256:e28a338d4c6ab80c78632b6ab22d5a2a47cf491bdcea12a392e695ff2a224a52",
+    "candidateDigest": "sha256:f8f4814ef1a5fcb72374f01bfe467457b6524e8966fd2902357d564502631a3c",
+    "candidateId": "pr-1142",
+    "decidedAt": "2027-01-01T14:41:22Z",
     "decision": "approve",
     "identity": "airstand",
     "pack": "community",
     "ruleId": "airflow.removed-option-api-enable-xcom-deserialize-support.3-0-6-to-3-1-0"
   },
   "keyId": "sha256:a800a216a7a5ca9564d833eff2f59c71965e0d0772745e6e841f639600ba345e",
-  "signature": "vXsfaAALJfPS9e/wZpFR/k3ZOKKN4La5ub9Sk4BvBGYfHSnb+tYMKOFKzNzGc2ROWzn3LzcQfrFpwqmrCej/AQ=="
+  "signature": "TXqWRefCi4mXOipmt3cGLoCeVJSGNATugbZK8DflI4/lde+2jV93QezuC+oQMqSUEsC2JorBCb9RWGTCyUvpAg=="
 }

@@ -92,11 +92,14 @@ func TestOrderLimitLineFloorsStandInFrontOfStoreRules(t *testing.T) {
 		{"harbor", "pkg:github/goharbor/harbor", "harbor.installer-with-chartmuseum-flag-removed.2-14-to-2-15", "component.harbor.installer_with_chartmuseum_present", "2.14.4", "2.16.0", "PASS",
 			[]string{`"to": "2.15.2"`, `"to": "2.16.0"`}},
 		// The pack's only Contour rule is withdrawn, so the store carries it
-		// as an active rule of another id.
+		// as an active rule of another id. Its evidence dates are pinned around
+		// the evaluation time above: they are not what this test is about.
 		{"contour", "pkg:github/projectcontour/contour", "contour.test-only-store-rule", "component.contour.gateway_v1alpha1_present", "1.23.1", "1.24.0", "UNKNOWN",
-			[]string{`contour.gateway-v1alpha1-removed.1-19-0-to-1-20-0`, `contour.test-only-store-rule`, `"from": "1.19.0"`, `"from": "1.23.1"`, `"to": "1.20.0"`, `"to": "1.24.0"`, `"state": "withdrawn"`, `"state": "active"`}},
+			[]string{`contour.gateway-v1alpha1-removed.1-19-0-to-1-20-0`, `contour.test-only-store-rule`, `"from": "1.19.0"`, `"from": "1.23.1"`, `"to": "1.20.0"`, `"to": "1.24.0"`, `"state": "withdrawn"`, `"state": "active"`,
+				`"reviewedAt": "2027-01-01T11:31:00Z"`, `"reviewedAt": "2026-11-18T09:49:59Z"`, `"validUntil": "2027-03-30T12:00:00Z"`, `"validUntil": "2027-02-01T12:00:00Z"`}},
 		{"contour", "pkg:github/projectcontour/contour", "contour.test-only-store-rule", "component.contour.gateway_v1alpha1_present", "1.23.2", "1.24.0", "PASS",
-			[]string{`contour.gateway-v1alpha1-removed.1-19-0-to-1-20-0`, `contour.test-only-store-rule`, `"from": "1.19.0"`, `"from": "1.23.2"`, `"to": "1.20.0"`, `"to": "1.24.0"`, `"state": "withdrawn"`, `"state": "active"`}},
+			[]string{`contour.gateway-v1alpha1-removed.1-19-0-to-1-20-0`, `contour.test-only-store-rule`, `"from": "1.19.0"`, `"from": "1.23.2"`, `"to": "1.20.0"`, `"to": "1.24.0"`, `"state": "withdrawn"`, `"state": "active"`,
+				`"reviewedAt": "2027-01-01T11:31:00Z"`, `"reviewedAt": "2026-11-18T09:49:59Z"`, `"validUntil": "2027-03-30T12:00:00Z"`, `"validUntil": "2027-02-01T12:00:00Z"`}},
 	} {
 		replacer := strings.NewReplacer(c.edit...)
 		store := storeBundles(t, []string{c.project}, replacer.Replace)[c.project]

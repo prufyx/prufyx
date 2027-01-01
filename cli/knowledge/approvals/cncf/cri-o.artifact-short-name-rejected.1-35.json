@@ -1,15 +1,15 @@
 {
   "schema": "prufyx.io/knowledge-approval/v2",
   "record": {
-    "baseDigest": "sha256:f15589e534a1688c79c410ea29f0e5e07c42db6baafa180f78be9d04ec5b0982",
-    "candidateDigest": "sha256:a46d178d9ef5541e50a66d17b4d3f81c2a129bc1e424938a4adc88e00a952a70",
-    "candidateId": "pr-855",
-    "decidedAt": "2026-12-04T09:42:58Z",
+    "baseDigest": "sha256:a46d178d9ef5541e50a66d17b4d3f81c2a129bc1e424938a4adc88e00a952a70",
+    "candidateDigest": "sha256:9b9668317aa0ea5e62bbc41880619dbb5f2b27f556c323cc6c53802198ae012f",
+    "candidateId": "pr-1142",
+    "decidedAt": "2027-01-01T13:32:11Z",
     "decision": "approve",
     "identity": "airstand",
     "pack": "cncf",
     "ruleId": "cri-o.artifact-short-name-rejected.1-35"
   },
   "keyId": "sha256:a800a216a7a5ca9564d833eff2f59c71965e0d0772745e6e841f639600ba345e",
-  "signature": "b9O+6Kswhayy50VKT0McVW2zk20RrMZxTpFDkoUIhdkoH1LVlINxKhOR6G2/BmmnlazOH+1+7I2W2OPSsbBtBg=="
+  "signature": "JB+CAFgkTg99pmXgjEREgWzRFTujfpbUrfsPrvKpwkVOjgrGKh2lKO+DlhApX19cHXqyV/eM+logMWqC3XsGBg=="
 }

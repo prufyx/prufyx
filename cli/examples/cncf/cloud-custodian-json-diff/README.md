@@ -27,7 +27,7 @@ chmod 600 "$custodian_tmp/policy.json"
 chmod 600 "$custodian_tmp/prepared.json"
 "$custodian_tmp/prufyx" check cncf --project cloud-custodian \
   --input "$custodian_tmp/prepared.json" \
-  --now 2026-12-29T00:00:00Z --format human
+  --now 2027-01-01T13:00:00Z --format human
 custodian_exit=$?
 test "$custodian_exit" -eq 10
 ```

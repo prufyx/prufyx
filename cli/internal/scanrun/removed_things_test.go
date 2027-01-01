@@ -12,7 +12,7 @@ import (
 )
 
 // embeddedNow keeps the scans below on the embedded knowledge at one instant.
-const embeddedNow = "2026-12-24T08:00:00Z"
+const embeddedNow = "2027-01-01T13:00:00Z"
 
 // removedReason is the gap reason of a removed thing.
 const removedReason = "REMOVED_IN_TARGET"
