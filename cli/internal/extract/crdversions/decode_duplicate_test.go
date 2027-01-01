@@ -272,7 +272,7 @@ func TestRepeatedVersionsKeyKeepsTheCitedRange(t *testing.T) {
 
 // A key is clipped at a rune boundary.
 func TestClipKeyKeepsRunes(t *testing.T) {
-	long := strings.Repeat("é", 100) // 200 bytes
+	long := "a" + strings.Repeat("é", 100) // 201 bytes; byte 128 is inside a rune
 	got := clipKey(long)
 	if !utf8.ValidString(got) || len(got) > maxDuplicateNoteKey || !strings.HasPrefix(long, got) || len(got) < maxDuplicateNoteKey-3 {
 		t.Fatalf("clipped to %d bytes, valid %v", len(got), utf8.ValidString(got))
