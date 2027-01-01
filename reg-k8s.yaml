@@ -1,0 +1,5 @@
+# Repositories mirrored for one derivation run; one entry per line,
+# owner/repo (host defaults to github.com) or host/owner/repo.
+schema: prufyx.io/factory-registry/v1
+repos:
+  - github.com/kubernetes/kubernetes
