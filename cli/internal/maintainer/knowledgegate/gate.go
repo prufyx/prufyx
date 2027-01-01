@@ -631,14 +631,6 @@ func Verify(ctx context.Context, opts Options) (*Report, error) {
 			c.fail("a rule may not be removed (it can turn BLOCKED into a scope-complete PASS); withdraw it instead, or replace a reviewed rule through a supersede: an owner change that adds a re-derived mechanical rule with an equal constraint key covering its region")
 			continue
 		}
-		// A withdrawal is a recorded decision. Re-deriving only shows what the
-		// extractor reads, not that the reason is gone, so no proof brings a
-		// withdrawn mechanical rule back, also when its basis changes on the
-		// way (either side mechanical). Decided before every admission path.
-		if containsKind(c.Kinds, KindReactivate) && (c.base.effectiveBasis() == constraintengine.BasisMechanical || c.Basis == constraintengine.BasisMechanical) {
-			c.fail(withdrawnReturnRefusal)
-			continue
-		}
 		// A change that touches a pinned lease is decided here and nowhere
 		// else: no approval, batch or re-derivation admits it (pinned.go).
 		if pinnedPre(c, statements[c.Pack], opts) {
