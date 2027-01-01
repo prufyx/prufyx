@@ -31,6 +31,11 @@ func TestNamesTreeWordClasses(t *testing.T) {
 			"s?s.replace(/",
 			"@scope-name/tool-cli@${TOOL_VERSION}",
 			"",
+			"/*",
+			"[a-z]/",
+			// Known gap: a percent-encoded parent reference is not seen as
+			// wild, so this word does not name every tree (FALSE is accepted).
+			"%2e%2e/",
 		} {
 			cases = append(cases, tc{w, r, false})
 		}
@@ -45,6 +50,9 @@ func TestNamesTreeWordClasses(t *testing.T) {
 			"$A//$B",
 			"/${ROOT}/*",
 			"*/",
+			"?/",
+			"/$DIR",
+			"/..",
 		} {
 			cases = append(cases, tc{w, r, true})
 		}
@@ -84,7 +92,8 @@ func TestTreeProofWordClassVerdicts(t *testing.T) {
 		{"bare slash in a dependency-update config", ".github/dependabot.yml", "updates:\n  - directory: \"/\"\n", true},
 		{"package scope in an image recipe", "Dockerfile", "FROM scratch\nRUN npm install -g @scope-name/tool-cli@${TOOL_VERSION}\n", true},
 		{"apply of a folder of the tree", ".github/workflows/build.yml", "run: kubectl apply -f test/data\n", false},
-			{"apply of a variable folder with a trailing slash", ".github/workflows/build.yml", "run: kubectl apply -f ${DIR}/\n", false},
+		{"apply of a variable folder with a trailing slash", ".github/workflows/build.yml", "run: kubectl apply -f ${DIR}/\n", false},
+		{"apply of a plain variable folder with a trailing slash", ".github/workflows/build.yml", "run: kubectl apply -f $DIR/\n", false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			from, to := both(with(c.path, c.body))

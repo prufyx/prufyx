@@ -279,7 +279,9 @@ var (
 )
 
 // wildSegment reports a path segment that stands for any name: a variable,
-// a glob, a parent reference or an empty segment.
+// a glob, a parent reference, a package scope marker or an empty segment. It
+// is used only by the literal-match loop of namesTree; the all-wild rule
+// there uses its own, narrower test.
 func wildSegment(s string) bool {
 	return s == "" || s == ".." || strings.ContainsAny(s, "*?[$@{}()%")
 }
@@ -298,8 +300,13 @@ func wordSegments(w string) []string {
 // namesTree reports whether the word could name the tree root (its
 // segments rs), a path inside it, or a directory above it. A word counts
 // only when it holds a slash. A match needs at least one literal segment
-// equal to a segment of the root; a word of two or more segments that are
-// all variables builds its path from variables only and counts too.
+// equal to a segment of the root; a word built from variables, globs or
+// parent references only counts too. That rule is decided on the non-empty
+// segments (empty ones and a package scope marker are not wild for it); one
+// lone segment counts only if it is a parent reference, holds a variable
+// character, or is a star or question-mark glob in a word with no leading
+// slash. Known gap: a percent-encoded parent reference (%2e%2e/) or a lone
+// %(dir)s segment is not seen as wild.
 func namesTree(word string, rs []string) bool {
 	if !strings.Contains(word, "/") {
 		return false
