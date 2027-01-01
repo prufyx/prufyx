@@ -725,12 +725,12 @@ func (x *Extractor) guard(ctx context.Context, r extract.PinnedReader, repo extr
 			excl = append(excl, e)
 		}
 	}
-	return x.guardEntries(ctx, r, repo, commit, blobs, commits, inv, excl)
+	return x.guardEntries(ctx, r, repo, commit, blobs, commits, inv, excl, nil)
 }
 
 // guardEntries is guard over the given entries (the reviewed ones, or the
 // directories a tree proof nominates, see treeproof.go).
-func (x *Extractor) guardEntries(ctx context.Context, r extract.PinnedReader, repo extract.RepoRef, commit string, blobs []extract.TreeEntry, commits []string, inv *Inventory, excl []Exclusion) ([]Finding, map[string]bool, error) {
+func (x *Extractor) guardEntries(ctx context.Context, r extract.PinnedReader, repo extract.RepoRef, commit string, blobs []extract.TreeEntry, commits []string, inv *Inventory, excl []Exclusion, links map[string]linkTarget) ([]Finding, map[string]bool, error) {
 	if len(excl) == 0 {
 		return nil, nil, nil
 	}
@@ -947,25 +947,20 @@ func (x *Extractor) guardEntries(ctx context.Context, r extract.PinnedReader, re
 		// target: a link whose target can be resolved and overlaps no
 		// live entry cannot lead into one. Reviewed entries keep the
 		// rule above.
-		derived := len(live) > 0
+		// The targets come from clearTrees, which resolved every link
+		// once; a link without one is not skipped.
+		derived := links != nil && len(live) > 0
 		for _, e := range live {
-			derived = derived && e.Reason == "derived" && e.Evidence == "derived"
+			derived = derived && e.derived
 		}
-		nLinks := 0
-		for _, b := range blobs {
-			if b.Mode == "120000" {
-				nLinks++
-			}
-		}
-		derived = derived && nLinks <= maxTreeSymlinks
 	links:
 		for _, b := range blobs {
 			if b.Mode != "120000" || inExcluded(b.Path) || inVendored(b.Path) {
 				continue
 			}
 			if derived {
-				lt := resolveLink(r, repo, commit, b.Path)
-				reaches := !lt.ok
+				lt, known := links[b.Path]
+				reaches := !known || !lt.ok
 				for _, e := range live {
 					reaches = reaches || pathsOverlap(e.Path, lt.path)
 				}

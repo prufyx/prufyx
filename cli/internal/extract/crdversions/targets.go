@@ -291,6 +291,10 @@ type Exclusion struct {
 	// Pinned: Path is one read-only source file (a cue template) pinned by
 	// content digest (nil when the entry is not one). See PinnedSource.
 	Pinned *PinnedSource
+	// derived marks the entry of a nominated tree (clearTrees); only that
+	// code sets it, so no target can claim the rule that follows a link to
+	// its target.
+	derived bool
 }
 
 // ForeignBundle declares that the file an exclusion names is a vendored

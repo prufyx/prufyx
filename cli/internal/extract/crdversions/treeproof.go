@@ -204,8 +204,11 @@ type linkTarget struct {
 }
 
 // resolveLink reads the target text of the link at p and resolves it against
-// the link's folder. Any failure gives the zero value (not ok).
-func resolveLink(r extract.PinnedReader, repo extract.RepoRef, commit, p string) linkTarget {
+// the link's folder, component by component. A path that runs through
+// another link before its last component (including a ".." after one) would
+// land where the lexical path does not say: it is not ok. Any failure gives
+// the zero value (not ok). set holds the lower-cased paths of all links.
+func resolveLink(r extract.PinnedReader, repo extract.RepoRef, commit, p string, set map[string]bool) linkTarget {
 	b, err := r.Read(repo, commit, p)
 	if err != nil {
 		return linkTarget{}
@@ -214,11 +217,32 @@ func resolveLink(r extract.PinnedReader, repo extract.RepoRef, commit, p string)
 	if t == "" || strings.HasPrefix(t, "/") || strings.ContainsAny(t, "\x00\\") {
 		return linkTarget{}
 	}
-	res := path.Clean(path.Join(path.Dir(p), t))
-	if res == "." || res == ".." || strings.HasPrefix(res, "../") {
+	raw := t
+	if d := path.Dir(p); d != "." {
+		raw = d + "/" + t
+	}
+	segs := strings.Split(raw, "/")
+	var stack []string
+	for i, s := range segs {
+		switch s {
+		case "", ".":
+			continue
+		case "..":
+			if len(stack) == 0 {
+				return linkTarget{}
+			}
+			stack = stack[:len(stack)-1]
+			continue
+		}
+		stack = append(stack, s)
+		if i < len(segs)-1 && set[strings.ToLower(strings.Join(stack, "/"))] {
+			return linkTarget{}
+		}
+	}
+	if len(stack) == 0 {
 		return linkTarget{}
 	}
-	return linkTarget{path: res, ok: true}
+	return linkTarget{path: strings.Join(stack, "/"), ok: true}
 }
 
 func under(p, dir string) bool { return p == dir || strings.HasPrefix(p, dir+"/") }
@@ -598,7 +622,9 @@ func (x *Extractor) clearTrees(ctx context.Context, r extract.PinnedReader, repo
 		cand = append(cand, root)
 	}
 
-	// Symbolic links.
+	// Symbolic links. targets holds each link's resolved target; the guard
+	// below reads it instead of reading the links again.
+	targets := map[string]linkTarget{}
 	if len(cand) > 0 {
 		var links []string
 		for _, b := range blobs {
@@ -614,13 +640,16 @@ func (x *Extractor) clearTrees(ctx context.Context, r extract.PinnedReader, repo
 		}
 		// Every link is read once and resolved to a repository path.
 		// A link that cannot be resolved blocks every root.
-		targets := map[string]linkTarget{}
 		if len(cand) > 0 {
+			set := map[string]bool{}
+			for _, l := range links {
+				set[strings.ToLower(l)] = true
+			}
 			for _, l := range links {
 				if err := ctx.Err(); err != nil {
 					return err
 				}
-				targets[l] = resolveLink(r, repo, commit, l)
+				targets[l] = resolveLink(r, repo, commit, l, set)
 			}
 		}
 		// A link named like an install file is read by its tool from the
@@ -681,9 +710,9 @@ func (x *Extractor) clearTrees(ctx context.Context, r extract.PinnedReader, repo
 	if len(cand) > 0 {
 		excl := make([]Exclusion, 0, len(cand))
 		for _, root := range cand {
-			excl = append(excl, Exclusion{Path: root + "/", Reason: "derived", Evidence: "derived"})
+			excl = append(excl, Exclusion{Path: root + "/", Reason: "derived", Evidence: "derived", derived: true})
 		}
-		voids, voided, err := x.guardEntries(ctx, r, repo, commit, blobs, commits, inv, excl)
+		voids, voided, err := x.guardEntries(ctx, r, repo, commit, blobs, commits, inv, excl, targets)
 		if err != nil {
 			return err
 		}

@@ -203,8 +203,8 @@ func TestTreeProofLinkTargets(t *testing.T) {
 		},
 		{
 			name:   "link named like a Makefile to a file of another name",
-			extra:  map[string]string{"deploy/Makefile": "x", "other/build.mk": "x"},
-			links:  map[string]string{"deploy/Makefile": "../other/build.mk"},
+			extra:  map[string]string{"deploy/Makefile": "x", "other/recipes.yaml": "x"},
+			links:  map[string]string{"deploy/Makefile": "../other/recipes.yaml"},
 			blocks: true,
 		},
 		{
