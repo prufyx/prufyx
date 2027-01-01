@@ -307,7 +307,8 @@ func namesTree(word string, rs []string) bool {
 	ws := wordSegments(word)
 	allWild := len(ws) >= 2
 	for _, s := range ws {
-		if !wildSegment(s) {
+		// An empty segment or a package scope (@) is not a variable.
+		if s == "" || !(s == ".." || strings.ContainsAny(s, "*?[${}()%")) {
 			allWild = false
 		}
 	}
