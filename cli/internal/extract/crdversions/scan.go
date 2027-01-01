@@ -839,6 +839,16 @@ func (x *Extractor) scan(ctx context.Context, r extract.PinnedReader, repo extra
 		rec.Findings = append(rec.Findings, placed(Finding{Path: p, Class: ClassUnread, Reason: ReasonSubmodule, Detail: "a submodule: its files are not in this repository", oid: gitlinks[p]}, at))
 	}
 	for _, e := range blobs {
+		// Helm follows a chart file that is a symbolic link; the scan follows
+		// no link, so the dependencies of such a file are not read.
+		if e.Mode == "120000" && isChartName(path.Base(e.Path)) {
+			at := tg.placeOf(e.Path)
+			if at.kind != locTree {
+				hits[at.entry] = true
+			}
+			rec.Findings = append(rec.Findings, placed(Finding{Path: e.Path, Class: ClassUnread, Reason: ReasonUndecodable, Detail: "a Helm chart file that is a symbolic link: it is not followed, so its dependencies are not read", oid: e.SHA}, at))
+			continue
+		}
 		if e.Mode == "120000" || declared[e.Path] {
 			continue
 		}
