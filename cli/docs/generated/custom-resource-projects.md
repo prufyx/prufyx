@@ -119,6 +119,7 @@ The reviewed table of projects whose custom-resource versions Prufyx records
 | `percona-server-mysql-operator` | community | `component.percona_server_mysql_operator.custom_resource_versions_set` | `ps.percona.com` |
 | `prometheus-operator` | community | `component.prometheus_operator.custom_resource_versions_set` | `monitoring.coreos.com` |
 | `provider-helm` | community | `component.provider_helm.custom_resource_versions_set` | `helm.crossplane.io`, `helm.m.crossplane.io` |
+| `pulp-operator` | community | `component.pulp_operator.custom_resource_versions_set` | `repo-manager.pulpproject.org` |
 | `radius` | CNCF | `component.radius.custom_resource_versions_set` | `radapp.io`, `ucp.dev` |
 | `rancher` | community | `component.rancher.custom_resource_versions_set` | `auditlog.cattle.io`, `catalog.cattle.io`, `management.cattle.io`, `operation.cattle.io`, `plan.cattle.io`, `provisioning.cattle.io`, `rke.cattle.io`, `scc.cattle.io`, `telemetry.cattle.io` |
 | `redis-operator` | community | `component.redis_operator.custom_resource_versions_set` | `redis.redis.opstreelabs.in` |
@@ -221,6 +222,7 @@ The reviewed table of projects whose custom-resource versions Prufyx records
 | `percona-server-mysql-operator` | percona-server-mysql-operator | https://github.com/percona/percona-server-mysql-operator | [`NOASSERTION`](https://github.com/percona/percona-server-mysql-operator/blob/e399eb71e9f5fcb53314ed1bfb4b021142ffd5b9/LICENSE) |
 | `prometheus-operator` | Prometheus Operator | https://github.com/prometheus-operator/prometheus-operator | [`Apache-2.0`](https://github.com/prometheus-operator/prometheus-operator/blob/2e4af1d7d8f0ae634fcf0ac967a76fb381a65542/LICENSE) |
 | `provider-helm` | provider-helm | https://github.com/crossplane-contrib/provider-helm | [`Apache-2.0`](https://github.com/crossplane-contrib/provider-helm/blob/8a25300a057da92e8deafc38072c6ac5ff7b4876/LICENSE) |
+| `pulp-operator` | pulp-operator | https://github.com/pulp/pulp-operator | [`NOASSERTION`](https://github.com/pulp/pulp-operator/blob/0c3f4c6c61a1452ca54d4ff998b353931e8532d8/LICENSE) |
 | `rancher` | Rancher | https://github.com/rancher/rancher | [`Apache-2.0`](https://github.com/rancher/rancher/blob/9994cd93198c4b1692bcda733eb08d1e81c26eed/LICENSE) |
 | `redis-operator` | redis-operator | https://github.com/ot-container-kit/redis-operator | [`Apache-2.0`](https://github.com/ot-container-kit/redis-operator/blob/e23140a8522f8e6f1aac2cdf51dfe560c0e90004/LICENSE) |
 | `renovate-operator` | renovate-operator | https://github.com/mogenius/renovate-operator | [`MIT`](https://github.com/mogenius/renovate-operator/blob/01b4299e9bd2af6f8a6dfcbed8cff65610cc64bf/LICENSE) |

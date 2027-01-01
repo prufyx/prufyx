@@ -2106,6 +2106,24 @@
       ]
     },
     {
+      "slug": "pulp-operator",
+      "catalog": "community",
+      "upstream": {
+        "name": "pulp-operator",
+        "repository": "https://github.com/pulp/pulp-operator",
+        "license": "NOASSERTION",
+        "licenseSource": "https://github.com/pulp/pulp-operator/blob/0c3f4c6c61a1452ca54d4ff998b353931e8532d8/LICENSE"
+      },
+      "factProject": "pulp_operator",
+      "component": "pkg:github/pulp/pulp-operator",
+      "groups": [
+        {
+          "name": "repo-manager.pulpproject.org",
+          "source": "https://github.com/pulp/pulp-operator/blob/0c3f4c6c61a1452ca54d4ff998b353931e8532d8/config/crd/bases/repo-manager.pulpproject.org_pulps.yaml"
+        }
+      ]
+    },
+    {
       "slug": "radius",
       "catalog": "cncf",
       "factProject": "radius",

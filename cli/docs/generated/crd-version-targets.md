@@ -119,6 +119,7 @@ The reviewed targets of the `crd.version-removal` extractor
 | `crd.version-removal.percona-server-mysql-operator` | community | `github.com/percona/percona-server-mysql-operator` | `vX.Y.Z` | 0.11 | yes | files matching `^[^.][^/]*\.ya?ml$` in `config/crd/bases` | 1 |
 | `crd.version-removal.prometheus-operator` | community | `github.com/prometheus-operator/prometheus-operator` | `vX.Y.Z` | 0.89 | no | files matching `^[^.][^/]*\.ya?ml$` in `example/prometheus-operator-crd` | 0 |
 | `crd.version-removal.provider-helm` | community | `github.com/crossplane-contrib/provider-helm` | `vX.Y.Z` | 1.1 | no | files matching `^[^.][^/]*\.ya?ml$` in `package/crds` | 0 |
+| `crd.version-removal.pulp-operator` | community | `github.com/pulp/pulp-operator` | `X.Y.Z` | 0.14 | no | files matching `^[^.][^/]*\.ya?ml$` in `config/crd/bases` | 0 |
 | `crd.version-removal.radius` | CNCF | `github.com/radius-project/radius` | `vX.Y.Z` | 0.56 | yes | files matching `^[^.][^/]*\.ya?ml$` in `deploy/Chart/crds/radius`, files matching `^[^.][^/]*\.ya?ml$` in `deploy/Chart/crds/ucpd` | 1 |
 | `crd.version-removal.rancher` | community | `github.com/rancher/rancher` | `vX.Y.Z` | 2.10 | no | files matching `^[^.][^/]*\.ya?ml$` in `pkg/crds/yaml/generated` | 0 |
 | `crd.version-removal.redis-operator` | community | `github.com/ot-container-kit/redis-operator` | `vX.Y.Z` | 0.22 | no | files matching `^[^.][^/]*\.ya?ml$` in `config/crd/bases` | 0 |
