@@ -282,7 +282,9 @@ func TestDefinesNoneDeterministicUnderConcurrency(t *testing.T) {
 		case 0:
 			files[fmt.Sprintf("cmd/data/d%02d.json", i)] = fmt.Sprintf(`{"n":%d,"r":[{"kind":"CustomResourceDefinition"}]}`, i)
 		case 1:
-			files[fmt.Sprintf("cmd/data/d%02d.json", i)] = fmt.Sprintf(`{"n":%d,"n":%d}`, i, i)
+			// A key repeated with a differing value is unreadable (one
+			// repeated with an equal value is read once: decode_duplicate_test.go).
+			files[fmt.Sprintf("cmd/data/d%02d.json", i)] = fmt.Sprintf(`{"n":%d,"n":%d}`, i, i+1)
 		default:
 			files[fmt.Sprintf("cmd/data/d%02d.json", i)] = fmt.Sprintf(`{"n":%d,"r":[{"kind":"CustomResourceDefinition","spec":{}}]}`, i)
 		}
