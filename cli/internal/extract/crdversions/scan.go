@@ -441,6 +441,8 @@ type Finding struct {
 // blocks reports whether a finding keeps the scan from being clean.
 func (f Finding) blocks() bool {
 	switch f.Class {
+	case ClassUnread: // measurement only
+		return false
 	case ClassSchemaPatch, ClassCRDPatch, ClassKustomizeConfig, ClassLegacyCopy, ClassTemplatedCopy, ClassPrePatchCopy, ClassPrePatch, ClassExcluded, ClassExcludedUnread, ClassNoDefinition, ClassAntreaModePatch:
 		return false
 	}
@@ -478,7 +480,7 @@ func (f Finding) unreadable() bool {
 		return false
 	}
 	switch f.Class {
-	case ClassUnread, ClassUnsupported, ClassGoDefined, ClassConflict:
+	case ClassUnsupported, ClassGoDefined, ClassConflict: // measurement only: unread removed
 		return true
 	}
 	return false
