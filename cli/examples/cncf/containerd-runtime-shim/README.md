@@ -17,7 +17,7 @@ cp cli/examples/cncf/containerd-runtime-shim/blocked-v2.toml "$PREVIEW_DIR/conta
   --containerd-config-precedence-resolved \
   --containerd-official-upstream \
   --containerd-official-bundled-runtimes-only \
-  --now 2027-01-01T00:00:00Z
+  --now 2027-01-01T13:00:00Z
 ```
 
 `blocked-v2.toml` uses an admitted version-2 configuration. The upstream 2.0

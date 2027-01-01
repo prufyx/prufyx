@@ -20,7 +20,7 @@ batch_root="$(mktemp -d)"
 cp examples/batch/kyverno.json examples/batch/loki.json "$batch_root/"
 chmod 600 "$batch_root/kyverno.json" "$batch_root/loki.json"
 prufyx check batch --plan examples/batch/embedded-mixed-plan.json \
-  --root "$batch_root" --now 2027-01-01T00:00:00Z --format human
+  --root "$batch_root" --now 2027-01-01T13:00:00Z --format human
 ```
 
 Run in the folder of the example files (`cli`), it prints and exits `11`:

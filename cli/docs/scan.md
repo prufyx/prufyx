@@ -61,7 +61,7 @@ YAML
 chmod 600 applyset.yaml
 prufyx scan applyset.yaml --from kubernetes=1.24.17 --to kubernetes=1.25.3 \
   --distribution official_upstream --resource-scope-complete --target-api-apply-required \
-  --now 2027-01-01T00:00:00Z
+  --now 2027-01-01T13:00:00Z
 ```
 
 ```
