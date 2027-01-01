@@ -1,3 +1,0 @@
-### Changed
-
-- `extract apply --renew-attestations` now renews a mechanical rule at the same extractor build when only `derivedAt`, `reviewedAt` and `validUntil` differ. The sources and everything else must be equal, the new `derivedAt` and `validUntil` must be later than the stored ones, `reviewedAt` must equal `derivedAt`, and the lease must not be longer than the stored one. A rule or line attestation of the same build that differs only in those dates and would not end later is kept exactly as stored and listed as kept. Any other difference refuses the whole merge, as before. At the same build, a line attestation with new releases is now refused when it would end earlier than the stored one.

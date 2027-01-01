@@ -3,7 +3,7 @@
 You get a report on every merge request that changes a version. You build one image,
 add one file and edit `.gitlab-ci.yml`.
 
-This page is for release `v0.1.0-beta.4`. The release publishes the program as files
+This page is for release `v0.1.0-beta.5`. The release publishes the program as files
 with checksums and no container image, so you build one small image once (section 2).
 
 **Before you start** you need a registry your runners can pull from, a GitLab that
@@ -16,7 +16,7 @@ script.
 
 Sections 2 to 4 are all needed; this one is not. You need git 2.41 or newer, `helm`
 for charts and `kustomize` or `kubectl` for kustomization folders. Install prufyx
-`v0.1.0-beta.4` once, as the [README](../../README.md#see-it-in-a-minute) shows, and
+`v0.1.0-beta.5` once, as the [README](../../README.md#see-it-in-a-minute) shows, and
 see that `prufyx help compare` prints both forms.
 
 Go to the top folder of your own repository, on the branch with the change, with the
@@ -54,7 +54,7 @@ FROM alpine:3.22
 RUN apk add --no-cache bash git helm kustomize curl
 ARG PRUFYX_VERSION
 RUN set -eu; \
-    case "${PRUFYX_VERSION}" in v[0-9]*) ;; *) echo "set PRUFYX_VERSION, for example v0.1.0-beta.4" >&2; exit 1 ;; esac; \
+    case "${PRUFYX_VERSION}" in v[0-9]*) ;; *) echo "set PRUFYX_VERSION, for example v0.1.0-beta.5" >&2; exit 1 ;; esac; \
     case "$(uname -m)" in x86_64) a=amd64 ;; aarch64) a=arm64 ;; *) echo "unsupported machine" >&2; exit 1 ;; esac; \
     f="prufyx_${PRUFYX_VERSION}_linux_${a}.tar.gz"; \
     u="https://github.com/prufyx/prufyx/releases/download/${PRUFYX_VERSION}"; \
@@ -74,8 +74,8 @@ The project has not built this `Dockerfile` with this release yet. Build it and 
 it to your registry. Use your own registry name.
 
 ```sh
-docker build --build-arg PRUFYX_VERSION=v0.1.0-beta.4 -t registry.example.com/tools/prufyx:v0.1.0-beta.4 .
-docker push registry.example.com/tools/prufyx:v0.1.0-beta.4
+docker build --build-arg PRUFYX_VERSION=v0.1.0-beta.5 -t registry.example.com/tools/prufyx:v0.1.0-beta.5 .
+docker push registry.example.com/tools/prufyx:v0.1.0-beta.5
 ```
 
 ## 3. Add the job file
@@ -86,11 +86,11 @@ release, which this page cannot print because it is part of it. Look the commit 
 as [the GitHub page](put-in-your-repository-github.md#3-change-two-things) shows:
 
 ```sh
-git ls-remote https://github.com/prufyx/prufyx 'refs/tags/v0.1.0-beta.4^{}' 'refs/tags/v0.1.0-beta.4'
+git ls-remote https://github.com/prufyx/prufyx 'refs/tags/v0.1.0-beta.5^{}' 'refs/tags/v0.1.0-beta.5'
 ```
 
 If the release page does not link to the same commit, or you get no line, stop. Read the file at
-`https://raw.githubusercontent.com/prufyx/prufyx/<full commit SHA of v0.1.0-beta.4>/templates/compare.yml`
+`https://raw.githubusercontent.com/prufyx/prufyx/<full commit SHA of v0.1.0-beta.5>/templates/compare.yml`
 before you commit it.
 
 ## 4. Include it and say when it runs
@@ -102,7 +102,7 @@ value you change is the Kubernetes version in `to`.
 include:
   - local: .gitlab/prufyx-compare.yml
     inputs:
-      image: registry.example.com/tools/prufyx:v0.1.0-beta.4
+      image: registry.example.com/tools/prufyx:v0.1.0-beta.5
       to: kubernetes=1.34.0
 
 prufyx-compare:

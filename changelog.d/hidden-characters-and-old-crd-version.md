@@ -1,4 +1,0 @@
-### Fixed
-
-- Some checks passed on a YAML file in which an invisible character made a setting read differently from what the screen shows. The OpenTelemetry Collector, Argo CD resource exclusions and Prometheus Alertmanager checks, and `scan` for Prometheus Alertmanager settings, now answer `UNKNOWN` when such a file holds, after its first character, a byte order mark, a NUL, one of the line breaks U+0085, U+2028 or U+2029, or a carriage return with no line feed after it, even in a comment. A byte order mark at the very start of the file is still ignored.
-- The Velero upgrade plan check passed a plan that also held a `velero.io` CustomResourceDefinition, or one whose group cannot be read, written under an `apiextensions` version other than `v1`. Such a plan is now `UNKNOWN`; a plan whose `v1` definitions already stand in the wrong order is still `BLOCKED`.
