@@ -42,6 +42,40 @@ func TestProjectCLIEndToEndAndPrivacy(t *testing.T) {
 	}
 }
 
+// A shared_store set where the compactor check does not read it (the wrapped
+// Helm values forms and the shipper sections) must never answer PASS.
+func TestProjectCLILokiSharedStoreUnreadPlaceIsUnknown(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, body string
+		want       int
+	}{
+		{"structured-config", "loki:\n  structuredConfig:\n    compactor:\n      shared_store: s3\ncompactor:\n  enabled: true\n", ExitUnknown},
+		{"structured-config-full", "loki:\n  structuredConfig:\n    compactor:\n      working_directory: /var/loki/compactor\n      shared_store: s3\n      retention_enabled: true\ncompactor:\n  enabled: true\n  replicas: 1\n  persistence:\n    enabled: true\n    size: 10Gi\n", ExitUnknown},
+		{"config-string", "loki:\n  config: |\n    auth_enabled: false\n    compactor:\n      shared_store: s3\ncompactor:\n  enabled: true\n", ExitUnknown},
+		{"config-string-unparsed", "loki:\n  config: \"compactor: [\\n  shared_store: s3\"\ncompactor:\n  enabled: true\n", ExitUnknown},
+		{"tsdb-shipper", "compactor:\n  working_directory: /x\nstorage_config:\n  tsdb_shipper:\n    shared_store: s3\n", ExitUnknown},
+		{"boltdb-shipper", "compactor:\n  working_directory: /x\nstorage_config:\n  boltdb_shipper:\n    shared_store: s3\n", ExitUnknown},
+		{"prefix-key-unread", "loki:\n  structuredConfig:\n    compactor:\n      shared_store_key_prefix: index/\ncompactor:\n  enabled: true\n", ExitUnknown},
+		// Controls: these answers must not change.
+		{"values-without-shared-store", "loki:\n  structuredConfig:\n    compactor:\n      working_directory: /var/loki/compactor\ncompactor:\n  enabled: true\n", ExitOK},
+		{"values-config-without-shared-store", "loki:\n  config: |\n    auth_enabled: false\n    compactor:\n      working_directory: /x\ncompactor:\n  enabled: true\n", ExitOK},
+		{"native-fixed", "compactor:\n  working_directory: /var/loki\n", ExitOK},
+		{"native-broken", "compactor:\n  working_directory: /var/loki\n  shared_store: s3\n", ExitBlocked},
+		{"native-broken-with-shipper", "compactor:\n  shared_store: s3\nstorage_config:\n  tsdb_shipper:\n    shared_store: s3\n", ExitBlocked},
+		{"grafana-chart-form", "loki:\n  compactor:\n    shared_store: s3\n", ExitUnknown},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := writePrivateProjectFixture(t, tc.body)
+			var stdout, stderr bytes.Buffer
+			exit := Run(t.Context(), floorNowArgs([]string{"check", "project", "--project", "loki", "--effective-config", path, "--from", "2.9.8", "--to", "3.0.0", "--effective-config-complete", "--precedence-resolved", "--now", "2026-09-12T00:00:00Z", "--format", "json"}), &stdout, &stderr, "test")
+			if exit != tc.want || stderr.Len() != 0 {
+				t.Fatalf("exit=%d want=%d stderr=%q stdout=%q", exit, tc.want, stderr.String(), stdout.String())
+			}
+		})
+	}
+}
+
 func TestProjectCLILokiPinnedSourcesAndScopedOutput(t *testing.T) {
 	t.Parallel()
 	path := writePrivateProjectFixture(t, "compactor:\n  shared_store_key_prefix: private-index/\n")
