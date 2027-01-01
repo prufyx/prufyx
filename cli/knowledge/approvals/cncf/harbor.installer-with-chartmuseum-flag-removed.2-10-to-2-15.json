@@ -1,0 +1,15 @@
+{
+  "schema": "prufyx.io/knowledge-approval/v2",
+  "record": {
+    "baseDigest": "sha256:484a716ffa97a49f5a279e5cf1152abd73ac426240976fd0fc3488e376b3f798",
+    "candidateDigest": "sha256:d9d04ef0b4ca94c666e1cd401e23e84512e0ebbf1a2fc33424f40e8501b71650",
+    "candidateId": "pr-1142",
+    "decidedAt": "2027-01-01T13:32:11Z",
+    "decision": "approve",
+    "identity": "airstand",
+    "pack": "cncf",
+    "ruleId": "harbor.installer-with-chartmuseum-flag-removed.2-10-to-2-15"
+  },
+  "keyId": "sha256:a800a216a7a5ca9564d833eff2f59c71965e0d0772745e6e841f639600ba345e",
+  "signature": "gdHbKUYxgn4JKCzKtIJv3zcEV/dFCN9FU6XlmorNIwr2aHFPqQkqA3a+lJwG0tMmq1e1f/hS4KBwcZO70YkLCg=="
+}

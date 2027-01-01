@@ -1,0 +1,15 @@
+{
+  "schema": "prufyx.io/knowledge-approval/v2",
+  "record": {
+    "baseDigest": "sha256:15be5900cadb1d97191087703816d9e635a9c776b8afda7eceb326cd41f12f03",
+    "candidateDigest": "sha256:b389707f35bad6b492ef2f105035e5c41d189a616a9e2c541d9a80cd1ca2e5a5",
+    "candidateId": "pr-1142",
+    "decidedAt": "2027-01-01T14:41:22Z",
+    "decision": "approve",
+    "identity": "airstand",
+    "pack": "community",
+    "ruleId": "fluent-bit.http2-target-required.4-0-to-5-1"
+  },
+  "keyId": "sha256:a800a216a7a5ca9564d833eff2f59c71965e0d0772745e6e841f639600ba345e",
+  "signature": "DIaM8yjb3P0VPTYyZ0K8jd/ri0nvluOt9D+vMncnzdzDEBTGTSF7c4PMFp5djNa5iJXRPA3ZKVU5k8ztcN1uBA=="
+}

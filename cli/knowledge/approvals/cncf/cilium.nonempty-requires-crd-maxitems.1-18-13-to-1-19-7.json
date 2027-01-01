@@ -1,0 +1,15 @@
+{
+  "schema": "prufyx.io/knowledge-approval/v2",
+  "record": {
+    "baseDigest": "sha256:228a564965e881740a484b67363eb2dbd800ea397994d3c1f719fba7ac7f2fbf",
+    "candidateDigest": "sha256:69277798f740622ff81f1545fb8ac335f67fd0a57cb13a83db19780274715e20",
+    "candidateId": "pr-1142",
+    "decidedAt": "2027-01-01T13:32:11Z",
+    "decision": "approve",
+    "identity": "airstand",
+    "pack": "cncf",
+    "ruleId": "cilium.nonempty-requires-crd-maxitems.1-18-13-to-1-19-7"
+  },
+  "keyId": "sha256:a800a216a7a5ca9564d833eff2f59c71965e0d0772745e6e841f639600ba345e",
+  "signature": "rgkWPCDnRHiG/KSKqHC7dwfMxOlBTVwsaDvtcHe8cJcgw2lINWK8wwYywY1BxjKw4Gj+ztlcEQ7lInd3uGwyCQ=="
+}

@@ -1,0 +1,15 @@
+{
+  "schema": "prufyx.io/knowledge-approval/v2",
+  "record": {
+    "baseDigest": "sha256:60dfbf2e4ee6d02efbf4b971eb078c45ff678346f20f477926683404489aabe7",
+    "candidateDigest": "sha256:8da116b85322587129c15a51d393a2be111ebde1c1968ab2e800e8bccab7f10e",
+    "candidateId": "pr-1142",
+    "decidedAt": "2027-01-01T13:32:11Z",
+    "decision": "approve",
+    "identity": "airstand",
+    "pack": "cncf",
+    "ruleId": "kyverno.reports-chunk-size-removed.1-13"
+  },
+  "keyId": "sha256:a800a216a7a5ca9564d833eff2f59c71965e0d0772745e6e841f639600ba345e",
+  "signature": "/Z3bB1BOrDweeni3nP7K8S52TSSM/E9rK1bNUAU4npQFJ3bheG90Fnz+ucUhzhp/ydrqYiHoifXl/NjHkB3xBQ=="
+}
