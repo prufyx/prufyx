@@ -4,6 +4,7 @@ package crdversions
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"testing"
 
@@ -58,8 +59,8 @@ func runLinks(t *testing.T, extra map[string]string, links map[string]string) Pa
 // A link is followed to its target. The fixture root is "test" with one
 // fixture CRD; every case adds links and their target files.
 func TestTreeProofLinkTargets(t *testing.T) {
-	fix := func(extra map[string]string) map[string]string {
-		m := map[string]string{"test/data/" + fixtureCRD: crd("Gamma", "v1")}
+	fix := func(root string, extra map[string]string) map[string]string {
+		m := map[string]string{root + "/data/" + fixtureCRD: crd("Gamma", "v1")}
 		for k, v := range extra {
 			m[k] = v
 		}
@@ -69,8 +70,12 @@ func TestTreeProofLinkTargets(t *testing.T) {
 		name  string
 		extra map[string]string
 		links map[string]string
-		// blocks: the fixture root "test" stays unknown because of a link.
+		// blocks: the fixture root stays unknown because of a link.
 		blocks bool
+		// root is the fixture root ("test" when empty); reason is the
+		// expected reason of an unknown verdict (symbolic-link when empty).
+		root   string
+		reason string
 	}{
 		// Cleared: the link and its resolved target lie in the same root.
 		{
@@ -105,9 +110,9 @@ func TestTreeProofLinkTargets(t *testing.T) {
 			links: map[string]string{"deploy/helm/grafana-operator/charts/crds/crds": "../../files/crds"},
 		},
 		{
-			name:  "link named like a kustomization whose target lies in no root",
-			extra: map[string]string{"deploy/kustomization.yaml": "x", "other/base.yaml": "x"},
-			links: map[string]string{"deploy/kustomization.yaml": "../other/base.yaml"},
+			name:  "link named like a kustomization whose target is another kustomization",
+			extra: map[string]string{"deploy/kustomization.yaml": "x", "other/kustomization.yaml": "resources:\n- a.yaml\n"},
+			links: map[string]string{"deploy/kustomization.yaml": "../other/kustomization.yaml"},
 		},
 		{
 			name:  "link named like a chart file whose target lies in no root",
@@ -188,17 +193,123 @@ func TestTreeProofLinkTargets(t *testing.T) {
 			links:  map[string]string{"test/data/link.yaml": "../../docs/readme.md"},
 			blocks: true,
 		},
+		// Blocked: a link named like an install file, read by its tool from a
+		// target the guard does not read by name.
+		{
+			name:   "link named like a kustomization to a file that references the tree",
+			extra:  map[string]string{"deploy/kustomization.yaml": "x", "other/base.yaml": "resources:\n- ../test/data\n"},
+			links:  map[string]string{"deploy/kustomization.yaml": "../other/base.yaml"},
+			blocks: true,
+		},
+		{
+			name:   "link named like a Makefile to a file of another name",
+			extra:  map[string]string{"deploy/Makefile": "x", "other/build.mk": "x"},
+			links:  map[string]string{"deploy/Makefile": "../other/build.mk"},
+			blocks: true,
+		},
+		{
+			name:   "link named like a kustomization to another link",
+			extra:  map[string]string{"deploy/kustomization.yaml": "x", "other/kustomization.yaml": "x"},
+			links:  map[string]string{"deploy/kustomization.yaml": "../other/kustomization.yaml", "other/kustomization.yaml": "base.yaml"},
+			blocks: true,
+		},
+		// Blocked: a target read through a link component.
+		{
+			name:   "dot-dot after a link component lands inside the root",
+			root:   "x/test",
+			extra:  map[string]string{"x/test/D": "x", "x/test/sub/deep/f.yaml": "x", "x/q": "x", "deploy/l": "x"},
+			links:  map[string]string{"x/test/D": "sub/deep", "deploy/l": "../x/test/D/../../q"},
+			blocks: true,
+		},
+		// Blocked: a link from outside to an ancestor of the root.
+		{
+			name:   "outside link to an ancestor of the root",
+			root:   "x/test",
+			extra:  map[string]string{"a/l": "x", "x/other.yaml": "x"},
+			links:  map[string]string{"a/l": "../x"},
+			blocks: true,
+		},
+		// Blocked: a path that differs only in case.
+		{
+			name:   "target that differs from the root in case",
+			extra:  map[string]string{"deploy/l": "x"},
+			links:  map[string]string{"deploy/l": "../TEST/data"},
+			blocks: true,
+		},
+		{
+			name:   "link inside the root to a target outside it that differs in case from a listed name",
+			extra:  map[string]string{"test/data/l": "x", "docs/r.md": "x"},
+			links:  map[string]string{"test/data/l": "../../DOCS/r.md"},
+			blocks: true,
+		},
+		// Blocked: further shapes.
+		{
+			name:   "target equal to the root",
+			extra:  map[string]string{"deploy/l": "x"},
+			links:  map[string]string{"deploy/l": "../test"},
+			blocks: true,
+		},
+		{
+			name:   "link inside the root to another fixture root",
+			extra:  map[string]string{"test/data/l": "x", "examples/data/crd.yaml": "x"},
+			links:  map[string]string{"test/data/l": "../../examples/data/crd.yaml"},
+			blocks: true,
+		},
+		{
+			name:   "link at the repository root into the root",
+			extra:  map[string]string{"link.yaml": "x"},
+			links:  map[string]string{"link.yaml": "test/data/crd.yaml"},
+			blocks: true,
+		},
+		{
+			name:   "outside folder link to the repository root",
+			extra:  map[string]string{"deploy/up": "x"},
+			links:  map[string]string{"deploy/up": ".."},
+			blocks: true,
+		},
+		{
+			name:   "outside chain: the inner link reaches into the root",
+			extra:  map[string]string{"deploy/a": "x", "deploy/b": "x"},
+			links:  map[string]string{"deploy/a": "b", "deploy/b": "../test/data"},
+			blocks: true,
+		},
+		{
+			name:   "more links than the bound",
+			extra:  manyLinks(maxTreeSymlinks + 1),
+			links:  manyLinkTargets(maxTreeSymlinks + 1),
+			blocks: true,
+			reason: TreeReasonBounds,
+		},
+		// Cleared: further shapes.
+		{
+			name:  "chain inside the root",
+			extra: map[string]string{"test/data/a": "x", "test/data/b": "x", "test/data/c.yaml": "x"},
+			links: map[string]string{"test/data/a": "b", "test/data/b": "c.yaml"},
+		},
+		{
+			name:  "link at the repository root to a file in no root",
+			extra: map[string]string{"link.yaml": "x", "other/c.yaml": "x"},
+			links: map[string]string{"link.yaml": "other/c.yaml"},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			proof := runLinks(t, fix(tc.extra), tc.links)
-			v := verdictOf(proof, "test")
+			root := tc.root
+			if root == "" {
+				root = "test"
+			}
+			reason := tc.reason
+			if reason == "" {
+				reason = TreeReasonSymlink
+			}
+			proof := runLinks(t, fix(root, tc.extra), tc.links)
+			v := verdictOf(proof, root)
 			if tc.blocks {
 				if attestable(proof) || (proof.To != nil && proof.To.Scan.Clean()) {
 					t.Fatalf("the tree was cleared")
 				}
-				if v == nil || v.Verdict != TreeUnknown || v.Reason != TreeReasonSymlink {
-					t.Fatalf("verdict %+v, want unknown by %s", v, TreeReasonSymlink)
+				if v == nil || v.Verdict != TreeUnknown || v.Reason != reason {
+					t.Fatalf("verdict %+v, want unknown by %s", v, reason)
 				}
 				return
 			}
@@ -207,4 +318,22 @@ func TestTreeProofLinkTargets(t *testing.T) {
 			}
 		})
 	}
+}
+
+// manyLinks and manyLinkTargets make n links outside the fixture root, one
+// more than the bound of the scan.
+func manyLinks(n int) map[string]string {
+	m := map[string]string{}
+	for i := 0; i < n; i++ {
+		m[fmt.Sprintf("many/l%d.yaml", i)] = "x"
+	}
+	return m
+}
+
+func manyLinkTargets(n int) map[string]string {
+	m := map[string]string{}
+	for i := 0; i < n; i++ {
+		m[fmt.Sprintf("many/l%d.yaml", i)] = "../other/t.yaml"
+	}
+	return m
 }
