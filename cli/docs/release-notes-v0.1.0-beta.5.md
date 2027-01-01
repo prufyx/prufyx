@@ -84,7 +84,7 @@ Limits of `compare`:
 - **`compare` does not report a renamed object as one removed and one added.** It pairs the documents of a file by their position. When it finds no version change, it prints `no upgrade step in this change; nothing was compared`, names the file as not checked and ends with zero. That zero is not a PASS.
 - **`compare` does not read a bare whole number as a version.** A change of `PG_MAJOR` from fifteen to sixteen gives the same two lines and ends with zero.
 
-What our last test before this release also found. In it, no answer was a wrong PASS and none was a wrong BLOCKED:
+What our last test before this release found. It made more than eighteen hundred comparisons on custom resources and one hundred and thirty-nine on Kubernetes, and ran two hundred and twenty-nine rules on more than ten thousand altered inputs. No answer was a wrong PASS and none was a wrong BLOCKED. What it did find:
 
 - **A note on the order of versions can be missing.** For etcd, Harbor, Contour, Cilium and MariaDB, some limits in Prufyx are looser than the upstream text on which version may follow which. Read the upstream upgrade page before you skip a version. In the twelve upgrades we tried for this, of Ceph, etcd and MariaDB, none got a PASS.
 - **Some answers on custom resources say less than they could.** For Cilium, OpenFunction and a Percona operator, five answers were UNKNOWN where our test expected another one. For Strimzi, two answers were BLOCKED, which is right, but one removed kind was not named.
