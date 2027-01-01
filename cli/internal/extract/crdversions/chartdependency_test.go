@@ -3,6 +3,7 @@
 package crdversions
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -105,6 +106,111 @@ func TestUnreadChartDependencyBlocksAttestation(t *testing.T) {
 				t.Fatalf("attestable with an unread dependency: %+v", proof.To.Scan.Findings)
 			}
 		})
+	}
+}
+
+// linkedChartPair is chartPair where the listed paths are symbolic links (the
+// file content is then the link's target path).
+func linkedChartPair(t *testing.T, tg Target, extra map[string]string, links ...string) PairProof {
+	t.Helper()
+	files := map[string]string{"deploy/crds/a.yaml": crd("Alpha", "v1")}
+	for p, c := range extra {
+		files[p] = c
+	}
+	s := newSynth(release{"v1.0.0", files}, release{"v1.1.0", files})
+	src := linkedSynth{s, map[string]bool{}}
+	for _, l := range links {
+		src.links[l] = true
+	}
+	repo, err := extract.ParseRepo(tg.Repo)
+	must(t, err)
+	x := New(tg).WithIndex(syntheticOwnership(tg, synthGroup))
+	out, err := extract.Run(context.Background(), x, ReleaseTags(New(tg), src), src, extract.Options{Repo: repo, DerivedAt: derivedAt})
+	must(t, err)
+	p, proof := pairOf(t, out, "1.0.0", "1.1.0")
+	if p.Status != extract.PairDerived {
+		t.Fatalf("pair %s %q", p.Status, p.Reason)
+	}
+	return proof
+}
+
+// linkedSynth lists the named paths as symbolic links.
+type linkedSynth struct {
+	synthRepo
+	links map[string]bool
+}
+
+func (l linkedSynth) List(r extract.RepoRef, c, d string) ([]extract.TreeEntry, error) {
+	es, err := l.synthRepo.List(r, c, d)
+	for i := range es {
+		if l.links[es[i].Path] {
+			es[i].Mode = "120000"
+		}
+	}
+	return es, err
+}
+
+// laterFinding is the finding of the later release's scan at p.
+func laterFinding(proof PairProof, p string) (Finding, bool) {
+	for _, f := range proof.To.Scan.Findings {
+		if f.Path == p {
+			return f, true
+		}
+	}
+	return Finding{}, false
+}
+
+// Helm follows a chart file that is a symbolic link; the scan does not, so its
+// dependencies are unread and the pair must not be attestable.
+func TestSymlinkedChartFileBlocksAttestation(t *testing.T) {
+	for name, c := range map[string]struct {
+		link    string
+		exclude []Exclusion
+		files   map[string]string
+	}{
+		"chart file":        {link: "charts/app/Chart.yaml"},
+		"requirements file": {link: "charts/app/requirements.yaml", files: map[string]string{"charts/app/Chart.yaml": chartV1}},
+		"root chart file":   {link: "Chart.yaml"},
+		"default-excluded":  {link: "examples/app/Chart.yaml"},
+		"defines none":      {link: "fixtures-x/app/Chart.yaml", exclude: []Exclusion{{Path: "fixtures-x/", DefinesNone: true}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			files := map[string]string{c.link: "../shared/chart.yaml"}
+			for p, content := range c.files {
+				files[p] = content
+			}
+			proof := linkedChartPair(t, synthTarget(c.exclude...), files, c.link)
+			f, ok := laterFinding(proof, c.link)
+			if !ok || f.Class != ClassUnread {
+				t.Fatalf("finding %+v %v, want class unread", f, ok)
+			}
+			if proof.Completeness.Attestable {
+				t.Fatalf("attestable with an unread chart file: %+v", proof.To.Scan.Findings)
+			}
+		})
+	}
+}
+
+// Under a reviewed exclusion a symlinked chart file is recorded as unread
+// content; as with any unread file there, it does not block attestation.
+func TestSymlinkedChartFileUnderExclusionIsRecorded(t *testing.T) {
+	const link = "fixtures-x/app/Chart.yaml"
+	proof := linkedChartPair(t, synthTarget(Exclusion{Path: "fixtures-x/"}), map[string]string{link: "../shared/chart.yaml"}, link)
+	f, ok := laterFinding(proof, link)
+	if !ok || f.Class != ClassExcludedUnread || f.Location != "fixtures-x/" {
+		t.Fatalf("finding %+v %v, want class excluded-unread", f, ok)
+	}
+	if !proof.Completeness.Attestable {
+		t.Fatalf("not attestable: %s", strings.Join(proof.Completeness.Reasons, "; "))
+	}
+}
+
+// Control: a symbolic link that is no chart file is still not a finding.
+func TestSymlinkedOtherFileStaysAttestable(t *testing.T) {
+	const link = "charts/app/values.yaml"
+	proof := linkedChartPair(t, synthTarget(), map[string]string{"charts/app/Chart.yaml": chartV2, link: "../shared/values.yaml"}, link)
+	if f, ok := laterFinding(proof, link); ok || !proof.Completeness.Attestable {
+		t.Fatalf("finding %+v, attestable %v: %s", f, proof.Completeness.Attestable, strings.Join(proof.Completeness.Reasons, "; "))
 	}
 }
 
