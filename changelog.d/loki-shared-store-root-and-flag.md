@@ -1,0 +1,3 @@
+### Fixed
+
+- The Loki compactor check answers `UNKNOWN` for two more forms that used to answer `PASS`: a Helm values file with a root `loki` key in which the top-level `compactor` section does not set `shared_store` (the chart defaults are not in the file), and the hyphenated command-line flag spelling `shared-store` (for example `-compactor.shared-store=s3` or `-boltdb.shipper.compactor.shared-store=s3` in `extraArgs`) anywhere outside a read `compactor` section, in a key or a value, in any letter case. A plain Loki configuration without `shared_store` still answers `PASS`, and a top-level `compactor` section that sets `shared_store` still answers `BLOCKED`.
