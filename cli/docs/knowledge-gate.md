@@ -40,10 +40,9 @@ reviewed rule replaced by a re-derived mechanical one: see [Superseding a
 reviewed rule](#superseding-a-reviewed-rule).
 The gate does not admit a change that sets a withdrawn rule back to `active`
 when its evidence is mechanical, before or after that change: re-derivation does
-not admit it and neither does an approval. This holds for one change. An owner
-who has to recover a wrongly withdrawn rule does it in two approved changes
-(first to reviewed evidence, still withdrawn; then to `active`), or publishes the
-rule under a new id.
+not admit it and neither does an approval. The check compares one change with its
+base; it does not follow a rule through several changes. A wrongly withdrawn
+rule is published again under a new id.
 
 The comparison is on canonical JSON (keys sorted), so re-formatting a pack
 file is not a change. The list of changed files compares content and the
