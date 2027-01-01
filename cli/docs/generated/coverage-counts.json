@@ -2,23 +2,22 @@
   "schema": "prufyx.io/coverage-readme-counts/v2",
   "report": {
     "schema": "prufyx.io/coverage-report/v1",
-    "now": "2026-12-31T20:35:28Z",
+    "now": "2027-01-01T12:00:00Z",
     "window": 6,
     "pack": {
       "revision": "cncf-2026-09-13.8",
       "schema": "prufyx.io/cncf-source-rule-pack/v1alpha11",
-      "digest": "sha256:077d7856a260f0c3a4a29525f793f78e0ddd2519ae9604fd851a5c6dda238483"
+      "digest": "sha256:54e66cb4aab049d6e8885cafbf96c7ff84ed0215305f0c88d5dde369d8067d00"
     },
     "lines": {
-      "capturedOn": "2026-12-23",
-      "digest": "sha256:91467895de13201cf762334768045d31a66f14da43e11c215ad63b03103c71c8"
+      "capturedOn": "2027-01-01",
+      "digest": "sha256:ab6cc1da920a0e62a6eeefc6579ac605a6e90e64746ac5a7a4eb7481eacf9fb3"
     },
     "additions": {
       "digest": "sha256:67d50ddab79abd641d43f21479f6f23055dafcbfae1bda38da6aa21a355e3899",
       "entries": 9,
-      "clockOn": "2026-12-23"
+      "clockOn": "2027-01-01"
     },
-    "clockAttestedAt": "2026-12-31T20:35:28Z",
     "packProjectsCovered": 76,
     "crdVersionProjects": 128,
     "crdPublishedProjects": 48,
@@ -13030,30 +13029,14 @@
         "project": "tekton",
         "priority": false,
         "window": [
-          "1.13",
-          "1.14",
           "1.15",
           "1.16",
           "1.17",
-          "1.18"
+          "1.18",
+          "1.19",
+          "1.20"
         ],
         "pairs": [
-          {
-            "from": "1.13",
-            "to": "1.14",
-            "status": "A",
-            "families": [
-              "crd.custom_resource_versions"
-            ]
-          },
-          {
-            "from": "1.14",
-            "to": "1.15",
-            "status": "A",
-            "families": [
-              "crd.custom_resource_versions"
-            ]
-          },
           {
             "from": "1.15",
             "to": "1.16",
@@ -13073,6 +13056,22 @@
           {
             "from": "1.17",
             "to": "1.18",
+            "status": "A",
+            "families": [
+              "crd.custom_resource_versions"
+            ]
+          },
+          {
+            "from": "1.18",
+            "to": "1.19",
+            "status": "A",
+            "families": [
+              "crd.custom_resource_versions"
+            ]
+          },
+          {
+            "from": "1.19",
+            "to": "1.20",
             "status": "A",
             "families": [
               "crd.custom_resource_versions"
@@ -17397,5 +17396,5 @@
       "g": 45
     }
   },
-  "readmeBlockSha256": "3fe0328db2dcf91200e167dab9259cafe18f5c37e298a75a26246a2b985df03f"
+  "readmeBlockSha256": "65ed224d2f21c764242368bd059d182a38d0128df21601c936c9f795cc1007f3"
 }
