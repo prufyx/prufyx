@@ -27,7 +27,7 @@ Run in the folder of the example files (`cli`), it prints and exits `11`:
 
 ```
 batch check: UNKNOWN_CLAIM
-evaluated at: 2027-01-01T00:00:00Z
+evaluated at: 2027-01-01T13:00:00Z
 knowledge: embedded_only
 item-001: UNKNOWN (UNKNOWN_CLAIM; RULE_EVIDENCE_WITHDRAWN; knowledge embedded)
 item-002: PASS (PASS; SCOPED_CLAIMS_PASS; knowledge embedded)
