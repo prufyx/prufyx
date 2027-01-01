@@ -84,6 +84,13 @@ Limits of `compare`:
 - **`compare` does not report a renamed object as one removed and one added.** It pairs the documents of a file by their position. When it finds no version change, it prints `no upgrade step in this change; nothing was compared`, names the file as not checked and ends with zero. That zero is not a PASS.
 - **`compare` does not read a bare whole number as a version.** A change of `PG_MAJOR` from fifteen to sixteen gives the same two lines and ends with zero.
 
+What our last test before this release also found. In it, no answer was a wrong PASS and none was a wrong BLOCKED:
+
+- **A note on the order of versions can be missing.** For etcd, Harbor, Contour, Cilium and MariaDB, some limits in Prufyx are looser than the upstream text on which version may follow which. Read the upstream upgrade page before you skip a version. In the twelve upgrades we tried for this, of Ceph, etcd and MariaDB, none got a PASS.
+- **Some answers on custom resources say less than they could.** For Cilium, OpenFunction and a Percona operator, five answers were UNKNOWN where our test expected another one. For Strimzi, two answers were BLOCKED, which is right, but one removed kind was not named.
+- **Twelve comparisons could not be made.** Our test did not read some definitions of ten projects: actions-runner-controller, devfile, educates, enroute, falco, istio, kbind, kuberhealthy, ovn-kubernetes and yaks. Those answers were not compared in this test.
+- **Two messages about knowledge packages are not exact.** An altered package was refused with exit code two in place of three, and nothing of it was installed. The status of the local knowledge can say integrity failure where it should say that the knowledge is too new for this prufyx.
+
 ## What you can do now
 
 - **Find Kubernetes options that stop a component from starting.** `scan` can now say BLOCKED when your manifests start `kube-apiserver`, `kube-controller-manager`, `kube-scheduler`, `kubelet` or `kube-proxy` with an option or a feature gate that the new version refuses. We ran the components at both versions; for an option, the finding quotes the refusal word for word, such as `Error: unknown flag: --scheduler-name`. The records cover the steps from Kubernetes v1.20 to v1.37. Before, `scan` said UNKNOWN.
