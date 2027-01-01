@@ -134,8 +134,8 @@ func TestTreeProofLinkTargets(t *testing.T) {
 		},
 		{
 			name:   "outside folder link into the root",
-			extra:  map[string]string{"deploy/crds": "x"},
-			links:  map[string]string{"deploy/crds": "../test/data"},
+			extra:  map[string]string{"deploy/shared": "x"},
+			links:  map[string]string{"deploy/shared": "../test/data"},
 			blocks: true,
 		},
 		// Blocked: unresolvable, absolute or leaving the repository (every root).
