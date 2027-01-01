@@ -1500,7 +1500,9 @@ batch and 14 bot batches/210 projects per seven-day window, counted by
 `notAfter`. The separate gate options remain `--max-loosening 200`,
 `--max-withdraw-percent 5`, `--max-withdraw-project 20`,
 `--max-daily-loosening 50`, and `--rest-budget 900`. The daily limit counts
-classified loosening changes, not projects or signatures; unknown history
+classified loosening changes, not signatures; each row added, removed or
+changed in the data files the automation writes is one of them, so a new
+project in the custom resource table counts. Unknown history
 refuses bot admission. The automation login used by the daily counter is
 distinct from the pinned onboarding signer identity.
 
