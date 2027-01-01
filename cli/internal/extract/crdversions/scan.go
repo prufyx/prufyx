@@ -578,9 +578,11 @@ type blobInfo struct {
 	// kust is the bytes read as a kustomization (nil when they are not a
 	// single mapping of kind Kustomization or none).
 	kust *kustomization
-	// chartDeps are the dependencies of the bytes read as a Helm
-	// Chart.yaml that come from another repository.
-	chartDeps []string
+	// chartDeps and chartFiles are the dependencies of the bytes read as a
+	// Helm chart file that come from another repository, and those named by
+	// a file:// path (see chartDependencies). Set for chart files only.
+	chartDeps  []string
+	chartFiles []chartFileDep
 	// sealedKustRefs and sealedChartRefs hold the complete, sorted external
 	// references when the decoded single-document bytes prove the file hides
 	// nothing besides those external references (nil when not comparable).
@@ -1105,7 +1107,8 @@ func (x *Extractor) declaredFiles(inv *Inventory) map[string]bool {
 // summarises it. The summary depends only on the bytes and the kind of
 // file, so the cache is keyed by both and any read of the blob may fill it.
 func (x *Extractor) blob(r extract.PinnedReader, repo extract.RepoRef, commit string, f scanFile) (*blobInfo, error) {
-	key := fmt.Sprintf("%d:%s", f.kind, f.oid)
+	chart := isChartName(path.Base(f.path))
+	key := fmt.Sprintf("%d:%t:%s", f.kind, chart, f.oid)
 	x.mu.Lock()
 	info, ok := x.blobs[key]
 	x.mu.Unlock()
@@ -1118,7 +1121,7 @@ func (x *Extractor) blob(r extract.PinnedReader, repo extract.RepoRef, commit st
 	if err != nil {
 		return nil, fmt.Errorf("scan reading %s at %s: %w", f.path, commit, err)
 	}
-	info = summarize(f.kind, data)
+	info = summarizeFile(f.kind, chart, data)
 	if f.oid != "" {
 		x.mu.Lock()
 		if prev, ok := x.blobs[key]; ok {
@@ -1133,7 +1136,12 @@ func (x *Extractor) blob(r extract.PinnedReader, repo extract.RepoRef, commit st
 
 // summarize decides what a file's bytes hold. It is a function of the
 // bytes and the file kind only.
-func summarize(kind int, data []byte) *blobInfo {
+func summarize(kind int, data []byte) *blobInfo { return summarizeFile(kind, false, data) }
+
+// summarizeFile is summarize of a file that is (chart) or is not a Helm chart
+// file. A chart file is decoded whatever its bytes look like: one that cannot
+// be read may name any dependency.
+func summarizeFile(kind int, chart bool, data []byte) *blobInfo {
 	sum := sha256.Sum256(data)
 	info := &blobInfo{sha256: "sha256:" + hex.EncodeToString(sum[:])}
 	info.words = len(wordRE.FindAllIndex(data, -1))
@@ -1149,7 +1157,7 @@ func summarize(kind int, data []byte) *blobInfo {
 	case kindNoDef:
 		info.noDef = definesNothing(data)
 	}
-	if info.words == 0 && !sourceKeysRE.Match(data) {
+	if !chart && info.words == 0 && !sourceKeysRE.Match(data) {
 		return info
 	}
 	info.decoded = true
@@ -1178,10 +1186,15 @@ func summarize(kind int, data []byte) *blobInfo {
 	for _, v := range values {
 		countKinds(v, info)
 	}
+	if chart {
+		info.chartDeps, info.chartFiles, info.unread = chartDependencies(values)
+		if info.unread != "" {
+			return info
+		}
+	}
 	if len(values) == 1 {
 		if obj, ok := values[0].(map[string]any); ok {
 			info.kust = readKustomization(obj)
-			info.chartDeps = externalChartDeps(obj)
 			if len(crds) == 0 && info.kinds == 0 && !info.embedded && !info.quoted && !bytes.Contains(data, []byte(templateMarker)) && !wordFoldRE.Match(data) && definitionInside(values[0]) == "" && !hasDefinitionKindFold(values[0]) {
 				info.sealedKustRefs = comparableKustomizationRefs(obj, info.kust)
 				info.sealedChartRefs = comparableChartRefs(obj)
@@ -2108,31 +2121,82 @@ func remoteSource(s string) bool {
 	return false
 }
 
-// externalChartDeps lists the dependencies of a Chart.yaml mapping that
-// come from another repository (a repository other than a local file://
-// path or none).
-func externalChartDeps(obj map[string]any) []string {
-	deps, ok := obj["dependencies"].([]any)
+// isChartName reports a file that names the dependencies of a Helm chart:
+// Chart.yaml, or requirements.yaml (a chart of apiVersion v1).
+func isChartName(base string) bool {
+	return base == "Chart.yaml" || base == "requirements.yaml"
+}
+
+// chartFileDep is a dependency whose repository is a file:// path: path is
+// what follows the scheme, text is how a finding names the dependency.
+type chartFileDep struct {
+	path, text string
+}
+
+// chartDependencies reads the dependencies of the documents of a chart file.
+// external are those from anywhere but the chart's own charts directory (no
+// repository) or a file:// path: an address, a repository name ("@name",
+// "alias:name") or anything else. files are the file:// ones, which depend on
+// where the chart file lies (see unreadChartDeps). problem says why the
+// documents cannot be read as a chart file. Keys are matched without letter
+// case, as Helm matches them.
+func chartDependencies(values []any) (external []string, files []chartFileDep, problem string) {
+	if len(values) == 0 {
+		return nil, nil, ""
+	}
+	if len(values) > 1 {
+		return nil, nil, "a chart file of more than one document"
+	}
+	obj, ok := values[0].(map[string]any)
 	if !ok {
-		return nil
+		return nil, nil, "a chart file that is not a mapping"
 	}
-	if _, chart := obj["apiVersion"]; !chart {
-		return nil
-	}
-	var out []string
-	for _, d := range deps {
-		m, ok := d.(map[string]any)
+	for _, key := range sortedKeys(obj) {
+		if !strings.EqualFold(key, "dependencies") || obj[key] == nil {
+			continue
+		}
+		deps, ok := obj[key].([]any)
 		if !ok {
-			out = append(out, "a dependency that is not a mapping")
-			continue
+			return nil, nil, "chart dependencies that are not a list"
 		}
-		repo, _ := m["repository"].(string)
-		if !remoteSource(repo) {
-			continue
+		for _, d := range deps {
+			m, ok := d.(map[string]any)
+			if !ok {
+				external = append(external, "a dependency that is not a mapping")
+				continue
+			}
+			name, _ := m["name"].(string)
+			version, _ := m["version"].(string)
+			for _, k := range sortedKeys(m) {
+				if !strings.EqualFold(k, "repository") || m[k] == nil {
+					continue
+				}
+				repo, isString := m[k].(string)
+				if isString && repo == "" {
+					continue
+				}
+				text := fmt.Sprintf("%s %s from %v", name, version, m[k])
+				if p, file := strings.CutPrefix(repo, "file://"); file {
+					files = append(files, chartFileDep{path: p, text: text})
+				} else {
+					external = append(external, text)
+				}
+			}
 		}
-		name, _ := m["name"].(string)
-		version, _ := m["version"].(string)
-		out = append(out, fmt.Sprintf("%s %s from %s", name, version, repo))
+	}
+	return external, files, ""
+}
+
+// unreadChartDeps lists, sorted, the dependencies of the chart file at p
+// whose definitions the scan does not read: the external ones, and the
+// file:// ones that do not lead to a path inside the scanned tree.
+func unreadChartDeps(p string, info *blobInfo) []string {
+	out := append([]string(nil), info.chartDeps...)
+	for _, d := range info.chartFiles {
+		to := path.Join(path.Dir(p), d.path)
+		if d.path == "" || strings.HasPrefix(d.path, "/") || to == ".." || strings.HasPrefix(to, "../") {
+			out = append(out, d.text)
+		}
 	}
 	sort.Strings(out)
 	return out
@@ -2479,7 +2543,8 @@ func (x *Extractor) classify(r extract.PinnedReader, repo extract.RepoRef, commi
 	if !f.at.definesNone {
 		return x.classifyFile(r, repo, commit, f, info, inv, dirs)
 	}
-	if f.kind == kindNoDef && info.noDef == "" {
+	chartBlocks := isChartName(path.Base(f.path)) && (info.unread != "" || len(unreadChartDeps(f.path, info)) > 0)
+	if f.kind == kindNoDef && info.noDef == "" && !chartBlocks {
 		return Finding{Path: f.path, SHA256: info.sha256, Class: ClassNoDefinition, Reason: ReasonNoDefinition, Location: f.at.entry, Detail: "a YAML or JSON file that defines no CustomResourceDefinition: strictly decoded, no definition, no mapping that names the kind with a spec, no manifest in a string, not a kustomization or a chart"}, true, nil
 	}
 	fd, found, err := x.classifyFile(r, repo, commit, f, info, inv, dirs)
@@ -2504,7 +2569,7 @@ func (x *Extractor) classifyFile(r extract.PinnedReader, repo extract.RepoRef, c
 	}
 	base := path.Base(f.path)
 	isKust := isKustomizationName(base)
-	isChart := base == "Chart.yaml"
+	isChart := isChartName(base)
 	switch f.kind {
 	case kindSource:
 		if info.words == 0 {
@@ -2547,7 +2612,7 @@ func (x *Extractor) classifyFile(r extract.PinnedReader, repo extract.RepoRef, c
 	var external []string
 	switch {
 	case isChart:
-		external = info.chartDeps
+		external = unreadChartDeps(f.path, info)
 	case isKust && info.kust != nil:
 		external = info.kust.remote
 	}
@@ -2598,9 +2663,10 @@ func (x *Extractor) classifyFile(r extract.PinnedReader, repo extract.RepoRef, c
 	case info.unread != "":
 		return fd, false, nil
 	case len(external) > 0:
-		if isChart {
+		switch {
+		case base == "Chart.yaml":
 			fd.externalRefs = info.sealedChartRefs
-		} else {
+		case !isChart:
 			fd.externalRefs = info.sealedKustRefs
 		}
 		if len(external) > maxExternalSources {
