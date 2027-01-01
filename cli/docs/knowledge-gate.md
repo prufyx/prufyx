@@ -41,8 +41,7 @@ reviewed rule](#superseding-a-reviewed-rule).
 The gate does not admit a change that sets a withdrawn rule back to `active`
 when its evidence is mechanical, before or after that change: re-derivation does
 not admit it and neither does an approval. The check compares one change with its
-base; it does not follow a rule through several changes. A wrongly withdrawn
-rule is published again under a new id.
+base; it does not follow a rule through several changes.
 
 The comparison is on canonical JSON (keys sorted), so re-formatting a pack
 file is not a change. The list of changed files compares content and the
