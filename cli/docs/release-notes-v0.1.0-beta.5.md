@@ -17,8 +17,8 @@ A PASS means only that the named rules and inputs passed. It never means that a 
 | An OpenTelemetry Collector file with the removed exporter written as `exporters::logging` | PASS, zero | UNKNOWN, eleven, for a file with `::` in any key |
 | An OpenTelemetry Collector file with a byte order mark inside the file, in front of the removed key | PASS, zero | UNKNOWN, eleven |
 | A Velero upgrade plan in which a custom resource definition of the older version `v1beta1` comes after the server | PASS, zero | UNKNOWN, eleven |
-| Helm values of the chart `loki-distributed` given to `check project --project loki`, with `shared_store` of the compactor under `loki.structuredConfig` or `loki.config`, beside a top-level `compactor` block | PASS, zero. Loki 3.0 no longer knows that setting | UNKNOWN, eleven |
-| A Loki file with `shared_store` under `tsdb_shipper` or `boltdb_shipper`, beside a top-level `compactor` section without it, given to `check project --project loki` | PASS, zero. Loki 3.0 no longer knows that setting | UNKNOWN, eleven |
+| Helm values of the chart `loki-distributed` given to `check project --project loki`, with `shared_store` of the compactor under `loki.structuredConfig` or `loki.config`, beside a top-level `compactor` block | PASS, zero. Loki v3.0 no longer knows that setting | UNKNOWN, eleven |
+| A Loki file with `shared_store` under `tsdb_shipper` or `boltdb_shipper`, beside a top-level `compactor` section without it, given to `check project --project loki` | PASS, zero. Loki v3.0 no longer knows that setting | UNKNOWN, eleven |
 | cert-manager values of a parent chart, with the removed key under `cert-manager` | PASS, zero | UNKNOWN, eleven |
 | An object with a removed API version that the input's own kustomization deletes with a `$patch: delete` file | BLOCKED, ten, although the object is not applied | UNKNOWN, eleven, when the kustomization names both files |
 | `grafana.ini` with spaces inside a section header, `[ alerting ]` | BLOCKED, ten, although Grafana does not read it as that section | UNKNOWN, eleven |
@@ -109,7 +109,7 @@ Limits of `compare`:
 
 - Thirty rules that would have ended in January are renewed until 2027-03-23. Their conditions did not change. Three Kubernetes rules on removed API versions are renewed until 2027-02-20. The first of the built-in rules ends on 2027-02-03. After its date a rule answers UNKNOWN, unless newer knowledge has been published and you install it with `prufyx db update`.
 - **What the answers on custom resources rest on.** Prufyx reads the definition files of a project. It does not see a definition that a program creates from its own code. We searched the code of the forty-nine projects for which we hold such knowledge, at the newest version of each release line, but not the third-party code they bundle. In sixteen of them the program itself installs or changes definitions. For these, that code is read by hand against the files, by two readers apart from each other, at the first and the last patch of each release line. The patches between were not read, and in some projects not every field was compared. We found no published answer that changes. Two are not finished. Antrea: only one of the two readings is complete. Kyverno: its rules are withdrawn at present, so Prufyx answers UNKNOWN for it. An answer speaks only of the project's own definitions, not of those of other projects that it can install. Radius, for example, can install Contour and cert-manager.
-- Two rules cited wrong lines and are corrected: Prometheus `remote_write` over HTTP/2, and the metrics address of the OpenTelemetry Collector.
+- Two rules cited wrong lines and are corrected: Prometheus `remote_write` over the second version of HTTP, and the metrics address of the OpenTelemetry Collector.
 - The README no longer says that a person read each rule. The cited source was checked in our own process, mostly by automated programs.
 
 ## If you still use v0.1.0-beta.1 or v0.1.0-beta.2
@@ -121,5 +121,154 @@ Please upgrade. They refuse a whole knowledge package when it holds a project th
 The [install command for Linux](https://github.com/prufyx/prufyx/blob/v0.1.0-beta.5/README.md#see-it-in-a-minute) checks the download before it installs.
 
 <!-- release-notes:begin -->
+
+Changes from `v0.1.0-beta.4` (44259fe17a94) to `v0.1.0-beta.5` (de2d4af8903a), computed by `prufyx-maintainer release-notes` from the data files of the two trees. No figure or list below is typed by hand.
+
+### Summary
+
+| Measure | v0.1.0-beta.4 | v0.1.0-beta.5 | Change |
+| --- | --- | --- | --- |
+| Projects catalogued with retained public sources | 58 | 58 | 0 |
+|   of them source-only, no check | 12 | 12 | 0 |
+| Projects with at least one executable check | 67 | 67 | 0 |
+| CNCF source rules, active | 257 | 265 | +8 |
+| CNCF projects with a rule | 53 | 53 | 0 |
+| Rules for non-CNCF projects | 51 | 51 | 0 |
+| Non-CNCF projects with a rule | 10 | 10 | 0 |
+| Line attestations | 390 | 392 | +2 |
+| Kubernetes minors with a line attestation | 18 | 18 | 0 |
+| Projects with a release-line snapshot (README coverage block) | 258 | 258 | 0 |
+| Upgrades between consecutive release lines | 1216 | 1216 | 0 |
+| A/B decided (whole release-line pair; Kubernetes served-API only pairs excluded) | 114 | 114 | 0 |
+| Kubernetes served-API (decided) | 5 | 5 | 0 |
+| Rule for one exact version pair only (S) | 32 | 32 | 0 |
+| Listed, not judged (L) | 16 | 16 | 0 |
+| Gap (G) | 1049 | 1049 | 0 |
+
+The release-line figures come from the coverage counts files (`cli/docs/generated/coverage-counts.json`) of the two releases, generated by `prufyx-maintainer coverage readme`.
+
+### Coverage since the previous release
+
+previous = tag `v0.1.0-beta.4`, commit 44259fe17a94, counts sha256 `ce64c5f67e02a0a68b5ea5ccb9beffb6af5f135434bca0f7d4a4420860aab6fa`; current counts sha256 `063b2fe79777483902c676485b7509024fd7bb6ff8140535593d7715d53f06ef`.
+
+The counts carry the number of valid rules per project, not rule ids, so rules added are the per-project change of that number.
+
+Projects added (0): none
+
+Projects removed (0): none
+
+In projects present in both releases: upgrade pairs added 2, removed 2, decided pairs gained 2, lost 2. Valid rules in all projects: 257 -> 265 (+8).
+
+| Project | Pairs added | Pairs removed | Decided gained | Decided lost | Valid rules |
+| --- | --- | --- | --- | --- | --- |
+| `tekton` | 2 | 2 | 2 | 2 | 1 -> 1 (0) |
+| `thanos` | 0 | 0 | 0 | 0 | 7 -> 15 (+8) |
+
+- `tekton` gained a decision: 1.18 -> 1.19 (- -> A)
+- `tekton` gained a decision: 1.19 -> 1.20 (- -> A)
+- `tekton` lost a decision: 1.13 -> 1.14 (A -> -)
+- `tekton` lost a decision: 1.14 -> 1.15 (A -> -)
+
+### Projects added to the support inventory (0)
+
+No project was added.
+
+### Catalogued projects that gained their first executable check (0)
+
+None.
+
+### Onboarding batches (2 approved, 22 project entries)
+
+- batch `ob-20261228-4`, decision `approve`:
+  - `cartographer` (community, new): proof pair v0.8.0 to v2.0.0
+  - `devfile` (cncf, new): proof pair v2.2.0 to v2.3.0
+  - `kairos` (cncf, new): proof pair v4.8.0 to v4.9.0
+  - `katib` (community, new): proof pair v0.18.0 to v0.19.0
+  - `kubeorbit` (community, new): proof pair v0.1.1 to v0.2.0
+  - `opensearch-k8s-operator` (community, new): proof pair v2.8.0 to v3.0.0
+  - `ovn-kubernetes` (cncf, new): proof pair v1.3.0 to v1.4.0
+  - `snapscheduler` (community, new): proof pair v3.4.0 to v3.5.0
+  - `substrate` (community, new): proof pair v1.0.0 to v1.1.0
+  - `valkey-operator` (community, new): proof pair v0.6.0 to v0.7.0
+- batch `ob-20261231-5`, decision `approve`:
+  - `airunway` (community, new): proof pair v0.7.0 to v0.8.0
+  - `cloudtty` (community, new): proof pair v0.8.0 to v0.9.0
+  - `db-operator` (community, new): proof pair v1.10.0 to v2.2.2
+  - `enroute` (community, new): proof pair v0.12.0 to v1.0.0
+  - `etcd-druid` (community, new): proof pair v0.39.0 to v0.40.0
+  - `notaryproject-ratify` (community, new): proof pair v1.3.0 to v1.4.0
+  - `openstack-resource-controller` (community, new): proof pair v2.5.0 to v2.6.0
+  - `sap-btp-service-operator` (community, new): proof pair v0.11.0 to v0.12.0
+  - `tempo-operator` (community, new): proof pair v0.24.0 to v0.25.0
+  - `traefik-helm-chart` (community, new): proof pair v43.3.0 to v43.4.0
+  - `vals-operator` (community, new): proof pair v0.15.0 to v0.16.0
+  - `yaks` (community, new): proof pair v0.19.0 to v0.20.0
+
+Only approved batches are counted. A project entry names the project and the proof pair of versions the batch rests on; it does not by itself add a project to the catalogue (see the support inventory list above).
+
+### Projects with custom-resource version checks (140)
+
+- added: `airunway` (community): 1 CRD group
+- added: `cartographer` (community): 1 CRD group
+- added: `cloudtty` (community): 1 CRD group
+- added: `db-operator` (community): 1 CRD group
+- added: `devfile` (cncf): 1 CRD group
+- added: `enroute` (community): 1 CRD group
+- added: `etcd-druid` (community): 1 CRD group
+- added: `kairos` (cncf): 1 CRD group
+- added: `katib` (community): 1 CRD group
+- added: `kubeorbit` (community): 1 CRD group
+- added: `notaryproject-ratify` (community): 1 CRD group
+- added: `opensearch-k8s-operator` (community): 2 CRD groups
+- added: `openstack-resource-controller` (community): 1 CRD group
+- added: `ovn-kubernetes` (cncf): 1 CRD group
+- added: `sap-btp-service-operator` (community): 1 CRD group
+- added: `snapscheduler` (community): 1 CRD group
+- added: `substrate` (community): 1 CRD group
+- added: `tempo-operator` (community): 1 CRD group
+- added: `traefik-helm-chart` (community): 1 CRD group
+- added: `valkey-operator` (community): 1 CRD group
+- added: `vals-operator` (community): 1 CRD group
+- added: `yaks` (community): 1 CRD group
+
+### Rules by project (8 added, 0 removed)
+
+| Catalogue | Project | Added | Removed | Rules now |
+| --- | --- | --- | --- | --- |
+| CNCF | `thanos` | 8 | 0 | 15 |
+
+Counts include rules that are withdrawn; withdrawn rules are not used and are listed below.
+
+### Rules newly withdrawn (0)
+
+None.
+
+### Line attestations by project (1)
+
+- `tektoncd/pipeline`: 8 now; new lines 1.19, 1.20
+
+### Versions newly covered by attestations (including new lines) (2)
+
+Versions listed in line attestations; not an upgrade verdict.
+
+- `tektoncd/pipeline`: 10 newly covered versions: 1.12.4, 1.12.5, 1.12.6, 1.15.6, 1.15.7, 1.15.8, 1.18.1, 1.18.2, 1.19.0, 1.20.0
+- `volcano-sh/volcano`: 2 newly covered versions: 1.14.7, 1.15.4
+
+### Re-derived line attestations (6)
+
+- `cilium/cilium`: lines 1.16, 1.17; extractor 2.7.0 -> 2.21.0
+- `koordinator-sh/koordinator`: lines 1.4, 1.5, 1.6, 1.7, 1.8; extractor 2.15.0 -> 2.21.0
+- `kumahq/kuma`: lines 2.10, 2.11, 2.12, 2.13, 2.14; extractor 2.7.0 -> 2.21.0
+- `prometheus/prometheus`: lines 2.14, 2.15, 2.16, 2.17, 2.18, 2.19, 2.20, 2.21, 2.22, 2.23, 2.24, 2.25, 2.26, 2.27, 2.28, 2.29, 2.30, 2.31; extractor 1.0.0 -> 1.0.0
+- `tektoncd/pipeline`: lines 1.13, 1.14, 1.15, 1.16, 1.17, 1.18; extractor 2.7.0 -> 2.21.0
+- `volcano-sh/volcano`: lines 1.11, 1.12, 1.13, 1.14, 1.15; extractor 2.7.0 -> 2.21.0
+
+### Kubernetes minors
+
+Lines with a line attestation (18): 1.20, 1.21, 1.22, 1.23, 1.24, 1.25, 1.26, 1.27, 1.28, 1.29, 1.30, 1.31, 1.32, 1.33, 1.34, 1.35, 1.36, 1.37. New since `v0.1.0-beta.4`: none.
+
+### How to read these figures
+
+A catalogued project is not tested coverage: a catalogue entry says Prufyx holds retained public sources for the project, and only an executable check can block an upgrade. Decided means a valid rule or attestation covers every version of both release lines, so the answer is BLOCKED or UNKNOWN, never a whole-upgrade PASS; decided is not safe. An exact-pair rule decides only the versions it names. A line attestation says which rules were derived for a release line, not that an upgrade into it is safe. The metrics are defined in `cli/docs/coverage-report.md`.
 
 <!-- release-notes:end -->
