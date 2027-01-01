@@ -554,6 +554,9 @@ type blobInfo struct {
 	sha256 string
 	// words counts the bare kind name.
 	words int
+	// failOnly: every such place in a template source is a message of fail
+	// (kindOnlyInFail).
+	failOnly bool
 	// unread is why the bytes could not be decoded ("" when they could or
 	// were not decoded).
 	unread string
@@ -1139,6 +1142,7 @@ func summarize(kind int, data []byte) *blobInfo {
 	info.words = len(wordRE.FindAllIndex(data, -1))
 	switch kind {
 	case kindSource:
+		info.failOnly = kindOnlyInFail(data, info.words)
 		return info
 	case kindGo:
 		info.goConstruct = info.words > 0 && goConstructRE.Match(data)
@@ -2516,7 +2520,15 @@ func (x *Extractor) classifyFile(r extract.PinnedReader, repo extract.RepoRef, c
 			fd.Class, fd.Reason, fd.Detail = ClassNoDefinition, ReasonNoDefinition, staticHelperProfile+": complete pinned chart checked; helper root and all definitions emit only whitespace or fail, without execution"
 			return placed(fd, f.at), true, nil
 		}
-		fd.Class, fd.Reason, fd.Detail = ClassUnsupported, ReasonSourceTemplate, "a template, jsonnet or cue source that names the CustomResourceDefinition kind: it is not read"
+		if info.failOnly {
+			if ok, err := isChartHelper(r, repo, commit, f.path); err != nil {
+				return fd, false, err
+			} else if ok {
+				fd.Class, fd.Reason, fd.Detail = ClassNoDefinition, ReasonNoDefinition, failMessageDetail
+				return placed(fd, f.at), true, nil
+			}
+		}
+		fd.Class, fd.Reason, fd.Detail = ClassUnsupported, ReasonSourceTemplate,"a template, jsonnet or cue source that names the CustomResourceDefinition kind: it is not read"
 		return placed(fd, f.at), true, nil
 	case kindGo:
 		switch g := info.gzip; {
