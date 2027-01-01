@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/prufyx/prufyx/cli/internal/constraintengine"
 	"github.com/prufyx/prufyx/cli/internal/extract"
 )
 
@@ -27,6 +26,8 @@ func TestWithdrawnReactivationNeedsApproval(t *testing.T) {
 		refused bool
 		// baseEdit and headEdit switch the basis on one side of the change.
 		baseEdit, headEdit func(evidence map[string]any)
+		// pin gives the head rule the pinned lease.
+		pin bool
 	}{
 		{name: "control: active mechanical rule renewed", basis: "mechanical", shift: week},
 		{name: "control: withdrawn reviewed rule set active", basis: "reviewed", withdrawn: true, refused: true},
@@ -34,13 +35,7 @@ func TestWithdrawnReactivationNeedsApproval(t *testing.T) {
 		{name: "withdrawn mechanical rule set active with new dates", basis: "mechanical", withdrawn: true, shift: week, refused: true},
 		{name: "withdrawn mechanical rule set active as reviewed", basis: "mechanical", withdrawn: true, refused: true, headEdit: asReviewed},
 		{name: "withdrawn reviewed rule set active as mechanical", basis: "mechanical", withdrawn: true, refused: true, baseEdit: asReviewed},
-		{name: "withdrawn mechanical rule set active as pinned", basis: "mechanical", withdrawn: true, refused: true, headEdit: func(ev map[string]any) {
-			asReviewed(ev)
-			// A pinned rule's validUntil is fixed by its reviewedAt.
-			reviewedAt, _ := ev["reviewedAt"].(string)
-			until, _ := constraintengine.PinnedValidUntil(reviewedAt)
-			ev["validUntil"], ev["lease"] = until, constraintengine.LeasePinned
-		}},
+		{name: "withdrawn mechanical rule set active as pinned", basis: "mechanical", withdrawn: true, refused: true, headEdit: asReviewed, pin: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, base, entries := mechanicalTrees(t, nil)
@@ -69,7 +64,15 @@ func TestWithdrawnReactivationNeedsApproval(t *testing.T) {
 				})
 			}
 			if tc.headEdit != nil {
-				editPack(t, head, cncfRulesPath, func(p *packDoc) { tc.headEdit(evidenceOf(p.find(t, id))) })
+				editPack(t, head, cncfRulesPath, func(p *packDoc) {
+					e := p.find(t, id)
+					tc.headEdit(evidenceOf(e))
+					if tc.pin {
+						// A pinned rule has no version range.
+						delete(ruleOf(e), "range")
+						pinRule(t, e, evidenceOf(e)["reviewedAt"].(string))
+					}
+				})
 			}
 			if tc.shift != 0 {
 				editPack(t, head, cncfRulesPath, func(p *packDoc) {
