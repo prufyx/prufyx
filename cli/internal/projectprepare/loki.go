@@ -75,7 +75,31 @@ func lokiCompactorLegacySharedStore(raw []byte) (found, supported bool, err erro
 			return false, false, nil
 		}
 	}
+	// The name of the key standing anywhere else (a wrapped values file under
+	// structuredConfig or config, a shipper section, a list entry or a string
+	// value) means the file is not read in the shape assumed here: UNKNOWN. A key
+	// that was read as the compactor setting keeps its answer.
+	if !found && lokiMentionsSharedStore(root) {
+		return false, false, nil
+	}
 	return found, true, nil
+}
+
+// lokiMentionsSharedStore reports whether the name of a legacy key occurs in any
+// mapping key or scalar value of the document, compared case-insensitively.
+func lokiMentionsSharedStore(node *yaml.Node) bool {
+	if node == nil {
+		return false
+	}
+	if node.Kind == yaml.ScalarNode && strings.Contains(strings.ToLower(node.Value), lokiSharedStoreKey) {
+		return true
+	}
+	for _, child := range node.Content {
+		if lokiMentionsSharedStore(child) {
+			return true
+		}
+	}
+	return false
 }
 
 // lokiSafeYAMLNode rejects aliases, anchors, merge keys, custom tags and
