@@ -195,6 +195,32 @@ func (s *ScanRecord) inClearedTree(p string) bool {
 	return false
 }
 
+// linkTarget is the repository path a symbolic link points to. ok is false
+// when the target text cannot be read, is empty or absolute, or leaves the
+// repository: such a link cannot be placed and blocks every tree.
+type linkTarget struct {
+	path string
+	ok   bool
+}
+
+// resolveLink reads the target text of the link at p and resolves it against
+// the link's folder. Any failure gives the zero value (not ok).
+func resolveLink(r extract.PinnedReader, repo extract.RepoRef, commit, p string) linkTarget {
+	b, err := r.Read(repo, commit, p)
+	if err != nil {
+		return linkTarget{}
+	}
+	t := string(b)
+	if t == "" || strings.HasPrefix(t, "/") || strings.ContainsAny(t, "\x00\\") {
+		return linkTarget{}
+	}
+	res := path.Clean(path.Join(path.Dir(p), t))
+	if res == "." || res == ".." || strings.HasPrefix(res, "../") {
+		return linkTarget{}
+	}
+	return linkTarget{path: res, ok: true}
+}
+
 func under(p, dir string) bool { return p == dir || strings.HasPrefix(p, dir+"/") }
 
 // pathsOverlap reports whether one path is the other or lies under it.
@@ -586,10 +612,25 @@ func (x *Extractor) clearTrees(ctx context.Context, r extract.PinnedReader, repo
 			}
 			cand = nil
 		}
+		// Every link is read once and resolved to a repository path.
+		// A link that cannot be resolved blocks every root.
+		targets := map[string]linkTarget{}
+		if len(cand) > 0 {
+			for _, l := range links {
+				if err := ctx.Err(); err != nil {
+					return err
+				}
+				targets[l] = resolveLink(r, repo, commit, l)
+			}
+		}
 		var rest []string
 		for _, root := range cand {
 			hit := ""
 			for _, l := range links {
+				if lt := targets[l]; !lt.ok || (pathsOverlap(lt.path, root) && !under(l, root)) {
+					hit = l
+					break
+				}
 				if under(l, root) {
 					hit = l
 					break
