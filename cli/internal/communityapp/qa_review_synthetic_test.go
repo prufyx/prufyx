@@ -73,24 +73,20 @@ type qaScenario struct {
 	storeRefused   bool // the store build is expected to be refused (counts as blocked)
 }
 
-// qaPinnedNow is the fixed clock of this test, so its output does not depend on the day it runs.
-var qaPinnedNow = time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+// qaPinnedNow is the clock of this test: ten days before the day it runs. The store
+// and batch calls read the wall clock, so the synthetic rules must be unexpired on
+// both days, and their review window (reviewedAt to validUntil) must stay within the
+// allowed maximum. A fixed date cannot meet both for ever.
+var qaPinnedNow = time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -10)
 
 func TestQAReviewCrossing(t *testing.T) {
 	outPath := os.Getenv("QA_REVIEW_OUT")
 	if outPath == "" {
 		t.Skip("QA_REVIEW_OUT is not set")
 	}
-	day := qaPinnedNow.Truncate(24 * time.Hour)
-	// The store and batch calls below read the wall clock, so the synthetic rules
-	// must be unexpired on the day the test runs as well as at qaPinnedNow. An
-	// expired rule answers UNKNOWN, which the "block" cases would accept without
-	// having tested anything.
-	valid := day
-	if today := time.Now().UTC().Truncate(24 * time.Hour); today.After(valid) {
-		valid = today
-	}
-	rv, un := day.AddDate(0, 0, -1), valid.AddDate(0, 0, 30)
+	// An expired rule answers UNKNOWN, which the "block" cases would accept without
+	// having tested anything: validUntil is 30 days after the day the test runs.
+	rv, un := qaPinnedNow.AddDate(0, 0, -1), qaPinnedNow.AddDate(0, 0, 40)
 	plain := qaEntry(qaCortexP, "cortex.qa-review-plain.1-8-2-to-1-9-0", "qa-other-flag", false, rv, un)
 	crossing := qaEntry(qaCortexP, qaID, qaFlag, true, rv, un)
 	crossing2 := qaEntry(qaCortexP, "cortex.qa-review-crossing2.1-8-2-to-1-9-0", "qa-never-declared", true, rv, un)
@@ -99,7 +95,8 @@ func TestQAReviewCrossing(t *testing.T) {
 	thPlain := qaEntry(qaThanosP, "thanos.qa-review-plain.1-8-2-to-1-9-0", "qa-other-flag", false, rv, un)
 	thCross := qaEntry(qaThanosP, "thanos.qa-review-crossing.1-8-2-to-1-9-0", qaFlag, true, rv, un)
 	otherPair := qaEntry(qaCortexP, "cortex.qa-review-plain-b.1-8-2-to-1-9-0", "qa-another-flag", false, rv, un)
-	const older, same, newer = "2026-10-17T00:00:00Z", "2026-10-29T00:00:00Z", "2026-11-05T00:00:00Z"
+	at := func(days int) string { return qaPinnedNow.AddDate(0, 0, days).Format(time.RFC3339) }
+	older, same, newer := at(-15), at(-3), at(4)
 	es := func(x ...cncfcheck.Entry) []cncfcheck.Entry { return x }
 
 	res := map[string]any{}
