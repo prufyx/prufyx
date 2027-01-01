@@ -1,0 +1,714 @@
+{
+  "schema": "prufyx.io/knowledge-onboarding-batch/v1",
+  "record": {
+    "base": {
+      "packRevision": "cncf-2026-09-13.8",
+      "registryDigest": "sha256:378d00950f5d571c949259c0778ddf007176c6620c78decfc1ec5ca715a0ac92",
+      "tableDigest": "sha256:7f90108d0bcd7339831c06a19c041b23675478b552741c88630f925b834c691f",
+      "targetsDigest": "sha256:c86598f51656779ca67aa84fca196171ae94ad1fea3bfa9177c8dc605ce8fdc4"
+    },
+    "batchId": "ob-20261231-5",
+    "candidateId": "pr-1137",
+    "changeSetDigest": "sha256:e4f496e13795a98fdbef9fdd6d7d241c7c54870a9de6c6fd9262c8d470a8a187",
+    "decidedAt": "2027-01-01T11:36:13Z",
+    "decision": "approve",
+    "head": {
+      "packRevision": "cncf-2026-09-13.8",
+      "registryDigest": "sha256:f1a35933294991361d2ccc2a7ea8c900ec5cd3209fe7c3d86daa8bb2ca43727c",
+      "tableDigest": "sha256:736dbf0f7f2e4f55fb93a268daafb6049f5eb17396fc4352f540b17d9e7e6924",
+      "targetsDigest": "sha256:056770fd02729a3ac795082dcc14db6a43507a7dc19bc67f76cb29f7fbf67534"
+    },
+    "identity": "airstand",
+    "nonce": "39cd336eab0592e79dbe6b639a215f4f",
+    "notAfter": "2027-01-04T11:36:13Z",
+    "projects": [
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:c33c72b8cdf4dc68ffc59745bc8ebbffacc4d7f326a351a7300590ab7d29c9f7",
+            "path": "cli/internal/extract/crdversions/target-airunway.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.airunway.custom_resource_versions_set"
+        ],
+        "groups": [
+          "airunway.ai"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 20,
+            "ledger": "sha256:c1a46a36e2f1eee6d359a772fe48a06fc598807c79d726e206291b887c5569d6",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "f5fd48d134a510a2af1ef237ced13103ba27c076",
+            "fromTag": "v0.7.0",
+            "toCommit": "a4dc9432ae73e3ffc07f549f9c06693244884a07",
+            "toTag": "v0.8.0"
+          },
+          "scan": [
+            {
+              "class": "kustomize-config",
+              "path": "controller/config/crd/kustomizeconfig.yaml",
+              "sha256": "sha256:5f1e3eb6fb27b3bbf70eb12b0452b08b1893ac21912b6647f93504b8d7a1d129"
+            },
+            {
+              "class": "extra",
+              "path": "controller/internal/controller/testdata/crds/core.orka.ai_agents.yaml",
+              "sha256": "sha256:01409cb206c035720fc96d0587d980f1da07e86f155affd059cf79f880e9207e"
+            },
+            {
+              "class": "extra",
+              "path": "controller/internal/controller/testdata/crds/core.orka.ai_providers.yaml",
+              "sha256": "sha256:2c9b4b25800a8d6a57494fc9e267d7ebd7b3cd52c9a2956ba87544a8c3388ff6"
+            },
+            {
+              "class": "extra",
+              "path": "controller/internal/controller/testdata/crds/kagent.dev_agents.yaml",
+              "sha256": "sha256:7a78edbec2818088539a7aa1f9ff2ddeedc27a4af7eb0cdaeabff7f1f0f012a6"
+            },
+            {
+              "class": "extra",
+              "path": "controller/internal/controller/testdata/crds/kagent.dev_modelconfigs.yaml",
+              "sha256": "sha256:56f25259d6f82163d11a5f6eb709ae7412ef74511a0c5422bd5b85b86998e026"
+            }
+          ]
+        },
+        "slug": "airunway"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:24a5d494ba29b8ffbbaddbba0ded8fca23b884c3b145768816ae8c19454bae3e",
+            "path": "cli/internal/extract/crdversions/target-cloudtty.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.cloudtty.custom_resource_versions_set"
+        ],
+        "groups": [
+          "cloudshell.cloudtty.io"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 11,
+            "ledger": "sha256:88925c6e583ea6cf0648014fc38ba4bf7f62088c8eb73887539524f42707fd2b",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "38bc89eb8ee217c41fc06e2ee2d6e69f10c4b22d",
+            "fromTag": "v0.8.0",
+            "toCommit": "0a26dbb246398e011caa07af4db07b62306cdb29",
+            "toTag": "v0.9.0"
+          },
+          "scan": [
+            {
+              "class": "reference",
+              "path": "config/crd/kustomizeconfig.yaml",
+              "sha256": "sha256:6d7795b478715403133638a62e9d24a6bfef7629809e14cc73e8d2ea457594d9"
+            },
+            {
+              "class": "unread",
+              "path": "config/crd/patches/cainjection_in_cloudshells.yaml",
+              "sha256": "sha256:94cfc8686f3e5ce8f77717d8859e679495f1b73a82edfbc140cabd445e030b49"
+            },
+            {
+              "class": "unread",
+              "path": "config/crd/patches/webhook_in_cloudshells.yaml",
+              "sha256": "sha256:3e93300ae5be3a1fd4bb618b1f2060bc08c48b197592f6b8a10160681d72ff4a"
+            }
+          ]
+        },
+        "slug": "cloudtty"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:1500cd4862f4316c7bafcb229bb942cc4509052d1f04e9c50d62ffa6bdd3a5c3",
+            "path": "cli/internal/extract/crdversions/target-db-operator.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.db_operator.custom_resource_versions_set"
+        ],
+        "groups": [
+          "kci.rocks"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 22,
+            "ledger": "sha256:1974f611fc3e91ec71845c2290aa1657fbf93aaa36a4db59f7960f7fa18b9f4e",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "85da3c4d6c21df38df3f7fcd0ca8195d9e242a6d",
+            "fromTag": "v1.10.0",
+            "toCommit": "88b17c4a9bbaff2f7cc2fbcc2ad7be496fbb8e80",
+            "toTag": "v2.2.2"
+          },
+          "scan": [
+            {
+              "class": "kustomize-config",
+              "path": "config/crd/kustomizeconfig.yaml",
+              "sha256": "sha256:5f1e3eb6fb27b3bbf70eb12b0452b08b1893ac21912b6647f93504b8d7a1d129"
+            },
+            {
+              "class": "kustomize-config",
+              "path": "config/crd/kustomizeconfig.yaml",
+              "sha256": "sha256:6d7795b478715403133638a62e9d24a6bfef7629809e14cc73e8d2ea457594d9"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/cainjection_in_databases.yaml",
+              "sha256": "sha256:b5435ff8d973b491a98bf0dece5fe93593e65926b28dcc5b1d76a49aad520df7"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/cainjection_in_dbinstances.yaml",
+              "sha256": "sha256:0864706cfd0fe6153802242b3a1a3f7905d4a3d588419ab27d77623df190d92e"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/webhook_in_databases.yaml",
+              "sha256": "sha256:ecd82a5d328f89663f055d4c7ad1f343aa938adec58483116dac483efb31c616"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/webhook_in_dbinstances.yaml",
+              "sha256": "sha256:ec0b95f5e27a69bafab7e0f7a932617a626ab7c5fcac08bffa76cc1bcc76b44d"
+            },
+            {
+              "class": "reference",
+              "path": "config/default/kustomization.yaml",
+              "sha256": "sha256:b8583a23ae15b9e5b0a70fb2e3e9d1ba057ad8c23c330c4b1e767551a7915432"
+            }
+          ]
+        },
+        "slug": "db-operator"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:dbddae5718d174245d25d56b5d3f978a3fc91a5f6fe9587c8246a0940fe4e03f",
+            "path": "cli/internal/extract/crdversions/target-enroute.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.enroute.custom_resource_versions_set"
+        ],
+        "groups": [
+          "enroute.saaras.io"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 23,
+            "ledger": "sha256:2262725930ee10cfb497d1b0ddf57914a380a4708966345d5402f5654c28dab3",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "858a1b9a8e3aec376c8f9764a1c95aa664018658",
+            "fromTag": "v0.12.0",
+            "toCommit": "59667db962e0a629180e04e076f1e700584fd768",
+            "toTag": "v1.0.0"
+          },
+          "scan": [
+            {
+              "class": "legacy-copy",
+              "path": "artifacts/gatewayhost/crds.yaml",
+              "sha256": "sha256:08d304cf6dba93eab2b1a54db427de1be6ee138121d9bb99dd28ac7cb5c1b1ce"
+            }
+          ]
+        },
+        "slug": "enroute"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:95bacc44498eb532b696e07326fbbd7c528b73571a08e79aedc9a1beebfda29c",
+            "path": "cli/internal/extract/crdversions/target-etcd-druid.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.etcd_druid.custom_resource_versions_set"
+        ],
+        "groups": [
+          "druid.gardener.cloud"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 23,
+            "ledger": "sha256:f9877cb21d397b48d9d5caef40915ac149901c983231649bd05885e187c5f8bf",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "9219ba982279bd5088874a853b386d25ae8f377d",
+            "fromTag": "v0.39.0",
+            "toCommit": "30bbc2f60413d2951ce8bcc5f45614c1967ede48",
+            "toTag": "v0.40.0"
+          },
+          "scan": []
+        },
+        "slug": "etcd-druid"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:a66fc989f2b760e0f963cd7dfd9fcd0c8f603b1339d0880a20eab21919755191",
+            "path": "cli/internal/extract/crdversions/target-notaryproject-ratify.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.notaryproject_ratify.custom_resource_versions_set"
+        ],
+        "groups": [
+          "config.ratify.deislabs.io"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 59,
+            "ledger": "sha256:791801d7bcff201403562e29f88488655dc8b8c96c6c2a6d70c83ad4beec46c1",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "3ccccdbf1ef102ecc1be28cd1d53b63372db1fef",
+            "fromTag": "v1.3.0",
+            "toCommit": "f3f6229dee1051e4beb580ec17ad68b7a45f23af",
+            "toTag": "v1.4.0"
+          },
+          "scan": [
+            {
+              "class": "kustomize-config",
+              "path": "config/crd/kustomizeconfig.yaml",
+              "sha256": "sha256:6d7795b478715403133638a62e9d24a6bfef7629809e14cc73e8d2ea457594d9"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/cainjection_in_certificatestores.yaml",
+              "sha256": "sha256:8bc242b8ea1659c650e1806eafd4ee5299eba4e97c9085b9bb29b35848e1fd9c"
+            },
+            {
+              "class": "unread",
+              "path": "config/crd/patches/cainjection_in_clusterpolicies.yaml",
+              "sha256": "sha256:9c2ba7032bbe7d6ac2f374e80a3957feca58533ef01ecfd259a255703a0c29d7"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/cainjection_in_keymanagementproviders.yaml",
+              "sha256": "sha256:cc2a4a0aad933361a6e793da81f442dccb9cdc6566973adbe278ff9ac1d53cd9"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/cainjection_in_namespacedkeymanagementproviders.yaml",
+              "sha256": "sha256:4155c0da8eff1419c10aa51a40d0e94f29673cde31778883a771a4c1522d71cd"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/cainjection_in_namespacedpolicies.yaml",
+              "sha256": "sha256:8819710b561237261b19f542e2a8f5162609cbb113d839fc1fb763bebff813a1"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/cainjection_in_namespacedstores.yaml",
+              "sha256": "sha256:c263f2e7fefeb985ac87d51dfe83a1b2b62bcf75103bfefd72b28a9986def784"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/cainjection_in_namespacedverifiers.yaml",
+              "sha256": "sha256:1aacd78134a788320606e4e643412e10663ae4d0f12beeadbfe0dc1172e7b179"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/cainjection_in_policies.yaml",
+              "sha256": "sha256:c29f9ffeb66c9bbe821e5441b75cbf8b483c4ad1d7e06b98a8674a042114de26"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/cainjection_in_stores.yaml",
+              "sha256": "sha256:f5c5c14af9d793230193b8a9472462bd04f960ca82bc8b3b7c1ef66f6cade35b"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/cainjection_in_verifiers.yaml",
+              "sha256": "sha256:d0a5b12ba92fe258c52a7c1b21d6a4cf46d8c64814e556a664e374169c677c6a"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/webhook_in_certificatestores.yaml",
+              "sha256": "sha256:f4c10cd165756ff4564d2a1a6e9e759905973fe31b4649cfd95ab72ff6bd0d6f"
+            },
+            {
+              "class": "unread",
+              "path": "config/crd/patches/webhook_in_clusterpolicies.yaml",
+              "sha256": "sha256:089aba3ed48dd586d81ba00e9ef067978107883bc9e54d15d380306787c5ce7e"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/webhook_in_keymanagementproviders.yaml",
+              "sha256": "sha256:de5fdac0fd6bc8d30483be708308436a046e6ce28fc7172216ea379d6f685cff"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/webhook_in_namespacedkeymanagementproviders.yaml",
+              "sha256": "sha256:d8323bc21c9176e7af803ecacd7898071cb6c07c5274f46c2f4277caadbc0654"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/webhook_in_namespacedpolicies.yaml",
+              "sha256": "sha256:573f618df48acf45d7beb5fdb625b3f754bb7812122051e1cb2f15f7d2c5cce7"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/webhook_in_namespacedstores.yaml",
+              "sha256": "sha256:9fd60a6fbd1b09cb0d4353eed279cc58b2d46f9ac87789cb9e1c258db9dfab9e"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/webhook_in_namespacedverifiers.yaml",
+              "sha256": "sha256:c84a2803d3d2658260509f799248346f487c4e13e02c750afe1fb4612bcc9ba0"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/webhook_in_policies.yaml",
+              "sha256": "sha256:e15fe5491ac8086862e853b20d12c77d2a26cff3dfafb1e01083722d3160f90a"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/webhook_in_stores.yaml",
+              "sha256": "sha256:295c2cd730164b1c9536ec7fdb202be87013467f068fc20d6ff25f33c0269dcd"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/webhook_in_verifiers.yaml",
+              "sha256": "sha256:359cfb660d1ac211b0b427e1cdd368f48d3e5ca9173547be0f62625b2d996ff4"
+            }
+          ]
+        },
+        "slug": "notaryproject-ratify"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:e61385b0a728430477e399876ae667483ba0025d912452001c800cbc51034a12",
+            "path": "cli/internal/extract/crdversions/target-openstack-resource-controller.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.openstack_resource_controller.custom_resource_versions_set"
+        ],
+        "groups": [
+          "openstack.k-orc.cloud"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 108,
+            "ledger": "sha256:87110192bb0bfc81cc6c32bb20bd16a58f135514bc0deed7e0bd94675232b3d5",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "1b77db8c935beab04572e4975a492d231c72a1d0",
+            "fromTag": "v2.5.0",
+            "toCommit": "699ab0b3888c33dbf9957b4e47d003b466525a0a",
+            "toTag": "v2.6.0"
+          },
+          "scan": [
+            {
+              "class": "kustomize-config",
+              "path": "config/crd/kustomizeconfig.yaml",
+              "sha256": "sha256:6d7795b478715403133638a62e9d24a6bfef7629809e14cc73e8d2ea457594d9"
+            }
+          ]
+        },
+        "slug": "openstack-resource-controller"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:f2d18faab1aa15e8c8176683d073b9ee8786196380a12e6485d03b0450126798",
+            "path": "cli/internal/extract/crdversions/target-sap-btp-service-operator.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.sap_btp_service_operator.custom_resource_versions_set"
+        ],
+        "groups": [
+          "services.cloud.sap.com"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 29,
+            "ledger": "sha256:f1ed38e6cde7b28660497318f519ab6a4ed957c989dec85e5657aff6f7152c89",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "21e774ec14f0216e8da437840de4912bff59dc9c",
+            "fromTag": "v0.11.0",
+            "toCommit": "423e57b87ff6c9cce9f22e67107e4738f8d69317",
+            "toTag": "v0.12.0"
+          },
+          "scan": [
+            {
+              "class": "kustomize-config",
+              "path": "config/crd/kustomizeconfig.yaml",
+              "sha256": "sha256:527b0a00ef8b8fc9f8333c17f1ddf2f33ba07e95d00d369c9c1e86eafedc37af"
+            }
+          ]
+        },
+        "slug": "sap-btp-service-operator"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:c0ce20e47ff194bc56ee51d938b195ff1ede7f23446795085e3d5b378ca9039a",
+            "path": "cli/internal/extract/crdversions/target-tempo-operator.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.tempo_operator.custom_resource_versions_set"
+        ],
+        "groups": [
+          "tempo.grafana.com"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 17,
+            "ledger": "sha256:20974a380cca5e59812796e1ad83163e9702181bacac931de5507bdf17f5402f",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "bad950f12d123ddfb25f650e78b864adf2301527",
+            "fromTag": "v0.24.0",
+            "toCommit": "5fb9c005a5eeb7d0f5f855781abbd9a3a2ddafb3",
+            "toTag": "v0.25.0"
+          },
+          "scan": [
+            {
+              "class": "kustomize-config",
+              "path": "config/crd/kustomizeconfig.yaml",
+              "sha256": "sha256:6d7795b478715403133638a62e9d24a6bfef7629809e14cc73e8d2ea457594d9"
+            },
+            {
+              "class": "unread",
+              "path": "config/crd/patches/cainjection_in_config.tempo_projectconfigs.yaml",
+              "sha256": "sha256:d17447237353a87e0c6f80dd9256aff4f312bee25dde5493a440dc4829731d60"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/cainjection_in_tempomonolithics.yaml",
+              "sha256": "sha256:898a5dd6bc8f7c7f3756af29ec298854ebe8ca6ce8b8ae09d6d7671ed790cdb0"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/cainjection_in_tempostacks.yaml",
+              "sha256": "sha256:af118a9ffc73b202300db740296ae5f9740d5af2352fab1add790b4adbae6a79"
+            },
+            {
+              "class": "unread",
+              "path": "config/crd/patches/webhook_in_config.tempo_projectconfigs.yaml",
+              "sha256": "sha256:0b60870d3edb7c03d33f23149e34a44e4e39f922fe3e2c5682d72c390719c124"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/webhook_in_tempomonolithics.yaml",
+              "sha256": "sha256:5f7124e3c28e2430cb7f3eac379efeea2febe43f2862c4bcbbfe85ce52ae4b23"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/webhook_in_tempostacks.yaml",
+              "sha256": "sha256:0f30ef3d11be0c965635ecd4aaa8ad91d2c9f7f9b311f9fdc19349ee8667f55b"
+            }
+          ]
+        },
+        "slug": "tempo-operator"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:2c19b3167093ebd16588cac1d3e254665c88f28b2a3a9ecee43809b14f2c6aff",
+            "path": "cli/internal/extract/crdversions/target-traefik-helm-chart.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.traefik_helm_chart.custom_resource_versions_set"
+        ],
+        "groups": [
+          "hub.traefik.io"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 155,
+            "ledger": "sha256:8e104da1a6d132cc7a829c73e6b2899f167d0e868dc18f30ae71e54ed2b1c776",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "cc77fe9e1bc19d86491a98beab7e7bbe64166711",
+            "fromTag": "v43.3.0",
+            "toCommit": "152b661fdf3ca06e017cf613d28d99afc1abc4e1",
+            "toTag": "v43.4.0"
+          },
+          "scan": []
+        },
+        "slug": "traefik-helm-chart"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:ae16aaef577ba6bea21ac401f0bd46d7b54456b33ee2aca6d6c7a69899ed7821",
+            "path": "cli/internal/extract/crdversions/target-vals-operator.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.vals_operator.custom_resource_versions_set"
+        ],
+        "groups": [
+          "digitalis.io"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 17,
+            "ledger": "sha256:85e8b2aaabb80debec526e09e7f9571acdd288991196ab160570d73baaa8eb5f",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "467cd816dc4940d5e11bfea9ab85df5c4509aa64",
+            "fromTag": "v0.15.0",
+            "toCommit": "af28b047d9677da33038f43996d3e6e16af5097e",
+            "toTag": "v0.16.0"
+          },
+          "scan": [
+            {
+              "class": "kustomize-config",
+              "path": "config/crd/kustomizeconfig.yaml",
+              "sha256": "sha256:6d7795b478715403133638a62e9d24a6bfef7629809e14cc73e8d2ea457594d9"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/cainjection_in_digitalis.io_dbsecrets.yaml",
+              "sha256": "sha256:091cf6a3ce410e9acc21ffcdff98b25dd894f5022128fe7247de812225c1569b"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/cainjection_in_valssecrets.yaml",
+              "sha256": "sha256:a46b7d5c5c1caa41325c235e6d9c131a01d8920db84c41038fb01faca54662bb"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/webhook_in_digitalis.io_dbsecrets.yaml",
+              "sha256": "sha256:704a984940a37b6f3d76ed77f81b6e972debe6fb9fa6c460bb1377217bbe99bc"
+            },
+            {
+              "class": "crd-patch",
+              "path": "config/crd/patches/webhook_in_valssecrets.yaml",
+              "sha256": "sha256:1976895ea3231f7249d50d0cc5e7ab4b6f8052c8337ce1589bdef12312fcca84"
+            },
+            {
+              "class": "extra",
+              "path": "controllers/testdata/crds/testapps.yaml",
+              "sha256": "sha256:d351bc8e021d55f59830433119bdce39ebb322ba0fc5a133520e2bbd7271d6df"
+            }
+          ]
+        },
+        "slug": "vals-operator"
+      },
+      {
+        "artifacts": [
+          {
+            "digest": "sha256:85ef5349bd161dfa189d444b3297ec33952900e99de10c1116b67f55ed9820c3",
+            "path": "cli/internal/extract/crdversions/target-yaks.json"
+          }
+        ],
+        "catalog": "community",
+        "facts": [
+          "component.yaks.custom_resource_versions_set"
+        ],
+        "groups": [
+          "yaks.citrusframework.org"
+        ],
+        "kind": "new",
+        "proof": {
+          "claims": {
+            "confirmed": 17,
+            "ledger": "sha256:744ec5afff7110f576cfb557a0766b495663e19fe3b3099af02eaa32085f89cf",
+            "refuted": 0,
+            "undetermined": 0
+          },
+          "pair": {
+            "fromCommit": "68e0bc4c84071dd17374dab7cdc19cdc832b22ce",
+            "fromTag": "v0.19.0",
+            "toCommit": "75fec98637ed94e80015baa199ba0770adf00abf",
+            "toTag": "v0.20.0"
+          },
+          "scan": [
+            {
+              "class": "legacy-copy",
+              "path": "deploy/olm-catalog/yaks/0.1.0/tests.yaks.citrusframework.org.crd.yaml",
+              "sha256": "sha256:3f8cac72e48900f82acf45d86ba847b390b0758882d5fb18ebb926c1db3bacfb"
+            },
+            {
+              "class": "legacy-copy",
+              "path": "deploy/olm-catalog/yaks/0.2.0/tests.yaks.citrusframework.org.crd.yaml",
+              "sha256": "sha256:3f8cac72e48900f82acf45d86ba847b390b0758882d5fb18ebb926c1db3bacfb"
+            },
+            {
+              "class": "legacy-copy",
+              "path": "deploy/olm-catalog/yaks/0.3.0/instances.yaks.citrusframework.org.crd.yaml",
+              "sha256": "sha256:36fb7a9d94152f859d940b42b75a5a058e597a9580d4661bdee680948fcd309a"
+            },
+            {
+              "class": "legacy-copy",
+              "path": "deploy/olm-catalog/yaks/0.3.0/tests.yaks.citrusframework.org.crd.yaml",
+              "sha256": "sha256:562bda671253870aa1367e4d595908ce527f6ba91e67f2106015f00b45cdd10e"
+            },
+            {
+              "class": "extra",
+              "path": "examples/custom-resources/crd-foo.yaml",
+              "sha256": "sha256:08c58621a06a98fd07f2732bd6cb274eab946a66695c6a4c9106e20ebfe7fa2a"
+            }
+          ]
+        },
+        "slug": "yaks"
+      }
+    ],
+    "sample": [
+      1,
+      9,
+      10
+    ],
+    "summaryDigest": "sha256:2394c93882d531bc3581f4cc1d584b4bc0ee631b8a19fe261dfe4eb9b0dfe252"
+  },
+  "keyId": "sha256:a800a216a7a5ca9564d833eff2f59c71965e0d0772745e6e841f639600ba345e",
+  "signature": "PEXFMRrGN1nyAc6QQyguxgp5QpiAYNi/TYw7aa40eSrGcVcvHVa4uCY/B7xUHdKkyWrOwfabnTBQfpxi6gN1CQ=="
+}
