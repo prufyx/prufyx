@@ -24,7 +24,7 @@ reviewed). Prufyx evaluates locally and offline, uploads nothing, and a
 deterministic engine computes every verdict: no model runs on your machine. When the
 evidence does not decide the question, the answer is `UNKNOWN`, not a guess.
 
-> **Status: public beta (pre-release), `v0.1.0-beta.4`.** Published builds are
+> **Status: public beta (pre-release), `v0.1.0-beta.5`.** Published builds are
 > on the [releases page](https://github.com/prufyx/prufyx/releases). The binary
 > carries embedded, time-limited knowledge, and `prufyx db update` fetches the
 > official signed feed. A build that cannot read the feed says so and keeps its
@@ -33,11 +33,11 @@ evidence does not decide the question, the answer is `UNKNOWN`, not a guess.
 
 ## See it in a minute
 
-Install the `v0.1.0-beta.4` release for Linux amd64 (the tag is pinned; the
+Install the `v0.1.0-beta.5` release for Linux amd64 (the tag is pinned; the
 checksum is verified before anything is unpacked), then scan the example:
 
 ```sh
-v=v0.1.0-beta.4; f=prufyx_${v}_linux_amd64.tar.gz; u=https://github.com/prufyx/prufyx/releases/download/$v; curl -fsSLO $u/$f && curl -fsSL $u/SHA256SUMS | grep " $f\$" | sha256sum -c - && tar xzf $f && mkdir -p ~/.local/bin && install prufyx_${v}_linux_amd64/prufyx ~/.local/bin/
+v=v0.1.0-beta.5; f=prufyx_${v}_linux_amd64.tar.gz; u=https://github.com/prufyx/prufyx/releases/download/$v; curl -fsSLO $u/$f && curl -fsSL $u/SHA256SUMS | grep " $f\$" | sha256sum -c - && tar xzf $f && mkdir -p ~/.local/bin && install prufyx_${v}_linux_amd64/prufyx ~/.local/bin/
 export PATH="$HOME/.local/bin:$PATH"
 git clone --depth 1 https://github.com/prufyx/prufyx.git
 cd prufyx/examples/cronjob && chmod 600 prufyx.yaml rendered.yaml
@@ -346,11 +346,11 @@ where the cited evidence states that range. Outside it, the result is
 
 ## Beta
 
-This tree is prepared as the beta pre-release `v0.1.0-beta.4`; published builds
+This tree is prepared as the beta pre-release `v0.1.0-beta.5`; published builds
 are on the [releases page](https://github.com/prufyx/prufyx/releases). Read the
 [beta tester guide](cli/docs/beta-tester-guide.md) for install and
 verification, the main commands and how to report a wrong answer, and the
-[release notes](cli/docs/release-notes-v0.1.0-beta.4.md) for what a build
+[release notes](cli/docs/release-notes-v0.1.0-beta.5.md) for what a build
 contains and its known limits. The coverage figures live in the generated block
 below, not in the guide. A beta result is a scoped finding, never a whole-upgrade
 certificate.

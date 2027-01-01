@@ -3,7 +3,7 @@
 You get a report on every pull request that changes a version. You add one file to
 your repository. It takes about five minutes, and you change two values in it.
 
-This page is for release `v0.1.0-beta.4`. The workflow installs it and checks the
+This page is for release `v0.1.0-beta.5`. The workflow installs it and checks the
 download against the release's checksums and its build attestation. **This has not
 been run on GitHub itself yet.** The project's tests run the action's scripts.
 
@@ -11,7 +11,7 @@ been run on GitHub itself yet.** The project's tests run the action's scripts.
 
 Skip to section 2 if you only want the workflow. You need git 2.41 or newer, `helm`
 for charts and `kustomize` or `kubectl` for kustomization folders. Install prufyx
-`v0.1.0-beta.4` once, as the [README](../../README.md#see-it-in-a-minute) shows, and
+`v0.1.0-beta.5` once, as the [README](../../README.md#see-it-in-a-minute) shows, and
 see that `prufyx help compare` prints both forms.
 
 Go to the top folder of your own repository, on the branch with the change, with
@@ -58,9 +58,9 @@ jobs:
           fetch-depth: 0 # the job needs the commit before and after
           persist-credentials: false # the token does not stay in the folder
 
-      - uses: prufyx/prufyx@<full commit SHA of v0.1.0-beta.4> # v0.1.0-beta.4
+      - uses: prufyx/prufyx@<full commit SHA of v0.1.0-beta.5> # v0.1.0-beta.5
         with:
-          version: v0.1.0-beta.4
+          version: v0.1.0-beta.5
           to: kubernetes=1.34.0 # the Kubernetes version you run or plan
           compare: "true"
 ```
@@ -82,12 +82,12 @@ the job `compare` is in its checks. If it is not there, nothing was checked.
    This page is part of that commit, so it cannot print it. Look it up once:
 
 ```sh
-git ls-remote https://github.com/prufyx/prufyx 'refs/tags/v0.1.0-beta.4^{}' 'refs/tags/v0.1.0-beta.4'
+git ls-remote https://github.com/prufyx/prufyx 'refs/tags/v0.1.0-beta.5^{}' 'refs/tags/v0.1.0-beta.5'
 ```
 
 The commit is the 40 characters at the start of the line that ends in
-`refs/tags/v0.1.0-beta.4^{}`, or of the only line if one comes back. The release page
-(https://github.com/prufyx/prufyx/releases/tag/v0.1.0-beta.4) links to the same commit.
+`refs/tags/v0.1.0-beta.5^{}`, or of the only line if one comes back. The release page
+(https://github.com/prufyx/prufyx/releases/tag/v0.1.0-beta.5) links to the same commit.
 If the two differ, or you get no line, stop: nothing is pinned.
 
 The change check is set only with `compare-fail-on`. The inputs `fail-on`, `format`,

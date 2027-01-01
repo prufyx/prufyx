@@ -7,7 +7,7 @@ anywhere. The [`compare`](compare-repository.md#github) input is different:
 `helm` downloads the charts your files name.
 
 > **Releases are pre-releases.** The action installs a release binary by its
-> full tag, such as `version: v0.1.0-beta.4` (or a later release), after it
+> full tag, such as `version: v0.1.0-beta.5` (or a later release), after it
 > checks the archive against the release's checksums and its build attestation.
 > A tag that does not exist, or a release without the files the action needs,
 > stops the job with a clear message. `version: source` builds the binary from
@@ -16,7 +16,7 @@ anywhere. The [`compare`](compare-repository.md#github) input is different:
 ## Example
 
 This workflow scans on pull requests, writes the report to the job summary and
-uploads SARIF to code scanning. Replace `<full commit SHA of v0.1.0-beta.4>` with
+uploads SARIF to code scanning. Replace `<full commit SHA of v0.1.0-beta.5>` with
 the full commit of the release, which the
 [page for GitHub Actions](put-in-your-repository-github.md#3-change-two-things)
 shows how to look up, and pin the other actions the same way.
@@ -44,9 +44,9 @@ jobs:
 
       - name: Scan
         id: prufyx
-        uses: prufyx/prufyx@<full commit SHA of v0.1.0-beta.4> # v0.1.0-beta.4
+        uses: prufyx/prufyx@<full commit SHA of v0.1.0-beta.5> # v0.1.0-beta.5
         with:
-          version: v0.1.0-beta.4
+          version: v0.1.0-beta.5
           paths: |
             manifests/
           from: kubernetes=1.24.17

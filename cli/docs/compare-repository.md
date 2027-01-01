@@ -388,9 +388,9 @@ time.
 - uses: actions/checkout@v4
   with:
     fetch-depth: 0
-- uses: prufyx/prufyx@<full commit SHA of v0.1.0-beta.4> # v0.1.0-beta.4
+- uses: prufyx/prufyx@<full commit SHA of v0.1.0-beta.5> # v0.1.0-beta.5
   with:
-    version: v0.1.0-beta.4
+    version: v0.1.0-beta.5
     to: kubernetes=1.34.0
     compare: "true"
 ```
@@ -416,7 +416,7 @@ publishes no image:** build one, as the
 include:
   - component: $CI_SERVER_FQDN/GROUP/PROJECT/compare@REF
     inputs:
-      image: registry.example.com/tools/prufyx:v0.1.0-beta.4
+      image: registry.example.com/tools/prufyx:v0.1.0-beta.5
       to: kubernetes=1.34.0
 
 prufyx-compare:

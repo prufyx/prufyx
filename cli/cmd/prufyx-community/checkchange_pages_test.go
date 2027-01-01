@@ -140,7 +140,7 @@ func TestGitHubPageWorkflow(t *testing.T) {
 		if strings.HasPrefix(step.Uses, "prufyx/prufyx@") {
 			given = step.With
 			// The commit is looked up by the reader; no hash and no movable tag.
-			if step.Uses != "prufyx/prufyx@<full commit SHA of v0.1.0-beta.4>" {
+			if step.Uses != "prufyx/prufyx@<full commit SHA of v0.1.0-beta.5>" {
 				t.Errorf("uses: %q", step.Uses)
 			}
 		}
@@ -149,7 +149,7 @@ func TestGitHubPageWorkflow(t *testing.T) {
 	// The file is copied with two values changed: the Kubernetes version in `to`
 	// and the commit of the release after `prufyx/prufyx@`. The program is the
 	// release the page is for, not a build from source.
-	if len(given) != 3 || given["compare"] != "true" || given["version"] != "v0.1.0-beta.4" || given["to"] != "kubernetes=1.34.0" {
+	if len(given) != 3 || given["compare"] != "true" || given["version"] != "v0.1.0-beta.5" || given["to"] != "kubernetes=1.34.0" {
 		t.Fatalf("with: %v", given)
 	}
 	for _, placeholder := range []string{"OWNER", "REPO", "GROUP", "PROJECT", "example.com"} {
