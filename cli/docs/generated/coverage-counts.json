@@ -6,8 +6,8 @@
     "window": 6,
     "pack": {
       "revision": "cncf-2026-09-13.8",
-      "schema": "prufyx.io/cncf-source-rule-pack/v1alpha11",
-      "digest": "sha256:96cd6d29e8eff07b33b0b9abc35a2d021c0f54e0fba0756164139ed25e59fd77"
+      "schema": "prufyx.io/cncf-source-rule-pack/v1alpha12",
+      "digest": "sha256:ceb7dd4f03b4086c5795d1cc78879af342213f008e5538d8f4dce653cf5a86b3"
     },
     "lines": {
       "capturedOn": "2027-01-01",
@@ -20,7 +20,7 @@
     },
     "packProjectsCovered": 76,
     "crdVersionProjects": 140,
-    "crdPublishedProjects": 48,
+    "crdPublishedProjects": 50,
     "fleet": {
       "projects": 258,
       "pairs": 1216,
@@ -14360,7 +14360,7 @@
     "cncfSourceRulesWithdrawn": 15,
     "communityProjectRuleProjects": 10,
     "communityProjectSourceRules": 51,
-    "executableProjects": 67,
+    "executableProjects": 69,
     "selectedSourceOnlyProjects": 12,
     "selectedSourceProjects": 58
   },
@@ -17396,5 +17396,5 @@
       "g": 45
     }
   },
-  "readmeBlockSha256": "2aea07235974bafa4063bd0f98d1853b9c54c236ead1b21b48a06ece500067df"
+  "readmeBlockSha256": "42f51709716de7c45e7240ebfb5726fe9a47fe81d64d6bd1e1c5c2d635a3da5f"
 }

@@ -12,7 +12,7 @@ a change is accepted and again every night. One person, the maintainer, answers
 for the project. See [How rules are checked](#how-rules-are-checked).
 
 <!-- basis-counts:begin -->
-Of the 316 active rules shipped today, 270 with basis `reviewed`, 46 with basis `mechanical`. A `reviewed` rule cites its source; the cited source was checked in our own process, mostly by automated programs. A `mechanical` rule was derived from upstream source by an extractor program that is re-run and checked before the rule is accepted. The 411 release-line attestations and served-API lists are separate records: 411 with basis `mechanical`.
+Of the 321 active rules shipped today, 270 with basis `reviewed`, 51 with basis `mechanical`. A `reviewed` rule cites its source; the cited source was checked in our own process, mostly by automated programs. A `mechanical` rule was derived from upstream source by an extractor program that is re-run and checked before the rule is accepted. The 412 release-line attestations and served-API lists are separate records: 412 with basis `mechanical`.
 <!-- basis-counts:end -->
 
 For rules marked `reviewed`, the cited source was checked in our own process, mostly by automated programs. We cannot show for each rule that a person read it. Where the paragraph above says otherwise, this sentence is right.
@@ -365,7 +365,7 @@ upgrade surface they decide.
 Catalogued is not the same as decided.
 
 <!-- crd-catalogue:begin -->
-A project is catalogued when it has a reviewed custom-resource target (140 projects: 53 of the CNCF landscape catalog, 87 of the community catalog). It is decided only for the upgrades that a rule or line attestation covers for the whole release-line pair (A or B in the table below). Of the 87 community-catalog projects, 21 hold a published rule or current line attestation for the CRD version family and 66 hold none.
+A project is catalogued when it has a reviewed custom-resource target (140 projects: 53 of the CNCF landscape catalog, 87 of the community catalog). It is decided only for the upgrades that a rule or line attestation covers for the whole release-line pair (A or B in the table below). Of the 87 community-catalog projects, 23 hold a published rule or current line attestation for the CRD version family and 64 hold none.
 <!-- crd-catalogue:end -->
 
 For a community-catalog project without data in the embedded knowledge, `scan`
@@ -423,11 +423,11 @@ Generated on 2027-01-01 by `scripts/readme-coverage.sh` (do not edit this block 
 | --- | --- |
 | CNCF source rules, active | 265 across 53 projects (15 withdrawn, not used) |
 | Rules for further, non-CNCF projects | 51 across 10 projects |
-| Projects with at least one executable check (a rule, a named check or a profile; says nothing about which upgrades it decides) | 67 |
+| Projects with at least one executable check (a rule, a named check or a profile; says nothing about which upgrades it decides) | 69 |
 | Projects with a rule or attestation that decides at least one of their last five minor upgrades (A, B or S below), among the projects of the release-line snapshot that the table does not mark as community | 54 of 258 |
 | Projects catalogued with retained public sources | 58 (12 of them source-only, no check) |
 | Projects with reviewed CRD targets (a reviewed `crd.custom_resource_versions` target) | 140 |
-| Projects with a published CRD rule or line attestation | 48 |
+| Projects with a published CRD rule or line attestation | 50 |
 
 Version-coverage by form, over the last five minor upgrades of each of the 258 projects of the release-line snapshot that the table does not mark as community (1216 upgrades between consecutive release lines). Each upgrade is counted once, under its strongest form, in this order: A/B decided, then k8s served-API, then S, then L, then G. Only A/B is called decided: a valid rule or attestation covers every version of both release lines. k8s served-API is an answer from the Kubernetes served-API family alone. S is a rule for one exact version pair only. L is listed, not judged: the change is listed, the answer is ATTENTION, never PASS. G is a gap, with its reason. There is no total over the forms.
 
@@ -765,7 +765,7 @@ Velero and others.
 Every rule in the CNCF and community-project packs is time-limited.
 
 <!-- validity-window:begin -->
-The 316 active rules shipped today stop being valid, rule by rule, between 2027-01-26 and 2027-03-31 unless they are renewed; after its date a build without newer knowledge answers `UNKNOWN` for that rule. 10 of the 316 stop being valid on or before 2027-01-31, in the 6 days starting on the earliest.
+The 321 active rules shipped today stop being valid, rule by rule, between 2027-01-26 and 2027-03-31 unless they are renewed; after its date a build without newer knowledge answers `UNKNOWN` for that rule. 10 of the 321 stop being valid on or before 2027-01-31, in the 6 days starting on the earliest.
 <!-- validity-window:end -->
 
 The named cert-manager and Prometheus checks are pinned to
