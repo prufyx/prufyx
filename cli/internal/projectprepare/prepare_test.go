@@ -207,6 +207,28 @@ func TestPrepareLokiRejectsMalformedAndDeclinesAmbiguousYAML(t *testing.T) {
 	}
 }
 
+func TestPrepareLokiSharedStoreInUnreadPlaceIsUnknown(t *testing.T) {
+	for _, tc := range []struct {
+		name, raw, state string
+		value            *bool
+	}{
+		{"structured-config", "loki:\n  structuredConfig:\n    compactor:\n      shared_store: s3\ncompactor:\n  enabled: true\n", "UNKNOWN", nil},
+		{"config-string", "loki:\n  config: |\n    compactor:\n      shared_store: s3\ncompactor:\n  enabled: true\n", "UNKNOWN", nil},
+		{"tsdb-shipper", "compactor:\n  working_directory: /x\nstorage_config:\n  tsdb_shipper:\n    shared_store: s3\n", "UNKNOWN", nil},
+		{"boltdb-shipper", "compactor:\n  working_directory: /x\nstorage_config:\n  boltdb_shipper:\n    shared_store: s3\n", "UNKNOWN", nil},
+		{"no-shared-store-anywhere", "loki:\n  structuredConfig:\n    compactor:\n      working_directory: /x\ncompactor:\n  enabled: true\n", "PREPARED", boolPointer(false)},
+		{"read-key-with-unread-mention", "compactor:\n  shared_store: s3\nstorage_config:\n  tsdb_shipper:\n    shared_store: s3\n", "PREPARED", boolPointer(true)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prepared, err := PrepareEffectiveConfig(LokiProject, []byte(tc.raw), LokiFrom, LokiTo, true, true)
+			if err != nil || prepared.State != tc.state {
+				t.Fatalf("state=%q err=%v", prepared.State, err)
+			}
+			assertCanonicalFact(t, prepared.CanonicalInputJSON, LokiFact, tc.value)
+		})
+	}
+}
+
 func TestPrepareRejectsIdentityAndShapeErrors(t *testing.T) {
 	for _, tc := range []struct {
 		project, from, to string
