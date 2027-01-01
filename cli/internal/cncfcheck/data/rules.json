@@ -53820,6 +53820,18 @@
           {
             "version": "1.12.3",
             "commit": "a9ec74c22dd6331e1c2b160bba00df9e8464124b"
+          },
+          {
+            "version": "1.12.4",
+            "commit": "76642f0832fbc7b81c7d9093cdedbc6e8e87911a"
+          },
+          {
+            "version": "1.12.5",
+            "commit": "3a4d38395d23f1cc3b2db709b41dd3822a16d712"
+          },
+          {
+            "version": "1.12.6",
+            "commit": "8126096ecb84b76ec825d8bcceb24bf20ab68fb2"
           }
         ],
         "to": [
@@ -53837,12 +53849,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.tekton",
-          "version": "2.7.0",
-          "codeDigest": "sha256:1d985aee3b33546d16062e794e9515ddf11030605ce68b3cae51a0b401b0fc29"
+          "version": "2.21.0",
+          "codeDigest": "sha256:ca7436fb1984f42685d2bc2a37c4f4f3e7ee94a8b1a1f0821def430761b5e256"
         },
-        "derivedAt": "2026-10-30T08:52:32Z",
-        "reviewedAt": "2026-10-30T08:52:32Z",
-        "validUntil": "2027-01-28T08:52:32Z",
+        "derivedAt": "2027-01-01T00:00:20Z",
+        "reviewedAt": "2027-01-01T00:00:20Z",
+        "validUntil": "2027-04-01T00:00:20Z",
         "sources": [
           {
             "id": "crds-1-12-0",
@@ -53895,12 +53907,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.tekton",
-          "version": "2.7.0",
-          "codeDigest": "sha256:1d985aee3b33546d16062e794e9515ddf11030605ce68b3cae51a0b401b0fc29"
+          "version": "2.21.0",
+          "codeDigest": "sha256:ca7436fb1984f42685d2bc2a37c4f4f3e7ee94a8b1a1f0821def430761b5e256"
         },
-        "derivedAt": "2026-10-30T08:52:32Z",
-        "reviewedAt": "2026-10-30T08:52:32Z",
-        "validUntil": "2027-01-28T08:52:32Z",
+        "derivedAt": "2027-01-01T00:00:20Z",
+        "reviewedAt": "2027-01-01T00:00:20Z",
+        "validUntil": "2027-04-01T00:00:20Z",
         "sources": [
           {
             "id": "crds-1-13-0",
@@ -53962,6 +53974,18 @@
           {
             "version": "1.15.5",
             "commit": "7c7d6de97aae26ba2de1bc0d2f6765c6ff6b49e0"
+          },
+          {
+            "version": "1.15.6",
+            "commit": "64dfb8c108975ba1a005e4675e3bffbce97b9c9a"
+          },
+          {
+            "version": "1.15.7",
+            "commit": "7ae78c813f79a37ec0f2a050d20fd09e2bee012b"
+          },
+          {
+            "version": "1.15.8",
+            "commit": "047ecd24a3990bc30119b385a514111265924af9"
           }
         ]
       },
@@ -53969,12 +53993,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.tekton",
-          "version": "2.7.0",
-          "codeDigest": "sha256:1d985aee3b33546d16062e794e9515ddf11030605ce68b3cae51a0b401b0fc29"
+          "version": "2.21.0",
+          "codeDigest": "sha256:ca7436fb1984f42685d2bc2a37c4f4f3e7ee94a8b1a1f0821def430761b5e256"
         },
-        "derivedAt": "2026-10-30T08:52:32Z",
-        "reviewedAt": "2026-10-30T08:52:32Z",
-        "validUntil": "2027-01-28T08:52:32Z",
+        "derivedAt": "2027-01-01T00:00:20Z",
+        "reviewedAt": "2027-01-01T00:00:20Z",
+        "validUntil": "2027-04-01T00:00:20Z",
         "sources": [
           {
             "id": "crds-1-14-0",
@@ -54026,6 +54050,18 @@
           {
             "version": "1.15.5",
             "commit": "7c7d6de97aae26ba2de1bc0d2f6765c6ff6b49e0"
+          },
+          {
+            "version": "1.15.6",
+            "commit": "64dfb8c108975ba1a005e4675e3bffbce97b9c9a"
+          },
+          {
+            "version": "1.15.7",
+            "commit": "7ae78c813f79a37ec0f2a050d20fd09e2bee012b"
+          },
+          {
+            "version": "1.15.8",
+            "commit": "047ecd24a3990bc30119b385a514111265924af9"
           }
         ],
         "to": [
@@ -54039,12 +54075,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.tekton",
-          "version": "2.7.0",
-          "codeDigest": "sha256:1d985aee3b33546d16062e794e9515ddf11030605ce68b3cae51a0b401b0fc29"
+          "version": "2.21.0",
+          "codeDigest": "sha256:ca7436fb1984f42685d2bc2a37c4f4f3e7ee94a8b1a1f0821def430761b5e256"
         },
-        "derivedAt": "2026-10-30T08:52:32Z",
-        "reviewedAt": "2026-10-30T08:52:32Z",
-        "validUntil": "2027-01-28T08:52:32Z",
+        "derivedAt": "2027-01-01T00:00:20Z",
+        "reviewedAt": "2027-01-01T00:00:20Z",
+        "validUntil": "2027-04-01T00:00:20Z",
         "sources": [
           {
             "id": "crds-1-15-0",
@@ -54093,12 +54129,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.tekton",
-          "version": "2.7.0",
-          "codeDigest": "sha256:1d985aee3b33546d16062e794e9515ddf11030605ce68b3cae51a0b401b0fc29"
+          "version": "2.21.0",
+          "codeDigest": "sha256:ca7436fb1984f42685d2bc2a37c4f4f3e7ee94a8b1a1f0821def430761b5e256"
         },
-        "derivedAt": "2026-10-30T08:52:32Z",
-        "reviewedAt": "2026-10-30T08:52:32Z",
-        "validUntil": "2027-01-28T08:52:32Z",
+        "derivedAt": "2027-01-01T00:00:20Z",
+        "reviewedAt": "2027-01-01T00:00:20Z",
+        "validUntil": "2027-04-01T00:00:20Z",
         "sources": [
           {
             "id": "crds-1-16-0",
@@ -54140,6 +54176,14 @@
           {
             "version": "1.18.0",
             "commit": "d55f53a622c2bd82e89ce7c1b6cd59d52b24849c"
+          },
+          {
+            "version": "1.18.1",
+            "commit": "6b08c6c5451c2f021d83b62e3b016e0e5c57eaa6"
+          },
+          {
+            "version": "1.18.2",
+            "commit": "23f5fba8227a92e3121492a661275f16dd505248"
           }
         ]
       },
@@ -54147,12 +54191,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.tekton",
-          "version": "2.7.0",
-          "codeDigest": "sha256:1d985aee3b33546d16062e794e9515ddf11030605ce68b3cae51a0b401b0fc29"
+          "version": "2.21.0",
+          "codeDigest": "sha256:ca7436fb1984f42685d2bc2a37c4f4f3e7ee94a8b1a1f0821def430761b5e256"
         },
-        "derivedAt": "2026-10-30T08:52:32Z",
-        "reviewedAt": "2026-10-30T08:52:32Z",
-        "validUntil": "2027-01-28T08:52:32Z",
+        "derivedAt": "2027-01-01T00:00:20Z",
+        "reviewedAt": "2027-01-01T00:00:20Z",
+        "validUntil": "2027-04-01T00:00:20Z",
         "sources": [
           {
             "id": "crds-1-17-0",
@@ -54166,6 +54210,114 @@
             "id": "crds-1-18-0",
             "url": "https://github.com/tektoncd/pipeline/blob/d55f53a622c2bd82e89ce7c1b6cd59d52b24849c/config/300-crds/300-customrun.yaml",
             "revision": "d55f53a622c2bd82e89ce7c1b6cd59d52b24849c",
+            "contentDigest": "sha256:3d72dbef5a711344e445a20ac6ae222487126239ee9cbbebbe5d0d6cff3d7ea6",
+            "startLine": 1,
+            "endLine": 834
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/tektoncd/pipeline",
+      "line": "1.19",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "1.18.0",
+            "commit": "d55f53a622c2bd82e89ce7c1b6cd59d52b24849c"
+          },
+          {
+            "version": "1.18.1",
+            "commit": "6b08c6c5451c2f021d83b62e3b016e0e5c57eaa6"
+          },
+          {
+            "version": "1.18.2",
+            "commit": "23f5fba8227a92e3121492a661275f16dd505248"
+          }
+        ],
+        "to": [
+          {
+            "version": "1.19.0",
+            "commit": "24ea7646f2c946c6bab372f52a9d846d3ad31e31"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.tekton",
+          "version": "2.21.0",
+          "codeDigest": "sha256:ca7436fb1984f42685d2bc2a37c4f4f3e7ee94a8b1a1f0821def430761b5e256"
+        },
+        "derivedAt": "2027-01-01T00:00:20Z",
+        "reviewedAt": "2027-01-01T00:00:20Z",
+        "validUntil": "2027-04-01T00:00:20Z",
+        "sources": [
+          {
+            "id": "crds-1-18-0",
+            "url": "https://github.com/tektoncd/pipeline/blob/d55f53a622c2bd82e89ce7c1b6cd59d52b24849c/config/300-crds/300-customrun.yaml",
+            "revision": "d55f53a622c2bd82e89ce7c1b6cd59d52b24849c",
+            "contentDigest": "sha256:3d72dbef5a711344e445a20ac6ae222487126239ee9cbbebbe5d0d6cff3d7ea6",
+            "startLine": 1,
+            "endLine": 834
+          },
+          {
+            "id": "crds-1-19-0",
+            "url": "https://github.com/tektoncd/pipeline/blob/24ea7646f2c946c6bab372f52a9d846d3ad31e31/config/300-crds/300-customrun.yaml",
+            "revision": "24ea7646f2c946c6bab372f52a9d846d3ad31e31",
+            "contentDigest": "sha256:3d72dbef5a711344e445a20ac6ae222487126239ee9cbbebbe5d0d6cff3d7ea6",
+            "startLine": 1,
+            "endLine": 834
+          }
+        ]
+      }
+    },
+    {
+      "component": "pkg:github/tektoncd/pipeline",
+      "line": "1.20",
+      "factFamily": "crd.custom_resource_versions",
+      "completeness": "COMPLETE_REVIEWED_RULES_FOR_LINE",
+      "ruleIds": [],
+      "releases": {
+        "from": [
+          {
+            "version": "1.19.0",
+            "commit": "24ea7646f2c946c6bab372f52a9d846d3ad31e31"
+          }
+        ],
+        "to": [
+          {
+            "version": "1.20.0",
+            "commit": "f4c3bd978b842183671ce116be3fe1a263735ad7"
+          }
+        ]
+      },
+      "evidence": {
+        "basis": "mechanical",
+        "extractor": {
+          "id": "crd.version-removal.tekton",
+          "version": "2.21.0",
+          "codeDigest": "sha256:ca7436fb1984f42685d2bc2a37c4f4f3e7ee94a8b1a1f0821def430761b5e256"
+        },
+        "derivedAt": "2027-01-01T00:00:20Z",
+        "reviewedAt": "2027-01-01T00:00:20Z",
+        "validUntil": "2027-04-01T00:00:20Z",
+        "sources": [
+          {
+            "id": "crds-1-19-0",
+            "url": "https://github.com/tektoncd/pipeline/blob/24ea7646f2c946c6bab372f52a9d846d3ad31e31/config/300-crds/300-customrun.yaml",
+            "revision": "24ea7646f2c946c6bab372f52a9d846d3ad31e31",
+            "contentDigest": "sha256:3d72dbef5a711344e445a20ac6ae222487126239ee9cbbebbe5d0d6cff3d7ea6",
+            "startLine": 1,
+            "endLine": 834
+          },
+          {
+            "id": "crds-1-20-0",
+            "url": "https://github.com/tektoncd/pipeline/blob/f4c3bd978b842183671ce116be3fe1a263735ad7/config/300-crds/300-customrun.yaml",
+            "revision": "f4c3bd978b842183671ce116be3fe1a263735ad7",
             "contentDigest": "sha256:3d72dbef5a711344e445a20ac6ae222487126239ee9cbbebbe5d0d6cff3d7ea6",
             "startLine": 1,
             "endLine": 834
@@ -55073,12 +55225,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.volcano",
-          "version": "2.7.0",
-          "codeDigest": "sha256:bcbdc5d3a10f554096327d0229664080c2e4c85c5401ba79aeef7a573b6c795d"
+          "version": "2.21.0",
+          "codeDigest": "sha256:2747e9815bb094fe1b6ea561d008f354d1f00716d89dfe1ad1352df883899672"
         },
-        "derivedAt": "2026-10-30T23:59:17Z",
-        "reviewedAt": "2026-10-30T23:59:17Z",
-        "validUntil": "2027-01-28T23:59:17Z",
+        "derivedAt": "2027-01-01T00:00:54Z",
+        "reviewedAt": "2027-01-01T00:00:54Z",
+        "validUntil": "2027-04-01T00:00:54Z",
         "sources": [
           {
             "id": "crds-1-10-0",
@@ -55147,12 +55299,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.volcano",
-          "version": "2.7.0",
-          "codeDigest": "sha256:bcbdc5d3a10f554096327d0229664080c2e4c85c5401ba79aeef7a573b6c795d"
+          "version": "2.21.0",
+          "codeDigest": "sha256:2747e9815bb094fe1b6ea561d008f354d1f00716d89dfe1ad1352df883899672"
         },
-        "derivedAt": "2026-10-30T23:59:17Z",
-        "reviewedAt": "2026-10-30T23:59:17Z",
-        "validUntil": "2027-01-28T23:59:17Z",
+        "derivedAt": "2027-01-01T00:00:54Z",
+        "reviewedAt": "2027-01-01T00:00:54Z",
+        "validUntil": "2027-04-01T00:00:54Z",
         "sources": [
           {
             "id": "crds-1-11-0",
@@ -55233,12 +55385,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.volcano",
-          "version": "2.7.0",
-          "codeDigest": "sha256:bcbdc5d3a10f554096327d0229664080c2e4c85c5401ba79aeef7a573b6c795d"
+          "version": "2.21.0",
+          "codeDigest": "sha256:2747e9815bb094fe1b6ea561d008f354d1f00716d89dfe1ad1352df883899672"
         },
-        "derivedAt": "2026-10-30T23:59:17Z",
-        "reviewedAt": "2026-10-30T23:59:17Z",
-        "validUntil": "2027-01-28T23:59:17Z",
+        "derivedAt": "2027-01-01T00:00:54Z",
+        "reviewedAt": "2027-01-01T00:00:54Z",
+        "validUntil": "2027-04-01T00:00:54Z",
         "sources": [
           {
             "id": "crds-1-12-0",
@@ -55320,6 +55472,10 @@
           {
             "version": "1.14.6",
             "commit": "55da8dc0c54b1e4a01a74ee413f7fb4150e5e552"
+          },
+          {
+            "version": "1.14.7",
+            "commit": "0289adaabfc22b9e9f5dc0ba1890f02f6ad12f3d"
           }
         ]
       },
@@ -55327,12 +55483,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.volcano",
-          "version": "2.7.0",
-          "codeDigest": "sha256:bcbdc5d3a10f554096327d0229664080c2e4c85c5401ba79aeef7a573b6c795d"
+          "version": "2.21.0",
+          "codeDigest": "sha256:2747e9815bb094fe1b6ea561d008f354d1f00716d89dfe1ad1352df883899672"
         },
-        "derivedAt": "2026-10-30T23:59:17Z",
-        "reviewedAt": "2026-10-30T23:59:17Z",
-        "validUntil": "2027-01-28T23:59:17Z",
+        "derivedAt": "2027-01-01T00:00:54Z",
+        "reviewedAt": "2027-01-01T00:00:54Z",
+        "validUntil": "2027-04-01T00:00:54Z",
         "sources": [
           {
             "id": "crds-1-13-0",
@@ -55388,6 +55544,10 @@
           {
             "version": "1.14.6",
             "commit": "55da8dc0c54b1e4a01a74ee413f7fb4150e5e552"
+          },
+          {
+            "version": "1.14.7",
+            "commit": "0289adaabfc22b9e9f5dc0ba1890f02f6ad12f3d"
           }
         ],
         "to": [
@@ -55406,6 +55566,10 @@
           {
             "version": "1.15.3",
             "commit": "d2dd7024f4af3070f9d99d68a78973893908a743"
+          },
+          {
+            "version": "1.15.4",
+            "commit": "6d6b4b47dcf0f14650944a470d865cf479909c9f"
           }
         ]
       },
@@ -55413,12 +55577,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.volcano",
-          "version": "2.7.0",
-          "codeDigest": "sha256:bcbdc5d3a10f554096327d0229664080c2e4c85c5401ba79aeef7a573b6c795d"
+          "version": "2.21.0",
+          "codeDigest": "sha256:2747e9815bb094fe1b6ea561d008f354d1f00716d89dfe1ad1352df883899672"
         },
-        "derivedAt": "2026-10-30T23:59:17Z",
-        "reviewedAt": "2026-10-30T23:59:17Z",
-        "validUntil": "2027-01-28T23:59:17Z",
+        "derivedAt": "2027-01-01T00:00:54Z",
+        "reviewedAt": "2027-01-01T00:00:54Z",
+        "validUntil": "2027-04-01T00:00:54Z",
         "sources": [
           {
             "id": "crds-1-14-0",
