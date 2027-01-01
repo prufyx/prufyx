@@ -63,8 +63,8 @@ func attAllowed(rep *Report) map[string]bool {
 // merge adds the run's rules and attestations. A rule or attestation that
 // exists with identical content is left alone; one that exists with
 // different content is a collision, except a mechanical rule or attestation
-// the run re-derived at another extractor build when the run asks to renew
-// (see ruleRenewable and renewable): that one replaces the stored one in place.
+// the run re-derived when the run asks to renew, under the conditions of
+// ruleRenewable and renewable: that one replaces the stored one in place.
 func merge(base *Pack, run *Run, rep *Report) (*Pack, map[string]bool, error) {
 	head := clonePack(base)
 	byID := map[string][]byte{}
@@ -100,6 +100,10 @@ func merge(base *Pack, run *Run, rep *Report) (*Pack, map[string]bool, error) {
 				continue
 			}
 			cur := head.Entries[at[v.Rule.ID]]
+			if run.renew && ruleKept(cur, e) {
+				rep.Kept = append(rep.Kept, v.Rule.ID)
+				continue
+			}
 			if run.renew && !ruleRenewable(cur, e) {
 				// The one bounded content change: advice text of a listed rule
 				// (see remediationRenewal). It counts once, like any renewal.
@@ -153,6 +157,10 @@ func merge(base *Pack, run *Run, rep *Report) (*Pack, map[string]bool, error) {
 			}
 			at := -1
 			if run.renew {
+				if slices.ContainsFunc(merged, func(o lineattest.LineAttestation) bool { return o.Key() == a.Key() && attKept(o, a) }) {
+					rep.AttKept = append(rep.AttKept, attKeyString(a))
+					continue
+				}
 				for i := range merged {
 					if merged[i].Key() == a.Key() && renewable(merged[i], a) {
 						at = i
@@ -393,8 +401,9 @@ func partsOf(raw []byte) (ruleParts, bool) {
 }
 
 // ruleRenewable reports whether the run's entry nw may replace old, the entry
-// of the same rule id: both are active mechanical rules of the same extractor
-// derived at different builds (version or code digest), the entries are
+// of the same rule id: both are active mechanical rules of the same extractor.
+// At the same build (version and code digest) only a time-only renewal passes
+// (see ruleTimeOnlyRenewal). At different builds the entries must be
 // identical once rule.evidence.{extractor, derivedAt, reviewedAt, validUntil,
 // sources} are removed, the source ids are the same set, nw's derivedAt is
 // strictly later than old's (an unreadable one fails), nw's reviewedAt is its
@@ -408,8 +417,11 @@ func ruleRenewable(old, nw []byte) bool {
 	if o.basis != "mechanical" || n.basis != "mechanical" || o.state != "active" || n.state != "active" {
 		return false
 	}
-	if o.extID == "" || o.extID != n.extID || (o.extVersion == n.extVersion && o.extDigest == n.extDigest) {
+	if o.extID == "" || o.extID != n.extID {
 		return false
+	}
+	if o.extVersion == n.extVersion && o.extDigest == n.extDigest {
+		return ruleTimeOnlyRenewal(old, nw)
 	}
 	if !bytes.Equal(o.rest, n.rest) || len(o.sourceIDs) != len(n.sourceIDs) {
 		return false
@@ -428,6 +440,120 @@ func ruleRenewable(old, nw []byte) bool {
 	return true
 }
 
+// ruleTimeOnlyRenewal is the rule twin of timeOnlyRenewal, for two entries of
+// one extractor build: the entries are identical, sources and extractor
+// included, once rule.evidence.{derivedAt, reviewedAt, validUntil} are removed;
+// nw's derivedAt is strictly later than old's and nw's reviewedAt is its
+// derivedAt; nw's validUntil is strictly later than old's; and nw's lease
+// (validUntil minus derivedAt) is positive and not longer than old's. A build
+// with an empty version or code digest is not known to be the same, and a time
+// that cannot be read fails.
+func ruleTimeOnlyRenewal(old, nw []byte) bool {
+	o, n, ok := sameButDates(old, nw)
+	if !ok {
+		return false
+	}
+	lease := n.until.Sub(n.derived)
+	return n.reviewedIsSame && n.derived.After(o.derived) && n.until.After(o.until) &&
+		lease > 0 && lease <= o.until.Sub(o.derived)
+}
+
+// ruleDates are the times of an entry and the canonical bytes of the rest.
+type ruleDates struct {
+	derived, until time.Time
+	reviewedIsSame bool
+	rest           []byte
+}
+
+// sameButDates reads two entries and reports whether they are identical,
+// sources and extractor included, once
+// rule.evidence.{derivedAt, reviewedAt, validUntil} are removed. It fails on
+// an empty extractor version or code digest (the build is then not known to be
+// the same) and on a derivedAt or validUntil that cannot be read.
+func sameButDates(old, nw []byte) (o, n ruleDates, ok bool) {
+	read := func(raw []byte) (ruleDates, bool) {
+		var t ruleDates
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.UseNumber()
+		var g map[string]any
+		if dec.Decode(&g) != nil {
+			return t, false
+		}
+		rule, _ := g["rule"].(map[string]any)
+		ev, _ := rule["evidence"].(map[string]any)
+		ext, _ := ev["extractor"].(map[string]any)
+		version, _ := ext["version"].(string)
+		digest, _ := ext["codeDigest"].(string)
+		derived, _ := ev["derivedAt"].(string)
+		reviewed, _ := ev["reviewedAt"].(string)
+		until, _ := ev["validUntil"].(string)
+		if version == "" || digest == "" {
+			return t, false
+		}
+		var err1, err2 error
+		t.derived, err1 = time.Parse(time.RFC3339, derived)
+		t.until, err2 = time.Parse(time.RFC3339, until)
+		if err1 != nil || err2 != nil {
+			return t, false
+		}
+		t.reviewedIsSame = reviewed == derived
+		for _, k := range []string{"derivedAt", "reviewedAt", "validUntil"} {
+			delete(ev, k)
+		}
+		rest, err := extract.Canonical(g)
+		if err != nil {
+			return t, false
+		}
+		t.rest = rest
+		return t, true
+	}
+	o, ok1 := read(old)
+	n, ok2 := read(nw)
+	return o, n, ok1 && ok2 && bytes.Equal(o.rest, n.rest)
+}
+
+// ruleKept reports whether a renewal leaves old exactly as stored: old and the
+// run's entry nw are active mechanical rules of one extractor build that differ
+// in nothing but derivedAt, reviewedAt and validUntil, and nw's validUntil is
+// not later than old's. Such an entry is neither renewed nor a collision.
+func ruleKept(old, nw []byte) bool {
+	p, ok := partsOf(old)
+	if !ok || p.basis != "mechanical" || p.state != "active" || p.extID == "" {
+		return false
+	}
+	o, n, ok := sameButDates(old, nw)
+	return ok && !n.until.After(o.until)
+}
+
+// attKept is ruleKept for two attestations of one key: both mechanical, of one
+// extractor build, identical but for derivedAt, reviewedAt and validUntil
+// (releases, rule ids and sources included), and nw's validUntil not later than
+// old's.
+func attKept(old, nw lineattest.LineAttestation) bool {
+	oe, ne := old.Evidence, nw.Evidence
+	if oe.Basis != "mechanical" || oe.Extractor == nil || oe.Extractor.ID == "" || oe.Extractor.Version == "" || oe.Extractor.CodeDigest == "" {
+		return false
+	}
+	ov, err1 := time.Parse(time.RFC3339, oe.ValidUntil)
+	nv, err2 := time.Parse(time.RFC3339, ne.ValidUntil)
+	if err1 != nil || err2 != nil || nv.After(ov) {
+		return false
+	}
+	old.Evidence.DerivedAt, old.Evidence.ReviewedAt, old.Evidence.ValidUntil = "", "", ""
+	nw.Evidence.DerivedAt, nw.Evidence.ReviewedAt, nw.Evidence.ValidUntil = "", "", ""
+	a, err1 := json.Marshal(old)
+	b, err2 := json.Marshal(nw)
+	return err1 == nil && err2 == nil && bytes.Equal(a, b)
+}
+
+// endsBefore reports whether nw ends before old does, or either end cannot be
+// read.
+func endsBefore(old, nw lineattest.LineAttestation) bool {
+	ov, err1 := time.Parse(time.RFC3339, old.Evidence.ValidUntil)
+	nv, err2 := time.Parse(time.RFC3339, nw.Evidence.ValidUntil)
+	return err1 != nil || err2 != nil || nv.Before(ov)
+}
+
 // ruleRenewalOnly reports whether two canonical entries of one rule id are a
 // renewal (see ruleRenewable).
 func ruleRenewalOnly(a, b []byte) bool { return ruleRenewable(a, b) }
@@ -440,7 +566,8 @@ func ruleRenewalOnly(a, b []byte) bool { return ruleRenewable(a, b) }
 // installProfilesExtend). The builds
 // (version or code digest) may differ; at the same build nw must hold at least
 // one release old lacks (a new upstream patch tag), nothing else may change.
-// Sources and validUntil may change. The one exception is a time-only renewal:
+// Sources and validUntil may change; at the same build validUntil is never
+// earlier. The one exception is a time-only renewal:
 // the same build and equal releases are renewable when nw's reviewedAt equals
 // its derivedAt, its validUntil is later than old's, and everything else,
 // sources included, is equal (see timeOnlyRenewal).
@@ -471,6 +598,10 @@ func renewable(old, nw lineattest.LineAttestation) bool {
 	}
 	if sameBuild && equalReleases(old.Releases, nw.Releases) {
 		return timeOnlyRenewal(old, nw)
+	}
+	// At the same build no renewal gives a record an earlier end.
+	if sameBuild && endsBefore(old, nw) {
+		return false
 	}
 	if old.Releases == nil {
 		return !sameBuild
