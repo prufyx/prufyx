@@ -3671,13 +3671,13 @@
       "rule": {
         "evidence": {
           "basis": "mechanical",
-          "derivedAt": "2026-11-20T09:40:49Z",
+          "derivedAt": "2026-12-31T20:35:28Z",
           "extractor": {
-            "codeDigest": "sha256:e6ec0e0e1e6f58d6534b7d48779667d38a46e3a97ae4d976e1240858c3c73136",
+            "codeDigest": "sha256:a28809783a2c4ecd73087d036ceaddab82ce8c7e10874984086b77239f3ea456",
             "id": "crd.version-removal.crossplane",
-            "version": "2.16.0"
+            "version": "2.21.0"
           },
-          "reviewedAt": "2026-11-20T09:40:49Z",
+          "reviewedAt": "2026-12-31T20:35:28Z",
           "sources": [
             {
               "contentDigest": "sha256:0866ed25ba43e0606272bf9b8255e907d674c348a6297cf73dac99103b433569",
@@ -3697,7 +3697,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-28T09:40:49Z"
+          "validUntil": "2027-03-31T20:35:28Z"
         },
         "id": "crossplane.crd-version-removal.compositionrevisions-apiextensions-crossplane-io.1-20-0-to-2-0-0",
         "nextAction": "migrate CompositionRevision manifests/clients to apiextensions.crossplane.io/v1; for managed objects, follow supported controller migration or investigate before upgrade to 2.0.0",
@@ -3766,13 +3766,13 @@
       "rule": {
         "evidence": {
           "basis": "mechanical",
-          "derivedAt": "2026-11-20T09:40:49Z",
+          "derivedAt": "2026-12-31T20:35:28Z",
           "extractor": {
-            "codeDigest": "sha256:e6ec0e0e1e6f58d6534b7d48779667d38a46e3a97ae4d976e1240858c3c73136",
+            "codeDigest": "sha256:a28809783a2c4ecd73087d036ceaddab82ce8c7e10874984086b77239f3ea456",
             "id": "crd.version-removal.crossplane",
-            "version": "2.16.0"
+            "version": "2.21.0"
           },
-          "reviewedAt": "2026-11-20T09:40:49Z",
+          "reviewedAt": "2026-12-31T20:35:28Z",
           "sources": [
             {
               "contentDigest": "sha256:04279e2d7254b06c456916cb02a3d3a1100e9b279deabcecd4f903e17e74bebd",
@@ -3792,7 +3792,7 @@
             }
           ],
           "state": "active",
-          "validUntil": "2027-01-28T09:40:49Z"
+          "validUntil": "2027-03-31T20:35:28Z"
         },
         "id": "crossplane.crd-version-removal.environmentconfigs-apiextensions-crossplane-io.1-20-0-to-2-0-0",
         "nextAction": "migrate EnvironmentConfig manifests/clients to apiextensions.crossplane.io/v1beta1; for managed objects, follow supported controller migration or investigate before upgrade to 2.0.0",
@@ -25995,12 +25995,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.cilium",
-          "version": "2.7.0",
-          "codeDigest": "sha256:82611e957f5828752600540eb0bceda3cafb7c88f6b26ea5b236ab49d8b42290"
+          "version": "2.21.0",
+          "codeDigest": "sha256:5c8cd0e98ba19e1f4bc8dd50ee6a67bb025e19a3b1b9ee8a78d699fc177379dc"
         },
-        "derivedAt": "2026-10-28T06:10:52Z",
-        "reviewedAt": "2026-10-28T06:10:52Z",
-        "validUntil": "2027-01-26T06:10:52Z",
+        "derivedAt": "2026-12-31T20:24:35Z",
+        "reviewedAt": "2026-12-31T20:24:35Z",
+        "validUntil": "2027-03-31T20:24:35Z",
         "sources": [
           {
             "id": "crds-1-15-0",
@@ -26193,12 +26193,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.cilium",
-          "version": "2.7.0",
-          "codeDigest": "sha256:82611e957f5828752600540eb0bceda3cafb7c88f6b26ea5b236ab49d8b42290"
+          "version": "2.21.0",
+          "codeDigest": "sha256:5c8cd0e98ba19e1f4bc8dd50ee6a67bb025e19a3b1b9ee8a78d699fc177379dc"
         },
-        "derivedAt": "2026-10-28T06:10:52Z",
-        "reviewedAt": "2026-10-28T06:10:52Z",
-        "validUntil": "2027-01-26T06:10:52Z",
+        "derivedAt": "2026-12-31T20:24:35Z",
+        "reviewedAt": "2026-12-31T20:24:35Z",
+        "validUntil": "2027-03-31T20:24:35Z",
         "sources": [
           {
             "id": "crds-1-16-0",
@@ -33009,12 +33009,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.koordinator",
-          "version": "2.15.0",
-          "codeDigest": "sha256:9322ac68112e155743cff197b21953fbd4063c345995f7384468542c0bbab462"
+          "version": "2.21.0",
+          "codeDigest": "sha256:eb9e4b1d8a32fff1078b2bc4add743c39c5134ceeb645b99a3796bd6c6107cd5"
         },
-        "derivedAt": "2026-11-17T15:57:05Z",
-        "reviewedAt": "2026-11-17T15:57:05Z",
-        "validUntil": "2027-02-01T15:57:05Z",
+        "derivedAt": "2026-12-31T20:02:22Z",
+        "reviewedAt": "2026-12-31T20:02:22Z",
+        "validUntil": "2027-03-31T20:02:22Z",
         "sources": [
           {
             "id": "crds-1-3-0",
@@ -33063,12 +33063,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.koordinator",
-          "version": "2.15.0",
-          "codeDigest": "sha256:9322ac68112e155743cff197b21953fbd4063c345995f7384468542c0bbab462"
+          "version": "2.21.0",
+          "codeDigest": "sha256:eb9e4b1d8a32fff1078b2bc4add743c39c5134ceeb645b99a3796bd6c6107cd5"
         },
-        "derivedAt": "2026-11-17T15:57:05Z",
-        "reviewedAt": "2026-11-17T15:57:05Z",
-        "validUntil": "2027-02-01T15:57:05Z",
+        "derivedAt": "2026-12-31T20:02:22Z",
+        "reviewedAt": "2026-12-31T20:02:22Z",
+        "validUntil": "2027-03-31T20:02:22Z",
         "sources": [
           {
             "id": "crds-1-4-0",
@@ -33117,12 +33117,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.koordinator",
-          "version": "2.15.0",
-          "codeDigest": "sha256:9322ac68112e155743cff197b21953fbd4063c345995f7384468542c0bbab462"
+          "version": "2.21.0",
+          "codeDigest": "sha256:eb9e4b1d8a32fff1078b2bc4add743c39c5134ceeb645b99a3796bd6c6107cd5"
         },
-        "derivedAt": "2026-11-17T15:57:05Z",
-        "reviewedAt": "2026-11-17T15:57:05Z",
-        "validUntil": "2027-02-01T15:57:05Z",
+        "derivedAt": "2026-12-31T20:02:22Z",
+        "reviewedAt": "2026-12-31T20:02:22Z",
+        "validUntil": "2027-03-31T20:02:22Z",
         "sources": [
           {
             "id": "crds-1-5-0",
@@ -33171,12 +33171,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.koordinator",
-          "version": "2.15.0",
-          "codeDigest": "sha256:9322ac68112e155743cff197b21953fbd4063c345995f7384468542c0bbab462"
+          "version": "2.21.0",
+          "codeDigest": "sha256:eb9e4b1d8a32fff1078b2bc4add743c39c5134ceeb645b99a3796bd6c6107cd5"
         },
-        "derivedAt": "2026-11-17T15:57:05Z",
-        "reviewedAt": "2026-11-17T15:57:05Z",
-        "validUntil": "2027-02-01T15:57:05Z",
+        "derivedAt": "2026-12-31T20:02:22Z",
+        "reviewedAt": "2026-12-31T20:02:22Z",
+        "validUntil": "2027-03-31T20:02:22Z",
         "sources": [
           {
             "id": "crds-1-6-0",
@@ -33221,12 +33221,12 @@
         "basis": "mechanical",
         "extractor": {
           "id": "crd.version-removal.koordinator",
-          "version": "2.15.0",
-          "codeDigest": "sha256:9322ac68112e155743cff197b21953fbd4063c345995f7384468542c0bbab462"
+          "version": "2.21.0",
+          "codeDigest": "sha256:eb9e4b1d8a32fff1078b2bc4add743c39c5134ceeb645b99a3796bd6c6107cd5"
         },
-        "derivedAt": "2026-11-17T15:57:05Z",
-        "reviewedAt": "2026-11-17T15:57:05Z",
-        "validUntil": "2027-02-01T15:57:05Z",
+        "derivedAt": "2026-12-31T20:02:22Z",
+        "reviewedAt": "2026-12-31T20:02:22Z",
+        "validUntil": "2027-03-31T20:02:22Z",
         "sources": [
           {
             "id": "crds-1-7-0",
