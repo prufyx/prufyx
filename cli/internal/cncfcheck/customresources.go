@@ -41,11 +41,18 @@ func ReadsCustomResourceVersions(claim constraintengine.Claim) bool {
 	return false
 }
 
+// customResourceVersionsFact also names the spec-field set
+// component.<project>.crd_fields_set: a pass over it says only that no field
+// the published rules name is set, so it is held to the same cap.
 func customResourceVersionsFact(id string) bool {
 	project, ok := strings.CutPrefix(id, "component.")
 	if !ok {
 		return false
 	}
-	project, ok = strings.CutSuffix(project, ".custom_resource_versions_set")
-	return ok && project != ""
+	for _, suffix := range []string{".custom_resource_versions_set", ".crd_fields_set"} {
+		if name, found := strings.CutSuffix(project, suffix); found && name != "" {
+			return true
+		}
+	}
+	return false
 }

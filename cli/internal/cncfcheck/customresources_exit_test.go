@@ -243,6 +243,15 @@ func TestReadsCustomResourceVersions(t *testing.T) {
 		"component..custom_resource_versions_set":            false,
 		"custom_resource_versions_set":                       false,
 		"cluster.strimzi.custom_resource_versions_set":       false,
+		// A rule over the spec fields a project's custom resources set passes
+		// on the same kind of absence: it never exits 0 either.
+		"component.strimzi.crd_fields_set":      true,
+		"component.future.crd_fields_set":       true,
+		"component.strimzi.crd_fields_set_old":  false,
+		"component..crd_fields_set":             false,
+		"crd_fields_set":                        false,
+		"cluster.strimzi.crd_fields_set":        false,
+		"component.strimzi.crd_enum_values_set": false,
 	} {
 		if got := ReadsCustomResourceVersions(claim("component.strimzi.distribution", id)); got != want {
 			t.Fatalf("%s: %t, want %t", id, got, want)
