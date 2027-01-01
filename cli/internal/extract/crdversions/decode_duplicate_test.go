@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 // A mapping key that repeats is read as one key when the decoded values of
@@ -103,7 +104,11 @@ func TestDecodeDuplicateKeyStillRefusesTheRest(t *testing.T) {
 		{"anchor on the second body", "top:\n  k:\n    x: 1\n  k: &a\n    x: 1\n"},
 		{"merge key in both bodies", "top:\n  k:\n    <<: {x: 1}\n  k:\n    <<: {x: 1}\n"},
 		{"custom tag in both bodies", "top:\n  k: !custom v\n  k: !custom v\n"},
-		{"duplicate merge key", "top:\n  <<: {x: 1}\n  <<: {x: 1}\n"},
+		{"duplicate merge key (refused by the merge-key rule, not the repeat rule)", "top:\n  <<: {x: 1}\n  <<: {x: 1}\n"},
+		{"alias in the second body", "base: &a v\ntop:\n  k: v\n  k: *a\n"},
+		{"non-string key in the second body", "top:\n  k:\n    x: 1\n  k:\n    1: y\n"},
+		{"boolean key in the second body", "top:\n  k:\n    x: 1\n  k:\n    true: 1\n"},
+		{"empty key in both bodies", "top:\n  k:\n    \"\": 1\n  k:\n    \"\": 1\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, values, err := decodeStrict([]byte(tc.doc)); err == nil {
@@ -150,6 +155,130 @@ func TestDuplicateKeyDetailAndRecord(t *testing.T) {
 	_, _, err = parseFile("deploy/crds/a.yaml", []byte(strings.Replace(crd("Thing", "v1"), "  scope: Namespaced", "  scope: &s Namespaced", 1)))
 	if err == nil || strings.Contains(err.Error(), "bodies differ") {
 		t.Fatalf("anchor refusal: %v", err)
+	}
+}
+
+// Repeat cases the first table lacks: a third identical copy, a repeat in a
+// flow mapping, in a sequence item, in the second document, and the spellings
+// that decode to the same value.
+func TestDecodeIdenticalRepeatMoreShapes(t *testing.T) {
+	for _, tc := range []struct {
+		name, doc string
+		want      any
+	}{
+		{"an identical third copy", "top:\n  k: v\n  k: v\n  k: v\n", map[string]any{"top": map[string]any{"k": "v"}}},
+		{"flow mapping", "top: {k: 1, k: 1}\n", map[string]any{"top": map[string]any{"k": jn("1")}}},
+		{"inside a sequence item", "top:\n  - a: 1\n    a: 1\n  - b: 2\n", map[string]any{"top": []any{map[string]any{"a": jn("1")}, map[string]any{"b": jn("2")}}}},
+		{"top level of the second document", "x: 1\n---\nk: v\nk: v\n", nil},
+		{"True and true", "top:\n  k: True\n  k: true\n", map[string]any{"top": map[string]any{"k": true}}},
+		// Pinned: a timestamp-looking scalar is read as the string it is
+		// written as, so the plain and the quoted spelling are one value.
+		{"a plain timestamp and the same text quoted", "top:\n  k: 2020-01-01\n  k: \"2020-01-01\"\n", map[string]any{"top": map[string]any{"k": "2020-01-01"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, values, err := decodeStrict([]byte(tc.doc))
+			if err != nil {
+				t.Fatalf("refused: %v", err)
+			}
+			if tc.want != nil && !reflect.DeepEqual(values[0], tc.want) {
+				t.Fatalf("decoded %#v, want %#v", values[0], tc.want)
+			}
+		})
+	}
+}
+
+func TestDecodeDifferingRepeatMoreShapes(t *testing.T) {
+	for _, tc := range []struct{ name, doc string }{
+		// Pinned: numbers compare by their written form, so these are
+		// different values and the file is refused (fail closed).
+		{"1 and 1.0", "top:\n  k: 1\n  k: 1.0\n"},
+		{"1 and 0x1", "top:\n  k: 1\n  k: 0x1\n"},
+		{"1 and 01", "top:\n  k: 1\n  k: 01\n"},
+		{"flow mapping differs", "top: {k: 1, k: 2}\n"},
+		{"inside a sequence item", "top:\n  - a: 1\n    a: 2\n"},
+		{"second document, differing", "x: 1\n---\nk: v\nk: w\n"},
+		{"an identical pair then a differing third copy", "top:\n  k: v\n  k: v\n  k: w\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, values, err := decodeStrict([]byte(tc.doc)); err == nil || !errors.Is(err, errStrict) {
+				t.Fatalf("accepted %#v, err %v", values, err)
+			}
+		})
+	}
+}
+
+// Every class of refusal also reaches the reader of a file (parseFile), with
+// the key named, and every class of acceptance reads the definition.
+func TestDuplicateKeyClassesThroughParseFile(t *testing.T) {
+	block := func(a, b string) string {
+		return crd("Thing", "v1") + "        properties:\n          note:\n" + indent(a, 12) + "          note:\n" + indent(b, 12)
+	}
+	for _, tc := range []struct {
+		name, a, b string
+		ok         bool
+	}{
+		{"equal maps", "type: string\n", "type: string\n", true},
+		{"equal sequences", "enum: [a, b]\n", "enum: [a, b]\n", true},
+		{"scalar differs", "type: string\n", "type: integer\n", false},
+		{"int against string", "default: 1\n", "default: \"1\"\n", false},
+		{"null against empty map", "default: null\n", "default: {}\n", false},
+		{"sequence length", "enum: [a]\n", "enum: [a, b]\n", false},
+		{"sequence order", "enum: [a, b]\n", "enum: [b, a]\n", false},
+		{"extra key", "type: string\n", "type: string\nformat: x\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, crds, err := parseFile("deploy/crds/a.yaml", []byte(block(tc.a, tc.b)))
+			if tc.ok {
+				if err != nil || len(crds) != 1 {
+					t.Fatalf("refused: %v", err)
+				}
+				return
+			}
+			if err == nil || len(crds) != 0 {
+				t.Fatalf("read %v", crds)
+			}
+			for _, want := range []string{"strict YAML subset", `duplicate key "note"`, "bodies differ"} {
+				if !strings.Contains(err.Error(), want) {
+					t.Fatalf("detail %q lacks %q", err.Error(), want)
+				}
+			}
+		})
+	}
+	// A differing repeat in a second document, and a third copy that differs.
+	second := crd("Thing", "v1") + "---\nk: 1\nk: 2\n"
+	if _, _, err := parseFile("deploy/crds/a.yaml", []byte(second)); err == nil || !strings.Contains(err.Error(), "bodies differ") {
+		t.Fatalf("second document: %v", err)
+	}
+	third := crd("Thing", "v1") + "        properties:\n          n: {type: string}\n          n: {type: string}\n          n: {type: integer}\n"
+	if _, _, err := parseFile("deploy/crds/a.yaml", []byte(third)); err == nil || !strings.Contains(err.Error(), "bodies differ") {
+		t.Fatalf("third copy: %v", err)
+	}
+}
+
+// A repeat of the whole versions list, equal, does not cut the cited range
+// of the last version short.
+func TestRepeatedVersionsKeyKeepsTheCitedRange(t *testing.T) {
+	one := crd("Thing", "v1")
+	versions := one[strings.Index(one, "  versions:\n"):]
+	_, crds, err := parseFile("deploy/crds/a.yaml", []byte(one+versions))
+	if err != nil || len(crds) != 1 || len(crds[0].Versions) != 1 {
+		t.Fatalf("read %v, err %v", crds, err)
+	}
+	secondKey := strings.Count(one, "\n") + 1 // the line of the repeated `versions:` key
+	if got := crds[0].Versions[0].EndLine; got < secondKey {
+		t.Fatalf("the range of the version ends at line %d, before the repeated key at line %d", got, secondKey)
+	}
+}
+
+// A key is clipped at a rune boundary.
+func TestClipKeyKeepsRunes(t *testing.T) {
+	long := strings.Repeat("é", 100) // 200 bytes
+	got := clipKey(long)
+	if !utf8.ValidString(got) || len(got) > maxDuplicateNoteKey || !strings.HasPrefix(long, got) || len(got) < maxDuplicateNoteKey-3 {
+		t.Fatalf("clipped to %d bytes, valid %v", len(got), utf8.ValidString(got))
+	}
+	if clipKey("short") != "short" {
+		t.Fatal("a short key changed")
 	}
 }
 
