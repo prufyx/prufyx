@@ -681,9 +681,15 @@ func (x *Extractor) clearTrees(ctx context.Context, r extract.PinnedReader, repo
 					hit = l
 					break
 				}
-				// The link and its target must lie on the same side of the
-				// tree: one inside and one outside blocks it.
-				if under(lt.path, root) != under(l, root) {
+				// A link inside the tree must point inside it. A link outside
+				// it must not point into it, nor at an ancestor of it (the
+				// ancestor holds the tree).
+				if under(l, root) {
+					if !under(lt.path, root) {
+						hit = l
+						break
+					}
+				} else if pathsOverlap(lt.path, root) {
 					hit = l
 					break
 				}
