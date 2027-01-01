@@ -123,6 +123,12 @@ type FileRecord struct {
 	// read under the metadata-only rule (template_metadata.go): the markers
 	// lie in full-line comments and in label and annotation strings only.
 	TemplateRead string `json:"templateRead,omitempty"`
+	// DuplicateKeys names the mapping keys the file repeats with equal
+	// decoded values, each read once (decode.go): `identical duplicate key
+	// "<key>" at <path>`, at most eight, then a count of the rest. Absent when
+	// the file repeats no key. A key repeated with differing values refuses
+	// the file, with the key in the refusal's detail.
+	DuplicateKeys string `json:"duplicateKeys,omitempty"`
 	// Repo and Commit are set for a file read from another repository (a
 	// Remote source) and absent for a file of the release's own.
 	Repo   string `json:"repo,omitempty"`
@@ -259,7 +265,7 @@ func parseValuesAs(path string, data []byte, narrowV1beta1 bool) (FileRecord, []
 	if len(data) > MaxFileBytes {
 		return refuse(problemf("%s is %d bytes, over the %d-byte bound", path, len(data), MaxFileBytes))
 	}
-	nodes, values, err := decodeStrict(data)
+	nodes, values, dupNote, err := decodeStrictNoted(data)
 	if bytes.Contains(data, []byte(templateMarker)) {
 		// A file that does not decode is read as a template, as before.
 		// One that does is a template unless every "{{" lies in a
@@ -277,8 +283,15 @@ func parseValuesAs(path string, data []byte, narrowV1beta1 bool) (FileRecord, []
 		}
 	}
 	if err != nil {
-		return refuse(problemf("%s is not decodable within the strict YAML subset (anchors, aliases, tags, duplicate keys and oversized documents are refused)", path))
+		text := "%s is not decodable within the strict YAML subset (anchors, aliases, tags, duplicate keys and oversized documents are refused)"
+		if d := duplicateDetail(err); d != "" {
+			// Only a key repeated with differing bodies says so; every
+			// other refusal keeps its text.
+			return refuse(problemf(text+": %s", path, d))
+		}
+		return refuse(problemf(text, path))
 	}
+	rec.DuplicateKeys = dupNote
 	rec.Documents = len(values)
 	lines := splitLines(data)
 	var crds []CRD
