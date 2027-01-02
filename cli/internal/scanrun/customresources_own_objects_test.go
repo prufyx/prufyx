@@ -28,7 +28,13 @@ const (
 func ownObjectScan(t *testing.T, docs ...string) (Result, []scanreport.FamilyResult) {
 	t.Helper()
 	_, paths := files(t, map[string]string{"manifests.yaml": strings.Join(docs, "---\n")})
-	result := mustScan(t, newKnowledge(t, knowledgeOptions{}), args(paths,
+	// The embedded knowledge itself: the test knowledge of newKnowledge holds
+	// line reviews for Kubernetes only.
+	embedded, err := LoadEmbedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := mustScan(t, embedded, args(paths,
 		"--from", "cert-manager=1.19.6", "--to", "cert-manager=1.20.0")...)
 	for _, path := range result.Report.Paths {
 		if path.Component == "cert-manager" {
