@@ -1640,6 +1640,19 @@ rules. None of them applies to a batch signed with an owner key.
   reserved group list does not change. A new row names no kinds, lists no group
   another row or reserved record holds, and no group of a reserved Kubernetes
   namespace.
+- **Listed repositories only.** A new row is admitted only when the repository
+  of its target (`owner/name`, without regard to letter case) is on the clear
+  list in `cli/internal/maintainer/knowledgegate/onboarding_clear.go`, a gate
+  file. The list starts empty, so until an owner-signed change adds an entry a
+  bot key adds no row. An entry names the repository, the tag read, the day it
+  was read and one class: `A`, the program applies the same definition files
+  that are read; `B`, definitions are built in code only in tests, examples or
+  tools nobody installs; `C`, they are built in code with the same names and
+  served versions as in the files read, and the entry names the file that holds
+  the same definitions. An entry admits up to the 180th day after its read date,
+  counted in UTC days at the time the gate decides. A read date in the future
+  does not admit. A malformed entry or a repository named twice refuses every
+  new row of a bot batch.
 - **CNCF landscape projects only.** A community row is refused: its repository
   is only the batch's own claim.
 - **The base is the tip.** A run without `--base-is-tip` admits no bot batch.

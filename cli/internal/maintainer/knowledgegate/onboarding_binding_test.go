@@ -139,7 +139,7 @@ func newAdmissionFixtureWith(t *testing.T, s admissionSetup) (admissionFixture, 
 	export := OnboardingExportBinding{PlanDigest: CandidateDigest([]byte("plan fixture")), ManifestDigest: CandidateDigest([]byte("manifest fixture")), DraftDigest: CandidateDigest([]byte("draft fixture")), FactsDigest: CandidateDigest([]byte("facts fixture")), BundleDigest: CandidateDigest([]byte("bundle fixture")), ExportLineHash: onboardingLineHash(patch), PublicLineHash: onboardingLineHash(patch)}
 	rows := botRowProblems
 	if s.noRowRule {
-		rows = func(_, _ onboardingSide) []string { return nil }
+		rows = func(_, _ onboardingSide, _ time.Time) []string { return nil }
 	}
 	e, err := admitWithRows(context.Background(), opts, keys, rec, export, ApprovalKeyID(bot.public), rows)
 	if err != nil {

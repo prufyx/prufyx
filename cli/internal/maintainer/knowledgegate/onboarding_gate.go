@@ -171,7 +171,7 @@ func runOnboarding(ctx context.Context, opts Options, cls *Classification, chang
 	problems := st.check(rec, res.path)
 	// Anything but an owner key gets the bot tier's narrower row rule.
 	if k := keys.keyByID(env.KeyID); k == nil || !k.ownerTier() {
-		problems = append(problems, botRowProblems(st.base, st.head)...)
+		problems = append(problems, botRowProblems(st.base, st.head, opts.Now)...)
 	}
 	if len(problems) > 0 {
 		return fail("%d problems%s", len(problems), listDetail(problems))

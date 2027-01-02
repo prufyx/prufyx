@@ -63,7 +63,7 @@ func TestBotRowProblems(t *testing.T) {
 		"community row":          {side(nil, old, community), "only CNCF landscape projects"},
 		"row without a catalog":  {side(nil, old, uncatalogued), "only CNCF landscape projects"},
 	} {
-		got := strings.Join(botRowProblems(base, tc.head), "; ")
+		got := strings.Join(botRowProblems(base, tc.head, gateNow), "; ")
 		if tc.want == "" && got != "" || tc.want != "" && !strings.Contains(got, tc.want) {
 			t.Fatalf("%s: got %q, want %q", name, got, tc.want)
 		}
@@ -100,7 +100,7 @@ func TestBotRowProblemsRefusesWideningTargets(t *testing.T) {
 		target := crdversions.Target{Project: "tempo", Repo: "github.com/grafana/tempo"}
 		tc.edit(&target)
 		head := onboardingSide{projects: []customresources.Project{row}, loaded: []crdversions.Target{target}}
-		got := strings.Join(botRowProblems(onboardingSide{guard: &undoGuard{}}, head), "; ")
+		got := strings.Join(botRowProblems(onboardingSide{guard: &undoGuard{}}, head, gateNow), "; ")
 		if !strings.Contains(got, "bot tier: the new target of tempo sets "+tc.want) {
 			t.Errorf("%s: got %q", name, got)
 		}

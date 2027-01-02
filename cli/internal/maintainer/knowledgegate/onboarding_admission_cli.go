@@ -108,7 +108,7 @@ func prepareBotAdmission(ctx context.Context, opts Options, keys ApprovalKeys, r
 // admitWithRows is the body of prepareBotAdmission, its only caller outside
 // tests: the row rule is a parameter so that a test of the gate can build a
 // batch the admission would not have let through.
-func admitWithRows(ctx context.Context, opts Options, keys ApprovalKeys, rec OnboardingRecord, export OnboardingExportBinding, kid string, rowProblems func(base, head onboardingSide) []string) (OnboardingEnvelope, error) {
+func admitWithRows(ctx context.Context, opts Options, keys ApprovalKeys, rec OnboardingRecord, export OnboardingExportBinding, kid string, rowProblems func(base, head onboardingSide, now time.Time) []string) (OnboardingEnvelope, error) {
 	opts.defaults()
 	g := opts.OnboardingGit
 	if err := checkAdmissionRefs(ctx, g); err != nil {
@@ -178,7 +178,7 @@ func admitWithRows(ctx context.Context, opts Options, keys ApprovalKeys, rec Onb
 		return OnboardingEnvelope{}, errors.New(why)
 	}
 	// The bot signs nothing the gate's row rule of its tier would refuse.
-	if problems := rowProblems(st.base, st.head); len(problems) > 0 {
+	if problems := rowProblems(st.base, st.head, opts.Now); len(problems) > 0 {
 		return OnboardingEnvelope{}, fmt.Errorf("pre-key row rule: %s", strings.Join(problems, "; "))
 	}
 	if opts.Source == nil {

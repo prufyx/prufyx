@@ -39,8 +39,9 @@ const (
 // reserved namespace, and the label before the last one of each of its groups
 // is the GitHub owner of the repository of its target. A project the base
 // guard.json shows as removed is not added again, and the new target carries no
-// generation, maxBefore or literalKustomization.
-func botRowProblems(base, head onboardingSide) []string {
+// generation, maxBefore or literalKustomization. The repository of the new
+// target is on the clear list at now, the decision time (onboarding_clear.go).
+func botRowProblems(base, head onboardingSide, now time.Time) []string {
 	var problems []string
 	fail := func(format string, args ...any) { problems = append(problems, logSafe(fmt.Sprintf(format, args...))) }
 	if (len(base.reserved) != 0 || len(head.reserved) != 0) && !reflect.DeepEqual(base.reserved, head.reserved) {
@@ -70,11 +71,17 @@ func botRowProblems(base, head onboardingSide) []string {
 		}
 	}
 	owners, targets := map[string]string{}, map[string]crdversions.Target{}
+	// repositories holds, per project, the repository of every loaded target,
+	// as owner/name; a target whose repository does not parse adds "".
+	repositories := map[string][]string{}
 	for _, t := range head.loaded {
 		targets[t.Project] = t
+		repository := ""
 		if repo, err := extract.ParseRepo(t.Repo); err == nil {
-			owners[t.Project], _ = repo.OwnerName()
+			owner, name := repo.OwnerName()
+			owners[t.Project], repository = owner, owner+"/"+name
 		}
+		repositories[t.Project] = append(repositories[t.Project], repository)
 	}
 	for _, row := range head.projects {
 		if _, ok := baseRows[row.Slug]; ok {
@@ -88,6 +95,17 @@ func botRowProblems(base, head onboardingSide) []string {
 		}
 		if removed[row.Slug] {
 			fail("bot tier: %s was removed before (guard.json); only an owner-signed batch may add it again", row.Slug)
+		}
+		// Every target of the project must be cleared; a row without a target
+		// has no repository and is not.
+		cleared := repositories[row.Slug]
+		if len(cleared) == 0 {
+			cleared = []string{""}
+		}
+		for _, repository := range cleared {
+			if why := botClearProblem(botClearList, repository, now); why != "" {
+				fail("bot tier: the repository %q of %s is not cleared for a bot key: %s; only an owner-signed batch may add the row", repository, row.Slug, why)
+			}
 		}
 		target := targets[row.Slug]
 		for _, field := range []struct {
