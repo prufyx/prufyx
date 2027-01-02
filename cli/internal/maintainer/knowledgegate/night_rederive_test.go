@@ -134,9 +134,9 @@ func setFirstToCommit(a map[string]any) {
 	a["releases"].(map[string]any)["to"].([]any)[0].(map[string]any)["commit"] = "0000000000000000000000000000000000909999"
 }
 
-func dropRuleID(a map[string]any) {
-	ids := a["ruleIds"].([]any)
-	a["ruleIds"] = ids[:len(ids)-1]
+func dropSource(a map[string]any) {
+	ev := a["evidence"].(map[string]any)
+	ev["sources"] = ev["sources"].([]any)[:1]
 }
 
 func printed(r *Report) string {
@@ -210,7 +210,7 @@ func TestNightStaysRedOnChangedFacts(t *testing.T) {
 	stale := setExtractor("version", "0.0.1")
 	for name, edit := range map[string]func(a map[string]any){
 		"older version and changed source digest": composeEdits(stale, setSourceDigest),
-		"older version and a removed name":        composeEdits(stale, dropRuleID),
+		"older version and a removed source":        composeEdits(stale, dropSource),
 		"older version and changed release":       composeEdits(stale, setFirstToCommit),
 		"source digest alone":                     setSourceDigest,
 		"other extractor id":                      setExtractor("id", "crd.version-removal.istio"),
@@ -261,7 +261,7 @@ func TestNightNewerReleasesClassIsStrict(t *testing.T) {
 		"a recorded release missing in the derivation":   {argoNewerRelease(), nil, argoFixture},
 		"a newer release that is not the greatest":       {argoOnlyNewer(), nil, argoNewerRelease()},
 		"a newer release and a changed source digest":    {argoFixture, setSourceDigest, argoNewerRelease()},
-		"a newer release and a removed name":             {argoFixture, dropRuleID, argoNewerRelease()},
+		"a newer release and a removed source":             {argoFixture, dropSource, argoNewerRelease()},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := nightRun(t, nightHead(t, tc.recorded, tc.edit), tc.derived)
