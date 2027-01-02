@@ -861,7 +861,25 @@ func (r *Report) rederiveAll(ctx context.Context, cls *Classification, rederived
 			all = append(all, &Change{Pack: spec.Name, RuleID: id, Section: rec.Section, rhead: rec})
 		}
 	}
-	accepted := rederiveFacts(ctx, opts.Source, opts.Catalog, opts.Concurrency, opts.Layout, all)
+	// A rule or record some change touches is judged exactly as the request
+	// path judges it (rederive); the facts classes apply only to those no
+	// change touches.
+	touched := map[string]bool{}
+	for _, ch := range cls.Changes {
+		if ch.RuleID != "" {
+			touched[ch.Pack+"\x00"+ch.RuleID] = true
+		}
+	}
+	var strict, untouched []*Change
+	for _, c := range all {
+		if touched[c.Pack+"\x00"+c.RuleID] {
+			strict = append(strict, c)
+		} else {
+			untouched = append(untouched, c)
+		}
+	}
+	rederive(ctx, opts.Source, opts.Catalog, opts.Concurrency, opts.Layout, strict)
+	accepted := rederiveFacts(ctx, opts.Source, opts.Catalog, opts.Concurrency, opts.Layout, untouched)
 	var failed, failLines, noteLines, newerLines []string
 	attestations, served := 0, 0
 	for _, c := range all {
