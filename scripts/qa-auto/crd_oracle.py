@@ -1012,7 +1012,7 @@ def listed_groups(project=None):
                     listed[name] = None
                 else:
                     listed[name] = listed.get(name, set()) | set(kinds)
-        if project is not None and projects:
+        if project is not None:
             return listed
         return listed or None
     except (OSError, ValueError, KeyError, TypeError, AttributeError):

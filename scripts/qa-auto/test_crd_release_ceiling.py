@@ -87,6 +87,9 @@ def world(spec=None, tags=TAGS, served=lambda tag: DOCS, main=None, community=No
         (root / "kbind.git").mkdir()
         (root / "target-kbind.json").write_text(json.dumps({"target": spec or target()}))
         write_knowledge(root / "src", main, community)
+        table = root / "src/cli/internal/customresources/table.json"  # every real checkout has it: the oracle must read it
+        table.parent.mkdir(parents=True)
+        table.write_text('{"projects": []}')
 
         def sh(*args, **kwargs):
             if args[-3:] == ("remote", "get-url", "origin"):

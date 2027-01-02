@@ -187,7 +187,8 @@ class OwnGroups(unittest.TestCase):
     def test_only_the_named_project_and_unreadable_is_none(self):
         self.assertEqual(self.read(json.dumps(TABLE), "sample"), {G: None})
         self.assertEqual(self.read(json.dumps(TABLE), "absent"), {})
-        for bad in ("not json", "{}", '{"projects": []}', '{"projects": [{"groups": []}]}'):
+        self.assertEqual(self.read('{"projects": []}', "sample"), {})
+        for bad in ("not json", "{}", '{"projects": 1}', '{"projects": [{"groups": []}]}'):
             with self.subTest(bad=bad):
                 self.assertIsNone(self.read(bad, "sample"))
 
