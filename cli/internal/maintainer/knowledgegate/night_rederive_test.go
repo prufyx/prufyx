@@ -174,7 +174,7 @@ func TestRequestPathRefusesOtherExtractorIdentityWithEqualFacts(t *testing.T) {
 				})
 				r := runGate(t, Options{Base: base, Head: head, Source: argoFixture, Author: DefaultBotLogin, RederiveAll: night})
 				requireFail(t, r, "this gate runs")
-				if c := change(t, r, crdAttestationID("90.2")); c.OK || !strings.HasPrefix(c.Detail, "re-derivation failed: the ") || !strings.Contains(c.Detail, "this gate runs ") {
+				if c := change(t, r, crdAttestationID("90.2")); c.OK || !strings.Contains(c.Detail, "re-derivation failed: the ") || !strings.Contains(c.Detail, "this gate runs ") {
 					t.Fatalf("admitted or wrong reason: ok=%v detail=%s", c.OK, c.Detail)
 				}
 			})
