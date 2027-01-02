@@ -335,12 +335,12 @@ func classifyAttestation(recorded, derived lineattest.LineAttestation) (class, t
 func identityChange(recorded, running constraintengine.Extractor) string {
 	s := fmt.Sprintf("extractor %s recorded version %s, running version %s", logSafe(recorded.ID), logSafe(recorded.Version), logSafe(running.Version))
 	if recorded.CodeDigest != running.CodeDigest {
-		s += fmt.Sprintf(", recorded code digest %s, running code digest %s", logSafe(shortDigest(recorded.CodeDigest)), logSafe(shortDigest(running.CodeDigest)))
+		s += fmt.Sprintf(", recorded code digest %s, running code digest %s", logSafe(abbreviatedDigest(recorded.CodeDigest)), logSafe(abbreviatedDigest(running.CodeDigest)))
 	}
 	return s
 }
 
-func shortDigest(d string) string {
+func abbreviatedDigest(d string) string {
 	if len(d) > 19 {
 		return d[:19] + "..."
 	}
