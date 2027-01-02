@@ -1,0 +1,29 @@
+Three CustomResourceDefinition files copied byte for byte from
+github.com/kuberhealthy/kuberhealthy at tag v2.3.0 (commit 687c3d5574117bfd77425918a9a324eefd5af8e5),
+path deploy/helm/kuberhealthy/crds/, licensed under the Apache License 2.0.
+Each file is one document of apiVersion apiextensions.k8s.io/v1beta1 that
+states its one version as spec.version (line 8) and holds no spec.versions
+list. sha256 of each file:
+  khcheck.yaml 02bdf9190d9d4913b81ad868859a770f04efe2ffc29e2e12e1861038539b7973
+  khjob.yaml 6e723e76bf4f46aa55817973656b6986f3986b1693c5e06edabba06f0f3a75e0
+  khstate.yaml 796e74ba97a6f59ae442c06b4faaf33fde2129fb0b1c6cd5667e78ac5a639227
+The served and storage flags of such a document are the default of the API
+server, not keys of the file: kubernetes/apiextensions-apiserver at tag
+kubernetes-1.21.0, file pkg/apis/apiextensions/v1beta1/defaults.go, function
+SetDefaults_CustomResourceDefinitionSpec (cited, not vendored).
+The three files are byte for byte the same at tag v2.3.1 (commit
+105068672bea27d72236680a5e64b5a79e3ee74c) and at tag v2.3.2 (commit
+8fd9f9878bd11b7947eaa6ff2a0b8fa4a4edb62d); the tests read them for those
+tags too.
+Two flat manifests of the same tag and commit, path deploy/, copied byte for
+byte (Apache License 2.0), under deploy/. Each opens with the same three
+definitions in the same form (lines 2 to 8, 17 to 23, 32 to 38) among its
+other documents. A document marker is glued to the end of line 87 of each
+(the last line of a block scalar), so the keys of the next document repeat
+in the mapping before it and the strict reader cannot decode the file: the
+full-tree scan reports both unread at v2.3.0 and at v2.3.1, which keeps the
+pair 2.3.0 -> 2.4.0 from attesting. sha256 of each file:
+  deploy/kuberhealthy-prometheus-operator.yaml d6c22b46974e21997c641828877751ddfaa93efac4a4715995466bae8dc4ad69
+  deploy/kuberhealthy-prometheus.yaml 9f44f051b0e424895fdd3644f2644df44ec23b42808492bce9aacd69f04f7631
+deploy/kuberhealthy-prometheus.yaml is byte for byte the same at v2.3.1.
+Digests are pinned in spec_version_form_test.go.

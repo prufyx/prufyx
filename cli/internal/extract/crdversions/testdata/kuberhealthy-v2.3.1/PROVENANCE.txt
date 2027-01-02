@@ -1,0 +1,14 @@
+One flat manifest copied byte for byte from github.com/kuberhealthy/kuberhealthy
+at tag v2.3.1 (commit 105068672bea27d72236680a5e64b5a79e3ee74c), path
+deploy/kuberhealthy-prometheus-operator.yaml, licensed under the Apache License 2.0,
+kept under deploy/. It differs from the file of v2.3.0 (that PROVENANCE.txt) only
+in two ClusterRoleBinding documents that exchanged names and subjects (lines 233
+to 254); its document marker is still glued to the end of line 87, so
+the strict reader cannot decode it and the full-tree scan reports it unread at
+v2.3.1, which keeps the pair 2.3.0 -> 2.4.0 from attesting.
+  deploy/kuberhealthy-prometheus-operator.yaml 2b2ab7aac485e4da789b63d97c2404a2ff926f816b3ed7c1c453457a9d9f8416
+The other file the scan cannot decode at v2.3.1, deploy/kuberhealthy-prometheus.yaml,
+is byte for byte the file of v2.3.0 (sha256 there). The three listed files of
+v2.3.1 are byte for byte those of v2.3.0 (that PROVENANCE.txt); no directory of
+this tag holds them.
+Digests are pinned in spec_version_form_test.go.
