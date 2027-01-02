@@ -175,7 +175,7 @@ func TestRequestPathRefusesOtherExtractorIdentityWithEqualFacts(t *testing.T) {
 				r := runGate(t, Options{Base: base, Head: head, Source: argoFixture, Author: DefaultBotLogin, RederiveAll: night})
 				requireFail(t, r, "this gate runs")
 				if c := change(t, r, crdAttestationID("90.2")); c.OK || !strings.HasPrefix(c.Detail, "re-derivation failed: the ") || !strings.Contains(c.Detail, "this gate runs ") {
-					t.Fatalf("admitted or wrong reason: %+v", c)
+					t.Fatalf("admitted or wrong reason: ok=%v detail=%s", c.OK, c.Detail)
 				}
 			})
 		}
@@ -287,14 +287,14 @@ func TestNightReportPrintsEveryFailure(t *testing.T) {
 	// Thirteen rules the extractor does not derive join the derived ones: each
 	// a copy of a derived rule under another id, so each fails re-derivation.
 	const extra = 13
-	editPack(t, head, cncfRulesPath, func(p *packDoc) {
-		for i := 0; i < extra; i++ {
-			clone := deepCopy(entries[i%len(entries)]).(map[string]any)
-			ruleOf(clone)["id"] = fmt.Sprintf("%s-copy-%d", ruleID(entries[i%len(entries)]), i)
-			p.entries = append(p.entries, clone)
-		}
-		p.sortByID()
-	})
+	pack := readPack(t, head, cncfRulesPath)
+	for i := 0; i < extra; i++ {
+		clone := deepCopy(entries[i%len(entries)]).(map[string]any)
+		ruleOf(clone)["id"] = fmt.Sprintf("%s-copy-%d", ruleID(entries[i%len(entries)]), i)
+		pack.entries = append(pack.entries, clone)
+	}
+	pack.sortByID()
+	pack.write(t, head, cncfRulesPath)
 	want := len(entries) + extra
 	r := runGate(t, Options{Base: head, Head: head, Source: extract.FixtureReader{Root: servedFixture}, RederiveAll: true})
 	var total, failed int
