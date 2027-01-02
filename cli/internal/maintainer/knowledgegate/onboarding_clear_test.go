@@ -42,15 +42,19 @@ func setClearList(t *testing.T, entries ...botClearEntry) {
 
 const clearRefused = "is not on the clear list"
 
+// requireClearRefused runs its four paths side by side: they share the list the
+// caller set, and it is restored only after all of them ended.
 func requireClearRefused(t *testing.T, want string) {
 	t.Helper()
 	t.Run("pre-key admission", func(t *testing.T) {
+		t.Parallel()
 		_, err := newAdmissionFixtureWith(t, admissionSetup{})
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("got %v, want %q", err, want)
 		}
 	})
 	t.Run("admission job without a key", func(t *testing.T) {
+		t.Parallel()
 		a, err := newAdmissionFixtureWith(t, admissionSetup{noRowRule: true})
 		if err != nil {
 			t.Fatal(err)
@@ -61,6 +65,7 @@ func requireClearRefused(t *testing.T, want string) {
 		}
 	})
 	t.Run("gate, bot key", func(t *testing.T) {
+		t.Parallel()
 		a, err := newAdmissionFixtureWith(t, admissionSetup{noRowRule: true})
 		if err != nil {
 			t.Fatal(err)
@@ -69,6 +74,7 @@ func requireClearRefused(t *testing.T, want string) {
 		requireFail(t, runGate(t, a.opts), want)
 	})
 	t.Run("gate, owner key", func(t *testing.T) {
+		t.Parallel()
 		f := newOnboardingFixture(t)
 		f.sign(t, f.record(t))
 		requirePass(t, f.gate(t))
