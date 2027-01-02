@@ -83,6 +83,17 @@ class MutationChecks(unittest.TestCase):
         with mock.patch.object(crd_oracle, "classify_pair", return_value=WEAK_PAIR):
             self.assert_uncaught(by_kind("crd_pair"))
 
+    def test_the_suite_no_longer_probing_own_objects_leaves_those_seeds_uncaught(self):
+        own = by_kind("crd_own_object")
+        self.assertEqual(len(own), 3)
+        self.assertTrue(all(seeds.evaluate(SEED_BY_ID[i]) for i in own))
+        with mock.patch.object(crd_oracle, "own_object_cases", return_value=[]):
+            self.assert_uncaught(own)
+        with mock.patch.object(crd_oracle, "own_object_probes", return_value=[]):
+            self.assert_uncaught(own)
+        with mock.patch.object(crd_oracle, "own_object_verdict", return_value=(False, False, False, "OK")):
+            self.assert_uncaught(own)
+
     def test_weakened_scoped_result_misses_scan_and_scan_bound_stage_seeds(self):
         with mock.patch.object(qalib, "scoped_result", return_value=WEAK_SCOPED), \
                 mock.patch.object(k8s_oracle, "scoped_result", return_value=WEAK_SCOPED):
@@ -106,7 +117,7 @@ class MutationChecks(unittest.TestCase):
     def test_scanner_pass_blind_classifier_leaves_exactly_the_exit_pass_seeds_uncaught(self):
         blind = lambda code, report: False
         masked = {"crd-whole-unknown-family-pass-masked", "crd-mixed-blocked-family-pass", "k8s-range-family-pass-masked",
-                  "k8s-plan-stage-verdict-pass"}
+                  "k8s-plan-stage-verdict-pass"} | set(by_kind("crd_own_object"))
         with mock.patch.object(qalib, "is_pass", blind), mock.patch.object(crd_oracle, "is_pass", blind), \
                 mock.patch.object(k8s_oracle, "is_pass", blind):
             for s in seeds.SEEDS:

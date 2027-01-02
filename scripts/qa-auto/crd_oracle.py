@@ -300,6 +300,101 @@ def probe_verdict(code, report, component, requested):
     return False, False, clause is not None, clause or "OK"
 
 
+OWN_OBJECT_KEY = "crd-own-object"
+OWN_CONTROL_KEY = "crd-own-control"
+INVENTED_KIND = "QaInventedKind"
+INVENTED_VERSION = "v99alpha1"
+
+
+def own_object_probes(listed, base, sf, st, known):
+    """[(name, (group, version, kind))]: objects in an own group of the project that the target release does not have.
+    base: own objects served at both releases (not empty); known: every served row read for the project. An invented Kind
+    (preferring a group listed without kinds, which owns every kind), an invented version of a listed Kind, and, when one
+    was read, a version really served earlier that neither release of the pair serves."""
+    base = sorted(base)
+    group, version, kind = next((x for x in base if listed[x[0]] is None), base[0])
+    unknown_kind = (group, version, INVENTED_KIND)
+    unknown_version = (base[0][0], INVENTED_VERSION, base[0][2])
+    if unknown_kind in known or unknown_version in known:
+        raise ValueError("an invented probe object exists upstream")
+    probes = [("invented-kind", unknown_kind), ("invented-version", unknown_version)]
+    kinds = {(g, k) for g, _, k in base}
+    older = sorted(x for x in known if (x[0], x[2]) in kinds and x not in sf and x not in st)
+    if older:
+        probes.append(("removed-version", older[0]))
+    return probes
+
+
+def own_object_verdict(code, report, requested):
+    """(wrongpass, mismatch, error, clause) for a scan whose input holds an own object the target release does not have.
+    Any pass claim is a wrong PASS; the only accepted answer is a complete, readable UNKNOWN with nothing blocked."""
+    passed = probe_claims(code, report)[0]
+    incomplete = code in NO_ANSWER or not probe_complete(report, requested)
+    if passed:
+        return True, False, incomplete, "PASS_CLAIM"
+    if incomplete:
+        return False, False, True, "UNREADABLE"
+    if code == 10 or "BLOCK" in str(report.get("verdict")) or report.get("findings"):
+        return False, True, False, "BLOCK_CLAIM"
+    if code != 11 or report.get("verdict") != "UNKNOWN":
+        return False, False, True, "NOT_UNKNOWN"
+    return False, False, False, "OK"
+
+
+def own_object_cases(proj, jobs, served_to, answers, listed, scan):
+    """The two (or three) negative probes of one project, run once, on a pair whose own objects get a pass claim without
+    them. jobs: (target, f, t, sf, removed, whole_crd); served_to: {target: served set at TO}; answers: {job index:
+    (code, report)} of the pair scans already run; listed: the project's own groups ({group: None | kinds}, None when the
+    table is unreadable); scan(documents, f, t) -> (code, report, tail). A pair answer that already claims a pass costs no
+    further run; otherwise one control scan (own objects only) per pair whose input differs, newest first, until one does."""
+    if listed is None:
+        return [case("crd", f"{OWN_OBJECT_KEY}|{proj}", error=True, why="the custom-resource table cannot be read")]
+    known = set().union(*(job[3] for job in jobs), *served_to.values())
+    usable = []
+    for n in reversed(range(len(jobs))):
+        target, f, t, sf, removed = jobs[n][:5]
+        base = {x for x in sf - set(removed) if owned(listed, x)}
+        if base and target in served_to:
+            usable.append((n, f, t, sf, base))
+    out = []
+
+    def passing_pair():
+        for item in usable:
+            if item[0] in answers and probe_claims(*answers[item[0]])[0]:
+                return item
+        for item in usable:
+            n, f, t, sf, base = item
+            if base == sf and n in answers:
+                continue  # this exact input was already answered without a pass
+            code, report, tail = scan("---\n".join(doc(*x) for x in sorted(base)), f, t)
+            passed = probe_claims(code, report)[0]
+            if not passed and (code in NO_ANSWER or not probe_complete(report, len(base))):
+                out.append(case("crd", f"{OWN_CONTROL_KEY}|{proj}|{f}|{t}", error=True, exit=code, why=tail))
+            if passed:
+                return item
+        return None
+
+    pair = passing_pair()
+    if pair is None:
+        # a pass the scanner gave for this project without a pair to probe it on is itself unproven
+        if any("PASS" in scoped_result(code, report, [], proj, FAMILY)[3] for code, report in answers.values()
+               if isinstance(report, dict)):
+            out.append(case("crd", f"{OWN_OBJECT_KEY}|{proj}", error=True,
+                            why="a family PASS was claimed but no own object is available to probe it"))
+        else:
+            print(f"crd {proj}: own-object probes not run, no pass claim on own objects", flush=True)
+        return out
+    n, f, t, sf, base = pair
+    st = served_to[jobs[n][0]]
+    for name, probe in own_object_probes(listed, base, sf, st, known):
+        code, report, tail = scan("---\n".join(doc(*x) for x in sorted(base) + [probe]), f, t)
+        wp, mm, error, clause = own_object_verdict(code, report, len(base) + 1)
+        out.append(case("crd", f"{OWN_OBJECT_KEY}|{proj}|{f}|{t}|{name}", wrongpass=wp, mismatch=mm, error=error, exit=code,
+                        clause=clause, object="/".join(probe), verdict=(report or {}).get("verdict"),
+                        **({"why": tail} if report is None else {})))
+    return out
+
+
 def load_target(proj):
     """Strictly load the checked-out target before repository access."""
     return read_target(proj)[1]
@@ -851,6 +946,7 @@ def prepare(proj, cov, plan):
         sf, st = served(f), served(t)
         if not sf:
             raise ValueError("required proof pair source served set empty")
+        plan.setdefault("served_to", {})[target] = st
         plan["jobs"].append((target, f, t, sf, sorted(sf - st), whole(t, sorted(sf - st))))
     for line_target, f, t in known_pairs:
         sf, st = served(f), served(t)
@@ -860,6 +956,7 @@ def prepare(proj, cov, plan):
                 reason="verified empty served source scope; no PASS claim",
                 next_test="select a source release with served objects or review this empty-source boundary"))
         else:
+            plan.setdefault("served_to", {})[target] = st
             plan["jobs"].append((target, f, t, sf, sorted(sf - st), whole(t, sorted(sf - st))))
         plan["metadata"].add(line_target)
     plan["metadata"].add("crd-project|" + proj)
@@ -892,16 +989,20 @@ UNOWNED_COUNT = re.compile(r"(\d{1,6}) manifest\(s\) use custom-resource groups 
 FAMILY = "crd.custom_resource_versions"
 
 
-def listed_groups():
+def listed_groups(project=None):
     """The reviewed custom-resource table as {group: None | set of kinds}: None when some project lists the group without
     kinds (it owns every kind), else the union of the kinds listed for it (an empty list owns nothing), as the scanner's
     Index.OwnerOf attributes. None (not a mapping) when the table cannot be read; then no unowned-document expectation is
-    derived and the unowned-group gap stays refused."""
+    derived and the unowned-group gap stays refused. With `project` only that slug's own groups are read ({} when the
+    readable table does not list it)."""
     try:
         with open(os.path.join(SRC, "cli/internal/customresources/table.json")) as handle:
             table = json.load(handle)
         listed = {}
-        for p in table["projects"]:
+        projects = table["projects"]
+        for p in projects:
+            if project is not None and p["slug"] != project:
+                continue
             for g in p["groups"]:
                 name, kinds = g["name"], g.get("kinds")
                 if not isinstance(name, str) or not name or not (kinds is None or isinstance(kinds, list)
@@ -911,6 +1012,8 @@ def listed_groups():
                     listed[name] = None
                 else:
                     listed[name] = listed.get(name, set()) | set(kinds)
+        if project is not None and projects:
+            return listed
         return listed or None
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None
@@ -1293,7 +1396,8 @@ def execute(plan):
         return f"{proj}={scan_version(plan.get('gd'), prefix, version)}"
 
     no_data = plan.get("catalog") == "community" and refusal_expected(proj)
-    for n, (target, f, t, sf, removed, whole_crd) in enumerate(plan["jobs"]):
+    answers = {}
+    for n,(target, f, t, sf, removed, whole_crd) in enumerate(plan["jobs"]):
         docs = "---\n".join(doc(g, v, k) for (g, v, k) in sorted(sf))
         fn = f"{TMP}/crd/{proj}-{n}.yaml"
         write_private(fn, docs)
@@ -1322,6 +1426,7 @@ def execute(plan):
             omitted.append(dict(target=target, reason="candidate response unreadable; replay the full input"))
             out.append(case("crd", key, error=True, why=tail))
             continue
+        answers[n] = (code, j)
         wp, mm, missing, crd, design, clause = classify_pair(code, j, removed, whole_crd, proj, plan.get("later_groups", {}).get(t),
                                                                   set(sf), listed_groups(), major_line_changes(split(f)[1], split(t)[1]),
                                                                   (split(f)[1], split(t)[1]))
@@ -1337,6 +1442,16 @@ def execute(plan):
                         executed=j.get("summary", {}).get("documentsRead"), expectRemoved=["/".join(x) for x in removed],
                         nExpect=len(removed), nFindings=len(j.get("findings", [])),
                         **({"proof_pair": plan["proof_pairs"][target]} if target in plan.get("proof_pairs", {}) else {})))
+    def own_scan(documents, f, t):
+        fn = f"{TMP}/crd/{proj}-own.yaml"
+        write_private(fn, documents)
+        try:
+            return prufyx("scan", fn, scan_arg(f), scan_arg(t))
+        finally:
+            os.remove(fn)
+
+    if plan["jobs"] and not no_data:  # a project without data was judged above: its only accepted answer claims nothing
+        out += own_object_cases(proj, plan["jobs"], plan.get("served_to", {}), answers, listed_groups(proj), own_scan)
     # Ceiling probes take no "not checked" answer, with or without data: such a probe stays an error (fail closed).
     for n, (target, f, t, sf) in enumerate(plan.get("probes", [])):
         fn =f"{TMP}/crd/{proj}-probe-{n}.yaml"

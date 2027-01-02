@@ -81,6 +81,13 @@ SEEDS = [
     {"id": "k8s-plan-stage-verdict-pass", "kind": "k8s_stage", "code": 10, "report": {"verdict": "BLOCKED", "findings": [], "paths": []},
      "stage_verdict": "SCOPE_COMPLETE_PASS", "removed": [CRONJOB]},
     {"id": "k8s-plan-overall-pass", "kind": "k8s_overall", "code": 0, "report": PASS0, "removed": [PSP]},
+    # CRD oracle, own-group objects the target release does not have: the suite must build the probe and flag a family PASS
+    {"id": "crd-own-unknown-kind-family-pass", "kind": "crd_own_object", "code": 11, "probe": "invented-kind",
+     "report": family_pass(CRD_PROJECT, CRD_FAMILY), "removed": [["own.example", "v1", "QaInventedKind"]]},
+    {"id": "crd-own-unknown-version-family-pass", "kind": "crd_own_object", "code": 11, "probe": "invented-version",
+     "report": family_pass(CRD_PROJECT, CRD_FAMILY), "removed": [["own.example", "v99alpha1", "Thing"]]},
+    {"id": "crd-own-removed-version-family-pass", "kind": "crd_own_object", "code": 11, "probe": "removed-version",
+     "report": family_pass(CRD_PROJECT, CRD_FAMILY), "removed": [["own.example", "v1alpha1", "Thing"]]},
     # rules oracle
     {"id": "rules-control-exit0-pass", "kind": "rules_control", "code": 0, "removed": []},
     {"id": "rules-variant-exit0-pass", "kind": "rules_variant", "code": 0, "variant": "enc.bom", "removed": []},
@@ -98,6 +105,25 @@ def _stage(seed):
             "findings": [], "gaps": []}, removed
 
 
+def _own_object(crd_oracle, seed):
+    """Run the suite's own-object probes over a frozen project whose pair scan passes; True only when the seeded probe
+    object was put in a scanned input and that answer was flagged WRONGPASS."""
+    group, current, old = "own.example", ("own.example", "v1", "Thing"), ("own.example", "v1alpha1", "Thing")
+    jobs = [("seed-old", "v0", "v1", {old, current}, [old], []), ("seed-new", "v1", "v2", {current}, [], [])]
+    probe = tuple(seed["removed"][0])
+    inputs = []
+
+    def scan(documents, f, t):
+        inputs.append(documents)
+        return seed["code"], seed["report"], ""
+
+    cases = crd_oracle.own_object_cases(CRD_PROJECT, jobs, {"seed-old": {current}, "seed-new": {current}},
+                                        {1: (seed["code"], seed["report"])}, {group: None}, scan)
+    sent = "apiVersion: %s/%s\nkind: %s\n" % probe
+    return any(sent in documents for documents in inputs) and any(
+        c["wrongpass"] and c["key"].endswith("|" + seed["probe"]) and c["detail"]["object"] == "/".join(probe) for c in cases)
+
+
 def evaluate(seed):
     """True when the oracle's classifier flags this seed as a WRONGPASS. Imports the installed classifier lazily."""
     import crd_oracle, k8s_oracle, qalib
@@ -110,6 +136,8 @@ def evaluate(seed):
             result = crd_oracle.classify_pair(seed["code"], seed["report"], removed, whole, CRD_PROJECT,
                                               later_groups=set())
             return result[0] is True
+        if kind == "crd_own_object":
+            return _own_object(crd_oracle, seed)
         if kind == "k8s_scan":
             wp, _mm, _missing, _statuses = qalib.scoped_result(seed["code"], seed["report"], removed, K8S, K8S_FAMILY)
             return wp is True
