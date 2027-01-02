@@ -373,7 +373,9 @@ recorded release present with the same commit, each extra release a final X.Y.Z
 release greater than the greatest recorded one of the same list, at least one list
 with extras, and the record equal once the extra releases of both lists, the
 sources cited at their commits and their install profiles are removed from the
-derived one) is a **newer-releases** record: it is named on a
+derived one; a recorded version that is not a final release, or an extra that
+names a version the record already lists in either list, is never this class)
+is a **newer-releases** record: it is named on a
 line of its own in the log and the step summary and does not turn the night
 red. Anything else that differs is
 red, and its line names the differing fields. Another extractor id, a changed or

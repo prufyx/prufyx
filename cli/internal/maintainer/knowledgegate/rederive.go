@@ -415,9 +415,16 @@ func newerReleasesOnly(recorded, derived lineattest.LineAttestation) ([]string, 
 		return nil, false
 	}
 	recordedCommit := map[string]bool{}
+	recordedVersion := map[string]bool{}
 	for _, list := range [][]lineattest.Release{rr.From, rr.To} {
 		for _, r := range list {
+			// The order of a recorded version that is not a final release
+			// against the extras is not defined: the class does not apply.
+			if !finalReleaseRE.MatchString(r.Version) {
+				return nil, false
+			}
 			recordedCommit[r.Commit] = true
+			recordedVersion[r.Version] = true
 		}
 	}
 	var missing []string
@@ -425,6 +432,12 @@ func newerReleasesOnly(recorded, derived lineattest.LineAttestation) ([]string, 
 	extraCommit := map[string]bool{}
 	for _, list := range [][]lineattest.Release{extraFrom, extraTo} {
 		for _, r := range list {
+			// An extra that names a release the record already has, in the
+			// other list, is refused: removing it by version would also
+			// remove what belongs to that recorded release.
+			if recordedVersion[r.Version] {
+				return nil, false
+			}
 			missing = append(missing, r.Version)
 			extraVersion[r.Version] = true
 			if !recordedCommit[r.Commit] {
