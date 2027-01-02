@@ -300,6 +300,10 @@ type Report struct {
 	// active mechanical rule the change did not already re-derive (see
 	// rederiveAll).
 	rederivedUnchanged int
+	// rederiveLines is every finding of the --rederive-all pass, one line
+	// each and none cut: every failure, then the line attestations accepted
+	// beyond an exact match (see rederiveFacts).
+	rederiveLines []string
 	// Upstream reports what the run asked GitHub for; nil when the source
 	// does not count requests. Shard is the --rederive-all shard ("all"
 	// when not sharded).
@@ -857,8 +861,8 @@ func (r *Report) rederiveAll(ctx context.Context, cls *Classification, rederived
 			all = append(all, &Change{Pack: spec.Name, RuleID: id, Section: rec.Section, rhead: rec})
 		}
 	}
-	rederive(ctx, opts.Source, opts.Catalog, opts.Concurrency, opts.Layout, all)
-	var failed []string
+	accepted := rederiveFacts(ctx, opts.Source, opts.Catalog, opts.Concurrency, opts.Layout, all)
+	var failed, failLines, noteLines, newerLines []string
 	attestations, served := 0, 0
 	for _, c := range all {
 		if c.rhead != nil && c.rhead.served != nil {
@@ -866,10 +870,18 @@ func (r *Report) rederiveAll(ctx context.Context, cls *Classification, rederived
 		} else if c.rhead != nil {
 			attestations++
 		}
-		if !c.OK {
-			failed = append(failed, c.Pack+"/"+c.RuleID+": "+c.Detail)
+		name := c.Pack + "/" + c.RuleID
+		switch f, isAccepted := accepted[c]; {
+		case !c.OK:
+			failed = append(failed, name+": "+c.Detail)
+			failLines = append(failLines, "FAIL rederive "+name+": "+c.Detail)
+		case isAccepted && f.class == nightNote:
+			noteLines = append(noteLines, "NOTE rederive "+name+": "+f.text)
+		case isAccepted && f.class == nightNewerReleases:
+			newerLines = append(newerLines, "NEWER-RELEASES rederive "+name+": "+f.text)
 		}
 	}
+	r.rederiveLines = append(append(failLines, newerLines...), noteLines...)
 	r.rederivedUnchanged = len(all)
 	shardNote := ""
 	r.Shard = opts.Shard.String()
@@ -883,7 +895,13 @@ func (r *Report) rederiveAll(ctx context.Context, cls *Classification, rederived
 	if served > 0 {
 		records += fmt.Sprintf(" (%d of them served-API lists)", served)
 	}
-	r.add("rederive-all", len(failed) == 0, "%d mechanical rules re-derived, %d failed%s%s%s", len(all), len(failed), records, shardNote, listDetail(failed))
+	equal := len(all) - len(failed) - len(noteLines) - len(newerLines)
+	classes := fmt.Sprintf(" (equal %d, notes %d, newer-releases %d, red %d)", equal, len(noteLines), len(newerLines), len(failed))
+	more := ""
+	if len(failed) > 10 {
+		more = " (every failure is listed on its own line below the checks and in the summary)"
+	}
+	r.add("rederive-all", len(failed) == 0, "%d mechanical rules re-derived, %d failed%s%s%s%s%s", len(all), len(failed), classes, records, shardNote, more, listDetail(failed))
 }
 
 func listDetail(items []string) string {

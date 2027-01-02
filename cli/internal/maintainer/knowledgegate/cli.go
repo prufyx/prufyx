@@ -569,6 +569,11 @@ func printChecks(w io.Writer, r *Report) {
 	for _, c := range r.Checks {
 		fmt.Fprintf(w, "%s check %s: %s\n", mark(c.OK), c.Name, logSafe(c.Detail))
 	}
+	// Every finding of a --rederive-all pass on its own line, none cut: the
+	// check above shows the first ten only.
+	for _, l := range r.rederiveLines {
+		fmt.Fprintln(w, logSafe(l))
+	}
 	for _, p := range r.Supersedes {
 		fmt.Fprintf(w, "%s supersede %s: %s -> %s\n", mark(p.OK), p.Pack, logSafe(p.Old), logSafe(p.New))
 	}
@@ -629,6 +634,14 @@ func writeSummary(w io.Writer, r *Report) {
 		fmt.Fprintf(w, "| %s | %s | %s |\n", strings.TrimSpace(mark(c.OK)), c.Name, mdEscape(c.Detail))
 	}
 	fmt.Fprintln(w)
+	if len(r.rederiveLines) > 0 {
+		fmt.Fprintln(w, "Re-derivation findings (every one, none cut):")
+		fmt.Fprintln(w)
+		for _, l := range r.rederiveLines {
+			fmt.Fprintf(w, "- %s\n", mdEscape(l))
+		}
+		fmt.Fprintln(w)
+	}
 	for _, a := range r.Alarms {
 		fmt.Fprintf(w, "- Alarm: %s\n", mdEscape(a))
 	}
