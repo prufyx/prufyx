@@ -64,10 +64,10 @@ func TestNightNewerReleasesInEitherList(t *testing.T) {
 		edit              func(a map[string]any)
 		missing           string
 	}{
-		"extras only in from":                {argoFixture, argoExtraFrom(), nil, "90.1.2"},
-		"extras in from and to":              {argoFixture, argoExtraBoth(), nil, "90.2.1"},
-		"extras only in to":                  {argoFixture, argoNewerRelease(), nil, "90.2.1"},
-		"extras in both and an older build":  {argoFixture, argoExtraBoth(), setExtractor("version", "0.0.1"), "90.1.2"},
+		"extras only in from":               {argoFixture, argoExtraFrom(), nil, "90.1.2"},
+		"extras in from and to":             {argoFixture, argoExtraBoth(), nil, "90.2.1"},
+		"extras only in to":                 {argoFixture, argoNewerRelease(), nil, "90.2.1"},
+		"extras in both and an older build": {argoFixture, argoExtraBoth(), setExtractor("version", "0.0.1"), "90.1.2"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := nightRun(t, nightHeadLists(t, tc.recorded, tc.derived, tc.edit), tc.derived)
@@ -85,15 +85,15 @@ func TestNightNewerReleasesInEitherListIsStrict(t *testing.T) {
 		recorded, derived Source
 		edit              func(a map[string]any)
 	}{
-		"a changed recorded from release and an extra in to":   {argoFixture, argoNewerRelease(), setFirstFromCommit},
-		"a changed recorded to release and an extra in from":   {argoFixture, argoExtraFrom(), setFirstToCommit},
-		"a recorded from release missing in the derivation":    {argoExtraFrom(), argoFixture, nil},
-		"an extra in from that is not its greatest":            {argoWithTags(nil, "v90.1.0"), argoFixture, nil},
-		"an extra in to that is not its greatest":              {argoOnlyNewer(), argoNewerRelease(), nil},
-		"extras in both and a changed source digest":           {argoFixture, argoExtraBoth(), setSourceDigest},
-		"extras in both and a removed source":                  {argoFixture, argoExtraBoth(), dropSource},
-		"extras in both and a changed recorded to release":     {argoFixture, argoExtraBoth(), setFirstToCommit},
-		"extras in both and a changed recorded from release":   {argoFixture, argoExtraBoth(), setFirstFromCommit},
+		"a changed recorded from release and an extra in to": {argoFixture, argoNewerRelease(), setFirstFromCommit},
+		"a changed recorded to release and an extra in from": {argoFixture, argoExtraFrom(), setFirstToCommit},
+		"a recorded from release missing in the derivation":  {argoExtraFrom(), argoFixture, nil},
+		"an extra in from that is not its greatest":          {argoWithTags(nil, "v90.1.0"), argoFixture, nil},
+		"an extra in to that is not its greatest":            {argoOnlyNewer(), argoNewerRelease(), nil},
+		"extras in both and a changed source digest":         {argoFixture, argoExtraBoth(), setSourceDigest},
+		"extras in both and a removed source":                {argoFixture, argoExtraBoth(), dropSource},
+		"extras in both and a changed recorded to release":   {argoFixture, argoExtraBoth(), setFirstToCommit},
+		"extras in both and a changed recorded from release": {argoFixture, argoExtraBoth(), setFirstFromCommit},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := nightRun(t, nightHeadLists(t, tc.recorded, tc.derived, tc.edit), tc.derived)
