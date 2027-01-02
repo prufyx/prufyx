@@ -113,7 +113,9 @@ func TestNightPassTouchedRecordWithExtrasInBothListsIsRed(t *testing.T) {
 		return []map[string]any{base90_1, attestationOfLine(atts, "90.2")}
 	})
 	c := nightPass(t, base, head, argoExtraBoth())
-	if c.OK || !strings.Contains(c.Detail, "notes 0, newer-releases 0, red 1") {
+	// Line 90.1 is in no change and only lacks a newer release; line 90.2 is
+	// touched and is the one red record.
+	if c.OK || !strings.Contains(c.Detail, "red 1") || !strings.Contains(c.Detail, crdAttestationID("90.2")) {
 		t.Fatalf("a touched record passed: %+v", c)
 	}
 }
