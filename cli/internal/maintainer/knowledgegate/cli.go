@@ -569,8 +569,8 @@ func printChecks(w io.Writer, r *Report) {
 	for _, c := range r.Checks {
 		fmt.Fprintf(w, "%s check %s: %s\n", mark(c.OK), c.Name, logSafe(c.Detail))
 	}
-	// Every finding of a --rederive-all pass on its own line, none cut: the
-	// check above shows the first ten only.
+	// Every finding of a --rederive-all pass on its own line (each line cut at
+	// 512 bytes by logSafe): the check above shows the first ten only.
 	for _, l := range r.rederiveLines {
 		fmt.Fprintln(w, logSafe(l))
 	}
@@ -635,7 +635,7 @@ func writeSummary(w io.Writer, r *Report) {
 	}
 	fmt.Fprintln(w)
 	if len(r.rederiveLines) > 0 {
-		fmt.Fprintln(w, "Re-derivation findings (every one, none cut):")
+		fmt.Fprintln(w, "Re-derivation findings (every one, one line each):")
 		fmt.Fprintln(w)
 		for _, l := range r.rederiveLines {
 			fmt.Fprintf(w, "- %s\n", mdEscape(l))

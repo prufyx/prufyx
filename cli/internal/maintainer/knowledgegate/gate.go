@@ -301,7 +301,7 @@ type Report struct {
 	// rederiveAll).
 	rederivedUnchanged int
 	// rederiveLines is every finding of the --rederive-all pass, one line
-	// each and none cut: every failure, then the line attestations accepted
+	// each (a log line is cut at 512 bytes): every failure, then the line attestations accepted
 	// beyond an exact match (see rederiveFacts).
 	rederiveLines []string
 	// Upstream reports what the run asked GitHub for; nil when the source

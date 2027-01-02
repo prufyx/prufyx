@@ -371,13 +371,16 @@ line newer than every recorded one were published afterwards (releases.from
 equal, every recorded release present with the same commit, each extra release
 greater than the greatest recorded one, and the record equal once the extra
 releases, the sources cited only at their commits and their install profiles are
-removed from the derived one) is a **newer-releases** record: it is listed in
-the report with its name and does not turn the night red. Anything else that differs is
+removed from the derived one) is a **newer-releases** record: it is named on a
+line of its own in the log and the step summary and does not turn the night
+red. Anything else that differs is
 red, and its line names the differing fields. Another extractor id, a changed or
 missing recorded release, a changed source or a removed name are always red.
 The summary line counts `equal`, `notes`, `newer-releases` and `red`; every
-failure, note and newer-releases record is printed on a line of its own, none
-cut (the check's own detail keeps the short list of the first ten). Rules
+failure, note and newer-releases record is printed on a line of its own in the
+log, and a log line is cut at 512 bytes. The report file (`gate-report.json`)
+holds only the counts and the first ten failures: read the full list from the
+log. Rules
 (entries) and every record a change touches, in any mode, are still compared
 whole, under the exact identity: a change run refuses another extractor version or code
 digest as before.
