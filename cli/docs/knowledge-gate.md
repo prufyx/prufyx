@@ -359,6 +359,29 @@ such a file yet (that needs a cache or the previous run's artifact, a decision
 for the owner), so today the nightly run uses `day/7` and neither feature acts;
 until then watch the `could-not-run` alarms.
 
+The nightly mode compares facts, not the build that made a line attestation.
+For a line attestation no change touches, `--rederive-all` derives the line with
+the extractor this binary ships (the record's own derivation time and lease) and
+sorts the result into three classes. A record made by another version or code
+digest of the same extractor whose facts all equal the derived ones is a
+**note**: the record with `evidence.extractor.version`, `evidence.extractor.codeDigest`,
+`evidence.derivedAt` and `evidence.validUntil` cleared on both sides is byte for
+byte the same. A record whose facts differ only because final releases of the
+line newer than every recorded one were published afterwards (releases.from
+equal, every recorded release present with the same commit, each extra release
+greater than the greatest recorded one, and the record equal once the extra
+releases, the sources cited only at their commits and their install profiles are
+removed from the derived one) is a **newer-releases** record: it goes on the
+renewal list and does not turn the night red. Anything else that differs is
+red, and its line names the differing fields. Another extractor id, a changed or
+missing recorded release, a changed source or a removed name are always red.
+The summary line counts `equal`, `notes`, `newer-releases` and `red`; every
+failure, note and newer-releases record is printed on a line of its own, none
+cut (the check's own detail keeps the short list of the first ten). Rules
+(entries) and every record a change touches are still compared whole, under
+the exact identity: a change run refuses another extractor version or code
+digest as before.
+
 ## Pinned leases
 
 A rule may carry `evidence.lease: "pinned"` (see [Pinned
