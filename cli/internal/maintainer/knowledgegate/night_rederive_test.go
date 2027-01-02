@@ -118,7 +118,7 @@ func setExtractor(key, value string) func(a map[string]any) {
 	}
 }
 
-func both(fs ...func(a map[string]any)) func(a map[string]any) {
+func composeEdits(fs ...func(a map[string]any)) func(a map[string]any) {
 	return func(a map[string]any) {
 		for _, f := range fs {
 			f(a)
@@ -189,7 +189,7 @@ func TestNightNoteForOtherExtractorIdentityWithEqualFacts(t *testing.T) {
 	for name, edit := range map[string]func(a map[string]any){
 		"older version":     setExtractor("version", "0.0.1"),
 		"other code digest": setExtractor("codeDigest", zeroDigest),
-		"both":              both(setExtractor("version", "0.0.1"), setExtractor("codeDigest", zeroDigest)),
+		"both":              composeEdits(setExtractor("version", "0.0.1"), setExtractor("codeDigest", zeroDigest)),
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := nightRun(t, nightHead(t, argoFixture, edit), argoFixture)
@@ -209,12 +209,12 @@ func TestNightStaysRedOnChangedFacts(t *testing.T) {
 	t.Parallel()
 	stale := setExtractor("version", "0.0.1")
 	for name, edit := range map[string]func(a map[string]any){
-		"older version and changed source digest": both(stale, setSourceDigest),
-		"older version and a removed name":        both(stale, dropRuleID),
-		"older version and changed release":       both(stale, setFirstToCommit),
+		"older version and changed source digest": composeEdits(stale, setSourceDigest),
+		"older version and a removed name":        composeEdits(stale, dropRuleID),
+		"older version and changed release":       composeEdits(stale, setFirstToCommit),
 		"source digest alone":                     setSourceDigest,
 		"other extractor id":                      setExtractor("id", "crd.version-removal.istio"),
-		"other extractor id and older version":    both(setExtractor("id", "crd.version-removal.istio"), stale),
+		"other extractor id and older version":    composeEdits(setExtractor("id", "crd.version-removal.istio"), stale),
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := nightRun(t, nightHead(t, argoFixture, edit), argoFixture)
