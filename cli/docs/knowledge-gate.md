@@ -374,7 +374,8 @@ release greater than the greatest recorded one of the same list, at least one li
 with extras, and the record equal once the extra releases of both lists, the
 sources cited at their commits and their install profiles are removed from the
 derived one; a recorded version that is not a final release, or an extra that
-names a version the record already lists in either list, is never this class)
+names a version the record already lists in either list, or an extra version that
+occurs twice in one list or in both, is never this class)
 is a **newer-releases** record: it is named on a
 line of its own in the log and the step summary and does not turn the night
 red. Anything else that differs is

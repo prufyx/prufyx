@@ -433,9 +433,9 @@ func newerReleasesOnly(recorded, derived lineattest.LineAttestation) ([]string, 
 	for _, list := range [][]lineattest.Release{extraFrom, extraTo} {
 		for _, r := range list {
 			// An extra that names a release the record already has, in the
-			// other list, is refused: removing it by version would also
-			// remove what belongs to that recorded release.
-			if recordedVersion[r.Version] {
+			// other list, or that occurs twice, is refused: removing it by
+			// version would also remove what belongs to that other release.
+			if recordedVersion[r.Version] || extraVersion[r.Version] {
 				return nil, false
 			}
 			missing = append(missing, r.Version)
