@@ -7,7 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"slices"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -347,65 +347,93 @@ func abbreviatedDigest(d string) string {
 	return d
 }
 
-// newerReleasesOnly reports whether derived differs from recorded only
-// because the extractor now finds final releases of the line that are newer
-// than every recorded one, and returns their versions. The strict definition:
-//   - releases.from is equal;
-//   - every recorded release of releases.to is in derived releases.to with the
-//     same commit;
-//   - derived releases.to has at least one more release, every extra one
-//     greater (by version order) than the greatest recorded one;
-//   - removing from derived the extra releases, the sources cited only at
-//     their commits and their install profiles, its facts equal the recorded
-//     facts.
-func newerReleasesOnly(recorded, derived lineattest.LineAttestation) ([]string, bool) {
-	rr, dr := recorded.Releases, derived.Releases
-	if rr == nil || dr == nil || len(rr.To) == 0 || !slices.Equal(rr.From, dr.From) {
-		return nil, false
+// finalReleaseRE is a final release version: X.Y.Z, no prerelease, no build.
+var finalReleaseRE = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
+
+// splitNewer judges one release list on its own: every recorded release must
+// be in derived with the same commit, and every other derived release must be
+// a final release greater than the greatest recorded one of this list. It
+// returns the derived releases that are recorded and the extra ones.
+func splitNewer(recorded, derived []lineattest.Release) (kept, extra []lineattest.Release, ok bool) {
+	if len(recorded) == 0 {
+		return nil, nil, false
 	}
 	have := map[string]string{}
-	for _, r := range dr.To {
+	for _, r := range derived {
 		have[r.Version] = r.Commit
 	}
-	recordedVersion := map[string]bool{}
-	recordedCommit := map[string]bool{}
-	greatest := rr.To[0].Version
-	for _, r := range rr.To {
-		if commit, ok := have[r.Version]; !ok || commit != r.Commit {
-			return nil, false
+	isRecorded := map[string]bool{}
+	greatest := recorded[0].Version
+	for _, r := range recorded {
+		if commit, found := have[r.Version]; !found || commit != r.Commit {
+			return nil, nil, false
 		}
-		recordedVersion[r.Version] = true
-		recordedCommit[r.Commit] = true
+		isRecorded[r.Version] = true
 		if constraintengine.VersionLess(greatest, r.Version) {
 			greatest = r.Version
 		}
 	}
-	for _, r := range rr.From {
-		recordedCommit[r.Commit] = true
-	}
-	var kept []lineattest.Release
-	var missing []string
-	extraVersion := map[string]bool{}
-	extraCommit := map[string]bool{}
-	for _, r := range dr.To {
-		if recordedVersion[r.Version] {
+	for _, r := range derived {
+		if isRecorded[r.Version] {
 			kept = append(kept, r)
 			continue
 		}
-		if !constraintengine.VersionLess(greatest, r.Version) {
-			return nil, false
+		if !finalReleaseRE.MatchString(r.Version) || !constraintengine.VersionLess(greatest, r.Version) {
+			return nil, nil, false
 		}
-		missing = append(missing, r.Version)
-		extraVersion[r.Version] = true
-		if !recordedCommit[r.Commit] {
-			extraCommit[r.Commit] = true
-		}
+		extra = append(extra, r)
 	}
-	if len(missing) == 0 || len(kept) != len(rr.To) {
+	if len(kept) != len(recorded) {
+		return nil, nil, false
+	}
+	return kept, extra, true
+}
+
+// newerReleasesOnly reports whether derived differs from recorded only
+// because the extractor now finds final releases that are newer than every
+// recorded one, and returns their versions. The strict definition, each of
+// releases.from and releases.to on its own:
+//   - every recorded release of the list is in the derived list with the same
+//     commit;
+//   - every extra release of the derived list is a final X.Y.Z release greater
+//     (by version order) than the greatest recorded one of the same list;
+//   - at least one of the two lists has extra releases;
+//   - removing from derived the extra releases of both lists, the sources cited
+//     at their commits (when no recorded release uses that commit) and their
+//     install profiles, its facts equal the recorded facts.
+func newerReleasesOnly(recorded, derived lineattest.LineAttestation) ([]string, bool) {
+	rr, dr := recorded.Releases, derived.Releases
+	if rr == nil || dr == nil {
 		return nil, false
 	}
+	keptFrom, extraFrom, ok := splitNewer(rr.From, dr.From)
+	if !ok {
+		return nil, false
+	}
+	keptTo, extraTo, ok := splitNewer(rr.To, dr.To)
+	if !ok || len(extraFrom)+len(extraTo) == 0 {
+		return nil, false
+	}
+	recordedCommit := map[string]bool{}
+	for _, list := range [][]lineattest.Release{rr.From, rr.To} {
+		for _, r := range list {
+			recordedCommit[r.Commit] = true
+		}
+	}
+	var missing []string
+	extraVersion := map[string]bool{}
+	extraCommit := map[string]bool{}
+	for _, list := range [][]lineattest.Release{extraFrom, extraTo} {
+		for _, r := range list {
+			missing = append(missing, r.Version)
+			extraVersion[r.Version] = true
+			if !recordedCommit[r.Commit] {
+				extraCommit[r.Commit] = true
+			}
+		}
+	}
 	stripped := derived
-	stripped.Releases = &lineattest.Releases{From: dr.From, To: kept}
+	stripped.Releases = &lineattest.Releases{From: keptFrom, To: keptTo}
 	stripped.Evidence.Sources = nil
 	for _, s := range derived.Evidence.Sources {
 		if !extraCommit[s.Revision] {

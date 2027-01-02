@@ -367,11 +367,13 @@ digest of the same extractor whose facts all equal the derived ones is a
 **note**: the record with `evidence.extractor.version`, `evidence.extractor.codeDigest`,
 `evidence.derivedAt` and `evidence.validUntil` cleared on both sides is byte for
 byte the same. A record whose facts differ only because final releases of the
-line newer than every recorded one were published afterwards (releases.from
-equal, every recorded release present with the same commit, each extra release
-greater than the greatest recorded one, and the record equal once the extra
-releases, the sources cited only at their commits and their install profiles are
-removed from the derived one) is a **newer-releases** record: it is named on a
+line, or of the line before it, newer than every recorded one were published
+afterwards (each of `releases.from` and `releases.to` is judged on its own: every
+recorded release present with the same commit, each extra release a final X.Y.Z
+release greater than the greatest recorded one of the same list, at least one list
+with extras, and the record equal once the extra releases of both lists, the
+sources cited at their commits and their install profiles are removed from the
+derived one) is a **newer-releases** record: it is named on a
 line of its own in the log and the step summary and does not turn the night
 red. Anything else that differs is
 red, and its line names the differing fields. Another extractor id, a changed or

@@ -122,8 +122,8 @@ func TestClassifyAttestationNewerReleasesIsStrict(t *testing.T) {
 		"a changed rule list": func(a *lineattest.LineAttestation) {
 			a.RuleIDs = []string{"rule-x"}
 		},
-		"other releases.from": func(a *lineattest.LineAttestation) {
-			a.Releases.From = append(a.Releases.From, lineattest.Release{Version: "1.22.1", Commit: nightC3})
+		"a changed recorded from release": func(a *lineattest.LineAttestation) {
+			a.Releases.From[0].Commit = nightC3
 		},
 		"another extractor id": func(a *lineattest.LineAttestation) {
 			a.Evidence.Extractor.ID = "crd.other"
